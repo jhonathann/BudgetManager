@@ -1,0 +1,20 @@
+# Production (D26). BUDGET_SITE is only set for local tests; on the server the address is the real one.
+{$BUDGET_SITE:budget.jhonathann.com} {
+	encode zstd gzip
+
+	# Readiness checks the database: for the server itself, not the internet (D20).
+	respond /health/ready 404
+
+	# Caddy replaces any X-Forwarded-For a client sends with the client's real address, which the API
+	# trusts from this proxy only (D26).
+	reverse_proxy api:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log
+}

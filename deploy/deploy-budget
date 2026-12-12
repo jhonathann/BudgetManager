@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Deploys one image, by digest, on the server (D26). Installed root-owned at /usr/local/sbin/deploy-budget.
+#
+#   sudo deploy-budget sha256:<64 hex>     # by the admin, e.g. to roll back (see /opt/budget/.env.previous)
+#
+# The deploy user's SSH key is forced to run only this, through sudo; its argument arrives in
+# SSH_ORIGINAL_COMMAND. Either way the input must be exactly a digest: it's checked before anything runs and
+# never passed to a shell. The image name, the Compose files and the secrets are fixed on the server.
+#
+# Steps: pull the image, then `docker compose up --wait`. Compose starts the database, runs `migrate` to
+# completion (a failure stops here and the running API stays as it was), then the API and Caddy. Finally the
+# public /health is checked through Caddy, and the digest is recorded for restarts and rollbacks.
+set -euo pipefail
+
+readonly app_dir=/opt/budget
+readonly health_url=https://budget.jhonathann.com/health
+
+digest="${1:-${SSH_ORIGINAL_COMMAND:-}}"
+if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "Usage: deploy-budget sha256:<64 hex digits>" >&2
+  exit 2
+fi
+
+cd "$app_dir"
+export BUDGET_IMAGE_DIGEST="$digest"
+logger -t deploy-budget "deploying $digest"
+
+docker compose pull --quiet api migrate
+docker compose up --detach --wait --remove-orphans
+
+for attempt in $(seq 1 30); do
+  if curl --fail --silent --show-error --max-time 5 --output /dev/null "$health_url"; then
+    break
+  fi
+  if ((attempt == 30)); then
+    logger -t deploy-budget "health check failed for $digest"
+    echo "Deployed $digest, but $health_url isn't healthy. Roll back with the digest in $app_dir/.env.previous." >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+# What's running now: Compose reads .env on restarts and manual commands; .env.previous is the rollback.
+if [[ -f .env ]]; then cp .env .env.previous; fi
+printf 'BUDGET_IMAGE_DIGEST=%s\n' "$digest" > .env
+logger -t deploy-budget "deployed $digest"
+echo "Deployed $digest"

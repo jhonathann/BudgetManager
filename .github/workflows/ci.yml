@@ -72,3 +72,17 @@ jobs:
 
       - name: Build the arm64 image
         run: docker build --platform linux/arm64 --tag budgetmanager:ci .
+
+  # The bash scripts (CI helpers and the server's deploy script) checked by ShellCheck, which is on the runner.
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the scripts
+        run: shellcheck scripts/*.sh deploy/deploy-budget

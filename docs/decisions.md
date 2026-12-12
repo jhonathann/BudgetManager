@@ -407,8 +407,14 @@ Budget transfers between categories are planned for after the MVP.
   - SSH: key-only (`AuthenticationMethods publickey`), no root or password login, `AllowUsers` limited to
     `deploy` and the admin, a separate ed25519 key for deploys, and automatic security updates that also
     restart sshd.
-- **Secrets** live only on the server, in an env file owned by root (mode 0600) that the deploy script hands
-  to Compose; never in the repo or an image.
+- **Secrets** live only on the server, in env files owned by root (mode 0600, `/etc/budget`) that Compose
+  reads; never in the repo or an image.
+- **The Compose file and Caddyfile are fixed on the server** (copies of `deploy/`, installed by the admin
+  from a known commit, docs/deployment.md). A deploy only chooses the image digest. If they came with each
+  deploy, anyone who could publish an image could change them (for example, mount the host's disk) and
+  take over the server; this way a bad image still runs only as the app's non-root user, read-only, with
+  no capabilities and no published port. Dependabot keeps their pinned images (Caddy, PostgreSQL) patched;
+  a PostgreSQL major is a decision (it needs a dump and restore).
 
 ## D27 — Backups: restic to Backblaze B2 · Decided (2026-12-12)
 

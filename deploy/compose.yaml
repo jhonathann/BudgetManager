@@ -1,0 +1,88 @@
+# Production (D26). Installed on the server at /opt/budget with the Caddyfile (see docs/deployment.md);
+# secrets are in /etc/budget (root only). These files change only when the admin copies them over, never
+# with a deploy: a deploy only chooses which image digest runs (deploy-budget).
+name: budget
+
+services:
+  # The only public service: HTTPS for budget.jhonathann.com, certificates from Let's Encrypt.
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"       # certificate challenges and the redirect to HTTPS
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data      # certificates: keep, or Let's Encrypt rate limits bite on re-issue
+      - caddy-config:/config
+    networks:
+      edge:
+        # Fixed, so the API trusts forwarded headers from exactly this address (ReverseProxy__Network).
+        ipv4_address: 172.30.0.2
+
+  api:
+    image: ghcr.io/jhonathann/budgetmanager@${BUDGET_IMAGE_DIGEST:?set by deploy-budget, or /opt/budget/.env}
+    restart: unless-stopped
+    env_file: /etc/budget/app.env
+    environment:
+      ReverseProxy__Network: 172.30.0.2/32
+    # No ports: reachable only through Caddy (D26).
+    networks: [edge, data]
+    read_only: true
+    tmpfs:
+      - /tmp
+      # ASP.NET writes Data Protection keys here; nothing uses them yet (#19 will need a volume).
+      - /home/app:uid=1654,gid=1654,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The deploy step (D20, D26): runs to completion before the API starts; a failure stops the deploy.
+  migrate:
+    image: ghcr.io/jhonathann/budgetmanager@${BUDGET_IMAGE_DIGEST:?set by deploy-budget, or /opt/budget/.env}
+    entrypoint: ["/app/admin/BudgetManager.Admin"]
+    command: ["migrate"]
+    restart: "no"
+    env_file: /etc/budget/app.env
+    networks: [data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    restart: unless-stopped
+    env_file: /etc/budget/db.env   # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_DB: budget
+      POSTGRES_USER: budget
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  # Caddy and the API. Pinned, so the addresses above never change; nothing else joins it (D26).
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # The API, migrations and the database. Internal: no route to or from the internet.
+  data:
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
