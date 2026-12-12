@@ -115,16 +115,21 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`). You decide which findings get
    fixed. **Docs-only PRs skip this step**: every changed file is under `docs/` or is `README.md` (never `CLAUDE.md`,
    `.claude/` or `.github/`).
-5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
+5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`.
+   The PR title follows the same format, because the merge commit takes it; the `pr-title` check enforces
+   it (`./scripts/check-pr-title.sh "<title>"` checks one locally). To revert a merged PR, retitle GitHub's
+   `Revert "…"` PR as `revert: <original title>`. Don't change the title in the merge dialog: the check
+   can't see that edit.
 6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review
    section and `Closes #N`.
-7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL. The PR can't merge until it's green.
+7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL and the PR title check. The
+   PR can't merge until the required checks (see "Rules on `main`") are green.
 8. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
 
 ## Rules on `main`
 
 - Changes only through pull requests; direct pushes are rejected.
-- The `build-and-test` check must pass.
+- The `build-and-test`, `CodeQL` and `pr-title` checks must pass.
 - No force-pushes, no deleting `main`, merge commits only (squash and rebase are disabled).
 
 ## Automation
@@ -136,6 +141,8 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
   machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
 - **Mutation testing** (`.github/workflows/mutation.yml`), see below.
+- **PR title** (`.github/workflows/pr-title.yml`) checks that the PR title follows Conventional Commits, and
+  runs again whenever the title is edited.
 - **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on
   `main`. Alerts appear in the PR and under the repo's Security tab.
 
@@ -150,7 +157,7 @@ docs-only PRs (see `CLAUDE.md`, D22):
 | `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
 | `design-reviewer` | Code design (D25): the right layer and feature folder, thin endpoints, one job per class, rules in one place, duplication, domain naming, consistency with existing patterns, no needless abstraction |
 
-Their findings are presented to the user, who decides what gets fixed. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
+Their findings are presented to the user in one table. The user decides blockers, majors, and anything that needs a decision or changes the app's behaviour; other minors and nits get the recommended fix (D18). Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
 or database constraints, which are what actually guarantee data integrity.
 
 To run one by hand in Claude Code: ask it to "use the code-reviewer agent on this branch".

@@ -1,0 +1,37 @@
+name: PR title
+
+# Merge commits are titled after the PR, so the title must follow Conventional Commits (D11, D22).
+# "edited" runs it again when the title changes. "synchronize" is needed too: a required check is tied to
+# the PR's latest commit, so every push needs its own result, or the PR waits for the check forever.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    # This name is the status check that the ruleset on main requires.
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # no step here uses git with the token
+
+      - name: Self-test the rule
+        run: ./scripts/check-pr-title.sh --self-test
+
+      # The title goes through an environment variable, never into the script itself, so a title can't
+      # inject shell commands.
+      - name: Check the title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: ./scripts/check-pr-title.sh

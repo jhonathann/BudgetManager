@@ -229,7 +229,9 @@ Budget transfers between categories are planned for after the MVP.
   `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
   branch before its PR (except docs-only PRs, D22);
   results go in the PR's
-  Review section. The user decides which findings get fixed; the rest are noted in the PR with the reason.
+  Review section. The user decides blockers, majors, and any finding that needs a decision or changes the
+  app's behaviour; other minors and nits get the reviewer's recommended fix, reported in the PR (amended
+  2026-12-12). Findings left unfixed are noted in the PR with the reason.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -281,6 +283,8 @@ Budget transfers between categories are planned for after the MVP.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
   release notes get a look first. **Major updates need a recorded decision first.**
+- **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
+  (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
 
 ## D23 — Hosting: Oracle Cloud Always Free · Decided (2026-12-11)
 
