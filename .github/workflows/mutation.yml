@@ -2,7 +2,8 @@ name: Mutation testing
 
 # Stryker.NET plants small bugs ("mutants") in the Domain code and checks that a test fails for
 # each one (D21). Coverage says the code ran; this says the tests would notice it being wrong.
-#   - Pull requests that touch Domain: only the changed code is mutated. Report only, never blocks.
+#   - Pull requests that touch Domain, its tests or the mutation setup: report only, never blocks.
+#     Usually only changed code is mutated; changing the test project's csproj or config mutates it all.
 #   - Weekly on main, and on demand: all Domain code, failing below the break threshold in
 #     tests/BudgetManager.Domain.Tests/stryker-config.json.
 on:
@@ -10,6 +11,12 @@ on:
     paths:
       - "src/BudgetManager.Domain/**"
       - "tests/BudgetManager.Domain.Tests/**"
+      # The mutation setup itself: Stryker's version, this workflow, and the build/test settings.
+      - ".config/dotnet-tools.json"
+      - ".github/workflows/mutation.yml"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "global.json"
   schedule:
     - cron: "0 11 * * 1" # Mondays 11:00 UTC (06:00 in Bogotá)
   workflow_dispatch:

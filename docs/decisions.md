@@ -151,7 +151,8 @@ Budget transfers between categories are planned for after the MVP.
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
 - Two project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity) and
-  `security-performance-reviewer`. Both run on every branch before its PR; results go in the PR's
+  `security-performance-reviewer`. Both run on every branch before its PR (except docs-only PRs, D22);
+  results go in the PR's
   Review section. The user decides which findings get fixed; the rest are noted in the PR with the reason.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
@@ -186,17 +187,24 @@ Budget transfers between categories are planned for after the MVP.
 
 - **Stryker.NET** mutates the Domain project, where the business rules live. Infrastructure is covered by
   the database tests, and mutating EF configuration adds little.
-- Runs on PRs that change Domain code (changed code only, report only), weekly on `main` and on demand
-  (all Domain code, failing below the break threshold in `stryker-config.json`).
+- **On PRs** that change Domain code, its tests, or the mutation setup (tool versions, the workflow, build
+  settings): report only, never blocks. Usually only the changed code is mutated; a change to the test
+  project's non-C# files (its csproj or `stryker-config.json`) makes Stryker mutate all Domain code.
+- **Weekly on `main` and on demand:** all Domain code, failing below the break threshold (80%) in
+  `stryker-config.json`. String-literal mutations (exception messages) are excluded.
 - Surviving mutants are handled like review findings: the user decides which get a test.
 - First baseline: 64.71% (11 of 17 mutants killed in `CarryOver`), despite 100% line and branch coverage.
+  After four boundary tests and excluding message mutations: 100% (15 of 15).
 
 ## D22 — Planning and review rules · Decided (2026-12-11)
 
 - Work is tracked as **GitHub issues**, grouped in one **milestone per roadmap phase**. PRs close their issue.
 - **Small PRs:** one reviewable slice each.
-- **Docs-only PRs** skip the review agents. **Dependabot** patch and minor updates merge once CI is green;
-  majors get a closer look first.
+- **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
+  `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
+- **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
+  `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
+  release notes get a look first. **Major updates need a recorded decision first.**
 
 ---
 

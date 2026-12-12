@@ -15,6 +15,7 @@ Closes #
 
 - **Code and data integrity:**
 - **Security and performance:**
+- **Mutation testing** (Domain changes only): score, and any surviving mutants left with the reason
 
 ## Checklist
 

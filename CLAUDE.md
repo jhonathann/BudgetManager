@@ -20,18 +20,21 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    the ruleset rejects it anyway.
 2. Implement with tests. Run `dotnet format`, `dotnet build` and `./scripts/coverage.sh`; all must pass,
    and coverage must stay at 100% (D19). If Domain code changed, also run mutation testing
-   (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and add tests for surviving mutants.
+   (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
+   (step 3); don't add tests for them before the user decides.
 3. **Review before the PR.** Run the `code-reviewer` and `security-performance-reviewer` agents in
    parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
    location, scenario, recommendation) and wait for their decision before changing anything. Findings
    left unfixed go in the PR with the reason. Surviving mutants are findings too.
-   - **Docs-only PRs** (only `docs/` or Markdown files) skip the review agents.
+   - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
+     Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
 4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template.
    Include the **Review** section with the agents' results, and `Closes #<issue>`.
 5. CI (`build-and-test`) and CodeQL must pass. The user merges with a merge commit.
 
-**Dependabot PRs:** patch and minor updates are merged once CI is green. Major updates (or anything
-that touches .NET's own major version) get a closer look and a recorded decision first.
+**Dependabot PRs** (D22): patch and minor updates are merged once CI is green, except the developer tools
+in `.config/dotnet-tools.json` (they run on developer machines), whose release notes get a look first.
+Major updates need a recorded decision first.
 
 ## Commands
 

@@ -64,6 +64,31 @@ public class CarryOverTests
     }
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public void Allocation_shares_of_exactly_0_and_100_percent_are_accepted(string share)
+    {
+        var value = decimal.Parse(share, CultureInfo.InvariantCulture);
+
+        var balance = CarryOver.CalculateMonth(new CategoryMonthInput(10_000_000m, value, Spent: 0m), carryIn: 0m);
+
+        Assert.Equal(10_000_000m * value, balance.Target);
+    }
+
+    [Fact]
+    public void Income_of_zero_is_accepted()
+    {
+        var balance = CarryOver.CalculateMonth(new CategoryMonthInput(Income: 0m, AllocationShare: 0.10m, Spent: 50_000m), carryIn: 100_000m);
+
+        Assert.Equal(0m, balance.Target);
+        Assert.Equal(50_000m, balance.Remaining);
+    }
+
+    [Fact]
+    public void Project_rejects_a_missing_list_of_months() =>
+        Assert.Throws<ArgumentNullException>(() => CarryOver.Project(openingBalance: 0m, months: null!));
+
+    [Theory]
     [InlineData("-0.01")]
     [InlineData("1.01")]
     public void Allocation_share_outside_0_to_1_is_rejected(string share)
