@@ -23,7 +23,8 @@ updates:
       # Stay on .NET 10 (LTS). Moving to a new major .NET version is a deliberate decision, not a bot PR.
       # One rule per family whose versions follow the .NET major (10.0.x); add a family when you add one
       # (e.g. Microsoft.Maui.*). Not "Microsoft.*": Microsoft.Testing.* and the coverage extension version
-      # on their own, and ignore rules can't make exceptions.
+      # on their own, and ignore rules can't make exceptions. Keep these as update-types rules: they don't
+      # apply to security updates, while a name-only or versions rule would block security fixes too.
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"
