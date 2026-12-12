@@ -9,6 +9,7 @@ data into useful dashboards and, later, insights.
 | [vision.md](vision.md) | Goals, users, scope, and the phased roadmap |
 | [decisions.md](decisions.md) | Decision log: what was decided, why, and what is still open |
 | [architecture.md](architecture.md) | Target stack, components, hosting and security |
+| [stack.md](stack.md) | Inventory: every technology, tool and outside service, with costs, status and where it's configured |
 | [current-system.md](current-system.md) | How the spreadsheet being replaced works, and how each part maps to the app |
 | [data-model.md](data-model.md) | Database tables, relationships, and what is calculated rather than stored |
 | [development.md](development.md) | How to build, test and ship a change: commands, layout, GitHub Flow, CI |
