@@ -74,7 +74,7 @@ public static class AdminCli
         var applied = await services.GetRequiredService<DatabaseMigrations>().ApplyAsync(cancellationToken);
         await output.WriteLineAsync(applied.Count == 0
             ? "The database is up to date."
-            : $"Applied {applied.Count} migration(s): {string.Join(", ", applied)}");
+            : $"The database is up to date. Pending when this run started ({applied.Count}): {string.Join(", ", applied)}");
         return Success;
     }
 }

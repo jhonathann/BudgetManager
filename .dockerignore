@@ -1,28 +1,25 @@
-# Only src/ and the build settings are copied into the image; keep everything else out of the build context.
+# An allowlist: the build context holds only what the Dockerfile needs (the build settings and src/), so a
+# data export or secret dropped anywhere in the repo can't reach an image.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!src/
+
+# Within src/: no build output, and never settings, secrets or data files.
 **/bin/
 **/obj/
-.git/
-.github/
-.claude/
-.vs/
-.vscode/
-tests/
-docs/
-scripts/
-TestResults/
-coverage/
-**/StrykerOutput/
-# Never in an image: development settings and anything that may hold real data or secrets.
-**/appsettings.Development.json
-**/appsettings.Production.json
-*.xlsx
-*.xls
-*.csv
-*.xlsm
-*.xlsb
-*.ods
-*.tsv
-*.numbers
-.env
-.env.*
-*.env
+**/appsettings.*.json
+**/secrets.json
+**/.env
+**/.env.*
+**/*.env
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.csv
+**/*.tsv
+**/*.xls*
+**/*.ods
+**/*.numbers

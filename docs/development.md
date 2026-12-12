@@ -76,15 +76,16 @@ and runs as a non-root user.
 docker build -t budgetmanager:local .                               # for this machine's CPU
 docker build --platform linux/arm64 -t budgetmanager:arm64 .         # for the server (cross-compiled, no emulation)
 
-# Schema migrations are an explicit deploy step (D20), run with the admin tool before the API starts:
-docker run --rm --entrypoint /app/admin/BudgetManager.Admin \
-  -e ConnectionStrings__Budget="..." -e Auth__PairingCodeKey="..." budgetmanager:local migrate
+# Schema migrations are an explicit deploy step (D20), run with the admin tool before the API starts.
+# Settings come from an env file (never -e with real values: they'd land in the shell history).
+docker run --rm --env-file local.env --entrypoint /app/admin/BudgetManager.Admin budgetmanager:local migrate
 ```
 
 In Git Bash, set `MSYS_NO_PATHCONV=1` first, or it rewrites `/app/...` into a Windows path. On a brand-new
 database the first `migrate` logs two "Failed executing DbCommand" errors while EF looks for its history
 table; they're expected. The API needs `ConnectionStrings__Budget`, `Auth__PairingCodeKey`,
-`Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`.
+`Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`; the admin tool needs the first two
+(including for `migrate`). Env files are gitignored (`*.env`). Only images built by CI are published.
 
 ## Repository layout
 

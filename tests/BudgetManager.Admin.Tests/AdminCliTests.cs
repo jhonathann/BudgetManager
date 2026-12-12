@@ -20,7 +20,7 @@ public class AdminCliTests(PostgresFixture postgres)
         var second = await RunAsync(database, "migrate");
 
         Assert.Equal(AdminCli.Success, first.ExitCode);
-        Assert.Matches(@"^Applied \d+ migration\(s\): \d{14}_InitialSchema, ", first.Output);
+        Assert.Matches(@"^The database is up to date\. Pending when this run started \(\d+\): \d{14}_InitialSchema, ", first.Output);
         Assert.Equal((AdminCli.Success, "The database is up to date."), (second.ExitCode, second.Output.TrimEnd()));
         Assert.Empty(first.Error + second.Error);
     }
