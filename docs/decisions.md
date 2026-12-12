@@ -222,10 +222,20 @@ Budget transfers between categories are planned for after the MVP.
 - Alternatives considered (see architecture.md): Google Cloud e2-micro (1 GB, too tight), Hetzner
   (~€6/month, the fallback), a home server (none yet).
 
+## D24 — Domain: jhonathann.com · Decided (2026-12-11)
+
+- **`jhonathann.com`**, registered at **Cloudflare Registrar** (at cost, ~$11.17/year, same price at
+  renewal), with DNS on Cloudflare's Free plan. Auto-renew on; two-factor authentication on the account.
+- A personal domain rather than an app-specific one: the budget app gets subdomains (chosen with the
+  deployment, #15), and future projects can get their own.
+- Keeping the same address matters: installed web apps and device pairings are tied to it, so changing
+  domains means reinstalling and re-pairing every device. If the domain is ever replaced, the old one is
+  kept for a few months so it can't be taken over while old installs still point to it.
+- If a renewal payment fails, the app becomes unreachable by name (the data is unaffected) until the
+  domain is renewed, typically with about a month of grace plus a redemption period.
+
 ---
 
 ## Open
 
-- **O2 — Domain** (#13). Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
-  vs. free subdomain (DuckDNS, mixed reliability reports).
 - **O8 — History import** (#27). Which years of spreadsheet data to import.

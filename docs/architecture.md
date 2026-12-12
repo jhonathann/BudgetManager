@@ -62,8 +62,8 @@ restore rather than a disaster. Hetzner is the fallback.
 ## DNS and domain
 
 - **DNS** maps a name to the server's IP. The DNS service itself is free (e.g. Cloudflare).
-- **The domain name** is rented yearly: about 10 USD/year for a `.com` at an at-cost registrar such
-  as Cloudflare. Free alternative: a subdomain from DuckDNS (mixed reliability reports).
+- **The domain name** is rented yearly. **Decision (D24): `jhonathann.com`** at Cloudflare Registrar
+  (~$11.17/year), DNS on Cloudflare's Free plan. Subdomains for the app and API are chosen with #15.
 - A name is required for HTTPS certificates, and installing a PWA requires HTTPS.
 
 ## Security baseline
