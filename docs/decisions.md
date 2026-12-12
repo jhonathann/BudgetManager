@@ -1,0 +1,144 @@
+# Decision Log
+
+Each entry: the decision, why, and what would make us revisit it.
+Status: **Decided**, **Leaning** (direction agreed, details pending), **Open**.
+
+---
+
+## D1 — Users and budget model · Decided (2026-12-11)
+
+One household, up to 3 members, one shared budget. All income is pooled, budget percentages are
+applied to total income, all expenses come out of the pool. Every movement records its author.
+
+## D2 — Language: C# / .NET · Decided (2026-12-11)
+
+Stay on C#. Alternatives considered:
+
+- **Kotlin Multiplatform** — strongest Android story, but web target less mature and a full language switch.
+- **Rust (Tauri, Dioxus, Leptos)** — speed is irrelevant for this workload (I/O bound), steep learning curve.
+- **Flutter / TypeScript + Capacitor** — viable, but no advantage over C# for this project.
+
+Revisit if MAUI's Android tooling becomes a blocker.
+
+## D3 — Database: PostgreSQL (replacing Azure Cosmos DB) · Decided (2026-12-11)
+
+The data is relational (tree, budgets per category per month, movements, accounts, investment cash
+flows). Postgres gives SQL for reporting, exact `numeric` money, foreign keys, and portability
+(`pg_dump` / `pg_restore` to any host). Cosmos was a learning experiment.
+
+## D4 — Architecture: clients → API → database · Decided (2026-12-11)
+
+Clients never talk to the database and hold no secrets. An ASP.NET Core API owns business rules,
+authentication and persistence. Fixes the prototype's embedded Cosmos key.
+
+## D5 — Clients · Decided (2026-12-11)
+
+- **Android:** .NET MAUI Blazor Hybrid app, needed for the notification listener.
+- **Web + Windows:** Blazor WebAssembly **PWA** (installable from Edge/Chrome; one deployment
+  updates every device).
+- **Shared UI** lives in a Razor Class Library used by both heads.
+
+PWA trade-offs accepted: web push notifications work on Windows through the browser; no deep OS
+integration (tray icon, reading other apps), which a budget app doesn't need.
+
+## D6 — Offline: outbox, not full sync · Decided (2026-12-11)
+
+Clients cache read-only data (category tree, current month) and queue new movements locally
+(SQLite on Android, IndexedDB in the PWA). The queue flushes when online. Each entry carries a
+client-generated ID so retries are idempotent.
+
+## D7 — Automatic capture from bank notifications · Leaning (2026-12-11)
+
+- Android `NotificationListenerService` reads bank-app and SMS notifications (user grants access once).
+- The family uses several Colombian banks; one is the first parser target (list kept in `docs/private/`).
+- **Step 1: record raw notifications** from bank apps to build parsers from real samples.
+- Extraction: one template parser per bank (amount, merchant, account/card).
+- Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
+- Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.
+- Must detect **transfers between own accounts** and **credit-card payments** so they are not counted as expenses.
+- APK distributed directly to family devices (sideload); no Play Store.
+
+## D8 — AI / categorization · Leaning (2026-12-11)
+
+Start with rules + merchant memory. Later, a fast fixed-output text classifier (e.g. ML.NET
+multiclass text classification) trained on confirmed captures. Optional self-hosted LLM (Ollama)
+on the server for cold-start merchants, keeping data off third-party services.
+
+## D9 — Deployment: Docker Compose, host-agnostic · Decided (2026-12-11)
+
+Everything runs as containers (reverse proxy, API, Postgres, backup job, later Ollama) so the stack
+can move between a cloud VM and a home server without changes.
+
+## D10 — Prototype code is not migrated · Decided (2026-12-11)
+
+The current ~1.5k-line prototype (static in-memory dictionaries, events, direct DB writes from the
+client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor UI.
+
+## D11 — Treat it as a real project: GitHub Flow, tests, CI/CD · Leaning (2026-12-11)
+
+- **Branching:** GitHub Flow. `main` is always deployable; work happens on short-lived branches merged
+  through pull requests (squash merge, Conventional Commit titles).
+- **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, linear history.
+- **Tests:** xUnit for domain logic and bank parsers (real notification samples as fixtures),
+  integration tests against real Postgres via Testcontainers, bUnit/Playwright later.
+- **CI (every PR):** build, format check, tests, Docker image build.
+- **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
+  Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
+- **Hygiene:** Dependabot, secret scanning with push protection, CodeQL.
+- **Fresh start:** tag the current code as `v0-prototype`, then replace it with the new solution layout.
+
+---
+
+## D12 — Public repository, no personal data · Decided (2026-12-11)
+
+The repo stays public: rulesets, Actions, CodeQL and secret scanning are free, and it doubles as a
+portfolio project. Real figures, names and account details never go in: spreadsheets, `.csv`
+files and `docs/private/` are gitignored. Bank parsers will name banks in code, which is acceptable.
+Test fixtures use made-up amounts and merchants.
+
+## D13 — Updates reach the family automatically · Leaning (2026-12-11)
+
+- **PWA:** updates itself. The service worker picks up the new version on next launch.
+- **Android (sideloaded APK):** the app checks GitHub Releases for a newer version, downloads the
+  APK and opens Android's installer. Android requires one tap to confirm for apps not installed
+  from a store. A zero-code alternative is the open-source Obtainium app, which watches GitHub
+  Releases.
+- Depends on the release workflow (signed APK per version tag) from D11.
+
+## D14 — Budget model follows the spreadsheet · Decided (2026-12-11)
+
+- **Budget level:** one percentage per top-level category per month, applied to that month's
+  total income. Finer-grained limits may be discussed later.
+- **Income:** recorded as individual entries (member, source, date, amount). An entry counts toward
+  the month it is received in.
+- **Savings:** a contribution is a movement in the savings category. Later it also serves as an
+  investment cash flow. The investments module (accounts, valuations, XIRR) is out of scope until phase 4.
+- **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
+  overspending carries forward as a negative.
+
+## D15 — Authentication: device pairing · Decided (2026-12-11)
+
+- **Bootstrap:** the first admin is created by a one-off command run on the server
+  (e.g. `docker compose exec api … create-invite --admin`), which prints a pairing code. Only someone
+  with SSH access to the server can do this.
+- **Pairing (v1):** the admin issues a one-time pairing code (single use, ~10 min, rate-limited) for a
+  member. The new device exchanges it for a long-lived **device token**: a random secret stored
+  hashed on the server, kept in Android SecureStorage or an HttpOnly cookie in the PWA.
+- **Sessions:** the device token gets short-lived JWT access tokens and rotates on use. Devices stay
+  paired indefinitely. Re-pairing is needed only after revocation, uninstall, or clearing browser data.
+- **Control:** a Devices page lists every paired device per member; any device can be revoked instantly.
+  Optional biometric/PIN app lock.
+- **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
+  notification and approves after checking the code matches on both screens.
+- Google sign-in or passkeys can be added later as other ways to pair.
+
+---
+
+## Open
+
+- **O1 — Hosting provider.** Candidates: Oracle Cloud Always Free (generous but reclamation and
+  account-ban reports), Google Cloud e2-micro (free, 1 GB RAM, tight), Hetzner (~€5.50–6/month,
+  reliable, recent availability issues), home server later. See architecture.md.
+- **O2 — Domain.** Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
+  vs. free subdomain (DuckDNS, mixed reliability reports).
+- **O8 — History import.** Which years of spreadsheet data to import.

@@ -1,0 +1,77 @@
+# Target Architecture
+
+```
+ Android phone                          Browser / Windows
+ ┌──────────────────────────────┐       ┌──────────────────────────────┐
+ │ MAUI Blazor Hybrid app       │       │ Blazor WebAssembly PWA       │
+ │  • shared Razor UI           │       │  • shared Razor UI           │
+ │  • notification listener     │       │  • outbox (IndexedDB)        │
+ │  • outbox (SQLite)           │       └──────────────┬───────────────┘
+ └──────────────┬───────────────┘                      │
+                │            HTTPS (JSON API)          │
+                └──────────────────┬───────────────────┘
+                                   ▼
+ VM (cloud or home) — Docker Compose
+ ┌─────────────────────────────────────────────────────────────────────┐
+ │ Caddy (reverse proxy, automatic HTTPS)                              │
+ │   └─► ASP.NET Core API (+ serves the PWA files)                     │
+ │          ├─► PostgreSQL (internal network only)                     │
+ │          ├─► background jobs (recurring tasks)                      │
+ │          └─► Ollama (optional, later: local AI model)               │
+ │ Backup job: nightly pg_dump → encrypted, stored off the VM          │
+ └─────────────────────────────────────────────────────────────────────┘
+```
+
+## Components and their Django-world equivalents
+
+| Role | Our choice | Django equivalent | Why this one |
+| --- | --- | --- | --- |
+| Reverse proxy + HTTPS | **Caddy** | Nginx + Certbot | Gets and renews certificates automatically; tiny config |
+| App server | **Kestrel** (built into ASP.NET Core) | Gunicorn / Uvicorn | Comes with .NET |
+| Web framework / API | **ASP.NET Core Minimal APIs** | Django + DRF | Same language as the clients; shared DTOs |
+| ORM + migrations | **EF Core** + migrations | Django ORM + `makemigrations` / `migrate` | Standard in .NET |
+| Auth | **ASP.NET Core Identity** or Google OAuth | `django.contrib.auth` / django-allauth | Pending (O3) |
+| Admin panel | none built in | Django admin | Known gap; maybe a small admin page or direct SQL client |
+| Background jobs | **`BackgroundService`**, later **Hangfire** if needed | Celery workers | Start without extra infrastructure |
+| Scheduled jobs | Hangfire recurring jobs / **Quartz.NET** | Celery Beat | Month rollover, recurring bills, backups |
+| Message broker | none (Hangfire can store jobs in Postgres) | Redis / RabbitMQ | One less container |
+| Realtime (optional) | **SignalR** | Django Channels | Live updates between family devices |
+| Frontend | **Blazor** (WASM + Hybrid) | Django templates / HTMX / React | One UI for web and Android |
+| Containers | **Docker Compose** | same | Host-agnostic |
+
+## Data portability
+
+Postgres is standard. Moving hosts = `pg_dump` on the old VM, `pg_restore` on the new one (minutes at
+our size), or move the Docker volume. With our own domain, clients don't notice the move: point the
+DNS record at the new IP.
+
+## Hosting options (researched 2026-12-11; re-check before deciding)
+
+| Option | Cost | Specs | Caveats |
+| --- | --- | --- | --- |
+| Oracle Cloud Always Free (Arm) | Free | Reportedly cut in mid-2026 from 4 OCPU / 24 GB to **2 OCPU / 12 GB** (sources conflict) | Idle instances can be reclaimed (low CPU/network/memory over 7 days, which describes our app); reports of sudden account bans; Bogotá region exists (single availability domain), capacity unknown; home region is fixed at signup |
+| Google Cloud e2-micro | Free | 2 shared vCPU, **1 GB RAM**, US regions only | Tight for API + Postgres; no room for a local AI model |
+| AWS | Credits only | — | Since mid-2025, new accounts get credits for up to 6 months, not a permanent free VM |
+| Hetzner Cloud | ~€5.50–6/month | 2 vCPU / 4 GB (CX23 / CAX11) | Prices raised June 2026; reports of limited availability for new customers (late 2026) |
+| Home server | Hardware + power | Whatever you own | Your uptime and backups; expose with Cloudflare Tunnel (free, needs a domain on Cloudflare DNS) or keep private with Tailscale |
+
+**Current leaning:** start on a free VM, with **nightly off-site backups** from day one, so losing a
+free VM is a short restore rather than a disaster. Keep a paid VM or the home server as fallback.
+
+## DNS and domain
+
+- **DNS** maps a name to the server's IP. The DNS service itself is free (e.g. Cloudflare).
+- **The domain name** is rented yearly: about 10 USD/year for a `.com` at an at-cost registrar such
+  as Cloudflare. Free alternative: a subdomain from DuckDNS (mixed reliability reports).
+- A name is required for HTTPS certificates, and installing a PWA requires HTTPS.
+
+## Security baseline
+
+1. HTTPS everywhere (Caddy, Let's Encrypt).
+2. Firewall: only 80/443 public. SSH key-only, ideally reachable only over Tailscale.
+3. Postgres only on the internal Docker network.
+4. Real authentication, every endpoint authorized, only the 3 family accounts allowed.
+5. Secrets only on the server (env file), never in client builds.
+6. Automatic OS security updates; images rebuilt periodically.
+7. Encrypted nightly backups stored off the VM, with a tested restore.
+8. Retire the prototype's Cosmos DB account (or rotate its key): old builds embed it.

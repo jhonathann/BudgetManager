@@ -6,6 +6,14 @@
 #appsettings.json
 appsettings.json
 
+# Personal finance data exports (never commit)
+*.xlsx
+*.xls
+*.csv
+
+# Private planning notes (personal financial details)
+docs/private/
+
 # dotenv files
 .env
 

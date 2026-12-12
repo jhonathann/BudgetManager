@@ -1,0 +1,26 @@
+# BudgetManager — Project Docs
+
+Planning and decision records for the rebuild of BudgetManager. The goal: replace the family's
+Google Sheets budget with an app that makes day-to-day expense logging effortless and turns the
+data into useful dashboards and, later, insights.
+
+| Doc | What it covers |
+| --- | --- |
+| [vision.md](vision.md) | Goals, users, scope, and the phased roadmap |
+| [decisions.md](decisions.md) | Decision log: what was decided, why, and what is still open |
+| [architecture.md](architecture.md) | Target stack, components, hosting and security |
+| [current-system.md](current-system.md) | How the spreadsheet being replaced works, and how each part maps to the app |
+
+## Status (2026-12-11)
+
+- The code in this repo (MAUI Blazor Hybrid + Azure Cosmos DB) is a **prototype**. It will be
+  rebuilt on the target stack; its domain ideas (category tree, soft deletes, carry-over) carry over.
+- Planning phase: stack decided, hosting and data model still being refined.
+
+## Conventions
+
+- Domain terms keep the family's vocabulary: **Category → Concept → Rubro** (three-level tree),
+  **Movement** (a single expense or income entry).
+- This repo is public. Never commit real financial data or personal details: `*.xlsx`, `*.csv` and
+  `docs/private/` are gitignored. Test fixtures use made-up values.
+- The prototype is preserved at tag `v0-prototype`.
