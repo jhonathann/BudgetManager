@@ -116,6 +116,22 @@ Test fixtures use made-up amounts and merchants.
 - **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
   overspending carries forward as a negative.
 
+## D15 — Authentication: device pairing · Decided (2026-12-11)
+
+- **Bootstrap:** the first admin is created by a one-off command run on the server
+  (e.g. `docker compose exec api … create-invite --admin`), which prints a pairing code. Only someone
+  with SSH access to the server can do this.
+- **Pairing (v1):** the admin issues a one-time pairing code (single use, ~10 min, rate-limited) for a
+  member. The new device exchanges it for a long-lived **device token**: a random secret stored
+  hashed on the server, kept in Android SecureStorage or an HttpOnly cookie in the PWA.
+- **Sessions:** the device token gets short-lived JWT access tokens and rotates on use. Devices stay
+  paired indefinitely. Re-pairing is needed only after revocation, uninstall, or clearing browser data.
+- **Control:** a Devices page lists every paired device per member; any device can be revoked instantly.
+  Optional biometric/PIN app lock.
+- **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
+  notification and approves after checking the code matches on both screens.
+- Google sign-in or passkeys can be added later as other ways to pair.
+
 ---
 
 ## Open
@@ -125,9 +141,4 @@ Test fixtures use made-up amounts and merchants.
   reliable, recent availability issues), home server later. See architecture.md.
 - **O2 — Domain.** Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
   vs. free subdomain (DuckDNS, mixed reliability reports).
-- **O3 — Authentication.** Leaning: **device pairing**. The admin issues a one-time, short-lived
-  pairing code per member and device; the device exchanges it for a long-lived, revocable device token
-  (stored in Android SecureStorage, or an HttpOnly cookie in the PWA) and gets short-lived JWT access
-  tokens with it. Optional biometric/PIN app lock. Alternatives: Google sign-in (needs a Google Cloud
-  OAuth client), Identity accounts with passwords or passkeys.
 - **O8 — History import.** Which years of spreadsheet data to import.
