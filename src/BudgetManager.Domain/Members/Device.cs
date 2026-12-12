@@ -11,6 +11,9 @@ public class Device
 
     public required string Name { get; set; }
 
+    /// <summary>The pairing code this device was paired with (audit trail: who issued it, from which device).</summary>
+    public Guid? PairingCodeId { get; set; }
+
     public DevicePlatform Platform { get; set; }
 
     /// <summary>SHA-256 of the current device token. The token itself is never stored.</summary>

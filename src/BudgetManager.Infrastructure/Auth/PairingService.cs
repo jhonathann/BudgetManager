@@ -39,7 +39,11 @@ public sealed class PairingService
     /// Creates a code for an active member. Saves immediately; when called inside the caller's
     /// transaction, it becomes part of it.
     /// </summary>
-    public async Task<IssuedPairingCode> IssueAsync(Guid memberId, Guid? createdBy, CancellationToken cancellationToken)
+    public Task<IssuedPairingCode> IssueAsync(Guid memberId, Guid? createdBy, CancellationToken cancellationToken) =>
+        IssueAsync(memberId, createdBy, createdByDeviceId: null, cancellationToken);
+
+    /// <summary>Creates a code, also recording which admin device issued it (audit trail).</summary>
+    public async Task<IssuedPairingCode> IssueAsync(Guid memberId, Guid? createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken)
     {
         var now = _time.GetUtcNow();
         var expiresAt = now + PairingCodes.Lifetime;
@@ -51,6 +55,7 @@ public sealed class PairingService
             {
                 MemberId = memberId,
                 CreatedBy = createdBy,
+                CreatedByDeviceId = createdByDeviceId,
                 CodeHash = _hasher.Hash(code),
                 ExpiresAt = expiresAt,
                 CreatedAt = now,
@@ -99,24 +104,34 @@ public sealed class PairingService
         // One statement finds and claims the code, so there is no gap between "is it unused?" and "use
         // it". A concurrent redeem of the same code waits on the row lock, then sees used_at already set
         // and claims nothing. (Interpolated values are sent as parameters, not pasted into the SQL.)
-        var claimedFor = await _db.Database.SqlQuery<Guid>($"""
+        var claimed = (await _db.Database.SqlQuery<ClaimedCode>($"""
             UPDATE pairing_codes SET used_at = {now}
             WHERE code_hash = {hash} AND used_at IS NULL AND expires_at > {now}
               AND EXISTS (SELECT 1 FROM members
                           WHERE members.id = pairing_codes.member_id AND members.deactivated_at IS NULL)
-            RETURNING member_id AS "Value"
-            """).ToListAsync(cancellationToken);
-        if (claimedFor.Count == 0)
+            RETURNING id, member_id
+            """).ToListAsync(cancellationToken)).SingleOrDefault();
+        if (claimed is null)
         {
             return null;
         }
 
-        var memberId = claimedFor[0];
+        var memberId = claimed.MemberId;
+
+        // Hold the member (shared lock) until the device is saved: a concurrent deactivation then waits for this
+        // pairing and revokes the new device too, or, if it got there first, this pairing sees it and stops.
+        var stillActive = await _db.Database.SqlQuery<int>(
+            $"SELECT 1 AS \"Value\" FROM members WHERE id = {memberId} AND deactivated_at IS NULL FOR SHARE").ToListAsync(cancellationToken);
+        if (stillActive.Count == 0)
+        {
+            return null;
+        }
 
         var token = DeviceTokens.Generate();
         var device = new Device
         {
             MemberId = memberId,
+            PairingCodeId = claimed.Id,
             Name = deviceName.Trim(),
             Platform = platform,
             TokenHash = DeviceTokens.Hash(token),
@@ -129,6 +144,14 @@ public sealed class PairingService
         await transaction.CommitAsync(cancellationToken);
 
         return new PairedDevice(device.Id, memberId, token);
+    }
+
+    /// <summary>The code row claimed by a redeem (columns are snake_case, like every table).</summary>
+    internal sealed class ClaimedCode
+    {
+        public Guid Id { get; set; }
+
+        public Guid MemberId { get; set; }
     }
 
     internal static bool IsCodeCollision(DbUpdateException error) =>

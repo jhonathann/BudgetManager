@@ -52,6 +52,7 @@ public class PairingServiceTests(PostgresFixture postgres)
         Assert.Equal("Phone", device.Name);
         Assert.Equal(DevicePlatform.Android, device.Platform);
         Assert.Equal(DeviceTokens.Hash(paired.DeviceToken), device.TokenHash);
+        Assert.Equal((await db.PairingCodes.SingleAsync(p => p.MemberId == member.Id, Ct)).Id, device.PairingCodeId); // audit link
         Assert.Equal(_time.GetUtcNow(), device.TokenRotatedAt);
         Assert.Equal(_time.GetUtcNow(), (await db.PairingCodes.SingleAsync(p => p.MemberId == member.Id, Ct)).UsedAt);
     }

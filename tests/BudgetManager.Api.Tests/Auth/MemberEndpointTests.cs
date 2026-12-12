@@ -14,20 +14,36 @@ public class MemberEndpointTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Only_admins_manage_members()
+    [Theory]
+    [InlineData("GET", "/members")]
+    [InlineData("POST", "/members")]
+    [InlineData("POST", "/members/{member}/pairing-codes")]
+    [InlineData("POST", "/members/{member}/deactivate")]
+    [InlineData("POST", "/devices/{device}/revoke")]
+    public async Task Only_admins_manage_members(string method, string route)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var anonymous = factory.CreateClient();
         using var member = await SignedInAsync(factory, MemberRole.Member);
+        var path = route.Replace("{member}", member.MemberId.ToString(), StringComparison.Ordinal)
+                        .Replace("{device}", member.DeviceId.ToString(), StringComparison.Ordinal);
 
-        using var noToken = await anonymous.GetAsync(Uri("/members"), Ct);
-        using var notAdmin = await member.Client.GetAsync(Uri("/members"), Ct);
-        using var notAdminRevoke = await member.Client.PostAsync(Uri($"/devices/{member.DeviceId}/revoke"), null, Ct);
+        using var noToken = await SendAsync(anonymous, method, path);
+        using var notAdmin = await SendAsync(member.Client, method, path);
 
         Assert.Equal(HttpStatusCode.Unauthorized, noToken.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, notAdminRevoke.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_admin_cannot_revoke_the_device_they_are_using()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        using var response = await admin.Client.PostAsync(Uri($"/devices/{admin.DeviceId}/revoke"), null, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
@@ -59,6 +75,8 @@ public class MemberEndpointTests(PostgresFixture postgres)
         Assert.Equal("no-store", created.Headers.CacheControl?.ToString());
         Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
         Assert.Equal(code.MemberId, (await paired.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(Ct))!.MemberId);
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+        Assert.Equal(admin.DeviceId, members!.Single(m => m.Id == code.MemberId).Devices.Single().PairedByDeviceId);
     }
 
     [Theory]
@@ -154,6 +172,11 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     private static Uri Uri(string path) => new(path, UriKind.Relative);
+
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
+        method == "GET"
+            ? client.GetAsync(Uri(path), Ct)
+            : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), Ct);
 
     /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
     private async Task<SignedIn> SignedInAsync(ApiFactory factory, MemberRole role)

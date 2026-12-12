@@ -212,8 +212,8 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await Administration(db).BootstrapAdminAsync("Ana", Ct);
         var admin = await db.Members.SingleAsync(Ct);
 
-        var added = await Administration(db).AddMemberAsync("Luis", admin.Id, Ct);
-        var another = await Administration(db).IssueCodeForMemberAsync(added.MemberId, admin.Id, Ct);
+        var added = await Administration(db).AddMemberAsync("Luis", admin.Id, null, Ct);
+        var another = await Administration(db).IssueCodeForMemberAsync(added.MemberId, admin.Id, null, Ct);
 
         Assert.Equal(added.MemberId, another.MemberId);
         Assert.Equal(2, await db.PairingCodes.CountAsync(p => p.MemberId == added.MemberId && p.CreatedBy == admin.Id, Ct));
@@ -226,8 +226,8 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         await db.Members.Where(m => m.Id == luis.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Now), Ct);
 
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForMemberAsync(Guid.CreateVersion7(), luis.MemberId, Ct));
-        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForMemberAsync(luis.MemberId, luis.MemberId, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForMemberAsync(Guid.CreateVersion7(), luis.MemberId, null, Ct));
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForMemberAsync(luis.MemberId, luis.MemberId, null, Ct));
         Assert.Contains("deactivated", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -258,7 +258,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         var phone = await PairAsync(db, luis.Code, "Phone");
 
-        await Administration(db).RevokeDeviceAsync(phone, Ct);
+        await Administration(db).RevokeDeviceAsync(phone, null, Ct);
 
         var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
         Assert.Equal((Now, RevocationReason.Admin), (device.RevokedAt, device.RevokedReason));
@@ -273,7 +273,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var earlier = Now.AddDays(-1);
         await db.Devices.Where(d => d.Id == phone).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, earlier).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
 
-        await Administration(db).RevokeDeviceAsync(phone, Ct);
+        await Administration(db).RevokeDeviceAsync(phone, null, Ct);
 
         var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
         Assert.Equal((earlier, RevocationReason.TokenReuse), (device.RevokedAt, device.RevokedReason));
@@ -284,7 +284,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     {
         await using var db = await FreshDatabaseAsync();
 
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).RevokeDeviceAsync(Guid.CreateVersion7(), Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).RevokeDeviceAsync(Guid.CreateVersion7(), null, Ct));
     }
 
     [Fact]
@@ -299,7 +299,8 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await db.Devices.Where(d => d.Id == laptop).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Now.AddDays(-1)).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
 
         await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct);
-        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct); // again: nothing changes
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct); // again, later: nothing changes
 
         Assert.Equal(Now, (await db.Members.AsNoTracking().SingleAsync(m => m.Id == luis.MemberId, Ct)).DeactivatedAt);
         var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Id, Ct);
@@ -318,6 +319,118 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(admin.Id, admin.Id, Ct));
         Assert.Contains("yourself", refusal.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).DeactivateMemberAsync(Guid.CreateVersion7(), admin.Id, Ct));
+    }
+
+    [Fact]
+    public async Task If_revoking_the_devices_fails_the_member_stays_active()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var admin = await db.Members.SingleAsync(Ct);
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        await PairAsync(db, luis.Code, "Phone");
+        var options = new DbContextOptionsBuilder<BudgetDbContext>();
+        BudgetDatabase.Configure(options, db.Database.GetConnectionString()!);
+        options.AddInterceptors(new FailDeviceRevocation());
+        await using var failing = new BudgetDbContext(options.Options);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Administration(failing).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct));
+
+        Assert.Null((await db.Members.AsNoTracking().SingleAsync(m => m.Id == luis.MemberId, Ct)).DeactivatedAt);
+    }
+
+    [Fact]
+    public async Task An_admin_cannot_revoke_the_device_they_are_using()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).RevokeDeviceAsync(phone, phone, Ct));
+
+        Assert.Contains("you're using", refusal.Message, StringComparison.Ordinal);
+        Assert.Null((await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct)).RevokedAt);
+    }
+
+    [Fact]
+    public async Task Devices_show_which_admin_device_issued_their_code()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var bootstrap = await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var adminPhone = await PairAsync(db, bootstrap.Code, "Admin phone");
+        var luis = await Administration(db).AddMemberAsync("Luis", bootstrap.MemberId, adminPhone, Ct);
+        var luisPhone = await PairAsync(db, luis.Code, "Phone");
+        var older = new Device { MemberId = luis.MemberId, Name = "Paired before the audit links", TokenHash = [7, 7], TokenRotatedAt = _time.GetUtcNow() };
+        db.Devices.Add(older);
+        await db.SaveChangesAsync(Ct);
+
+        var members = await Administration(db).ListMembersAsync(Ct);
+
+        Assert.Null(members.Single(m => m.Id == bootstrap.MemberId).Devices.Single().PairedByDeviceId); // server tool
+        Assert.Equal(adminPhone, members.Single(m => m.Id == luis.MemberId).Devices.Single(d => d.Id == luisPhone).PairedByDeviceId);
+        var luisDevices = await Administration(db).ListDevicesAsync(luis.MemberId, Ct);
+        Assert.Equal(adminPhone, luisDevices.Single(d => d.Id == luisPhone).PairedByDeviceId);
+        Assert.Null(luisDevices.Single(d => d.Id == older.Id).PairedByDeviceId);
+        Assert.NotNull((await db.Devices.AsNoTracking().SingleAsync(d => d.Id == luisPhone, Ct)).PairingCodeId);
+    }
+
+    [Fact]
+    public async Task A_pairing_waiting_on_a_deactivation_stops_and_leaves_the_code_unused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {luis.MemberId}", Ct);
+
+        await using var pairingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var redeem = new PairingService(pairingDb, TestSettings.Hasher, _time).RedeemAsync(luis.Code, "Phone", DevicePlatform.Android, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Null(await redeem);
+        Assert.False(await db.Devices.AnyAsync(d => d.MemberId == luis.MemberId, Ct));
+        Assert.Null((await db.PairingCodes.AsNoTracking().SingleAsync(p => p.MemberId == luis.MemberId, Ct)).UsedAt);
+    }
+
+    [Fact]
+    public async Task A_deactivation_waiting_on_a_pairing_also_revokes_the_new_device()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var admin = await db.Members.SingleAsync(Ct);
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+
+        // A pairing in progress: it holds the member (shared lock) and has inserted its device, not yet committed.
+        var newDevice = Guid.CreateVersion7();
+        await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT 1 FROM members WHERE id = {luis.MemberId} FOR SHARE", Ct);
+        await other.Database.ExecuteSqlAsync($"INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at) VALUES ({newDevice}, {luis.MemberId}, 'Phone', 'android', {new byte[] { 8, 8 }}, now())", Ct);
+
+        await using var deactivationDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var deactivate = Administration(deactivationDb).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE members", Ct);
+        await otherTransaction.CommitAsync(Ct);
+        await deactivate;
+
+        var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == newDevice, Ct);
+        Assert.Equal(RevocationReason.Admin, device.RevokedReason);
+    }
+
+    /// <summary>Makes revoking a member's devices fail, after the member was already marked deactivated.</summary>
+    private sealed class FailDeviceRevocation : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("UPDATE devices", StringComparison.Ordinal)
+                ? throw new InvalidOperationException("Simulated failure while revoking the devices.")
+                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
     }
 
     private async Task<Guid> PairAsync(BudgetDbContext db, string code, string deviceName) =>

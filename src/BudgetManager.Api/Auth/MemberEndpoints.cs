@@ -19,7 +19,8 @@ public sealed record DeviceResponse(
     DateTimeOffset? LastSeenAt,
     DateTimeOffset? RevokedAt,
     string? RevokedReason,
-    DateTimeOffset? RepeatedSignInAt);
+    DateTimeOffset? RepeatedSignInAt,
+    Guid? PairedByDeviceId);
 
 /// <summary>A family member and their devices.</summary>
 public sealed record MemberResponse(Guid Id, string DisplayName, string Role, DateTimeOffset? DeactivatedAt, IReadOnlyList<DeviceResponse> Devices);
@@ -62,7 +63,7 @@ public static class MemberEndpoints
         return Results.Ok(response);
     }
 
-    private static Task<IResult> AddMemberAsync(AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, HttpContext http, CancellationToken cancellationToken)
+    private static Task<IResult> AddMemberAsync(AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
     {
         var name = request.DisplayName?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MemberAdministration.MaxNameLength)
@@ -73,23 +74,35 @@ public static class MemberEndpoints
             }));
         }
 
-        return RunAsync(async () => CodeResult(http, await members.AddMemberAsync(name, MemberId(user), cancellationToken), StatusCodes.Status201Created));
+        return RunAsync(async () =>
+        {
+            var issued = await members.AddMemberAsync(name, MemberId(user), DeviceId(user), cancellationToken);
+            audit.MemberAdded(MemberId(user), DeviceId(user), issued.MemberId);
+            return CodeResult(http, issued, StatusCodes.Status201Created);
+        });
     }
 
-    private static Task<IResult> IssueCodeAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, HttpContext http, CancellationToken cancellationToken) =>
-        RunAsync(async () => CodeResult(http, await members.IssueCodeForMemberAsync(memberId, MemberId(user), cancellationToken), StatusCodes.Status200OK));
+    private static Task<IResult> IssueCodeAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken) =>
+        RunAsync(async () =>
+        {
+            var issued = await members.IssueCodeForMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
+            audit.PairingCodeIssued(MemberId(user), DeviceId(user), memberId);
+            return CodeResult(http, issued, StatusCodes.Status200OK);
+        });
 
-    private static Task<IResult> DeactivateAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken) =>
+    private static Task<IResult> DeactivateAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             await members.DeactivateMemberAsync(memberId, MemberId(user), cancellationToken);
+            audit.MemberDeactivated(MemberId(user), DeviceId(user), memberId);
             return Results.NoContent();
         });
 
-    private static Task<IResult> RevokeAsync(Guid deviceId, MemberAdministration members, CancellationToken cancellationToken) =>
+    private static Task<IResult> RevokeAsync(Guid deviceId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            await members.RevokeDeviceAsync(deviceId, cancellationToken);
+            await members.RevokeDeviceAsync(deviceId, DeviceId(user), cancellationToken);
+            audit.DeviceRevoked(MemberId(user), DeviceId(user), deviceId);
             return Results.NoContent();
         });
 
@@ -117,11 +130,13 @@ public static class MemberEndpoints
     }
 
     private static DeviceResponse Response(DeviceOverview d) =>
-        new(d.Id, d.Name, Snake(d.Platform), d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason is { } reason ? Snake(reason) : null, d.RepeatedSignInAt);
+        new(d.Id, d.Name, Snake(d.Platform), d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason is { } reason ? Snake(reason) : null, d.RepeatedSignInAt, d.PairedByDeviceId);
 
     private static string Snake<TEnum>(TEnum value)
         where TEnum : struct, Enum => EnumColumns.ToSnakeCase(value.ToString());
 
     // The access token was validated (and its device and member checked) before any of these run.
     private static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);
+
+    private static Guid DeviceId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.DeviceIdClaim)!.Value);
 }
