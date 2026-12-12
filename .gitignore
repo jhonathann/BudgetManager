@@ -3,8 +3,8 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
-#appsettings.json
-appsettings.json
+# Legacy prototype config with the Cosmos DB key (root only). New secrets go in env vars / user-secrets.
+/appsettings.json
 
 # Personal finance data exports (never commit)
 *.xlsx

@@ -77,8 +77,8 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
 ## D11 — Treat it as a real project: GitHub Flow, tests, CI/CD · Leaning (2026-12-11)
 
 - **Branching:** GitHub Flow. `main` is always deployable; work happens on short-lived branches merged
-  through pull requests (squash merge, Conventional Commit titles).
-- **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, linear history.
+  through pull requests, merged with a merge commit titled after the PR (Conventional Commit titles).
+- **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, merge commits only.
 - **Tests:** xUnit for domain logic and bank parsers (real notification samples as fixtures),
   integration tests against real Postgres via Testcontainers, bUnit/Playwright later.
 - **CI (every PR):** build, format check, tests, Docker image build.
@@ -131,6 +131,14 @@ Test fixtures use made-up amounts and merchants.
 - **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
   notification and approves after checking the code matches on both screens.
 - Google sign-in or passkeys can be added later as other ways to pair.
+
+## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
+
+- Target **.NET 10** (LTS, supported until November 2028), not .NET 11 (released November 2026, short-term support).
+  Dependabot ignores major-version bumps of .NET packages. Upgrading .NET is a deliberate decision.
+- Tests: **xUnit v3** on **Microsoft.Testing.Platform** (`dotnet test` opts in via `global.json`),
+  with TRX reports and code coverage from the Microsoft.Testing extensions.
+- Every warning fails the build (`TreatWarningsAsErrors`), with the recommended .NET analyzers on.
 
 ---
 
