@@ -29,17 +29,19 @@ public static class AdminCli
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        if (args is ["migrate"])
+        // One line per command; anything else gets the usage text.
+        return args switch
         {
-            return await MigrateAsync(services, output, cancellationToken);
-        }
+            ["migrate"] => await MigrateAsync(services, output, cancellationToken),
+            [("bootstrap-admin" or "add-member" or "pair-device") and var command, var name] =>
+                await IssueCodeAsync(command, name, services, output, error, cancellationToken),
+            _ => await UsageAsync(error),
+        };
+    }
 
-        if (args is not [var command, var name] || command is not ("bootstrap-admin" or "add-member" or "pair-device"))
-        {
-            await error.WriteLineAsync(Usage);
-            return UsageError;
-        }
-
+    private static async Task<int> IssueCodeAsync(
+        string command, string name, IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
         var administration = services.GetRequiredService<MemberAdministration>();
         try
         {
@@ -59,6 +61,12 @@ public static class AdminCli
             await error.WriteLineAsync(refusal.Message);
             return Refused;
         }
+    }
+
+    private static async Task<int> UsageAsync(TextWriter error)
+    {
+        await error.WriteLineAsync(Usage);
+        return UsageError;
     }
 
     private static async Task<int> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken cancellationToken)

@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# The API and the admin tool in one image (D26):
-#   API (default):  the container's entrypoint, on port 8080
-#   admin tool:     docker compose run --rm --entrypoint /app/admin/BudgetManager.Admin api migrate
+# The API and the admin tool in one image (D26): the API is the entrypoint (port 8080), and the admin tool is
+# /app/admin/BudgetManager.Admin (how to run it: docs/development.md, "Container image").
 #
 # Built for the server's CPU (Arm64 on Oracle) from any machine: the SDK runs natively and cross-compiles
 # with -a $TARGETARCH, so no CPU emulation is needed.
