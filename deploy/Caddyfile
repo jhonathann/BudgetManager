@@ -1,9 +1,10 @@
-# Production (D26). BUDGET_SITE is only set for local tests; on the server the address is the real one.
-{$BUDGET_SITE:budget.jhonathann.com} {
+# Production (D26).
+budget.jhonathann.com {
 	encode zstd gzip
 
-	# Readiness checks the database: for the server itself, not the internet (D20).
-	respond /health/ready 404
+	# Readiness checks the database: for the server itself, never the internet (D20). The wildcard also
+	# catches /health/ready/ and anything after it, which the API's routing would still answer.
+	respond /health/ready* 404
 
 	# Caddy replaces any X-Forwarded-For a client sends with the client's real address, which the API
 	# trusts from this proxy only (D26).

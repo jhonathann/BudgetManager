@@ -39,6 +39,18 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
+      # The server's files (deploy/) can't be tested by deploying them, so they're checked here: the scripts
+      # by ShellCheck, the Compose file by Compose (with empty stand-ins for the server's secret files), the
+      # Caddyfile by the pinned Caddy itself. Dependabot's updates to them merge on a green CI (D22).
+      - name: Check the scripts and the server's configuration
+        run: |
+          shellcheck scripts/*.sh deploy/deploy-budget deploy/initdb/*.sh
+          sudo mkdir -p /etc/budget && sudo touch /etc/budget/db.env /etc/budget/api.env /etc/budget/migrate.env
+          BUDGET_IMAGE_DIGEST="sha256:$(printf '0%.0s' {1..64})" docker compose -f deploy/compose.yaml config --quiet
+          caddy_image=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' deploy/compose.yaml)
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate
         run: NO_BUILD=1 ./scripts/coverage.sh
@@ -72,17 +84,3 @@ jobs:
 
       - name: Build the arm64 image
         run: docker build --platform linux/arm64 --tag budgetmanager:ci .
-
-  # The bash scripts (CI helpers and the server's deploy script) checked by ShellCheck, which is on the runner.
-  shellcheck:
-    name: shellcheck
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Check the scripts
-        run: shellcheck scripts/*.sh deploy/deploy-budget

@@ -4,18 +4,21 @@ How the production server is set up and run (D23, D24, D26). The steps are in or
 VM to a running app. Backups (D27, #16) and automatic deploys (#15, part 3) are added to this guide in
 their own PRs.
 
-```
+```text
  phones/browsers ──HTTPS──► Caddy (80/443) ──► API (8080, not published) ──► PostgreSQL
-                            network "edge" 172.30.0.0/24       network "data" (internal: no internet)
+                  network "public"   network "edge" (internal)      network "data" (internal)
 ```
 
-- `/opt/budget/compose.yaml` and `/opt/budget/Caddyfile` are copies of [`deploy/`](../deploy). They
-  change only when you copy them over (step 6). A deploy changes nothing but the image that runs.
-- `/etc/budget/app.env` and `/etc/budget/db.env` hold the secrets: root-owned, mode 0600, never in git.
+- `/opt/budget/` holds copies of [`deploy/`](../deploy): `compose.yaml`, `Caddyfile` and `initdb/`. They
+  change only when you copy them over (step 6a). A deploy changes nothing but the image that runs.
+- `/etc/budget/` holds the secrets (`db.env`, `api.env`, `migrate.env`): root-owned, mode 0600, never in git.
 - `/usr/local/sbin/deploy-budget` deploys an image by digest. It's the only thing the `deploy` user (and
   GitHub) can run.
+- Only Caddy can reach the internet. The API and PostgreSQL have no route out, and the API connects to the
+  database with a role that can read and write rows but not change the schema (D26).
 
-Never paste a secret into a chat, an issue or a commit. Values like `<this>` in commands are placeholders.
+Never paste a secret into a chat, an issue or a commit. `docker compose config` and `docker inspect`
+print the secrets; don't share their output. Values like `<this>` in commands are placeholders.
 
 ## 1. Before you start
 
@@ -23,7 +26,8 @@ Never paste a secret into a chat, an issue or a commit. Values like `<this>` in 
   Ubuntu 24.04. Note its public IP.
 - **DNS:** in Cloudflare, an `A` record `budget` → the VM's public IP, **DNS only** (grey cloud, D26). No
   `AAAA` record (D26).
-- **On your PC:** the SSH key you gave Oracle when creating the VM.
+- **On your PC:** the SSH key you gave Oracle when creating the VM, and Git Bash (or PowerShell 7) for the
+  commands in step 7.
 
 ## 2. Open the ports in Oracle's network
 
@@ -37,25 +41,27 @@ In the Oracle console, open the VM's subnet → **Security List** → **Add Ingr
 | UDP | 443 | HTTP/3 (optional, faster on phones) |
 
 Port 22 (SSH) is already open. Nothing else is needed: the API and the database are never published.
+Don't edit the VM's own firewall (`iptables`, `netfilter-persistent`): Docker manages the rules for its
+published ports, and reloading the saved rules would drop Docker's until it restarts.
 
 ## 3. First login, time zone and automatic updates
 
 ```sh
 ssh ubuntu@<vm-ip>
-sudo apt update && sudo apt full-upgrade -y
 sudo timedatectl set-timezone America/Bogota
+echo '$nrconf{restart} = "a";' | sudo tee /etc/needrestart/conf.d/50-budget.conf > /dev/null
+sudo apt update && sudo apt full-upgrade -y
 sudo apt install -y unattended-upgrades
 ```
 
-Have security updates install themselves, restart the services they touch (including SSH), and reboot at
-4 a.m. when the kernel needs it:
+Security updates install themselves, restart the services they touch (including SSH), and reboot at 4 a.m.
+when the kernel needs it. Step 5 adds Docker's own updates.
 
 ```sh
 sudo tee /etc/apt/apt.conf.d/52budget-upgrades > /dev/null <<'EOF'
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "04:00";
 EOF
-echo '$nrconf{restart} = "a";' | sudo tee /etc/needrestart/conf.d/50-budget.conf > /dev/null
 sudo dpkg-reconfigure -f noninteractive unattended-upgrades
 ```
 
@@ -64,7 +70,7 @@ The containers come back on their own after a reboot (`restart: unless-stopped`)
 ## 4. Lock down SSH
 
 Port 22 stays open to the internet, because deploys come over SSH (D26). So it accepts keys only, and
-only two users:
+only two users. The `deploy` user can run nothing but the deploy script, whatever its key says:
 
 ```sh
 sudo tee /etc/ssh/sshd_config.d/10-budget.conf > /dev/null <<'EOF'
@@ -76,7 +82,9 @@ AllowUsers ubuntu deploy
 MaxAuthTries 3
 
 Match User deploy
+    ForceCommand sudo /usr/local/sbin/deploy-budget
     AllowTcpForwarding no
+    AllowAgentForwarding no
     X11Forwarding no
     PermitTTY no
 EOF
@@ -96,64 +104,100 @@ sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyring
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
   | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo docker run --rm hello-world
+```
+
+Container logs are rotated (so they can't fill the disk), and the containers keep running while Docker
+itself restarts for an update:
+
+```sh
+sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
+{
+  "log-driver": "local",
+  "log-opts": { "max-size": "10m", "max-file": "5" },
+  "live-restore": true
+}
+EOF
+sudo systemctl restart docker && sudo docker run --rm hello-world
+```
+
+Docker's updates install themselves too: they include the parts that keep containers apart (`runc`,
+`containerd`), whose security fixes matter most here (D26). `apt-cache policy docker-ce` shows the
+origin and label used below:
+
+```sh
+sudo tee /etc/apt/apt.conf.d/53budget-docker-upgrades > /dev/null <<'EOF'
+Unattended-Upgrade::Origins-Pattern { "origin=Docker,label=Docker CE"; };
+EOF
+sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i "docker" | head -5
 ```
 
 Don't add anyone to the `docker` group: it's the same as root (D26). Use `sudo docker`.
 
-## 6. The app's files
+## 6a. The app's files
 
 Copy the deploy files from the repository. Use a commit SHA, not `main`, so you know exactly what you
-installed. Do the same later, whenever `deploy/` changes.
+installed. Do this again whenever `deploy/` changes (see "Everyday operations").
 
 ```sh
 sha=<commit sha from GitHub>
 base=https://raw.githubusercontent.com/jhonathann/BudgetManager/$sha/deploy
-sudo mkdir -p /opt/budget
+sudo mkdir -p /opt/budget/initdb
 sudo curl -fsSLo /opt/budget/compose.yaml "$base/compose.yaml"
 sudo curl -fsSLo /opt/budget/Caddyfile "$base/Caddyfile"
+sudo curl -fsSLo /opt/budget/initdb/10-roles.sh "$base/initdb/10-roles.sh"
 sudo curl -fsSLo /usr/local/sbin/deploy-budget "$base/deploy-budget"
-sudo chown root:root /usr/local/sbin/deploy-budget && sudo chmod 0755 /usr/local/sbin/deploy-budget
+sudo chmod 0755 /opt/budget/initdb/10-roles.sh /usr/local/sbin/deploy-budget
+echo "$sha" | sudo tee /opt/budget/deploy-files.sha > /dev/null
 ```
 
-Read what you downloaded (`less /usr/local/sbin/deploy-budget`) before you go on: it will run as root.
+Read what you downloaded (`less /usr/local/sbin/deploy-budget`) before you go on: it runs as root.
+`deploy-files.sha` records which commit the server's files come from. Compare it with the latest change to
+`deploy/` on GitHub to see whether the server is behind.
 
-Now the secrets. These commands generate them on the server, so they never leave it:
+## 6b. The secrets (once)
+
+These commands generate the secrets on the server, so they never leave it. Run them **once**: generating
+new ones later doesn't change the database's passwords and would break the app (see "Changing a secret").
 
 ```sh
 sudo install -d -m 0700 /etc/budget
-password=$(openssl rand -hex 24)
-sudo install -m 0600 /dev/null /etc/budget/db.env
-sudo install -m 0600 /dev/null /etc/budget/app.env
-echo "POSTGRES_PASSWORD=$password" | sudo tee /etc/budget/db.env > /dev/null
-sudo tee /etc/budget/app.env > /dev/null <<EOF
-ConnectionStrings__Budget=Host=db;Database=budget;Username=budget;Password=$password
-Auth__PairingCodeKey=$(openssl rand -base64 32)
+superuser=$(openssl rand -hex 24); owner=$(openssl rand -hex 24); app=$(openssl rand -hex 24)
+pairing_key=$(openssl rand -base64 32)
+for f in db api migrate; do sudo install -m 0600 /dev/null /etc/budget/$f.env; done
+sudo tee /etc/budget/db.env > /dev/null <<EOF
+POSTGRES_PASSWORD=$superuser
+BUDGET_OWNER_PASSWORD=$owner
+BUDGET_APP_PASSWORD=$app
+EOF
+sudo tee /etc/budget/api.env > /dev/null <<EOF
+ConnectionStrings__Budget=Host=db;Database=budget;Username=budget_app;Password=$app
+Auth__PairingCodeKey=$pairing_key
 Auth__AccessTokenKey=$(openssl rand -base64 32)
 EOF
-unset password
+sudo tee /etc/budget/migrate.env > /dev/null <<EOF
+ConnectionStrings__Budget=Host=db;Database=budget;Username=budget_owner;Password=$owner
+Auth__PairingCodeKey=$pairing_key
+EOF
+unset superuser owner app pairing_key
 ```
 
-[`deploy/app.env.example`](../deploy/app.env.example) and [`deploy/db.env.example`](../deploy/db.env.example)
-show the format.
-
-**Changing a key later has effects.** A new `Auth__AccessTokenKey` signs everyone out for up to 15 minutes
-(they sign in again on their own). A new `Auth__PairingCodeKey` only invalidates unused pairing codes.
-Changing the database password means updating both files and running `docker compose up -d`.
+The database creates its two roles from these passwords on its first start (`initdb/10-roles.sh`): the
+schema owner, used by `migrate` and the admin commands, and `budget_app`, used by the API (D26). The admin
+tool needs the same pairing-code key as the API, or the codes it prints won't work.
 
 ## 7. The deploy user
 
-GitHub will deploy as `deploy` (#15, part 3). That user can't log in or open a shell. Its key can only run
-`deploy-budget`, which accepts nothing but an image digest (D26).
+GitHub will deploy as `deploy` (#15, part 3). That user can't log in or open a shell, and whatever it
+sends, the server only runs `deploy-budget`, which accepts nothing but an image digest (D26).
 
-On your PC, create a key just for deploys:
+On your PC (Git Bash), create a key just for deploys, outside the repository:
 
 ```sh
-ssh-keygen -t ed25519 -f budget-deploy -C "budget deploys from GitHub" -N ""
+ssh-keygen -t ed25519 -f ~/.ssh/budget-deploy -C "budget deploys from GitHub" -N ""
 ```
 
-`budget-deploy.pub` goes on the server. `budget-deploy`, the private key, goes into GitHub in part 3; keep
-it out of the repository and delete it from your PC afterwards.
+`budget-deploy.pub` goes on the server. `budget-deploy`, the private key, goes into GitHub in part 3; never
+commit it, and delete it from your PC afterwards. (In Windows PowerShell 5.1, write `-N '""'`.)
 
 On the server:
 
@@ -174,27 +218,29 @@ sudo chmod 0440 /etc/sudoers.d/deploy-budget && sudo visudo -c
 Check from your PC: it must refuse anything but a digest.
 
 ```sh
-ssh -i budget-deploy deploy@<vm-ip> 'ls /'   # → Usage: deploy-budget sha256:<64 hex digits>
+ssh -i ~/.ssh/budget-deploy deploy@<vm-ip> 'ls /'   # → Usage: deploy-budget sha256:<64 hex digits>
 ```
 
 ## 8. First deploy and the first admin
 
-Deploys come from GitHub once part 3 is in place: every merge to `main` publishes an image and runs
-`deploy-budget` with its digest. Until then, or to deploy a specific image by hand:
+Deploys come from GitHub once part 3 is in place: every merge to `main` publishes the image
+(`ghcr.io/jhonathann/budgetmanager`, a public package, D26) and runs `deploy-budget` with its digest. No
+image is published before that. Once one is, you can also deploy a specific one by hand:
 
 ```sh
-sudo deploy-budget sha256:<digest of ghcr.io/jhonathann/budgetmanager>
+sudo deploy-budget sha256:<digest>
 ```
 
-It pulls the image, runs the migrations, starts everything, and checks `https://budget.jhonathann.com/health`.
-The first deploy also gets the HTTPS certificate, which takes a few seconds.
+It pulls the image, runs the migrations, starts everything and checks `https://budget.jhonathann.com/health`.
+The first deploy also gets the HTTPS certificate, which takes a few seconds. If anything fails, it prints
+why and the version that was running keeps running.
 
 Then create the first admin and pair your phone (D15). The command prints a pairing code valid for
 10 minutes:
 
 ```sh
 cd /opt/budget
-sudo docker compose run --rm --entrypoint /app/admin/BudgetManager.Admin api bootstrap-admin "<your name>"
+sudo docker compose run --rm migrate bootstrap-admin "<your name>"
 ```
 
 `add-member "<name>"` and `pair-device "<name>"` work the same way.
@@ -206,23 +252,47 @@ All from `/opt/budget`:
 | Task | Command |
 | --- | --- |
 | What's running | `sudo docker compose ps` |
-| API logs | `sudo docker compose logs --tail 100 -f api` |
+| Logs | `sudo docker compose logs --tail 100 -f api` (or `caddy`, `db`) |
 | Deploy history | `journalctl -t deploy-budget` |
-| Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.previous)` |
-| Restart everything | `sudo docker compose up -d` |
-| New `deploy/` files | step 6 again with the new SHA, then `sudo docker compose up -d` |
+| Roll back to the version before | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.previous)` |
+| Restart everything | `sudo docker compose restart` |
+| New `deploy/` files | Step 6a with the new SHA, then `sudo docker compose up -d` and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
 
-**Rolling back after a migration:** `migrate` refuses to run an image older than the database's schema
-(exit code 4, D26), so the deploy stops and the newer version keeps running. Fix forward instead, or
-restore a backup taken before the migration (#16).
+A rollback is an ordinary deploy, so rolling back twice returns to the newer version. If the newer
+version changed the database, the rollback stops at `migrate` (exit code 4, see Troubleshooting) and the
+newer version keeps running: fix forward, or restore a backup taken before the migration (#16).
+
+### Changing a secret
+
+- **`Auth__AccessTokenKey`** (in `api.env`): everyone is signed out for up to 15 minutes, then signs in
+  again on their own.
+- **`Auth__PairingCodeKey`** (in both `api.env` and `migrate.env`, the same value): unused pairing codes
+  stop working.
+- **A database password:** the database keeps its passwords; the env files only tell it the first time.
+  Change it in the database first, then in the files. For the API's role:
+
+  ```sh
+  sudo docker compose exec db psql -U postgres -d budget    # then type: \password budget_app
+  sudoedit /etc/budget/api.env /etc/budget/db.env           # the new password in both
+  sudo docker compose up -d --force-recreate api
+  ```
+
+  Same for `budget_owner` (`migrate.env` and `db.env`; nothing to restart).
+
+After editing `api.env`, `sudo docker compose up -d --force-recreate api` applies it.
 
 ## Troubleshooting
 
 - **The site doesn't load.** Check the DNS record (`nslookup budget.jhonathann.com`), the Security List
   (step 2) and `sudo docker compose logs caddy`. Caddy logs why a certificate failed, usually DNS not
   pointing here yet, or port 80 closed.
-- **`deploy-budget` stops at migrate.** `sudo docker compose logs migrate` shows the one-line reason. Exit
-  code 3 is a database problem (is `db` healthy? same password in both env files?). Exit code 4 is an image
-  older than the database.
+- **`deploy-budget` stops at migrate.** Its output shows the one-line reason, and the running version
+  keeps serving.
+  - **Exit code 3:** a database problem. Is `db` healthy (`sudo docker compose ps`)? Do the passwords in
+    `migrate.env` and `db.env` match?
+  - **Exit code 4:** the database is ahead of the image being deployed, typically after a rollback past a
+    migration. Deploy that newer version (or a newer one) instead.
+- **The health check fails after a deploy.** The new version is running but unhealthy; the output prints
+  the rollback command. `sudo docker compose logs api` shows why.
 - **The API refuses to start** with a message about `ReverseProxy:Network`, a key or the connection string:
-  `compose.yaml` or `/etc/budget/app.env` is incomplete. The message names the setting.
+  `compose.yaml` or `/etc/budget/api.env` is incomplete. The message names the setting.

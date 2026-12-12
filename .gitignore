@@ -24,6 +24,9 @@ docs/private/
 !.env.example
 # Production config is never committed; it comes from the server's environment.
 appsettings.Production.json
+# The deploy SSH key (docs/deployment.md), in case it's created inside the repo by mistake.
+budget-deploy
+budget-deploy.pub
 
 # User-specific files
 *.rsuser

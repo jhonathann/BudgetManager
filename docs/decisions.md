@@ -285,7 +285,8 @@ Budget transfers between categories are planned for after the MVP.
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
-  release notes get a look first. **Major updates need a recorded decision first.**
+  release notes get a look first. **Major updates need a recorded decision first.** A merged update to the
+  server's files (`deploy/`) still has to be copied to the server (D26).
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
 
@@ -382,9 +383,10 @@ Budget transfers between categories are planned for after the MVP.
   manager) and runs as a non-root user; the image is cross-compiled for the server's Arm CPU. Base images
   are pinned by digest, and Dependabot proposes each .NET 10 patch as a PR, so runtime security fixes are
   reviewed and deployed like any change. CI builds the image on every PR.
-- **Migrations run as a deploy step before the API starts:** `BudgetManager.Admin migrate` (D20), not an EF
+- **Migrations run as a deploy step, before anything running is replaced** (so a failure leaves the current
+  version serving): `BudgetManager.Admin migrate` (D20), not an EF
   migration bundle. It uses the same configuration and code path as everything else, runs in the test
-  suite, and needs no separate per-CPU build. It needs the same settings as the API. It stops the deploy
+  suite, and needs no separate per-CPU build. It needs the connection string and the pairing-code key. It stops the deploy
   with exit code 3 on a database error, and 4 if the database is ahead of the image (after a rollback, the
   older API would run against a schema it doesn't match).
 - **Client addresses:** the API trusts `X-Forwarded-For` from Caddy's network only, one hop
@@ -409,6 +411,14 @@ Budget transfers between categories are planned for after the MVP.
     restart sshd.
 - **Secrets** live only on the server, in env files owned by root (mode 0600, `/etc/budget`) that Compose
   reads; never in the repo or an image.
+- **Containers are locked down:** the API and the admin tool run as the app's user whatever the image says,
+  read-only, with no capabilities. Caddy and PostgreSQL drop what they don't need. Only Caddy can reach
+  the internet; the API and the database have no route out. Container logs are rotated, and Docker's own
+  packages update themselves with the OS (they're the boundary between a container and the host).
+- **Two limited database roles:** `budget_owner` owns the schema and is used only by `migrate` and the
+  admin commands; `budget_app` (the API) reads and writes rows but can't change the schema. The superuser
+  is for setup only. A bad image or a SQL bug in the API can't alter the database's structure or run
+  commands in its container.
 - **The Compose file and Caddyfile are fixed on the server** (copies of `deploy/`, installed by the admin
   from a known commit, docs/deployment.md). A deploy only chooses the image digest. If they came with each
   deploy, anyone who could publish an image could change them (for example, mount the host's disk) and
