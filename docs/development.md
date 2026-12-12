@@ -45,13 +45,13 @@ More projects (EF Core infrastructure, shared UI, web PWA, Android app) are adde
 3. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
 4. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub)
 5. CI runs: formatting check, build, tests. The PR can't merge until it's green.
-6. **Squash and merge**. The PR title becomes the commit message on `main`, and the branch is deleted.
+6. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
 
 ## Rules on `main`
 
 - Changes only through pull requests; direct pushes are rejected.
 - The `build-and-test` check must pass.
-- No force-pushes, no deleting `main`, linear history (squash merges only).
+- No force-pushes, no deleting `main`, merge commits only (squash and rebase are disabled).
 
 ## Automation
 

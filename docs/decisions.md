@@ -77,8 +77,8 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
 ## D11 — Treat it as a real project: GitHub Flow, tests, CI/CD · Leaning (2026-12-11)
 
 - **Branching:** GitHub Flow. `main` is always deployable; work happens on short-lived branches merged
-  through pull requests (squash merge, Conventional Commit titles).
-- **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, linear history.
+  through pull requests, merged with a merge commit titled after the PR (Conventional Commit titles).
+- **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, merge commits only.
 - **Tests:** xUnit for domain logic and bank parsers (real notification samples as fixtures),
   integration tests against real Postgres via Testcontainers, bUnit/Playwright later.
 - **CI (every PR):** build, format check, tests, Docker image build.
