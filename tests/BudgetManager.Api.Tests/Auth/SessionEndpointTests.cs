@@ -16,8 +16,8 @@ namespace BudgetManager.Api.Tests.Auth;
 
 public class SessionEndpointTests(PostgresFixture postgres)
 {
-    private static readonly Uri Token = new("/auth/token", UriKind.Relative);
-    private static readonly Uri Me = new("/me", UriKind.Relative);
+    private static readonly Uri Token = new("/api/auth/token", UriKind.Relative);
+    private static readonly Uri Me = new("/api/me", UriKind.Relative);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

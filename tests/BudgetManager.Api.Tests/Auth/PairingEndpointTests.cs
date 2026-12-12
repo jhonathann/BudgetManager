@@ -12,7 +12,7 @@ namespace BudgetManager.Api.Tests.Auth;
 
 public class PairingEndpointTests(PostgresFixture postgres)
 {
-    private static readonly Uri Redeem = new("/pairing/redeem", UriKind.Relative);
+    private static readonly Uri Redeem = new("/api/pairing/redeem", UriKind.Relative);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

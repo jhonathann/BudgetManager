@@ -137,6 +137,18 @@ public class ArchitectureTests(PostgresFixture postgres)
         Assert.Empty(problems);
     }
 
+    [Fact]
+    public async Task Every_endpoint_but_the_health_checks_is_under_api()
+    {
+        // Every other path belongs to the web app (D28), so an endpoint outside /api would shadow one of its pages.
+        string[] outside = ["/health", "/health/ready"];
+        var patterns = (await EndpointsAsync()).OfType<RouteEndpoint>().Select(e => e.RoutePattern.RawText!).ToList();
+
+        Assert.Contains("/api/auth/token", patterns);
+        Assert.All(patterns.Where(p => !outside.Contains(p)),
+            p => Assert.StartsWith("/api/", p, StringComparison.Ordinal));
+    }
+
     private static Assembly Layer(string name) => new[] { Domain, Contracts, Infrastructure, Api }.Single(a => a.GetName().Name == name);
 
     private async Task<IReadOnlyList<Endpoint>> EndpointsAsync()

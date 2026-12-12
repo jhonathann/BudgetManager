@@ -37,9 +37,11 @@ app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }
 // Readiness: checks the database. For the deployment's internal checks; not exposed through Caddy.
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 
-// Every endpoint requires a signed-in device unless it calls AllowAnonymous() (D15).
-app.MapPairingEndpoints();
-app.MapSessionEndpoints();
-app.MapMemberEndpoints();
+// The API lives under /api; every other path will belong to the web app (D28). Every endpoint requires a
+// signed-in device unless it calls AllowAnonymous() (D15).
+var api = app.MapGroup("/api");
+api.MapPairingEndpoints();
+api.MapSessionEndpoints();
+api.MapMemberEndpoints();
 
 app.Run();

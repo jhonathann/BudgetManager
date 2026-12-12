@@ -32,7 +32,7 @@ public static class RateLimiting
 
     /// <summary>The total cap for pairing endpoints, whatever the client address. Other endpoints are not limited here.</summary>
     internal static PartitionedRateLimiter<HttpContext> CreateGlobalLimiter() =>
-        PartitionedRateLimiter.Create<HttpContext, string>(http => http.Request.Path.StartsWithSegments("/pairing")
+        PartitionedRateLimiter.Create<HttpContext, string>(http => http.Request.Path.StartsWithSegments("/api/pairing")
             ? RateLimitPartition.GetFixedWindowLimiter("pairing", _ => PerMinute(PairingAttemptsPerMinuteInTotal))
             : RateLimitPartition.GetNoLimiter("other"));
 

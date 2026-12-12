@@ -34,7 +34,7 @@ public class RateLimitingTests
             .Select(i =>
             {
                 var http = From($"198.51.100.{i % 250}");
-                http.Request.Path = "/pairing/redeem";
+                http.Request.Path = "/api/pairing/redeem";
                 using var lease = limiter.AttemptAcquire(http);
                 return lease.IsAcquired;
             })

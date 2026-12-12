@@ -36,14 +36,14 @@ The API needs at least one paired device before anything else works (D15). Local
 ```sh
 dotnet run --project src/BudgetManager.Admin -- bootstrap-admin "Your name"   # prints a code like K7QM-2XPF
 dotnet run --project src/BudgetManager.Api                                    # then redeem the code:
-curl -X POST http://localhost:5117/pairing/redeem -H "Content-Type: application/json" \
+curl -X POST http://localhost:5117/api/pairing/redeem -H "Content-Type: application/json" \
      -d '{"code":"K7QM-2XPF","deviceName":"My laptop","platform":"web"}'
 ```
 
 The response contains a `deviceToken`. Exchange it for an access token, then call protected endpoints:
 
 ```sh
-curl -X POST http://localhost:5117/auth/token -H "Content-Type: application/json" -d '{"deviceToken":"<deviceToken>"}'
+curl -X POST http://localhost:5117/api/auth/token -H "Content-Type: application/json" -d '{"deviceToken":"<deviceToken>"}'
 curl http://localhost:5117/me -H "Authorization: Bearer <accessToken>"
 ```
 
