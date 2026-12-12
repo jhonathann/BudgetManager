@@ -1,0 +1,28 @@
+# Only src/ and the build settings are copied into the image; keep everything else out of the build context.
+**/bin/
+**/obj/
+.git/
+.github/
+.claude/
+.vs/
+.vscode/
+tests/
+docs/
+scripts/
+TestResults/
+coverage/
+**/StrykerOutput/
+# Never in an image: development settings and anything that may hold real data or secrets.
+**/appsettings.Development.json
+**/appsettings.Production.json
+*.xlsx
+*.xls
+*.csv
+*.xlsm
+*.xlsb
+*.ods
+*.tsv
+*.numbers
+.env
+.env.*
+*.env

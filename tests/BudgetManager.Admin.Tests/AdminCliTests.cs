@@ -12,6 +12,20 @@ public class AdminCliTests(PostgresFixture postgres)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Migrate_brings_a_new_database_up_to_date_and_then_has_nothing_to_do()
+    {
+        var database = new Npgsql.NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"new_{Guid.NewGuid():N}" }.ConnectionString;
+
+        var first = await RunAsync(database, "migrate");
+        var second = await RunAsync(database, "migrate");
+
+        Assert.Equal(AdminCli.Success, first.ExitCode);
+        Assert.Matches(@"^Applied \d+ migration\(s\): \d{14}_InitialSchema, ", first.Output);
+        Assert.Equal((AdminCli.Success, "The database is up to date."), (second.ExitCode, second.Output.TrimEnd()));
+        Assert.Empty(first.Error + second.Error);
+    }
+
+    [Fact]
     public async Task Bootstrap_admin_prints_a_pairing_code()
     {
         var (exitCode, output, error) = await RunAsync(await postgres.CreateDatabaseAsync(), "bootstrap-admin", "Ana");
@@ -64,6 +78,7 @@ public class AdminCliTests(PostgresFixture postgres)
     [InlineData("bootstrap-admin")]
     [InlineData("delete-everything", "Ana")]
     [InlineData("add-member", "Ana", "extra")]
+    [InlineData("migrate", "now")]
     public async Task Wrong_usage_prints_help(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(postgres.ConnectionString, args);

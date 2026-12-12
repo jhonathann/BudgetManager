@@ -1,4 +1,5 @@
 using BudgetManager.Infrastructure.Auth;
+using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Admin;
@@ -11,9 +12,10 @@ public static class AdminCli
     public const int UsageError = 2;
 
     public const string Usage = """
-        Usage: BudgetManager.Admin <command> "<member name>"
+        Usage: BudgetManager.Admin <command> ["<member name>"]
 
         Commands:
+          migrate                    Bring the database schema up to date (a deploy step, before the API starts).
           bootstrap-admin "<name>"   Create the first admin and print a pairing code for their device.
           add-member "<name>"        Create a family member and print a pairing code for their device.
           pair-device "<name>"       Print a new pairing code for an existing member (e.g. a second device).
@@ -26,6 +28,11 @@ public static class AdminCli
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+
+        if (args is ["migrate"])
+        {
+            return await MigrateAsync(services, output, cancellationToken);
+        }
 
         if (args is not [var command, var name] || command is not ("bootstrap-admin" or "add-member" or "pair-device"))
         {
@@ -52,5 +59,14 @@ public static class AdminCli
             await error.WriteLineAsync(refusal.Message);
             return Refused;
         }
+    }
+
+    private static async Task<int> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken cancellationToken)
+    {
+        var applied = await services.GetRequiredService<DatabaseMigrations>().ApplyAsync(cancellationToken);
+        await output.WriteLineAsync(applied.Count == 0
+            ? "The database is up to date."
+            : $"Applied {applied.Count} migration(s): {string.Join(", ", applied)}");
+        return Success;
     }
 }

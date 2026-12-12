@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace BudgetManager.Infrastructure.Persistence;
 
@@ -11,9 +12,17 @@ public static class BudgetDatabase
         ArgumentNullException.ThrowIfNull(options);
 
         options
-            .UseNpgsql(connectionString)
+            .UseNpgsql(WithoutGss(connectionString))
             .UseSnakeCaseNamingConvention();
     }
+
+    /// <summary>
+    /// GSS (Kerberos) encryption is never used here: the database is reached with a password over the internal
+    /// network. Without this, Npgsql looks for the Kerberos library on every connection, and the production
+    /// image (which doesn't have it) logs an error each time.
+    /// </summary>
+    internal static string WithoutGss(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString;
 
     public static DbContextOptions<BudgetDbContext> CreateOptions(string connectionString)
     {

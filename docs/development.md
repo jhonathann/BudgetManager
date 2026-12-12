@@ -66,6 +66,26 @@ access token key) are for local use only and never published; production reads `
 Tests don't use this database: they start their own throwaway PostgreSQL with Testcontainers, so Docker
 must be running for `dotnet test`.
 
+## Container image
+
+The `Dockerfile` builds one image with the API and the admin tool (D26). The API is the entrypoint
+(port 8080). The admin tool is at `/app/admin/BudgetManager.Admin`. The runtime is chiseled (no shell)
+and runs as a non-root user.
+
+```sh
+docker build -t budgetmanager:local .                               # for this machine's CPU
+docker build --platform linux/arm64 -t budgetmanager:arm64 .         # for the server (cross-compiled, no emulation)
+
+# Schema migrations are an explicit deploy step (D20), run with the admin tool before the API starts:
+docker run --rm --entrypoint /app/admin/BudgetManager.Admin \
+  -e ConnectionStrings__Budget="..." -e Auth__PairingCodeKey="..." budgetmanager:local migrate
+```
+
+In Git Bash, set `MSYS_NO_PATHCONV=1` first, or it rewrites `/app/...` into a Windows path. On a brand-new
+database the first `migrate` logs two "Failed executing DbCommand" errors while EF looks for its history
+table; they're expected. The API needs `ConnectionStrings__Budget`, `Auth__PairingCodeKey`,
+`Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`.
+
 ## Repository layout
 
 ```
@@ -82,6 +102,7 @@ tests/
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
   BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
 docs/                     vision, decisions, architecture
+Dockerfile                the production image: API + admin tool (see "Container image")
 ```
 
 More projects (shared UI, web PWA, Android app) are added when the roadmap reaches them.
