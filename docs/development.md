@@ -86,6 +86,8 @@ database the first `migrate` logs two "Failed executing DbCommand" errors while 
 table; they're expected. The API needs `ConnectionStrings__Budget`, `Auth__PairingCodeKey`,
 `Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`; the admin tool needs the first two
 (including for `migrate`). Env files are gitignored (`*.env`). Only images built by CI are published.
+`migrate` exits with 3 on a database error and 4 if the database is ahead of the image (after a rollback):
+the deploy stops before the API starts. The base images are pinned by digest; Dependabot proposes updates.
 
 ## Repository layout
 

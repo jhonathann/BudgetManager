@@ -3,8 +3,11 @@
 #
 # Built for the server's CPU (Arm64 on Oracle) from any machine: the SDK runs natively and cross-compiles
 # with -a $TARGETARCH, so no CPU emulation is needed.
+#
+# Base images are pinned by digest (the same build every time). Dependabot proposes each .NET 10 patch as a
+# PR (.github/dependabot.yml, docker), so runtime security fixes are reviewed and deployed like any change.
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG TARGETARCH
 WORKDIR /src
 
@@ -24,7 +27,7 @@ RUN dotnet publish src/BudgetManager.Api -c Release -a $TARGETARCH --no-restore 
  && dotnet publish src/BudgetManager.Admin -c Release -a $TARGETARCH --no-restore -o /out/admin
 
 # Chiseled: the .NET runtime and nothing else (no shell, no package manager), running as a non-root user.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0
 WORKDIR /app/api
 COPY --from=build /out/api /app/api
 COPY --from=build /out/admin /app/admin

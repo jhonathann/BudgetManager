@@ -57,3 +57,18 @@ jobs:
             TestResults
             coverage
           retention-days: 14
+
+  # Builds the production image for the server's CPU (D26) so a broken Dockerfile shows up in the PR, not at
+  # deploy time. Nothing is pushed; publishing happens in the deploy workflow.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the arm64 image
+        run: docker build --platform linux/arm64 --tag budgetmanager:ci .

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,8 @@ public static class AdminCli
     public const int Success = 0;
     public const int Refused = 1;
     public const int UsageError = 2;
+    public const int DatabaseError = 3;
+    public const int DatabaseAhead = 4;
 
     public const string Usage = """
         Usage: BudgetManager.Admin <command> ["<member name>"]
@@ -21,6 +24,9 @@ public static class AdminCli
           pair-device "<name>"       Print a new pairing code for an existing member (e.g. a second device).
 
         Each code works once and expires after 10 minutes.
+
+        Exit codes: 0 done, 1 refused, 2 usage, 3 database error (unreachable, wrong password, ...),
+        4 the database is ahead of this version (migrate after a rollback: deploy the newer version).
         """;
 
     public static async Task<int> RunAsync(string[] args, IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
@@ -29,14 +35,24 @@ public static class AdminCli
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        // One line per command; anything else gets the usage text.
-        return args switch
+        try
         {
-            ["migrate"] => await MigrateAsync(services, output, cancellationToken),
-            [("bootstrap-admin" or "add-member" or "pair-device") and var command, var name] =>
-                await IssueCodeAsync(command, name, services, output, error, cancellationToken),
-            _ => await UsageAsync(error),
-        };
+            // One line per command; anything else gets the usage text.
+            return args switch
+            {
+                ["migrate"] => await MigrateAsync(services, output, error, cancellationToken),
+                [("bootstrap-admin" or "add-member" or "pair-device") and var command, var name] =>
+                    await IssueCodeAsync(command, name, services, output, error, cancellationToken),
+                _ => await UsageAsync(error),
+            };
+        }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException)
+        {
+            // One clear line for the operator instead of a stack trace. Database messages name the host and
+            // user, never the password.
+            await error.WriteLineAsync($"Database error: {exception.Message}");
+            return DatabaseError;
+        }
     }
 
     private static async Task<int> IssueCodeAsync(
@@ -69,12 +85,20 @@ public static class AdminCli
         return UsageError;
     }
 
-    private static async Task<int> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken cancellationToken)
+    private static async Task<int> MigrateAsync(IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
-        var applied = await services.GetRequiredService<DatabaseMigrations>().ApplyAsync(cancellationToken);
-        await output.WriteLineAsync(applied.Count == 0
+        var result = await services.GetRequiredService<DatabaseMigrations>().ApplyAsync(cancellationToken);
+        if (result.Unknown.Count > 0)
+        {
+            await error.WriteLineAsync(
+                $"The database has migrations this version doesn't know ({string.Join(", ", result.Unknown)}): a newer " +
+                "version migrated it. Nothing was changed. Deploy that version or a newer one instead.");
+            return DatabaseAhead;
+        }
+
+        await output.WriteLineAsync(result.Pending.Count == 0
             ? "The database is up to date."
-            : $"The database is up to date. Pending when this run started ({applied.Count}): {string.Join(", ", applied)}");
+            : $"The database is up to date. Pending when this run started ({result.Pending.Count}): {string.Join(", ", result.Pending)}");
         return Success;
     }
 }
