@@ -1,0 +1,24 @@
+# Local development database: `docker compose up -d`.
+# Deployment gets its own configuration later (phase 0); this file is for development only.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: budgetmanager
+      POSTGRES_USER: budget
+      # Local-only development password. Production credentials come from the server's environment.
+      POSTGRES_PASSWORD: budget_dev
+    ports:
+      # Only reachable from this machine, on port 5433 (5432 is often taken by other projects).
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18+ images keep their data under /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budgetmanager"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

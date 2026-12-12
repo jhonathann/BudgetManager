@@ -167,6 +167,21 @@ Budget transfers between categories are planned for after the MVP.
 - Revisit (with a recorded decision) if a threshold starts forcing low-value tests, e.g. compiler-generated
   branches.
 
+## D20 — Database implementation · Decided (2026-12-11)
+
+- **PostgreSQL 18** (`postgres:18-alpine`) for local development (Docker Compose, port 5433) and tests.
+- **EF Core 10 + Npgsql**, snake_case names via EFCore.NamingConventions. Entities live in Domain;
+  table configuration and migrations live in Infrastructure.
+- **Migrations are applied explicitly** (`dotnet ef database update`, later a deploy step), never
+  automatically at API startup.
+- **Tests run against a real PostgreSQL** started by Testcontainers (one container per test project,
+  each test in a rolled-back transaction). They also verify that migrations match the model.
+- The API refuses to start without a connection string.
+- **Health endpoints:** `/health` (liveness) is public and never touches the database. `/health/ready`
+  (readiness) runs `SELECT 1` with a 3-second timeout and is for the deployment's internal checks only;
+  the reverse proxy doesn't expose it.
+- Every timestamp is saved as UTC (a converter handles other offsets).
+
 ---
 
 ## Open

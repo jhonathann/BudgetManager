@@ -27,6 +27,14 @@ dotnet_style_qualification_for_field = false:suggestion
 dotnet_style_qualification_for_property = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
 
+# Constants: PascalCase (listed first, so it wins over the private-field rule below)
+dotnet_naming_rule.constants_pascal.symbols = constant_fields
+dotnet_naming_rule.constants_pascal.style = pascal
+dotnet_naming_rule.constants_pascal.severity = warning
+dotnet_naming_symbols.constant_fields.applicable_kinds = field
+dotnet_naming_symbols.constant_fields.required_modifiers = const
+dotnet_naming_style.pascal.capitalization = pascal_case
+
 # Private fields: _camelCase
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_underscore.style = underscore_camel
@@ -39,3 +47,7 @@ dotnet_naming_style.underscore_camel.capitalization = camel_case
 [tests/**.cs]
 # Test names read as sentences: Overspending_carries_forward_as_negative
 dotnet_diagnostic.CA1707.severity = none
+
+[src/**/Migrations/*.cs]
+# Written by `dotnet ef migrations add`: treated as generated code (no analyzers, no formatting).
+generated_code = true

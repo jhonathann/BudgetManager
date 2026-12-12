@@ -15,7 +15,8 @@ data into useful dashboards and, later, insights.
 
 ## Status (2026-12-11)
 
-- Phase 0 (foundations) in progress: solution skeleton, tests and CI are in place.
+- Phase 0 (foundations) in progress: solution skeleton, CI with a 100% coverage gate, review agents,
+  and the database (schema, first migration, tests against real PostgreSQL) are in place.
 - The earlier MAUI + Cosmos DB prototype is preserved at tag `v0-prototype`. Its domain ideas
   (category tree, soft deletes, carry-over) carry over into the rebuild.
 

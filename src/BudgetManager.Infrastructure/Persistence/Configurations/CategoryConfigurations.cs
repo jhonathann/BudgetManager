@@ -1,0 +1,42 @@
+using BudgetManager.Domain.Categories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BudgetManager.Infrastructure.Persistence.Configurations;
+
+// Names are unique among active (not archived) rows only, so an archived name can be reused (D17).
+internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
+{
+    public void Configure(EntityTypeBuilder<Category> entity)
+    {
+        entity.ToTable("categories");
+        entity.Property(c => c.Id).ValueGeneratedNever();
+        entity.Property(c => c.OpeningBalance).HasPrecision(14, 2).HasDefaultValue(0m);
+        entity.HasIndex(c => c.Name).IsUnique().HasFilter("archived_at IS NULL");
+        entity.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
+
+internal sealed class ConceptConfiguration : IEntityTypeConfiguration<Concept>
+{
+    public void Configure(EntityTypeBuilder<Concept> entity)
+    {
+        entity.ToTable("concepts");
+        entity.Property(c => c.Id).ValueGeneratedNever();
+        entity.HasOne(c => c.Category).WithMany(c => c.Concepts).HasForeignKey(c => c.CategoryId);
+        entity.HasIndex(c => new { c.CategoryId, c.Name }).IsUnique().HasFilter("archived_at IS NULL");
+        entity.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
+
+internal sealed class RubroConfiguration : IEntityTypeConfiguration<Rubro>
+{
+    public void Configure(EntityTypeBuilder<Rubro> entity)
+    {
+        entity.ToTable("rubros");
+        entity.Property(r => r.Id).ValueGeneratedNever();
+        entity.HasOne(r => r.Concept).WithMany(c => c.Rubros).HasForeignKey(r => r.ConceptId);
+        entity.HasIndex(r => new { r.ConceptId, r.Name }).IsUnique().HasFilter("archived_at IS NULL");
+        entity.Property(r => r.CreatedAt).HasDefaultValueSql("now()");
+    }
+}

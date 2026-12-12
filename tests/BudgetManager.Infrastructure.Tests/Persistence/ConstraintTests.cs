@@ -1,0 +1,236 @@
+using System.Globalization;
+using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
+using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Movements;
+using BudgetManager.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace BudgetManager.Infrastructure.Tests.Persistence;
+
+/// <summary>
+/// The database itself enforces the rules in docs/data-model.md, so bad data is rejected even if
+/// application code has a bug. Each test runs in a transaction that is rolled back.
+/// </summary>
+public class ConstraintTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_movement_of_zero_is_rejected()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddMovement(db, amount: 0m);
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_movements_amount");
+    }
+
+    [Theory]
+    [InlineData("-50000")] // a refund
+    [InlineData("0.01")]
+    public async Task Positive_and_negative_movements_are_accepted(string amount)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var value = decimal.Parse(amount, CultureInfo.InvariantCulture);
+        var movement = AddMovement(db, value);
+
+        await db.SaveChangesAsync(Ct);
+
+        db.ChangeTracker.Clear();
+        Assert.Equal(value, (await db.Movements.SingleAsync(m => m.Id == movement.Id, Ct)).Amount);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task Income_must_be_positive(string amount)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddIncome(db, decimal.Parse(amount, CultureInfo.InvariantCulture));
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_income_entries_amount");
+    }
+
+    [Fact]
+    public async Task The_smallest_positive_income_is_accepted()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddIncome(db, 0.01m);
+
+        Assert.Equal(2, await db.SaveChangesAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("-0.0001")]
+    [InlineData("1.0001")]
+    public async Task An_allocation_share_outside_0_to_100_percent_is_rejected(string share)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAllocation(db, new DateOnly(2026, 3, 1), decimal.Parse(share, CultureInfo.InvariantCulture));
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_budget_allocations_share");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public async Task Allocation_shares_of_exactly_0_and_100_percent_are_accepted(string share)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAllocation(db, new DateOnly(2026, 3, 1), decimal.Parse(share, CultureInfo.InvariantCulture));
+
+        Assert.Equal(2, await db.SaveChangesAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(31)]
+    public async Task An_allocation_month_must_be_the_first_day(int day)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAllocation(db, new DateOnly(2026, 3, day), 0.1m);
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_budget_allocations_month");
+    }
+
+    [Fact]
+    public async Task Two_active_categories_cannot_share_a_name()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var name = TestData.Unique("Lujos");
+        db.Categories.Add(new Category { Name = name });
+        await db.SaveChangesAsync(Ct);
+        db.Categories.Add(new Category { Name = name });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_categories_name");
+    }
+
+    [Fact]
+    public async Task An_archived_name_can_be_reused()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var name = TestData.Unique("Lujos");
+        db.Categories.Add(new Category { Name = name, ArchivedAt = DateTimeOffset.UtcNow });
+        db.Categories.Add(new Category { Name = name });
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(2, await db.Categories.CountAsync(c => c.Name == name, Ct));
+    }
+
+    [Fact]
+    public async Task Concept_names_are_unique_within_a_category_only()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var first = new Category { Name = TestData.Unique("Gastos") };
+        var second = new Category { Name = TestData.Unique("Viajes") };
+        db.Concepts.Add(new Concept { Name = "Otros", Category = first });
+        db.Concepts.Add(new Concept { Name = "Otros", Category = second });
+        await db.SaveChangesAsync(Ct);
+
+        db.Concepts.Add(new Concept { Name = "Otros", Category = first });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_concepts_category_id_name");
+    }
+
+    [Fact]
+    public async Task Rubro_names_are_unique_within_a_concept()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var rubro = TestData.Rubro(db);
+        await db.SaveChangesAsync(Ct);
+
+        db.Rubros.Add(new Rubro { Name = rubro.Name, ConceptId = rubro.ConceptId });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_rubros_concept_id_name");
+    }
+
+    [Fact]
+    public async Task A_rubro_with_movements_cannot_be_deleted()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var rubro = TestData.Rubro(db);
+        var member = TestData.Member(db);
+        db.Movements.Add(new Movement { RubroId = rubro.Id, CreatedBy = member.Id, OccurredOn = new DateOnly(2026, 3, 1), Amount = 10_000m });
+        await db.SaveChangesAsync(Ct);
+
+        // Forget the loaded movement, as a separate request would, so the database itself must refuse.
+        db.ChangeTracker.Clear();
+        db.Rubros.Remove(await db.Rubros.SingleAsync(r => r.Id == rubro.Id, Ct));
+
+        await DbAssert.RejectsAsync(db, DbAssert.RestrictViolation, "fk_movements_rubros_rubro_id");
+    }
+
+    [Fact]
+    public async Task Device_token_hashes_are_unique()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        byte[] hash = [1, 2, 3, 4];
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = hash, TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [.. hash], TokenRotatedAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_token_hash");
+    }
+
+    [Fact]
+    public async Task Previous_token_hashes_are_unique()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [11], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [13], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_previous_token_hash");
+    }
+
+    [Fact]
+    public async Task Enum_columns_reject_unknown_values_even_from_raw_sql()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"INSERT INTO members (id, display_name, role) VALUES ({Guid.CreateVersion7()}, {TestData.Unique("x")}, {"superuser"})", Ct));
+
+        Assert.Equal(DbAssert.CheckViolation, error.SqlState);
+        Assert.Equal("ck_members_role", error.ConstraintName);
+    }
+
+    private static Movement AddMovement(BudgetDbContext db, decimal amount)
+    {
+        var rubro = TestData.Rubro(db);
+        var member = TestData.Member(db);
+        var movement = new Movement { RubroId = rubro.Id, CreatedBy = member.Id, OccurredOn = new DateOnly(2026, 3, 1), Amount = amount };
+        db.Movements.Add(movement);
+        return movement;
+    }
+
+    private static void AddIncome(BudgetDbContext db, decimal amount)
+    {
+        var member = TestData.Member(db);
+        db.IncomeEntries.Add(new IncomeEntry { CreatedBy = member.Id, ReceivedOn = new DateOnly(2026, 3, 1), Amount = amount });
+    }
+
+    private static void AddAllocation(BudgetDbContext db, DateOnly month, decimal share)
+    {
+        var category = new Category { Name = TestData.Unique("Viajes") };
+        db.Categories.Add(category);
+        db.BudgetAllocations.Add(new BudgetAllocation { Month = month, CategoryId = category.Id, Share = share });
+    }
+}
