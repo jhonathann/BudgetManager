@@ -281,6 +281,9 @@ Budget transfers between categories are planned for after the MVP.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
   release notes get a look first. **Major updates need a recorded decision first.**
+- **PR titles follow Conventional Commits** (`feat(budget): …`), since the merge commit takes the PR's title.
+  The `pr-title` check (`scripts/check-pr-title.sh`) enforces it, and Dependabot titles its PRs
+  `chore(deps): …` to match.
 
 ## D23 — Hosting: Oracle Cloud Always Free · Decided (2026-12-11)
 

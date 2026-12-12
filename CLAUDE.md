@@ -31,7 +31,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    left unfixed go in the PR with the reason. Surviving mutants are findings too.
    - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
      Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
-4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template.
+4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template. The PR
+   title follows Conventional Commits too: it becomes the merge commit (the `pr-title` check enforces it).
    Include the **Review** section with the agents' results, and `Closes #<issue>`.
 5. CI (`build-and-test`) and CodeQL must pass. The user merges with a merge commit.
 

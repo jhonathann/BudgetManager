@@ -115,7 +115,9 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`). You decide which findings get
    fixed. **Docs-only PRs skip this step**: every changed file is under `docs/` or is `README.md` (never `CLAUDE.md`,
    `.claude/` or `.github/`).
-5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
+5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`.
+   The PR title follows the same format, because the merge commit takes it; the `pr-title` check enforces
+   it (`./scripts/check-pr-title.sh "<title>"` checks one locally).
 6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review
    section and `Closes #N`.
 7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL. The PR can't merge until it's green.
@@ -124,7 +126,7 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 ## Rules on `main`
 
 - Changes only through pull requests; direct pushes are rejected.
-- The `build-and-test` check must pass.
+- The `build-and-test`, `CodeQL` and `pr-title` checks must pass.
 - No force-pushes, no deleting `main`, merge commits only (squash and rebase are disabled).
 
 ## Automation
@@ -136,6 +138,8 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
   machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
 - **Mutation testing** (`.github/workflows/mutation.yml`), see below.
+- **PR title** (`.github/workflows/pr-title.yml`) checks that the PR title follows Conventional Commits, and
+  runs again whenever the title is edited.
 - **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on
   `main`. Alerts appear in the PR and under the repo's Security tab.
 
