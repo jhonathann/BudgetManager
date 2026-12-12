@@ -20,13 +20,25 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
 {
     public void Configure(EntityTypeBuilder<Device> entity)
     {
-        entity.ToTable("devices");
+        // A revoked device always says why, and only a revoked device has a reason.
+        entity.ToTable("devices", t => t.HasCheckConstraint("ck_devices_revoked_reason_set", "(revoked_at IS NULL) = (revoked_reason IS NULL)"));
         entity.Property(d => d.Id).ValueGeneratedNever();
         entity.HasOne(d => d.Member).WithMany().HasForeignKey(d => d.MemberId);
         entity.IsSnakeCaseEnum(d => d.Platform, "devices", "platform");
         entity.HasIndex(d => d.TokenHash).IsUnique();
-        entity.HasIndex(d => d.PreviousTokenHash).IsUnique();
+        entity.HasIndex(d => d.PendingTokenHash).IsUnique();
+        entity.IsSnakeCaseEnum(d => d.RevokedReason, "devices", "revoked_reason");
         entity.Property(d => d.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
+
+internal sealed class RetiredDeviceTokenConfiguration : IEntityTypeConfiguration<RetiredDeviceToken>
+{
+    public void Configure(EntityTypeBuilder<RetiredDeviceToken> entity)
+    {
+        entity.ToTable("device_retired_tokens");
+        entity.HasKey(t => t.TokenHash);
+        entity.HasOne<Device>().WithMany().HasForeignKey(t => t.DeviceId);
     }
 }
 

@@ -7,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Fails fast if the connection string or the pairing code key is missing (see ServiceRegistration).
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
+builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
@@ -16,13 +17,17 @@ var app = builder.Build();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Liveness: public and cheap. Says the API process is up; never touches the database.
-app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 
 // Readiness: checks the database. For the deployment's internal checks; not exposed through Caddy.
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 
+// Every endpoint requires a signed-in device unless it calls AllowAnonymous() (D15).
 app.MapPairingEndpoints();
+app.MapSessionEndpoints();
 
 app.Run();

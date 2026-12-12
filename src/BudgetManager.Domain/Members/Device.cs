@@ -17,18 +17,36 @@ public class Device
     public required byte[] TokenHash { get; set; }
 
     /// <summary>
-    /// SHA-256 of the token before the last rotation. If it is ever presented again, the token was
-    /// copied, and the device is revoked (D15).
+    /// SHA-256 of the token issued by the last sign-in but not used yet (D15, pending tokens). Until it is used,
+    /// the current token keeps working, so a lost sign-in response never locks the device out.
     /// </summary>
-    public byte[]? PreviousTokenHash { get; set; }
+    public byte[]? PendingTokenHash { get; set; }
 
     public required DateTimeOffset TokenRotatedAt { get; set; }
 
     public DateTimeOffset? LastSeenAt { get; set; }
 
+    /// <summary>
+    /// Last time the device signed in with its current token while a newer token was still unused. Normal after a
+    /// lost response, but it is also what a copied token looks like (D15), so the Devices view shows it.
+    /// </summary>
+    public DateTimeOffset? RepeatedSignInAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>Why the device was revoked; set exactly when <see cref="RevokedAt"/> is.</summary>
+    public RevocationReason? RevokedReason { get; set; }
+}
+
+public enum RevocationReason
+{
+    /// <summary>A replaced device token was presented again: it had been copied (D15).</summary>
+    TokenReuse,
+
+    /// <summary>An admin revoked the device.</summary>
+    Admin,
 }
 
 public enum DevicePlatform

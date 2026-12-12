@@ -21,6 +21,7 @@ public class ServiceRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<BudgetDbContext>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<PairingService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<MemberAdministration>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<DeviceSessions>());
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 
@@ -59,6 +60,21 @@ public class ServiceRegistrationTests
 
         Assert.Contains("Auth:PairingCodeKey", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Keys_are_read_from_base64_and_errors_name_the_setting_without_its_value()
+    {
+        var configuration = TestSettings.Configuration(AnyDatabase);
+        Assert.Equal(Convert.FromBase64String(TestSettings.PairingCodeKey), ServiceRegistration.ReadKey(configuration, ServiceRegistration.PairingCodeKeySetting));
+
+        var error = Assert.Throws<InvalidOperationException>(() => ServiceRegistration.ReadKey(configuration, "Auth:Missing"));
+        Assert.Contains("'Auth:Missing'", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestSettings.PairingCodeKey, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reading_a_key_requires_configuration() =>
+        Assert.Throws<ArgumentNullException>(() => ServiceRegistration.ReadKey(null!, "Auth:Any"));
 
     [Fact]
     public void Configuration_is_required() =>

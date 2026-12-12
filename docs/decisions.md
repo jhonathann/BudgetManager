@@ -145,6 +145,45 @@ Test fixtures use made-up amounts and merchants.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
+- **Implemented (#14, part 2): sessions, with pending tokens and token families.**
+  - `POST /auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
+    `Auth:AccessTokenKey`) and the **device token to use next**. Malformed tokens (not 43 URL-safe
+    characters) are refused before any database work.
+  - **Pending tokens:** each sign-in returns a *pending* token, and the current token keeps working until
+    the pending one is used for the first time. A lost response (app killed, dropped connection) is
+    harmless at any time: signing in again with the current token issues a fresh pending token. There is no
+    grace period and no time limit.
+  - **Token families:** using the pending token promotes it to current and retires the old current token.
+    Signing in with the current token again retires any unused pending token. **Every retired token is
+    remembered** (`device_retired_tokens`), and **presenting any retired token revokes the device**
+    (`revoked_reason = token_reuse`), however long ago it was retired. Whichever of a thief and the real
+    device comes back with a token the other has moved past triggers the revocation.
+  - **Remaining risk, accepted for now:** if someone copies the token stored on the device, signs in once and
+    stops, the real device's next sign-in with that same token looks exactly like a retry after a lost response,
+    so nothing is revoked. Pending tokens make lost responses harmless at the cost of this one case. Mitigation:
+    such a sign-in sets `repeated_sign_in_at` on the device and logs a warning, and the Devices view (#14 part 3)
+    shows it ("a sign-in was repeated; if that wasn't you, revoke this device"). The real fix is proof of
+    possession: a device key that can't be copied (Android Keystore, non-extractable WebCrypto key) signing each
+    sign-in, planned with the apps (#33, Phase 2).
+  - Once a token is well formed, detecting and recording a reuse doesn't depend on the caller staying connected
+    (the lookups, the revocation and its commit ignore cancellation). Revocations for reuse are logged as a
+    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse` or `admin`) is set exactly when
+    `revoked_at` is (check constraint), for the Devices view (#14 part 3).
+  - Sign-in locks the device row (`SELECT … FOR UPDATE`), so concurrent sign-ins for one device run one
+    after the other and each sees the other's result. A deactivated member's or revoked device's tokens are
+    refused without revoking anything new.
+  - **Client requirement** (web app #19, Android app): only **one sign-in request at a time** per device.
+    Two parallel sign-ins both succeed, and the earlier response's pending token is retired, so using it
+    later revokes the device. Store the new device token from each sign-in before anything else.
+  - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
+    checks, pairing, sign-in). Each request also checks that the device isn't revoked and the member is
+    active, so revocation and deactivation take effect immediately.
+  - Sign-in is rate-limited to 30 requests per minute per client network (needs #15's forwarded headers
+    before it's public, like pairing).
+  - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
+    designed with the web app shell (#19).
+  - Later hardening (#14 part 3): a device that never signs in again stays paired; an automatic expiry for
+    devices unused for a long time would close that.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

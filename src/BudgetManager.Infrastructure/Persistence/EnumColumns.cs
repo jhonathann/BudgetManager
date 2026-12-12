@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BudgetManager.Infrastructure.Persistence;
 
@@ -44,6 +45,19 @@ public static class EnumColumns
         throw new ArgumentOutOfRangeException(nameof(snakeCase), snakeCase, $"Not a valid {typeof(TEnum).Name}.");
     }
 
+    /// <summary>Maps an optional enum property the same way; NULL stays allowed.</summary>
+    public static void IsSnakeCaseEnum<TEntity, TEnum>(
+        this EntityTypeBuilder<TEntity> entity,
+        System.Linq.Expressions.Expression<Func<TEntity, TEnum?>> property,
+        string table,
+        string column)
+        where TEntity : class
+        where TEnum : struct, Enum
+    {
+        entity.Property(property).HasConversion(new ValueConverter<TEnum, string>(v => ToSnakeCase(v.ToString()), v => Parse<TEnum>(v)));
+        entity.ToTable(t => t.HasCheckConstraint($"ck_{table}_{column}", $"{column} IN ({AllowedValues<TEnum>()})"));
+    }
+
     /// <summary>Maps an enum property to a text column holding snake_case values, with a check constraint.</summary>
     public static void IsSnakeCaseEnum<TEntity, TEnum>(
         this EntityTypeBuilder<TEntity> entity,
@@ -55,7 +69,10 @@ public static class EnumColumns
     {
         entity.Property(property).HasConversion(v => ToSnakeCase(v.ToString()), v => Parse<TEnum>(v));
 
-        var allowed = string.Join(", ", Enum.GetValues<TEnum>().Select(v => $"'{ToSnakeCase(v.ToString())}'"));
-        entity.ToTable(t => t.HasCheckConstraint($"ck_{table}_{column}", $"{column} IN ({allowed})"));
+        entity.ToTable(t => t.HasCheckConstraint($"ck_{table}_{column}", $"{column} IN ({AllowedValues<TEnum>()})"));
     }
+
+    private static string AllowedValues<TEnum>()
+        where TEnum : struct, Enum =>
+        string.Join(", ", Enum.GetValues<TEnum>().Select(v => $"'{ToSnakeCase(v.ToString())}'"));
 }

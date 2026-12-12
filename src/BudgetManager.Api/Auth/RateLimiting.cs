@@ -14,6 +14,9 @@ public static class RateLimiting
     public const int PairingAttemptsPerMinute = 5;
     public const int PairingAttemptsPerMinuteInTotal = 100;
 
+    /// <summary>Sign-ins per client network. Device tokens can't be guessed; this only bounds the work.</summary>
+    public const int TokenRequestsPerMinute = 30;
+
     public static IServiceCollection AddBudgetRateLimiting(this IServiceCollection services) =>
         services.AddRateLimiter(options =>
         {
@@ -22,6 +25,9 @@ public static class RateLimiting
             options.AddPolicy(PairingEndpoints.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 PartitionKey(http),
                 _ => PerMinute(PairingAttemptsPerMinute)));
+            options.AddPolicy(SessionEndpoints.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                PartitionKey(http),
+                _ => PerMinute(TokenRequestsPerMinute)));
         });
 
     /// <summary>The total cap for pairing endpoints, whatever the client address. Other endpoints are not limited here.</summary>

@@ -102,7 +102,7 @@ public class PersistenceTests(PostgresFixture postgres)
         var admin = TestData.Member(db);
         var rotatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
         var expiresAt = rotatedAt.AddMinutes(10);
-        var device = new Device { Member = admin, Name = "Phone", Platform = DevicePlatform.Android, TokenHash = [9, 8, 7], PreviousTokenHash = [6, 5], TokenRotatedAt = rotatedAt };
+        var device = new Device { Member = admin, Name = "Phone", Platform = DevicePlatform.Android, TokenHash = [9, 8, 7], TokenRotatedAt = rotatedAt };
         var code = new PairingCode { MemberId = admin.Id, CreatedBy = admin.Id, CodeHash = [5, 6], ExpiresAt = expiresAt };
         db.Devices.Add(device);
         db.PairingCodes.Add(code);
@@ -115,7 +115,6 @@ public class PersistenceTests(PostgresFixture postgres)
         Assert.Equal(DevicePlatform.Android, loadedDevice.Platform);
         Assert.Equal(admin.Id, loadedDevice.Member.Id);
         Assert.Equal([9, 8, 7], loadedDevice.TokenHash);
-        Assert.Equal([6, 5], loadedDevice.PreviousTokenHash);
         Assert.Equal(rotatedAt, loadedDevice.TokenRotatedAt);
         Assert.Equal([5, 6], loadedCode.CodeHash);
         Assert.Equal(expiresAt, loadedCode.ExpiresAt);

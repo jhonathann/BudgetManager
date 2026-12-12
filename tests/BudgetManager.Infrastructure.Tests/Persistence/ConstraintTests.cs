@@ -188,15 +188,86 @@ public class ConstraintTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Previous_token_hashes_are_unique()
+    public async Task A_retired_token_is_recorded_only_once()
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var member = TestData.Member(db);
-        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [11], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
-        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [13], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [21], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [22], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
 
-        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_previous_token_hash");
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [22], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "pk_device_retired_tokens");
+    }
+
+    [Fact]
+    public async Task A_device_with_retired_tokens_cannot_be_deleted()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [31], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [32], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        db.Devices.Remove(await db.Devices.SingleAsync(d => d.Id == device.Id, Ct));
+
+        await DbAssert.RejectsAsync(db, DbAssert.RestrictViolation, "fk_device_retired_tokens_devices_device_id");
+    }
+
+    [Fact]
+    public async Task Pending_token_hashes_are_unique()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [41], PendingTokenHash = [42], TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [43], PendingTokenHash = [42], TokenRotatedAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_pending_token_hash");
+    }
+
+    [Theory]
+    [InlineData(true, false)]  // revoked without a reason
+    [InlineData(false, true)]  // a reason without being revoked
+    public async Task A_revocation_reason_is_set_exactly_when_the_device_is_revoked(bool revoked, bool withReason)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device
+        {
+            Member = member,
+            Name = "Phone",
+            TokenHash = [51],
+            TokenRotatedAt = DateTimeOffset.UtcNow,
+            RevokedAt = revoked ? DateTimeOffset.UtcNow : null,
+            RevokedReason = withReason ? RevocationReason.Admin : null,
+        });
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_devices_revoked_reason_set");
+    }
+
+    [Fact]
+    public async Task Unknown_revocation_reasons_are_rejected_even_from_raw_sql()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [61], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        await db.SaveChangesAsync(Ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"UPDATE devices SET revoked_at = now(), revoked_reason = {"stolen"} WHERE id = {device.Id}", Ct));
+
+        Assert.Equal("ck_devices_revoked_reason", error.ConstraintName);
     }
 
     [Fact]

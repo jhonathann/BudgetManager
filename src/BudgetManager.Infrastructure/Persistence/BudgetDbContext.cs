@@ -14,6 +14,8 @@ public class BudgetDbContext(DbContextOptions<BudgetDbContext> options) : DbCont
 
     public DbSet<Device> Devices => Set<Device>();
 
+    public DbSet<RetiredDeviceToken> RetiredDeviceTokens => Set<RetiredDeviceToken>();
+
     public DbSet<PairingCode> PairingCodes => Set<PairingCode>();
 
     public DbSet<Category> Categories => Set<Category>();

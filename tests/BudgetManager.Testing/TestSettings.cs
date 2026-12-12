@@ -9,6 +9,8 @@ public static class TestSettings
 {
     public const string PairingCodeKey = "dGVzdC1vbmx5LXBhaXJpbmctY29kZS1rZXktMzItYnl0ZXM=";
 
+    public const string AccessTokenKey = "dGVzdC1vbmx5LWFjY2Vzcy10b2tlbi1zaWduaW5nLWtleS0zMmI=";
+
     public static PairingCodeHasher Hasher { get; } = new(Convert.FromBase64String(PairingCodeKey));
 
     public static IConfiguration Configuration(string connectionString, string? pairingCodeKey = PairingCodeKey) =>

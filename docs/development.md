@@ -40,9 +40,19 @@ curl -X POST http://localhost:5117/pairing/redeem -H "Content-Type: application/
      -d '{"code":"K7QM-2XPF","deviceName":"My laptop","platform":"web"}'
 ```
 
+The response contains a `deviceToken`. Exchange it for an access token, then call protected endpoints:
+
+```sh
+curl -X POST http://localhost:5117/auth/token -H "Content-Type: application/json" -d '{"deviceToken":"<deviceToken>"}'
+curl http://localhost:5117/me -H "Authorization: Bearer <accessToken>"
+```
+
+Each sign-in returns a **new** device token; the one you sent stops working (D15). Use the newest one next time.
+
 `add-member "<name>"` and `pair-device "<name>"` issue codes for other members and devices. The development
-pairing code key in `appsettings.Development.json` (API and admin tool, same value) is for local use only;
-production reads `Auth__PairingCodeKey` from the environment.
+keys in `appsettings.Development.json` (the pairing code key, in both the API and the admin tool, and the API's
+access token key) are for local use only and never published; production reads `Auth__PairingCodeKey` and
+`Auth__AccessTokenKey` from the environment.
 
 ### Changing the schema
 
