@@ -7,7 +7,9 @@ updates:
       interval: weekly
     groups:
       testing:
-        patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.AspNetCore.Mvc.Testing"]
+        patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.AspNetCore.Mvc.Testing", "Testcontainers*"]
+      data:
+        patterns: ["Microsoft.EntityFrameworkCore*", "Npgsql*", "EFCore.*", "dotnet-ef"]
       dotnet:
         patterns: ["Microsoft.*", "System.*"]
     ignore:
@@ -17,6 +19,12 @@ updates:
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "EFCore.NamingConventions"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet-ef"
         update-types: ["version-update:semver-major"]
 
   # Versions of the actions used in .github/workflows.

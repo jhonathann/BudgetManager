@@ -14,19 +14,48 @@ dotnet format                # fix formatting and style
 dotnet run --project src/BudgetManager.Api   # start the API (http://localhost:5117/health)
 ```
 
+## Local database
+
+The API and the migration tool use a local PostgreSQL 18 in Docker (`compose.yaml`), on port **5433**.
+
+```sh
+docker compose up -d                    # start the database (data is kept in a Docker volume)
+dotnet tool restore                     # once per machine: installs dotnet-ef and reportgenerator
+dotnet ef database update --project src/BudgetManager.Infrastructure   # apply migrations ("migrate")
+docker compose down                     # stop it (add -v to also delete the data)
+```
+
+The development connection string lives in `src/BudgetManager.Api/appsettings.Development.json`, with a
+local-only password. Outside Development, the API needs `ConnectionStrings__Budget` from the environment
+and refuses to start without it.
+
+### Changing the schema
+
+1. Change an entity (`src/BudgetManager.Domain`) or its configuration
+   (`src/BudgetManager.Infrastructure/Persistence/Configurations`).
+2. Create a migration ("makemigrations"):
+   `dotnet ef migrations add <Name> --project src/BudgetManager.Infrastructure --output-dir Persistence/Migrations`
+3. Read the generated migration, then apply it: `dotnet ef database update --project src/BudgetManager.Infrastructure`
+4. Update `docs/data-model.md`. The test `Migrations_match_the_current_model` fails if step 2 was skipped.
+
+Tests don't use this database: they start their own throwaway PostgreSQL with Testcontainers, so Docker
+must be running for `dotnet test`.
+
 ## Repository layout
 
 ```
 src/
-  BudgetManager.Domain/   pure business rules (budget, carry-over); no infrastructure
-  BudgetManager.Api/      ASP.NET Core API
+  BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
+  BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, table configurations, migrations
+  BudgetManager.Api/              ASP.NET Core API
 tests/
-  BudgetManager.Domain.Tests/   unit tests
-  BudgetManager.Api.Tests/      in-memory HTTP tests of the API
+  BudgetManager.Domain.Tests/           unit tests
+  BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
+  BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
 docs/                     vision, decisions, architecture
 ```
 
-More projects (EF Core infrastructure, shared UI, web PWA, Android app) are added when the roadmap reaches them.
+More projects (shared UI, web PWA, Android app) are added when the roadmap reaches them.
 
 ## Shared configuration
 

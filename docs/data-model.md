@@ -19,6 +19,10 @@ design doesn't block them).
 5. **Archive, don't delete** the category tree, so past movements keep their rubro (`archived_at`).
    Names only have to be unique among active items.
 6. **snake_case** table and column names in Postgres (C# stays PascalCase; EF Core maps between them).
+7. **Enums are text** holding snake_case values (`credit_card`), each with a check constraint listing the
+   allowed values, so the database rejects anything else, even from raw SQL.
+8. **Nothing cascade-deletes.** Every foreign key is `ON DELETE RESTRICT`; deleting a row that others
+   point to fails.
 
 ## Diagram
 

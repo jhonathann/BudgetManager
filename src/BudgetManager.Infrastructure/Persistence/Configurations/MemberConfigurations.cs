@@ -1,0 +1,43 @@
+using BudgetManager.Domain.Members;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BudgetManager.Infrastructure.Persistence.Configurations;
+
+internal sealed class MemberConfiguration : IEntityTypeConfiguration<Member>
+{
+    public void Configure(EntityTypeBuilder<Member> entity)
+    {
+        entity.ToTable("members");
+        entity.Property(m => m.Id).ValueGeneratedNever();
+        entity.HasIndex(m => m.DisplayName).IsUnique();
+        entity.IsSnakeCaseEnum(m => m.Role, "members", "role");
+        entity.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
+
+internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
+{
+    public void Configure(EntityTypeBuilder<Device> entity)
+    {
+        entity.ToTable("devices");
+        entity.Property(d => d.Id).ValueGeneratedNever();
+        entity.HasOne(d => d.Member).WithMany().HasForeignKey(d => d.MemberId);
+        entity.IsSnakeCaseEnum(d => d.Platform, "devices", "platform");
+        entity.HasIndex(d => d.TokenHash).IsUnique();
+        entity.Property(d => d.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
+
+internal sealed class PairingCodeConfiguration : IEntityTypeConfiguration<PairingCode>
+{
+    public void Configure(EntityTypeBuilder<PairingCode> entity)
+    {
+        entity.ToTable("pairing_codes");
+        entity.Property(p => p.Id).ValueGeneratedNever();
+        entity.HasOne<Member>().WithMany().HasForeignKey(p => p.MemberId);
+        entity.HasOne<Member>().WithMany().HasForeignKey(p => p.CreatedBy);
+        entity.HasIndex(p => p.CodeHash).IsUnique();
+        entity.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
+    }
+}
