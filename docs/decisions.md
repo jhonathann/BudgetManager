@@ -126,7 +126,8 @@ Test fixtures use made-up amounts and merchants.
   member. The new device exchanges it for a long-lived **device token**: a random secret stored
   hashed on the server, kept in Android SecureStorage or an HttpOnly cookie in the PWA.
 - **Sessions:** the device token gets short-lived JWT access tokens and rotates on use. Devices stay
-  paired indefinitely. Re-pairing is needed only after revocation, uninstall, or clearing browser data.
+  paired while in use; one unused for more than 90 days is revoked (part 3b). Re-pairing is needed only after
+  that, a revocation, an uninstall, or clearing browser data.
 - **Control:** a Devices page lists every paired device per member; any device can be revoked instantly.
   Optional biometric/PIN app lock.
 - **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
@@ -167,7 +168,7 @@ Test fixtures use made-up amounts and merchants.
     sign-in, planned with the apps (#33, Phase 2).
   - Once a token is well formed, detecting and recording a reuse doesn't depend on the caller staying connected
     (the lookups, the revocation and its commit ignore cancellation). Revocations for reuse are logged as a
-    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse` or `admin`) is set exactly when
+    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse`, `admin` or `idle`) is set exactly when
     `revoked_at` is (check constraint), for the Devices view (#14 part 3).
   - Sign-in locks the device row (`SELECT … FOR UPDATE`), so concurrent sign-ins for one device run one
     after the other and each sees the other's result. A deactivated member's or revoked device's tokens are
@@ -182,8 +183,7 @@ Test fixtures use made-up amounts and merchants.
     before it's public, like pairing).
   - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
     designed with the web app shell (#19).
-  - Later hardening (#14 part 3): a device that never signs in again stays paired; an automatic expiry for
-    devices unused for a long time would close that.
+  - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
   `GET /members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
@@ -197,7 +197,16 @@ Test fixtures use made-up amounts and merchants.
   code that paired it (`pairing_code_id`), so the Devices view shows "paired by"; every admin action is logged
   with the admin, their device and the target (never a code). Pairing takes a shared lock on the member, so a
   pairing and a deactivation running together can't leave an active device on a deactivated member.
-  The screens come with the web app shell (#19); idle-device expiry is part 3b.
+  The screens come with the web app shell (#19).
+- **Implemented (#14, part 3b): idle devices expire.** A device unused for more than **90 days** is revoked
+  (`revoked_reason = idle`), so a lost phone nobody revoked doesn't stay paired forever. "Used" means its last
+  sign-in (`last_seen_at`; pairing counts as the first use). A phone in use signs in whenever its 15-minute
+  access token runs out. The API sweeps every hour (first an hour after startup), and sign-in
+  applies the same rule in between, so an idle token never works. Pairing again takes a new code from an admin.
+  A failed sweep is logged and retried the next hour.
+  - Admins expire too: a lost admin phone is the most valuable one to cut off. An admin whose every device
+    expired (say, the only admin after three months away) pairs again from the server, like the bootstrap:
+    `BudgetManager.Admin pair-device` prints a new code.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

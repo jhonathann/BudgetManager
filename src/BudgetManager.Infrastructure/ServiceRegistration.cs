@@ -37,6 +37,7 @@ public static class ServiceRegistration
         services.AddScoped<PairingService>();
         services.AddScoped<MemberAdministration>();
         services.AddScoped<DeviceSessions>();
+        services.AddScoped<IdleDevices>();
         return services;
     }
 

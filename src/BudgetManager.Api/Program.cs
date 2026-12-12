@@ -10,6 +10,7 @@ builder.Services.AddBudgetInfrastructure(builder.Configuration);
 builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
+builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));

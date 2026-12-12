@@ -85,6 +85,40 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Equal(newerRetired, revokedPrevious2);
     }
 
+    [Fact]
+    public async Task Rolling_back_idle_revocations_keeps_those_devices_revoked()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(cancellationToken: Ct);
+        var member = Guid.CreateVersion7();
+        var idle = Guid.CreateVersion7();
+        var reused = Guid.CreateVersion7();
+        var revokedAt = new DateTimeOffset(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role) VALUES ({member}, 'Migrated member', 'member')", Ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at, revoked_at, revoked_reason)
+            VALUES ({idle}, {member}, 'Lost phone', 'android', {new byte[] { 1 }}, {revokedAt}, {revokedAt}, 'idle'),
+                   ({reused}, {member}, 'Copied', 'web', {new byte[] { 2 }}, {revokedAt}, {revokedAt}, 'token_reuse')
+            """, Ct);
+
+        await migrator.MigrateAsync("PairingAuditLinks", cancellationToken: Ct); // the migration before idle revocation
+
+        var devices = await db.Database.SqlQuery<ReasonRow>($"SELECT id, revoked_at, revoked_reason FROM devices").ToDictionaryAsync(d => d.Id, Ct);
+        Assert.Equal((revokedAt, "admin"), (devices[idle].RevokedAt!.Value, devices[idle].RevokedReason!)); // still revoked
+        Assert.Equal("token_reuse", devices[reused].RevokedReason);
+    }
+
+    private sealed class ReasonRow
+    {
+        public Guid Id { get; set; }
+
+        public DateTimeOffset? RevokedAt { get; set; }
+
+        public string? RevokedReason { get; set; }
+    }
+
     private static async Task<(byte[] Current, byte[]? Previous)> TokensAsync(BudgetDbContext db, Guid deviceId)
     {
         var current = await db.Database.SqlQuery<byte[]>($"SELECT token_hash AS \"Value\" FROM devices WHERE id = {deviceId}").SingleAsync(Ct);

@@ -16,6 +16,7 @@ public sealed record DeviceSession(Guid DeviceId, Guid MemberId, MemberRole Role
 /// <item>Using the pending token promotes it to current and retires the old current token.</item>
 /// <item>Signing in with the current token again replaces any unused pending token, which is retired.</item>
 /// <item>A retired token presented again was copied: the device is revoked, whenever that happens.</item>
+/// <item>A device unused for longer than <see cref="Device.IdleLimit"/> is revoked instead of signed in.</item>
 /// </list>
 /// Clients must run only one sign-in at a time per device.
 /// </summary>
@@ -23,8 +24,8 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
 {
     /// <summary>
     /// Exchanges a device token for the next one. Returns null, without saying why, if the token is malformed or
-    /// unknown, if its device is revoked or its member deactivated, or if it is a retired token, in which case
-    /// the device is revoked.
+    /// unknown, if its device is revoked or its member deactivated, if it is a retired token, or if the device
+    /// was idle too long; in the last two cases the device is revoked.
     /// </summary>
     public async Task<DeviceSession?> RotateAsync(string? deviceToken, CancellationToken cancellationToken)
     {
@@ -43,6 +44,7 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         // caller disconnecting must not cancel the work, or a revocation could be skipped (CancellationToken.None).
         var device = await SingleAsync(db.Database.SqlQuery<LockedDevice>($"""
             SELECT d.id AS device_id, d.member_id, d.token_hash, d.pending_token_hash, d.token_rotated_at,
+                   COALESCE(d.last_seen_at, d.created_at) AS last_active,
                    (d.revoked_at IS NULL AND m.deactivated_at IS NULL) AS usable, m.role
             FROM devices d JOIN members m ON m.id = d.member_id
             WHERE d.token_hash = {presented} OR d.pending_token_hash = {presented}
@@ -56,6 +58,17 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
 
         if (!device.Usable)
         {
+            return null;
+        }
+
+        if (now - device.LastActive > Device.IdleLimit)
+        {
+            // The same rule as the hourly sweep (IdleDevices), applied here too so it holds between sweeps.
+            await db.Database.ExecuteSqlAsync(
+                $"UPDATE devices SET revoked_at = {now}, revoked_reason = 'idle' WHERE id = {device.DeviceId}",
+                CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+            IdleDevices.LogRevokedIdle(logger, device.DeviceId, device.MemberId, now - device.LastActive);
             return null;
         }
 
@@ -159,6 +172,8 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         public byte[]? PendingTokenHash { get; set; }
 
         public DateTimeOffset TokenRotatedAt { get; set; }
+
+        public DateTimeOffset LastActive { get; set; }
 
         public bool Usable { get; set; }
 
