@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
 builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
-builder.Services.AddReverseProxy(builder.Configuration, builder.Environment);
+builder.Services.AddBudgetForwardedHeaders(builder.Configuration, builder.Environment);
 builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();

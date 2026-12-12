@@ -35,10 +35,28 @@ public class ReverseProxyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_proxy_address_as_Kestrel_sees_it_in_the_container_is_trusted()
+    {
+        // Kestrel listens on a dual-mode IPv6 socket, so Caddy's IPv4 address arrives mapped (::ffff:…).
+        var http = await ThroughMiddlewareAsync(from: "::ffff:172.30.0.5", forwardedFor: "203.0.113.7");
+
+        Assert.Equal("203.0.113.7", RateLimiting.PartitionKey(http));
+    }
+
+    [Fact]
+    public async Task Forwarded_IPv6_clients_are_grouped_by_their_64_block()
+    {
+        var http = await ThroughMiddlewareAsync(from: "172.30.0.5", forwardedFor: "2001:db8:1:2::7");
+
+        Assert.Equal("2001:db8:1:2::/64", RateLimiting.PartitionKey(http));
+    }
+
+    [Fact]
     public async Task Only_the_hop_the_proxy_added_counts()
     {
-        // The client sent its own X-Forwarded-For before Caddy appended the real address: only Caddy's entry
-        // is used, so a new made-up address per attempt doesn't buy a new rate limit.
+        // Caddy replaces a client's X-Forwarded-For, so this shouldn't reach the API. If an earlier entry ever
+        // got through (a trusted proxy or CDN added in front, D26), only the last hop counts, and a made-up
+        // address per attempt still doesn't buy a new rate limit.
         var first = await ThroughMiddlewareAsync(from: "172.30.0.5", forwardedFor: "10.1.2.3, 203.0.113.7");
         var second = await ThroughMiddlewareAsync(from: "172.30.0.5", forwardedFor: "10.9.9.9, 203.0.113.7");
 
@@ -54,14 +72,58 @@ public class ReverseProxyTests(PostgresFixture postgres)
         Assert.Equal("https", http.Request.Scheme);
     }
 
-    [Fact]
-    public void Production_refuses_to_start_without_the_proxy_network()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Anywhere_but_development_refuses_to_start_without_the_proxy_network(string environment)
     {
-        using var factory = Factory("Production", network: null);
+        using var factory = Factory(environment, network: null);
 
         var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
 
         Assert.Contains(ReverseProxy.NetworkSetting, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0/0")]
+    [InlineData("10.0.0.0/7")]
+    [InlineData("::/0")]
+    [InlineData("fd00::/15")]
+    public void A_network_wide_enough_to_trust_everyone_is_refused(string network)
+    {
+        using var factory = Factory("Production", network);
+
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+
+        Assert.Contains("too wide", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Through_the_app_each_forwarded_client_gets_its_own_rate_limit()
+    {
+        // The whole pipeline: the middleware is registered, configured, and runs before the rate limiter.
+        using var factory = Factory("Production", network: "172.30.0.0/24");
+
+        for (var i = 0; i < RateLimiting.PairingAttemptsPerMinute; i++)
+        {
+            Assert.NotEqual(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "172.30.0.5", forwardedFor: "203.0.113.50"));
+        }
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "172.30.0.5", forwardedFor: "203.0.113.50"));
+        Assert.NotEqual(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "172.30.0.5", forwardedFor: "203.0.113.51"));
+    }
+
+    [Fact]
+    public async Task Through_the_app_a_client_outside_the_proxy_network_cannot_pick_its_address()
+    {
+        using var factory = Factory("Production", network: "172.30.0.0/24");
+
+        for (var i = 0; i < RateLimiting.PairingAttemptsPerMinute; i++)
+        {
+            Assert.NotEqual(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "198.51.100.9", forwardedFor: $"203.0.113.{60 + i}"));
+        }
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "198.51.100.9", forwardedFor: "203.0.113.99"));
     }
 
     [Fact]
@@ -86,10 +148,16 @@ public class ReverseProxyTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void Development_runs_without_a_proxy()
+    public async Task Development_runs_without_a_proxy_and_ignores_the_header()
     {
         using var factory = Factory("Development", network: null);
-        using var client = factory.CreateClient(); // no exception
+
+        for (var i = 0; i < RateLimiting.PairingAttemptsPerMinute; i++)
+        {
+            await RedeemAsync(factory, from: "198.51.100.9", forwardedFor: $"203.0.113.{60 + i}");
+        }
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, await RedeemAsync(factory, from: "198.51.100.9", forwardedFor: "203.0.113.99"));
     }
 
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory(string environment, string? network) =>
@@ -98,6 +166,22 @@ public class ReverseProxyTests(PostgresFixture postgres)
             builder.UseEnvironment(environment);
             builder.UseSetting(ReverseProxy.NetworkSetting, network ?? "");
         });
+
+    /// <summary>A pairing attempt (with a code that doesn't exist) as it reaches the API from <paramref name="from"/>.</summary>
+    private static async Task<int> RedeemAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, string from, string forwardedFor)
+    {
+        var body = """{"code":"ZZZZ-ZZZZ","deviceName":"Phone","platform":"web"}"""u8.ToArray();
+        var http = await factory.Server.SendAsync(context =>
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(from);
+            context.Request.Method = HttpMethods.Post;
+            context.Request.Path = "/pairing/redeem";
+            context.Request.Headers["X-Forwarded-For"] = forwardedFor;
+            context.Request.ContentType = "application/json";
+            context.Request.Body = new MemoryStream(body);
+        }, Ct);
+        return http.Response.StatusCode;
+    }
 
     private static async Task<HttpContext> ThroughMiddlewareAsync(string from, string forwardedFor, string? forwardedProto = null)
     {

@@ -14,7 +14,11 @@ public static class ReverseProxy
     /// <summary>The proxy's network in CIDR form, e.g. <c>172.30.0.0/24</c> (the Compose network Caddy is on).</summary>
     public const string NetworkSetting = "ReverseProxy:Network";
 
-    public static IServiceCollection AddReverseProxy(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    /// <summary>The smallest prefixes accepted: anything wider would trust the header from far more than one proxy.</summary>
+    public const int MinimumIPv4Prefix = 8;
+    public const int MinimumIPv6Prefix = 16;
+
+    public static IServiceCollection AddBudgetForwardedHeaders(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
@@ -22,16 +26,23 @@ public static class ReverseProxy
         var value = configuration[NetworkSetting];
         if (string.IsNullOrWhiteSpace(value))
         {
-            // Without it every client would share one rate limit (Caddy's address): refuse to run like that in
-            // production. Development and tests talk to the API directly, with no proxy.
-            return environment.IsProduction()
-                ? throw new InvalidOperationException($"'{NetworkSetting}' must name the reverse proxy's network in production, e.g. 172.30.0.0/24.")
-                : services;
+            // Without it every client would share one rate limit (Caddy's address): refuse to run like that
+            // anywhere but Development, where the API is used directly, with no proxy.
+            return environment.IsDevelopment()
+                ? services
+                : throw new InvalidOperationException($"'{NetworkSetting}' must name the reverse proxy's network outside Development, e.g. 172.30.0.0/24.");
         }
 
         if (!IPNetwork.TryParse(value, out var network))
         {
             throw new InvalidOperationException($"'{NetworkSetting}' must be a network in CIDR form, e.g. 172.30.0.0/24.");
+        }
+
+        var minimum = network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? MinimumIPv4Prefix : MinimumIPv6Prefix;
+        if (network.PrefixLength < minimum)
+        {
+            // 0.0.0.0/0 would trust the header from everyone: the same as not checking at all.
+            throw new InvalidOperationException($"'{NetworkSetting}' is too wide ({network}); name the proxy's own network, at least /{minimum}.");
         }
 
         return services.Configure<ForwardedHeadersOptions>(options => Configure(options, network));

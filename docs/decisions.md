@@ -141,8 +141,11 @@ Test fixtures use made-up amounts and merchants.
   - A code is claimed with one `UPDATE … RETURNING` statement, so it works exactly once even under concurrent
     redeems. Unknown, used, expired and deactivated-member codes all get the same answer.
   - `POST /pairing/redeem` is anonymous by design and rate-limited: 5 attempts per minute per client network
-    (an IPv4 address, or an IPv6 /64 block) and 100 per minute in total. Behind Caddy this needs forwarded
-    headers that trust only Caddy (#15). The device token is returned once, with `Cache-Control: no-store`.
+    (an IPv4 address, or an IPv6 /64 block) and 100 per minute in total. Behind Caddy the client network
+    comes from forwarded headers trusted from Caddy only (D26). The device token is returned once, with
+    `Cache-Control: no-store`. Accepted risk: someone with about 20 addresses can use up the 100-per-minute
+    total and block pairing while it lasts (no code leaks: 40-bit codes, 10 minutes). Pairing is rare and
+    admin-initiated, so this is acceptable.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
@@ -179,8 +182,8 @@ Test fixtures use made-up amounts and merchants.
   - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
     checks, pairing, sign-in). Each request also checks that the device isn't revoked and the member is
     active, so revocation and deactivation take effect immediately.
-  - Sign-in is rate-limited to 30 requests per minute per client network (needs #15's forwarded headers
-    before it's public, like pairing).
+  - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
+    forwarded headers, D26).
   - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
     designed with the web app shell (#19).
   - Idle devices: see part 3b below.
@@ -306,8 +309,8 @@ Budget transfers between categories are planned for after the MVP.
 
 - **`jhonathann.com`**, registered at **Cloudflare Registrar** (at cost, ~$11.17/year, same price at
   renewal), with DNS on Cloudflare's Free plan. Auto-renew on; two-factor authentication on the account.
-- A personal domain rather than an app-specific one: the budget app gets subdomains (chosen with the
-  deployment, #15), and future projects can get their own.
+- A personal domain rather than an app-specific one: the budget app gets a subdomain,
+  `budget.jhonathann.com` (D26), and future projects can get their own.
 - Keeping the same address matters: installed web apps and device pairings are tied to it, so changing
   domains means reinstalling and re-pairing every device. If the domain is ever replaced, the old one is
   kept for a few months so it can't be taken over while old installs still point to it.
@@ -326,7 +329,8 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors. Namespaces follow folders (IDE0130).
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors;
+  `Api/Hosting` holds the API's host setup and middleware (forwarded headers, and #20's refusal handler). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -368,30 +372,50 @@ Budget transfers between categories are planned for after the MVP.
 - **Address: `budget.jhonathann.com`,** one name for the web app and the API (same origin: no CORS, and the
   PWA's cookie stays first-party). Changing it later means re-pairing every device (D24).
 - **Cloudflare DNS only** (no proxy): an `A` record to the VM. Caddy gets the Let's Encrypt certificate and
-  sees each device's real address; nothing between the phones and the server decrypts the traffic. The
-  server's IP is public, which is fine with only 80/443 (and SSH, below) open.
+  sees each client's real address; nothing between the phones and the server decrypts the traffic. The
+  server's IP is public, which is fine with only 80/443 and SSH open. An `AAAA` (IPv6) record later needs an
+  IPv6-enabled Compose network first, or every IPv6 client reaches Caddy as one Docker address.
 - **Docker Compose on the VM:** Caddy (HTTPS, the only public service) → API → PostgreSQL, the database only
-  on an internal network. Caddy exposes `/health` but not `/health/ready`. The API trusts `X-Forwarded-For`
-  from Caddy's network only, one hop (`ReverseProxy:Network`), and refuses to start in production without
-  it, so each device keeps its own rate limit. Migrations run as an explicit deploy step (D20).
+  on an internal network. Caddy exposes only `/health` (D20). Migrations run as an explicit deploy step (D20).
+- **Client addresses:** the API trusts `X-Forwarded-For` from Caddy's network only, one hop
+  (`ReverseProxy:Network`), so each client network (an IPv4 address or an IPv6 /64) keeps its own rate
+  limit instead of all sharing Caddy's. It refuses to start outside Development without the setting, or
+  with a network wider than /8 (IPv4) or /16 (IPv6). Caddy's network has a pinned subnet and Caddy a fixed
+  address, the API publishes no port, and nothing else joins that network. Caddy replaces client-sent
+  forwarded headers; turning on the Cloudflare proxy or Caddy's `trusted_proxies` means revisiting this.
 - **Deploys: GitHub pushes over SSH.** A merge to `main` builds the image, publishes it to GitHub Container
-  Registry, then connects to the server and deploys it. The user chose this over the server pulling images
-  with SSH only over Tailscale (immediate deploys, no extra service), accepting port 22 open to the
-  internet. Mitigations: key-only SSH, no root or password login, and the deploy key belongs to a
-  dedicated `deploy` user and is restricted to one command (deploy an image), with no shell or forwarding;
-  the server's host key is pinned in the workflow.
-- **Secrets** live only on the server, in an env file readable by the deploy user, never in the repo or an
-  image.
+  Registry (a public package, like the repo, so the server needs no registry login), then connects to the
+  server and deploys it. The user chose this over the server pulling images with SSH only over Tailscale
+  (immediate deploys, no extra service), accepting port 22 open to the internet. Mitigations:
+  - The deploy job uses a GitHub environment (`production`) that only `main` can deploy from, so the SSH key
+    and the pinned host key are secrets no other branch's workflow can read. Minimal job permissions, plain
+    `ssh` (no third-party SSH action).
+  - The key belongs to a dedicated `deploy` user, restricted (`restrict,command=…`) to one root-owned script
+    run through `sudo`. The script accepts only an image digest (`sha256:` + 64 hex characters), builds the
+    image reference itself, and never passes input to a shell. `deploy` isn't in the `docker` group (that
+    would be root).
+  - SSH: key-only (`AuthenticationMethods publickey`), no root or password login, `AllowUsers` limited to
+    `deploy` and the admin, a separate ed25519 key for deploys, and automatic security updates that also
+    restart sshd.
+- **Secrets** live only on the server, in an env file owned by root (mode 0600) that the deploy script hands
+  to Compose; never in the repo or an image.
 
 ## D27 — Backups: restic to Backblaze B2 · Decided (2026-12-12)
 
-- **Nightly `pg_dump` piped into restic** (encrypted, deduplicated), stored in **Backblaze B2**: 10 GB free,
-  and a different company from both Oracle (the server) and Cloudflare (the name), so one account problem
-  can't take the server and its backups together (D23).
-- **Retention:** 7 daily, 4 weekly, 12 monthly snapshots (`restic forget --prune`).
-- A failed dump never becomes a snapshot (restic runs the dump itself and checks its exit code).
-- The restore procedure is written down and tested before real data goes in (#16). The restic password is
-  kept off the server too (in the user's password manager): without it the backups can't be read.
+- **Nightly `pg_dump`, run by restic itself** (`restic backup --stdin-from-command -- pg_dump …`, restic
+  0.17+), encrypted and deduplicated, stored in **Backblaze B2**: 10 GB free, and a different company from
+  both Oracle (the server) and Cloudflare (the name), so one account problem can't take the server and its
+  backups together (D23). restic checks the dump's exit code, so a failed dump never becomes a snapshot.
+- **Retention:** 7 daily, 4 weekly, 12 monthly snapshots.
+- **A compromised server can't destroy the backups:** the server's B2 key can't delete files, and the
+  bucket keeps deleted or overwritten files for 30 days. Pruning old snapshots (`restic forget --prune`)
+  runs from the user's own machine, with a separate key that can delete. An alert fires if no new
+  snapshot appears in 48 hours, and `restic check` runs regularly.
+- **The restic password** is on the server (a root-only file: the nightly job needs it) with a copy in the
+  user's password manager, so the backups can be restored when the server is gone. It protects the
+  backups if Backblaze or the B2 account leaks; someone who controls the server can read the live database
+  anyway.
+- The restore procedure is written down and tested before real data goes in (#16).
 
 ---
 

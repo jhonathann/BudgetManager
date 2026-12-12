@@ -50,7 +50,7 @@ src/
   BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
     Persistence/ (DbContext, migrations)   Auth/   <feature>/
   BudgetManager.Api/             endpoints                                 ≈ urls.py + views
-    Auth/   <feature>/
+    Hosting/ (host setup, middleware)   Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
 ```
 
@@ -89,8 +89,7 @@ restore rather than a disaster. Hetzner is the fallback.
 ## Security baseline
 
 1. HTTPS everywhere (Caddy, Let's Encrypt).
-2. Firewall: 80/443 public, and SSH (D26: deploys come over SSH). SSH is key-only, with no root or password
-   login, and the deploy key is limited to one command.
+2. Firewall: only 80/443 and SSH public; SSH locked down as in D26 (deploys come over SSH).
 3. Postgres only on the internal Docker network.
 4. Real authentication, every endpoint authorized, only the 3 family accounts allowed.
 5. Secrets only on the server (env file), never in client builds.
