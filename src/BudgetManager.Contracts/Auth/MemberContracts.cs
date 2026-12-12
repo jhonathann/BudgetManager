@@ -1,0 +1,24 @@
+using BudgetManager.Domain.Members;
+
+namespace BudgetManager.Contracts.Auth;
+
+/// <summary>Adding a member: their name.</summary>
+public sealed record AddMemberRequest(string? DisplayName);
+
+/// <summary>A one-time pairing code for a member's device (the app can also show it as a QR code).</summary>
+public sealed record PairingCodeResponse(Guid MemberId, string Code, DateTimeOffset ExpiresAt);
+
+/// <summary>A device as the Devices view shows it.</summary>
+public sealed record DeviceResponse(
+    Guid Id,
+    string Name,
+    DevicePlatform Platform,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastSeenAt,
+    DateTimeOffset? RevokedAt,
+    RevocationReason? RevokedReason,
+    DateTimeOffset? RepeatedSignInAt,
+    Guid? PairedByDeviceId);
+
+/// <summary>A family member and their devices.</summary>
+public sealed record MemberResponse(Guid Id, string DisplayName, MemberRole Role, DateTimeOffset? DeactivatedAt, IReadOnlyList<DeviceResponse> Devices);

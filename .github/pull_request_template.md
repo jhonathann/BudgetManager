@@ -10,11 +10,12 @@ Closes #
 
 ## Review
 
-<!-- Results of the code-reviewer and security-performance-reviewer agents:
+<!-- Results of the code-reviewer, security-performance-reviewer and design-reviewer agents:
      findings fixed, and any left unfixed with the reason. -->
 
 - **Code and data integrity:**
 - **Security and performance:**
+- **Design:**
 - **Mutation testing** (Domain changes only): score, and any surviving mutants left with the reason
 
 ## Checklist

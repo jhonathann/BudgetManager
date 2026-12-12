@@ -1,8 +1,7 @@
 using BudgetManager.Infrastructure;
-using BudgetManager.Infrastructure.Persistence;
+using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BudgetManager.Api.Auth;
@@ -54,11 +53,8 @@ public static class Authentication
             return;
         }
 
-        var db = context.HttpContext.RequestServices.GetRequiredService<BudgetDbContext>();
-        var active = await db.Devices.AnyAsync(
-            d => d.Id == deviceId && d.RevokedAt == null && db.Members.Any(m => m.Id == d.MemberId && m.DeactivatedAt == null),
-            context.HttpContext.RequestAborted);
-        if (!active)
+        var sessions = context.HttpContext.RequestServices.GetRequiredService<DeviceSessions>();
+        if (!await sessions.IsActiveAsync(deviceId, context.HttpContext.RequestAborted))
         {
             context.Fail("The device or its member is no longer active.");
         }

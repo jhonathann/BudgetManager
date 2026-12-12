@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using BudgetManager.Api.Auth;
+using BudgetManager.Contracts;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -20,11 +22,11 @@ public class PairingEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest(code, "Phone", "Android"), Ct);
+        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest(code, "Phone", DevicePlatform.Android), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-        var body = await response.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(Ct);
+        var body = await response.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(ContractJson.Options, Ct);
         Assert.NotNull(body);
         Assert.Equal(memberId, body.MemberId);
         await using var db = postgres.CreateContext();
@@ -39,10 +41,10 @@ public class PairingEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("ZZZZ-ZZZZ", "Phone", "web"), Ct);
+        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("ZZZZ-ZZZZ", "Phone", DevicePlatform.Web), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Ct);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct);
         Assert.Equal(PairingEndpoints.InvalidCodeMessage, problem?.Title);
     }
 
@@ -50,17 +52,36 @@ public class PairingEndpointTests(PostgresFixture postgres)
     [InlineData(null, "web", "deviceName")]
     [InlineData("   ", "web", "deviceName")]
     [InlineData("Phone", null, "platform")]
-    [InlineData("Phone", "ios", "platform")]
     public async Task Missing_or_invalid_fields_are_rejected(string? deviceName, string? platform, string field)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("K7QM-2XPF", deviceName, platform), Ct);
+        using var response = await client.PostAsJsonAsync(Redeem, new { code = "K7QM-2XPF", deviceName, platform }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(Ct);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(ContractJson.Options, Ct);
         Assert.Contains(field, problem!.Errors.Keys);
+    }
+
+    [Theory]
+    [InlineData("\"ios\"")]
+    [InlineData("1")] // enums never travel as numbers
+    [InlineData("\"android, web\"")]
+    public async Task An_unknown_platform_is_refused_when_reading_the_body(string platform)
+    {
+        var (memberId, code) = await IssueCodeAsync();
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+        using var body = new StringContent($$"""{"code":"{{code}}","deviceName":"Phone","platform":{{platform}}}""", System.Text.Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync(Redeem, body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType); // not an empty 400
+        Assert.Equal(400, (await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct))!.Status);
+        await using var db = postgres.CreateContext();
+        Assert.False(await db.Devices.AnyAsync(d => d.MemberId == memberId, Ct)); // the code was not spent
     }
 
     [Fact]
@@ -69,7 +90,7 @@ public class PairingEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("K7QM-2XPF", new string('x', 101), "web"), Ct);
+        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("K7QM-2XPF", new string('x', 101), DevicePlatform.Web), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -83,7 +104,7 @@ public class PairingEndpointTests(PostgresFixture postgres)
 
         for (var i = 0; i <= RateLimiting.PairingAttemptsPerMinute; i++)
         {
-            using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("ZZZZ-ZZZZ", "Phone", "web"), Ct);
+            using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest("ZZZZ-ZZZZ", "Phone", DevicePlatform.Web), ContractJson.Options, Ct);
             statuses.Add(response.StatusCode);
         }
 
@@ -100,16 +121,6 @@ public class PairingEndpointTests(PostgresFixture postgres)
 
         Assert.Contains("Auth:PairingCodeKey", error.Message, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData("android", DevicePlatform.Android)]
-    [InlineData(" Web ", DevicePlatform.Web)]
-    [InlineData("WEB", DevicePlatform.Web)]
-    [InlineData("1", null)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    public void Platforms_are_parsed_by_name_only(string? value, DevicePlatform? expected) =>
-        Assert.Equal(expected, PairingEndpoints.ParsePlatform(value));
 
     private async Task<(Guid MemberId, string Code)> IssueCodeAsync()
     {

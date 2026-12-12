@@ -225,8 +225,9 @@ Budget transfers between categories are planned for after the MVP.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
-- Two project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity) and
-  `security-performance-reviewer`. Both run on every branch before its PR (except docs-only PRs, D22);
+- Three project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity),
+  `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
+  branch before its PR (except docs-only PRs, D22);
   results go in the PR's
   Review section. The user decides which findings get fixed; the rest are noted in the PR with the reason.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
@@ -308,6 +309,55 @@ Budget transfers between categories are planned for after the MVP.
   kept for a few months so it can't be taken over while old installs still point to it.
 - If a renewal payment fails, the app becomes unreachable by name (the data is unaffected) until the
   domain is renewed, typically with about a month of grace plus a redemption period.
+
+## D25 — Code structure: layers × features · Decided (2026-12-12)
+
+- **Layers, dependencies point inward:** `Domain` (entities and rules) ← `Contracts` (the HTTP requests and
+  responses) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
+  (HTTP and the server tool). Domain and Contracts use nothing but
+  .NET itself, so the apps (D4, D5) can share them; the apps reference Contracts and Domain, never
+  Infrastructure or Api (a row in the architecture tests when the first app lands, #19).
+- **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
+  `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
+  its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
+  feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
+  plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors. Namespaces follow folders (IDE0130).
+- **Features share the database, not their rules:** any Infrastructure service may query any table through
+  the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
+  monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
+  or Domain code instead of copying them.
+- **Thin endpoints:** an endpoint checks the request's shape (required fields, ids, enums: 400), calls one
+  Infrastructure service, and maps the result. Business rules (lengths, uniqueness among active rows, an
+  archived parent, percentages) live in Domain or the service, once. Services refuse with a small shared
+  set of errors (not found, conflict, invalid with a field name) kept in one shared Domain folder
+  (`Domain/Refusals`), and the API maps them to problem responses once, in an exception handler, so
+  handlers have no try/catch and their typed results list only successes plus `ValidationProblem`. That set
+  is built with the category tree (#20); it replaces `MemberAdministrationException` and takes over the
+  member- and device-name length checks that the member and pairing endpoints still make (known debt until
+  then).
+- **Every error is a problem document,** including ones without a body (a request body that can't be read,
+  401, 403, 429), with no exception details outside Development.
+- **The API and the admin tool never use EF Core directly:** queries live in Infrastructure services, in one
+  place, reusable by both, and tested next to their service. Services don't hand out `IQueryable`.
+- **What services return:** a read for a screen returns that screen's `*Response` records directly
+  (Infrastructure references Contracts), so a shape is defined once, not as a read model plus a copy. Writes
+  return what their callers need (a new pairing code, an id).
+- **HTTP contracts are sealed records named `*Request` / `*Response`,** built from simple values (strings,
+  ids, numbers, dates), Domain enums and other contracts. Never an entity, which would allow over-posting
+  and leak fields like token hashes (D15). Enums travel as snake_case strings (`ContractJson`), produced by
+  the same rule as the database's names (`EnumColumns`); numbers and combinations are refused. Handlers return typed results
+  (`Results<Ok<XResponse>, ProblemHttpResult>`), so every response type is known and checked.
+- **No abstraction without a second use.** No interfaces with one implementation: tests use the real
+  thing (Postgres in a container, `FakeTimeProvider`). SOLID is a goal for the reviewers, not a checklist:
+  one job per class, rules in one place, no speculative layers.
+- **Enforced:** architecture tests (`ArchitectureTests.cs` in `BudgetManager.Api.Tests` and
+  `BudgetManager.Admin.Tests`, rules in `BudgetManager.Testing/ArchitectureRules.cs`) check the mechanical
+  rules on the compiled code: Domain and Contracts use only .NET, references point inward, no EF Core or
+  `DbContext` in the API or the admin tool, feature folders, and every request body and response is a
+  contract. If rules ever need type-by-type checks across features, add ArchUnitNET then. A third review
+  agent, `design-reviewer`, checks what tests can't see (responsibilities, duplication, naming,
+  consistency, needless abstraction), with findings decided by the user like the other two (D18).
 
 ---
 

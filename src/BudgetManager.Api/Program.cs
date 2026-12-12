@@ -1,6 +1,6 @@
-using BudgetManager.Api;
 using BudgetManager.Api.Auth;
 using BudgetManager.Infrastructure;
+using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
 builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
+builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
@@ -16,6 +17,10 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
+
+// Errors without a body (a request body that can't be read: unknown enum, broken JSON; 401, 403, 429) get a
+// problem document, like every other error (AddProblemDetails above). No exception details outside Development.
+app.UseStatusCodePages();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 app.UseRateLimiter();

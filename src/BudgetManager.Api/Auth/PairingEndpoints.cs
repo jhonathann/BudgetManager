@@ -1,13 +1,8 @@
-using BudgetManager.Domain.Members;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Infrastructure.Auth;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace BudgetManager.Api.Auth;
-
-/// <summary>What a new device sends to pair itself (D15).</summary>
-public sealed record RedeemPairingCodeRequest(string? Code, string? DeviceName, string? Platform);
-
-/// <summary>The device token is returned only in this response, once. The device stores it securely.</summary>
-public sealed record RedeemPairingCodeResponse(Guid DeviceId, Guid MemberId, string DeviceToken);
 
 public static class PairingEndpoints
 {
@@ -22,7 +17,7 @@ public static class PairingEndpoints
         return app;
     }
 
-    private static async Task<IResult> RedeemAsync(
+    private static async Task<Results<Ok<RedeemPairingCodeResponse>, ValidationProblem, ProblemHttpResult>> RedeemAsync(
         RedeemPairingCodeRequest request, PairingService pairing, HttpContext http, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
@@ -32,32 +27,25 @@ public static class PairingEndpoints
             errors["deviceName"] = [$"A device name needs 1 to {MaxDeviceNameLength} characters."];
         }
 
-        var platform = ParsePlatform(request.Platform);
-        if (platform is null)
+        // An unknown platform never gets here: reading the body refuses it (400). Missing is checked here.
+        if (request.Platform is null)
         {
             errors["platform"] = ["The platform must be 'android' or 'web'."];
         }
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return TypedResults.ValidationProblem(errors);
         }
 
-        var paired = await pairing.RedeemAsync(request.Code, deviceName!, platform!.Value, cancellationToken);
+        var paired = await pairing.RedeemAsync(request.Code, deviceName!, request.Platform!.Value, cancellationToken);
         if (paired is null)
         {
             // The same answer for unknown, used, expired and deactivated: nothing to learn by guessing.
-            return Results.Problem(title: InvalidCodeMessage, statusCode: StatusCodes.Status400BadRequest);
+            return TypedResults.Problem(title: InvalidCodeMessage, statusCode: StatusCodes.Status400BadRequest);
         }
 
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, paired.DeviceToken));
+        return TypedResults.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, paired.DeviceToken));
     }
-
-    internal static DevicePlatform? ParsePlatform(string? value) => value?.Trim().ToLowerInvariant() switch
-    {
-        "android" => DevicePlatform.Android,
-        "web" => DevicePlatform.Web,
-        _ => null,
-    };
 }

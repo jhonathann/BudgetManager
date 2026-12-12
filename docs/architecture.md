@@ -39,6 +39,25 @@
 | Frontend | **Blazor** (WASM + Hybrid) | Django templates / HTMX / React | One UI for web and Android |
 | Containers | **Docker Compose** | same | Host-agnostic |
 
+## Code structure (D25)
+
+```
+src/
+  BudgetManager.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
+    Categories/  Budgeting/  Movements/  Members/  Accounts/
+  BudgetManager.Contracts/       HTTP requests/responses, shared with apps ≈ DRF serializers (the shape only)
+    Auth/   <feature>/
+  BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
+    Persistence/ (DbContext, migrations)   Auth/   <feature>/
+  BudgetManager.Api/             endpoints                                 ≈ urls.py + views
+    Auth/   <feature>/
+  BudgetManager.Admin/           server-side tool                          ≈ management commands
+```
+
+A request flows Api → Infrastructure service → Domain rules, and the database is touched only in
+Infrastructure. The Blazor apps (#19) will reference Contracts and Domain, never Infrastructure or Api. The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
+`import-linter` contracts in a Django project.
+
 ## Data portability
 
 Postgres is standard. Moving hosts = `pg_dump` on the old VM, `pg_restore` on the new one (minutes at
