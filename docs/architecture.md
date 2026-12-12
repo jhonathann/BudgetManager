@@ -74,4 +74,4 @@ free VM is a short restore rather than a disaster. Keep a paid VM or the home se
 5. Secrets only on the server (env file), never in client builds.
 6. Automatic OS security updates; images rebuilt periodically.
 7. Encrypted nightly backups stored off the VM, with a tested restore.
-8. Retire the prototype's Cosmos DB account (or rotate its key): old builds embed it.
+8. ~~Retire the prototype's Cosmos DB account~~. Done: the account was deleted (#17), so the key in old builds is dead.

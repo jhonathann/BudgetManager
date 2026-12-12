@@ -3,9 +3,6 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
-# Legacy prototype config with the Cosmos DB key (root only). New secrets go in env vars / user-secrets.
-/appsettings.json
-
 # Personal finance data exports (never commit)
 *.xlsx
 *.xls
@@ -21,6 +18,12 @@ docs/private/
 
 # dotenv files
 .env
+# Any other env file (e.g. .env.production, prod.env) may hold real secrets; only examples are committed.
+.env.*
+*.env
+!.env.example
+# Production config is never committed; it comes from the server's environment.
+appsettings.Production.json
 
 # User-specific files
 *.rsuser
