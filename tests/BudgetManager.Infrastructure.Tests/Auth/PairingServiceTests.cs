@@ -2,6 +2,7 @@ using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
@@ -117,7 +118,8 @@ public class PairingServiceTests(PostgresFixture postgres)
     [Theory]
     [InlineData(null)]
     [InlineData("ZZZZ-ZZZZ")] // well-formed, never issued
-    [InlineData("not a code")]
+    [InlineData("K7QM_2XPF")]  // underscore is not a separator
+    [InlineData("not-a-code!")]
     public async Task Unknown_or_malformed_codes_are_rejected(string? code)
     {
         await using var db = postgres.CreateContext();
@@ -136,26 +138,54 @@ public class PairingServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Two_devices_redeeming_the_same_code_at_once_pair_only_one()
+    public async Task A_redeem_that_meets_a_concurrent_claim_waits_and_then_gets_nothing()
     {
-        string code;
-        Guid memberId;
-        await using (var db = postgres.CreateContext())
-        {
-            var member = await AddMemberAsync(db);
-            memberId = member.Id;
-            code = (await Service(db).IssueAsync(member.Id, createdBy: null, Ct)).Code;
-        }
+        var (memberId, code) = await IssueCommittedCodeAsync();
 
-        await using var first = postgres.CreateContext();
-        await using var second = postgres.CreateContext();
-        var results = await Task.WhenAll(
-            Service(first).RedeemAsync(code, "Phone", DevicePlatform.Android, Ct),
-            Service(second).RedeemAsync(code, "Laptop", DevicePlatform.Web, Ct));
+        // Another redeem has claimed the code but not committed yet: it holds the row lock.
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE pairing_codes SET used_at = now() WHERE member_id = {memberId}", Ct);
 
-        Assert.Single(results, r => r is not null);
-        await using var check = postgres.CreateContext();
-        Assert.Equal(1, await check.Devices.CountAsync(d => d.MemberId == memberId, Ct));
+        await using var db = postgres.CreateContext();
+        var redeem = Service(db).RedeemAsync(code, "Laptop", DevicePlatform.Web, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "UPDATE pairing_codes SET used_at", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Null(await redeem);
+        Assert.Equal(0, await db.Devices.CountAsync(d => d.MemberId == memberId, Ct));
+    }
+
+    [Fact]
+    public async Task A_redeem_that_meets_a_concurrent_claim_that_fails_gets_the_code()
+    {
+        var (memberId, code) = await IssueCommittedCodeAsync();
+
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE pairing_codes SET used_at = now() WHERE member_id = {memberId}", Ct);
+
+        await using var db = postgres.CreateContext();
+        var redeem = Service(db).RedeemAsync(code, "Laptop", DevicePlatform.Web, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "UPDATE pairing_codes SET used_at", Ct);
+        await otherTransaction.RollbackAsync(Ct);
+
+        Assert.NotNull(await redeem);
+    }
+
+    [Fact]
+    public async Task If_saving_the_device_fails_the_code_is_not_used_up()
+    {
+        var (_, code) = await IssueCommittedCodeAsync();
+        var options = new DbContextOptionsBuilder<BudgetDbContext>();
+        BudgetDatabase.Configure(options, postgres.ConnectionString);
+        options.AddInterceptors(new FailDeviceInserts());
+        await using var failing = new BudgetDbContext(options.Options);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(failing).RedeemAsync(code, "Phone", DevicePlatform.Android, Ct));
+
+        await using var db = postgres.CreateContext();
+        Assert.NotNull(await Service(db).RedeemAsync(code, "Phone", DevicePlatform.Android, Ct));
     }
 
     [Fact]
@@ -185,6 +215,7 @@ public class PairingServiceTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<DbUpdateException>(() => Service(db, () => { draws++; return taken; }).IssueAsync(member.Id, createdBy: null, Ct));
 
         Assert.Equal(3, draws);
+        Assert.DoesNotContain(db.ChangeTracker.Entries<PairingCode>(), e => e.State == EntityState.Added);
     }
 
     [Fact]
@@ -197,6 +228,7 @@ public class PairingServiceTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<DbUpdateException>(() => Service(db, () => { draws++; return UniqueCode(); }).IssueAsync(Guid.CreateVersion7(), createdBy: null, Ct));
 
         Assert.Equal(1, draws);
+        Assert.DoesNotContain(db.ChangeTracker.Entries<PairingCode>(), e => e.State == EntityState.Added);
     }
 
     [Fact]
@@ -236,6 +268,23 @@ public class PairingServiceTests(PostgresFixture postgres)
         db.Members.Add(member);
         await db.SaveChangesAsync(Ct);
         return member;
+    }
+
+    private async Task<(Guid MemberId, string Code)> IssueCommittedCodeAsync()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        return (member.Id, issued.Code);
+    }
+
+    /// <summary>Makes inserting a device fail, after the code has already been claimed.</summary>
+    private sealed class FailDeviceInserts : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            eventData.Context!.ChangeTracker.Entries<Device>().Any(e => e.State == EntityState.Added)
+                ? throw new InvalidOperationException("Simulated failure while saving the device.")
+                : base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
     /// <summary>A valid code that no other test will draw.</summary>

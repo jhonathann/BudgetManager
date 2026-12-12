@@ -9,4 +9,9 @@
     <ProjectReference Include="..\BudgetManager.Infrastructure\BudgetManager.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Development settings (local database, development pairing key) never ship (D15). -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

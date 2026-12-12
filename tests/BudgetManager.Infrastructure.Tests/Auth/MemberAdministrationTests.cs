@@ -3,6 +3,7 @@ using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace BudgetManager.Infrastructure.Tests.Auth;
 
@@ -128,8 +129,78 @@ public class MemberAdministrationTests(PostgresFixture postgres)
 
         await Assert.ThrowsAsync<DbUpdateException>(() => new MemberAdministration(db, alwaysColliding, _time).AddMemberAsync("Luis", Ct));
 
-        db.ChangeTracker.Clear();
+        Assert.DoesNotContain(db.ChangeTracker.Entries<Member>(), e => e.Entity.DisplayName == "Luis");
         Assert.False(await db.Members.AnyAsync(m => m.DisplayName == "Luis", Ct));
+    }
+
+    [Fact]
+    public async Task A_code_collision_while_adding_a_member_is_retried_inside_the_transaction()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await Administration(db).AddMemberAsync("Ana", Ct);
+        var taken = PairingCodes.Generate();
+        await new PairingService(db, TestSettings.Hasher, _time, () => taken).IssueAsync((await db.Members.SingleAsync(Ct)).Id, null, Ct);
+        var fresh = PairingCodes.Generate();
+        var draws = new Queue<string>([taken, fresh]);
+
+        var issued = await new MemberAdministration(db, new PairingService(db, TestSettings.Hasher, _time, draws.Dequeue), _time).AddMemberAsync("Luis", Ct);
+
+        Assert.Equal(PairingCodes.Format(fresh), issued.Code);
+        await using var check = new BudgetDbContext(BudgetDatabase.CreateOptions(db.Database.GetConnectionString()!));
+        Assert.True(await check.Members.AnyAsync(m => m.DisplayName == "Luis", Ct));
+    }
+
+    [Fact]
+    public async Task A_bootstrap_waiting_on_another_sees_its_admin_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+
+        // Another bootstrap holds the lock and has created its admin, not yet committed.
+        await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({0x4275_6467_6574_4D67L})", Ct);
+        other.Members.Add(new Member { DisplayName = "Ana", Role = MemberRole.Admin });
+        await other.SaveChangesAsync(Ct);
+
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var bootstrap = Administration(db).BootstrapAdminAsync("Luis", Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "pg_advisory_xact_lock", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        await Assert.ThrowsAsync<MemberAdministrationException>(() => bootstrap);
+        Assert.Equal(1, await db.Members.CountAsync(m => m.Role == MemberRole.Admin, Ct));
+    }
+
+    [Fact]
+    public async Task A_name_taken_by_a_concurrent_add_is_refused_cleanly()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+
+        // Another add-member has inserted "Luis" but not committed: our check can't see it yet.
+        await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        other.Members.Add(new Member { DisplayName = "Luis" });
+        await other.SaveChangesAsync(Ct);
+
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var add = Administration(db).AddMemberAsync("Luis", Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "INSERT INTO members", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => add);
+        Assert.Contains("already exists", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(db.ChangeTracker.Entries<Member>(), e => e.State == EntityState.Added);
+    }
+
+    [Fact]
+    public void Only_a_duplicate_display_name_counts_as_a_name_clash()
+    {
+        Assert.True(MemberAdministration.IsDuplicateName(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: "ix_members_display_name"))));
+        Assert.False(MemberAdministration.IsDuplicateName(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: "pk_members"))));
+        Assert.False(MemberAdministration.IsDuplicateName(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.CheckViolation, constraintName: "ix_members_display_name"))));
+        Assert.False(MemberAdministration.IsDuplicateName(Failure(new InvalidOperationException("not from PostgreSQL"))));
+
+        static DbUpdateException Failure(Exception inner) => new("save failed", inner);
     }
 
     private MemberAdministration Administration(BudgetDbContext db) =>

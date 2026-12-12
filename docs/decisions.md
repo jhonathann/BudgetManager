@@ -139,8 +139,11 @@ Test fixtures use made-up amounts and merchants.
     environment in production). The hash is unique among unused codes only.
   - A code is claimed with one `UPDATE … RETURNING` statement, so it works exactly once even under concurrent
     redeems. Unknown, used, expired and deactivated-member codes all get the same answer.
-  - `POST /pairing/redeem` is anonymous by design and rate-limited to 5 attempts per minute per client address
-    (needs forwarded headers behind Caddy, #15). The device token is returned once, with `Cache-Control: no-store`.
+  - `POST /pairing/redeem` is anonymous by design and rate-limited: 5 attempts per minute per client network
+    (an IPv4 address, or an IPv6 /64 block) and 100 per minute in total. Behind Caddy this needs forwarded
+    headers that trust only Caddy (#15). The device token is returned once, with `Cache-Control: no-store`.
+  - Development settings (local database, development pairing key) are never published, so a server can't
+    accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)

@@ -30,6 +30,35 @@ public sealed class PostgresFixture : IAsyncLifetime
         return connection.ConnectionString;
     }
 
+    /// <summary>
+    /// Waits until a query containing <paramref name="queryFragment"/> is blocked on a lock in the given
+    /// database. Lets race tests set up an exact interleaving instead of hoping two tasks collide.
+    /// </summary>
+    public static async Task WaitUntilBlockedAsync(string connectionString, string queryFragment, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE @fragment",
+                connection);
+            command.Parameters.AddWithValue("fragment", $"%{queryFragment}%");
+            if ((long)(await command.ExecuteScalarAsync(cancellationToken))! > 0)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"No query containing '{queryFragment}' became blocked.");
+            }
+
+            await Task.Delay(50, cancellationToken);
+        }
+    }
+
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();

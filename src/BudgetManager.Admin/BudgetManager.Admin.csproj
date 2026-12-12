@@ -14,7 +14,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="appsettings*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Development settings (local database, development pairing key) never ship (D15). -->
+    <None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

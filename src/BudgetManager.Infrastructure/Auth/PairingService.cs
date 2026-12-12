@@ -67,6 +67,12 @@ public sealed class PairingService
                 // Another unused code has the same value (about 1 in 10^12). Try a fresh one.
                 _db.Entry(pairingCode).State = EntityState.Detached;
             }
+            catch
+            {
+                // Don't leave the failed code tracked, or a later SaveChanges would try to insert it again.
+                _db.Entry(pairingCode).State = EntityState.Detached;
+                throw;
+            }
         }
     }
 
