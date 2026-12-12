@@ -176,7 +176,11 @@ Budget transfers between categories are planned for after the MVP.
   automatically at API startup.
 - **Tests run against a real PostgreSQL** started by Testcontainers (one container per test project,
   each test in a rolled-back transaction). They also verify that migrations match the model.
-- The API refuses to start without a connection string, and `/health` reports the database's state.
+- The API refuses to start without a connection string.
+- **Health endpoints:** `/health` (liveness) is public and never touches the database. `/health/ready`
+  (readiness) runs `SELECT 1` with a 3-second timeout and is for the deployment's internal checks only;
+  the reverse proxy doesn't expose it.
+- Every timestamp is saved as UTC (a converter handles other offsets).
 
 ---
 

@@ -15,7 +15,8 @@ design doesn't block them).
    offline outbox (D6) can create a movement on the phone and retry the upload safely.
 3. **Money is `numeric(14,2)`** (exact). One currency: COP.
 4. **Dates vs. timestamps:** `date` for when something happened in the family's calendar
-   (`occurred_on`); `timestamptz` in UTC for audit fields (`created_at`).
+   (`occurred_on`); `timestamptz` in UTC for audit fields (`created_at`). Timestamps with another offset
+   are converted to UTC when saved. `created_at` defaults to `now()` when the app doesn't set it.
 5. **Archive, don't delete** the category tree, so past movements keep their rubro (`archived_at`).
    Names only have to be unique among active items.
 6. **snake_case** table and column names in Postgres (C# stays PascalCase; EF Core maps between them).
@@ -54,6 +55,7 @@ erDiagram
         text name
         text platform "android | web"
         bytea token_hash
+        bytea previous_token_hash
         timestamptz last_seen_at
         timestamptz revoked_at
     }
@@ -154,14 +156,15 @@ erDiagram
 | `member_id` | uuid | FK → members |
 | `name` | text | e.g. "Phone", "Office PC". Shown on the Devices page |
 | `platform` | text | `android` or `web` |
-| `token_hash` | bytea | SHA-256 of the current device token. The token itself is never stored |
+| `token_hash` | bytea | SHA-256 of the current device token, unique. The token itself is never stored |
+| `previous_token_hash` | bytea null | SHA-256 of the token before the last rotation, unique. Seeing it again means the token was copied |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
-| `last_seen_at` | timestamptz | |
+| `last_seen_at` | timestamptz null | |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
 
-Reuse detection: if an *old* token is presented after rotation, it was probably copied, so the device
-is revoked automatically.
+Reuse detection: if a token matching `previous_token_hash` is presented, someone used a copy of the
+token after it was rotated, so that device is revoked automatically.
 
 **`pairing_codes`**: one-time codes to pair a new device.
 
@@ -169,10 +172,11 @@ is revoked automatically.
 | --- | --- | --- |
 | `id` | uuid | PK |
 | `member_id` | uuid | FK → members: whose device this code pairs |
-| `code_hash` | bytea | Hash of the code. The code itself is shown once, never stored |
+| `code_hash` | bytea | Hash of the code, unique. The code itself is shown once, never stored. (Uniqueness scope and the hash function are settled with authentication.) |
 | `created_by` | uuid null | FK → members. Null for the bootstrap code made on the server |
 | `expires_at` | timestamptz | About 10 minutes after creation |
 | `used_at` | timestamptz null | Set on first use. A used or expired code is rejected |
+| `created_at` | timestamptz | |
 
 ### Category tree
 
@@ -215,6 +219,8 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 | `description` | text null | |
 | `created_by`, `created_at` | | Audit |
 
+Index: (`received_on`), for monthly income totals.
+
 ### Movements
 
 **`movements`**: each purchase or refund. This is the core table.
@@ -230,7 +236,8 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 | `account_id` | uuid null | FK → accounts: what it was paid with. Optional in the MVP |
 | `source` | text | `manual`, `notification` or `import` |
 | `created_by` | uuid | FK → members: who logged it |
-| `created_at`, `updated_at` | timestamptz | |
+| `created_at` | timestamptz | |
+| `updated_at` | timestamptz null | Null until the movement is first edited |
 
 Indexes: (`occurred_on`), (`rubro_id`, `occurred_on`). Monthly reports are range queries on
 `occurred_on` joined up the tree to the category.

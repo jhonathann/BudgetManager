@@ -30,6 +30,15 @@ public class BudgetDbContext(DbContextOptions<BudgetDbContext> options) : DbCont
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        // PostgreSQL timestamptz only accepts UTC. Convert any offset (e.g. Bogotá's -05:00) on save,
+        // so code using local time can't crash a write.
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcDateTimeOffsetConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -11,7 +11,7 @@
 dotnet build                 # build everything (warnings fail the build)
 dotnet test                  # run all tests
 dotnet format                # fix formatting and style
-dotnet run --project src/BudgetManager.Api   # start the API (http://localhost:5117/health)
+dotnet run --project src/BudgetManager.Api   # start the API: /health (alive), /health/ready (database)
 ```
 
 ## Local database

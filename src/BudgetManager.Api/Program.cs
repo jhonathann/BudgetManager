@@ -1,4 +1,6 @@
+using BudgetManager.Api;
 using BudgetManager.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,12 +13,17 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddBudgetDatabase(connectionString);
-builder.Services.AddHealthChecks().AddDbContextCheck<BudgetDbContext>();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
-// /health returns 200 only when the API can reach the database.
-app.MapHealthChecks("/health");
+
+// Liveness: public and cheap. Says the API process is up; never touches the database.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+
+// Readiness: checks the database. For the deployment's internal checks; not exposed through Caddy.
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.Run();

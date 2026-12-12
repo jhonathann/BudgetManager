@@ -1,7 +1,9 @@
+using System.Globalization;
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Domain.Movements;
+using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -20,44 +22,81 @@ public class ConstraintTests(PostgresFixture postgres)
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        var rubro = TestData.Rubro(db);
-        var member = TestData.Member(db);
-        db.Movements.Add(new Movement { RubroId = rubro.Id, CreatedBy = member.Id, OccurredOn = new DateOnly(2026, 3, 1), Amount = 0m });
+        AddMovement(db, amount: 0m);
 
         await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_movements_amount");
     }
 
-    [Fact]
-    public async Task Income_must_be_positive()
+    [Theory]
+    [InlineData("-50000")] // a refund
+    [InlineData("0.01")]
+    public async Task Positive_and_negative_movements_are_accepted(string amount)
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        var member = TestData.Member(db);
-        db.IncomeEntries.Add(new IncomeEntry { CreatedBy = member.Id, ReceivedOn = new DateOnly(2026, 3, 1), Amount = -1m });
+        var value = decimal.Parse(amount, CultureInfo.InvariantCulture);
+        var movement = AddMovement(db, value);
+
+        await db.SaveChangesAsync(Ct);
+
+        db.ChangeTracker.Clear();
+        Assert.Equal(value, (await db.Movements.SingleAsync(m => m.Id == movement.Id, Ct)).Amount);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task Income_must_be_positive(string amount)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddIncome(db, decimal.Parse(amount, CultureInfo.InvariantCulture));
 
         await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_income_entries_amount");
     }
 
     [Fact]
-    public async Task An_allocation_share_above_100_percent_is_rejected()
+    public async Task The_smallest_positive_income_is_accepted()
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        var category = new Category { Name = TestData.Unique("Viajes") };
-        db.Categories.Add(category);
-        db.BudgetAllocations.Add(new BudgetAllocation { Month = new DateOnly(2026, 3, 1), CategoryId = category.Id, Share = 1.5m });
+        AddIncome(db, 0.01m);
+
+        Assert.Equal(2, await db.SaveChangesAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("-0.0001")]
+    [InlineData("1.0001")]
+    public async Task An_allocation_share_outside_0_to_100_percent_is_rejected(string share)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAllocation(db, new DateOnly(2026, 3, 1), decimal.Parse(share, CultureInfo.InvariantCulture));
 
         await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_budget_allocations_share");
     }
 
-    [Fact]
-    public async Task An_allocation_month_must_be_the_first_day()
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public async Task Allocation_shares_of_exactly_0_and_100_percent_are_accepted(string share)
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        var category = new Category { Name = TestData.Unique("Viajes") };
-        db.Categories.Add(category);
-        db.BudgetAllocations.Add(new BudgetAllocation { Month = new DateOnly(2026, 3, 15), CategoryId = category.Id, Share = 0.1m });
+        AddAllocation(db, new DateOnly(2026, 3, 1), decimal.Parse(share, CultureInfo.InvariantCulture));
+
+        Assert.Equal(2, await db.SaveChangesAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(31)]
+    public async Task An_allocation_month_must_be_the_first_day(int day)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAllocation(db, new DateOnly(2026, 3, day), 0.1m);
 
         await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_budget_allocations_month");
     }
@@ -142,10 +181,22 @@ public class ConstraintTests(PostgresFixture postgres)
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var member = TestData.Member(db);
         byte[] hash = [1, 2, 3, 4];
-        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = hash });
-        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [.. hash] });
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = hash, TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [.. hash], TokenRotatedAt = DateTimeOffset.UtcNow });
 
         await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_token_hash");
+    }
+
+    [Fact]
+    public async Task Previous_token_hashes_are_unique()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [11], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [13], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_previous_token_hash");
     }
 
     [Fact]
@@ -159,5 +210,27 @@ public class ConstraintTests(PostgresFixture postgres)
 
         Assert.Equal(DbAssert.CheckViolation, error.SqlState);
         Assert.Equal("ck_members_role", error.ConstraintName);
+    }
+
+    private static Movement AddMovement(BudgetDbContext db, decimal amount)
+    {
+        var rubro = TestData.Rubro(db);
+        var member = TestData.Member(db);
+        var movement = new Movement { RubroId = rubro.Id, CreatedBy = member.Id, OccurredOn = new DateOnly(2026, 3, 1), Amount = amount };
+        db.Movements.Add(movement);
+        return movement;
+    }
+
+    private static void AddIncome(BudgetDbContext db, decimal amount)
+    {
+        var member = TestData.Member(db);
+        db.IncomeEntries.Add(new IncomeEntry { CreatedBy = member.Id, ReceivedOn = new DateOnly(2026, 3, 1), Amount = amount });
+    }
+
+    private static void AddAllocation(BudgetDbContext db, DateOnly month, decimal share)
+    {
+        var category = new Category { Name = TestData.Unique("Viajes") };
+        db.Categories.Add(category);
+        db.BudgetAllocations.Add(new BudgetAllocation { Month = month, CategoryId = category.Id, Share = share });
     }
 }

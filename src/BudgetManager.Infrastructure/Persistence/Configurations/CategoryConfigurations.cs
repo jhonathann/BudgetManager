@@ -11,7 +11,7 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     {
         entity.ToTable("categories");
         entity.Property(c => c.Id).ValueGeneratedNever();
-        entity.Property(c => c.OpeningBalance).HasPrecision(14, 2);
+        entity.Property(c => c.OpeningBalance).HasPrecision(14, 2).HasDefaultValue(0m);
         entity.HasIndex(c => c.Name).IsUnique().HasFilter("archived_at IS NULL");
         entity.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
     }

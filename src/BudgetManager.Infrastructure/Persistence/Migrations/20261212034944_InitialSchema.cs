@@ -18,7 +18,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "text", nullable: false),
                     sort_order = table.Column<int>(type: "integer", nullable: false),
-                    opening_balance = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false),
+                    opening_balance = table.Column<decimal>(type: "numeric(14,2)", precision: 14, scale: 2, nullable: false, defaultValue: 0m),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false, defaultValueSql: "now()"),
                     archived_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
@@ -119,6 +119,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     name = table.Column<string>(type: "text", nullable: false),
                     platform = table.Column<string>(type: "text", nullable: false),
                     token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    previous_token_hash = table.Column<byte[]>(type: "bytea", nullable: true),
                     token_rotated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     last_seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false, defaultValueSql: "now()"),
@@ -288,6 +289,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                 name: "ix_devices_member_id",
                 table: "devices",
                 column: "member_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_devices_previous_token_hash",
+                table: "devices",
+                column: "previous_token_hash",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_devices_token_hash",

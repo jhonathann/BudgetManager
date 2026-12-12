@@ -8,27 +8,43 @@ namespace BudgetManager.Api.Tests;
 /// </summary>
 public class HealthEndpointTests(PostgresFixture postgres)
 {
+    // Port 1 has nothing listening, so connecting fails fast.
+    private const string UnreachableDatabase = "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     [Fact]
-    public async Task Health_is_ok_when_the_database_is_reachable()
+    public async Task Ready_is_ok_when_the_database_is_reachable()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(new Uri("/health/ready", UriKind.Relative), Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task Health_is_unavailable_when_the_database_is_unreachable()
+    public async Task Ready_is_unavailable_when_the_database_is_unreachable()
     {
-        // Port 1 has nothing listening, so the connection fails fast.
-        await using var factory = new ApiFactory("Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2");
+        await using var factory = new ApiFactory(UnreachableDatabase);
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync(new Uri("/health/ready", UriKind.Relative), Ct);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("Unhealthy", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Liveness_never_depends_on_the_database()
+    {
+        await using var factory = new ApiFactory(UnreachableDatabase);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

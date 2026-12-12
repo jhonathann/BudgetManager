@@ -25,6 +25,7 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
         entity.HasOne(d => d.Member).WithMany().HasForeignKey(d => d.MemberId);
         entity.IsSnakeCaseEnum(d => d.Platform, "devices", "platform");
         entity.HasIndex(d => d.TokenHash).IsUnique();
+        entity.HasIndex(d => d.PreviousTokenHash).IsUnique();
         entity.Property(d => d.CreatedAt).HasDefaultValueSql("now()");
     }
 }

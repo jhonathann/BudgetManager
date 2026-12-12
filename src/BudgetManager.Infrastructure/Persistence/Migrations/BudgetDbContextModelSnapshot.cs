@@ -177,8 +177,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<decimal>("OpeningBalance")
+                        .ValueGeneratedOnAdd()
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
                         .HasColumnName("opening_balance");
 
                     b.Property<int>("SortOrder")
@@ -306,6 +308,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("platform");
 
+                    b.Property<byte[]>("PreviousTokenHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("previous_token_hash");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
@@ -324,6 +330,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MemberId")
                         .HasDatabaseName("ix_devices_member_id");
+
+                    b.HasIndex("PreviousTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_devices_previous_token_hash");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()

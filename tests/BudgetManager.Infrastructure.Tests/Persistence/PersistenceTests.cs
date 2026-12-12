@@ -100,8 +100,10 @@ public class PersistenceTests(PostgresFixture postgres)
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var admin = TestData.Member(db);
-        var device = new Device { Member = admin, Name = "Phone", Platform = DevicePlatform.Android, TokenHash = [9, 8, 7] };
-        var code = new PairingCode { MemberId = admin.Id, CreatedBy = admin.Id, CodeHash = [5, 6], ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10) };
+        var rotatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        var expiresAt = rotatedAt.AddMinutes(10);
+        var device = new Device { Member = admin, Name = "Phone", Platform = DevicePlatform.Android, TokenHash = [9, 8, 7], PreviousTokenHash = [6, 5], TokenRotatedAt = rotatedAt };
+        var code = new PairingCode { MemberId = admin.Id, CreatedBy = admin.Id, CodeHash = [5, 6], ExpiresAt = expiresAt };
         db.Devices.Add(device);
         db.PairingCodes.Add(code);
         await db.SaveChangesAsync(Ct);
@@ -112,6 +114,59 @@ public class PersistenceTests(PostgresFixture postgres)
 
         Assert.Equal(DevicePlatform.Android, loadedDevice.Platform);
         Assert.Equal(admin.Id, loadedDevice.Member.Id);
+        Assert.Equal([9, 8, 7], loadedDevice.TokenHash);
+        Assert.Equal([6, 5], loadedDevice.PreviousTokenHash);
+        Assert.Equal(rotatedAt, loadedDevice.TokenRotatedAt);
         Assert.Equal([5, 6], loadedCode.CodeHash);
+        Assert.Equal(expiresAt, loadedCode.ExpiresAt);
+        Assert.Equal(admin.Id, loadedCode.CreatedBy);
+    }
+
+    [Fact]
+    public async Task A_created_at_set_by_the_app_is_kept()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var importedAt = new DateTimeOffset(2025, 6, 30, 23, 59, 0, TimeSpan.Zero);
+        var member = new Member { DisplayName = TestData.Unique("Imported"), CreatedAt = importedAt };
+        db.Members.Add(member);
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        var loaded = await db.Members.SingleAsync(m => m.Id == member.Id, Ct);
+
+        Assert.Equal(importedAt, loaded.CreatedAt);
+    }
+
+    [Fact]
+    public async Task Timestamps_with_a_local_offset_are_stored_as_the_same_instant_in_utc()
+    {
+        // Bogotá time (-05:00). PostgreSQL only accepts UTC, so this would throw without the converter.
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var bogota = new DateTimeOffset(2026, 1, 31, 20, 0, 0, TimeSpan.FromHours(-5));
+        var category = new Domain.Categories.Category { Name = TestData.Unique("Archived"), CreatedAt = bogota, ArchivedAt = bogota };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        var loaded = await db.Categories.SingleAsync(c => c.Id == category.Id, Ct);
+
+        Assert.Equal(bogota, loaded.CreatedAt); // same instant...
+        Assert.Equal(TimeSpan.Zero, loaded.CreatedAt.Offset); // ...stored in UTC
+        Assert.Equal(new DateTimeOffset(2026, 2, 1, 1, 0, 0, TimeSpan.Zero), loaded.ArchivedAt);
+    }
+
+    [Fact]
+    public async Task Opening_balance_defaults_to_zero_in_the_database()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var id = Guid.CreateVersion7();
+
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order) VALUES ({id}, {TestData.Unique("Raw")}, 0)", Ct);
+
+        var balance = await db.Categories.Where(c => c.Id == id).Select(c => c.OpeningBalance).SingleAsync(Ct);
+        Assert.Equal(0m, balance);
     }
 }
