@@ -26,15 +26,21 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
    (step 3); don't add tests for them before the user decides.
 3. **Review before the PR.** Run the `code-reviewer`, `security-performance-reviewer` and `design-reviewer`
-   agents in parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
-   location, scenario, recommendation) and wait for their decision before changing anything. Findings
-   left unfixed go in the PR with the reason. Surviving mutants are findings too.
+   agents in parallel on the branch, then present every finding (severity, location, scenario,
+   recommendation) in one table.
+   - **The user decides** blockers and majors, and any finding that needs a decision (a design choice, a
+     trade-off, a repo or settings change) or changes the app's behaviour (responses, status codes, data,
+     what users see). Wait for their answer before changing those.
+   - **Minors and nits that need no decision and don't change behaviour** (tests, docs, comments,
+     refactors, tighter checks) get the recommended fix without waiting; say what was done.
+   - Findings left unfixed go in the PR with the reason. Surviving mutants are findings too.
    - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
      Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
 4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template. The PR
    title follows Conventional Commits too: it becomes the merge commit (the `pr-title` check enforces it).
    Include the **Review** section with the agents' results, and `Closes #<issue>`.
-5. CI (`build-and-test`) and CodeQL must pass. The user merges with a merge commit.
+5. The required checks must pass (`build-and-test`, CodeQL and `pr-title`; the list is in
+   `docs/development.md`, "Rules on `main`"). The user merges with a merge commit.
 
 **Dependabot PRs** (D22): patch and minor updates are merged once CI is green, except the developer tools
 in `.config/dotnet-tools.json` (they run on developer machines), whose release notes get a look first.
