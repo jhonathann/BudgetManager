@@ -42,10 +42,12 @@ More projects (EF Core infrastructure, shared UI, web PWA, Android app) are adde
 
 1. `git switch main && git pull`
 2. `git switch -c feat/short-description` (prefixes: `feat/`, `fix/`, `chore/`, `docs/`)
-3. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
-4. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub)
-5. CI runs: formatting check, build, tests. The PR can't merge until it's green.
-6. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
+3. Implement with tests, then run `dotnet format` and `./scripts/coverage.sh`. Coverage must stay at 100%.
+4. Run the review agents (`code-reviewer`, `security-performance-reviewer`). You decide which findings get fixed.
+5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
+6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review section.
+7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL. The PR can't merge until it's green.
+8. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
 
 ## Rules on `main`
 
@@ -59,3 +61,33 @@ More projects (EF Core infrastructure, shared UI, web PWA, Android app) are adde
   uploaded as the `test-results` artifact of each run.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages and actions.
   New major .NET versions are ignored; upgrading .NET is a deliberate decision.
+- **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on
+  `main`. Alerts appear in the PR and under the repo's Security tab.
+
+## Reviews before every PR
+
+Two review agents live in `.claude/agents/` and run on the branch before a PR is opened (see `CLAUDE.md`):
+
+| Agent | Checks |
+| --- | --- |
+| `code-reviewer` | Correctness bugs and data integrity: money types, calculated-vs-stored values, dates and month boundaries, idempotent writes, archiving, constraints and migrations, test coverage |
+| `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
+
+Their findings are presented to the user, who decides what gets fixed. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
+or database constraints, which are what actually guarantee data integrity.
+
+To run one by hand in Claude Code: ask it to "use the code-reviewer agent on this branch".
+
+## Test coverage
+
+Production code is held at **100% line and branch coverage**. CI fails the build if it drops (D19).
+
+```sh
+./scripts/coverage.sh        # tests + coverage report, then open coverage/index.html
+```
+
+- Measured on production code only: test projects and generated code (EF migrations, `*.g.cs`) are excluded.
+- `[ExcludeFromCodeCoverage(Justification = "...")]` is allowed only for code that can't reasonably be
+  exercised by a test, always with a justification. The `code-reviewer` agent checks every use.
+- Coverage shows which code ran, not that it's right. Tests still need meaningful assertions and edge cases.
+- In CI, the coverage table appears in the run's summary, and the HTML report is in the `test-results` artifact.

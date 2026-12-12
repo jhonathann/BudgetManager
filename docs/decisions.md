@@ -79,8 +79,9 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
 - **Branching:** GitHub Flow. `main` is always deployable; work happens on short-lived branches merged
   through pull requests, merged with a merge commit titled after the PR (Conventional Commit titles).
 - **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, merge commits only.
-- **Tests:** xUnit for domain logic and bank parsers (real notification samples as fixtures),
-  integration tests against real Postgres via Testcontainers, bUnit/Playwright later.
+- **Tests:** xUnit for domain logic and bank parsers (fixtures are anonymized copies of real
+  notifications: same format, made-up amounts and merchants, per D12), integration tests against real
+  Postgres via Testcontainers, bUnit/Playwright later.
 - **CI (every PR):** build, format check, tests, Docker image build.
 - **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
   Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
@@ -146,6 +147,25 @@ The schema in [data-model.md](data-model.md): store facts, calculate everything 
 `numeric` money in COP; a three-table category tree with archiving; per-month budget allocations;
 income counted in the month received; movements tied to rubros; accounts optional in the MVP.
 Budget transfers between categories are planned for after the MVP.
+
+## D18 — Reviews before every pull request · Decided (2026-12-11)
+
+- Two project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity) and
+  `security-performance-reviewer`. Both run on every branch before its PR; results go in the PR's
+  Review section. The user decides which findings get fixed; the rest are noted in the PR with the reason.
+- GitHub CodeQL default setup scans C# and workflows on every PR.
+- `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
+- Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
+
+## D19 — 100% test coverage from the start · Decided (2026-12-11)
+
+- Production code must keep **100% line and branch coverage**. `scripts/coverage.sh` enforces it in CI.
+- Excluded: test projects and generated code. `[ExcludeFromCodeCoverage]` only with a justification,
+  checked in review.
+- Coverage is a floor, not proof of correctness: reviews also check that tests assert meaningful behavior
+  and cover edge cases.
+- Revisit (with a recorded decision) if a threshold starts forcing low-value tests, e.g. compiler-generated
+  branches.
 
 ---
 
