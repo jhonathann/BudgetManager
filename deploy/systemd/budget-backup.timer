@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up the budget database every night
+
+[Timer]
+# 3 a.m. Bogotá (the server's time zone, step 3): before the 4 a.m. update reboots.
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=10min
+# A night missed while the server was off runs at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

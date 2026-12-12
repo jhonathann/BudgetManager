@@ -65,7 +65,7 @@ Last reviewed: 2026-12-12.
 | API image (`ghcr.io/jhonathann/budgetmanager`) | The API and admin tool, chiseled and non-root | Built from `main`; base images pinned and updated by Dependabot |
 | restic | Encrypted, deduplicated backups | Manually (`restic self-update`, signed) |
 | systemd timers | Nightly backup at 3 a.m., weekly backup check | `deploy/systemd/` |
-| `deploy-budget`, `backup-budget` | Deploying by digest; backing up | `deploy/` (copied to the server by hand, deployment.md step 6a) |
+| `deploy-budget`, `backup-budget`, `restore-budget` | Deploying by digest; backing up; restoring | `deploy/` (copied to the server by hand, deployment.md step 6a) |
 
 ## Outside services and accounts
 

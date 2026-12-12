@@ -66,7 +66,7 @@ on the server for cold-start merchants, keeping data off third-party services.
 
 ## D9 — Deployment: Docker Compose, host-agnostic · Decided (2026-12-11)
 
-Everything runs as containers (reverse proxy, API, Postgres, backup job, later Ollama) so the stack
+Everything runs as containers (reverse proxy, API, Postgres, later Ollama; backups run on the host, D27) so the stack
 can move between a cloud VM and a home server without changes.
 
 ## D10 — Prototype code is not migrated · Decided (2026-12-11)
@@ -299,7 +299,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Safeguards:**
   - The account is upgraded to **Pay As You Go** so idle Always Free VMs aren't reclaimed; usage stays
     within the free limits ($0), with a **$1 budget alert** to catch any charge.
-  - **Backups are stored outside Oracle from day one** (#16). If Oracle reclaims the VM or closes the
+  - **Backups are stored outside Oracle** (D27, #16; B2 itself in #48). If Oracle reclaims the VM or closes the
     account, the same Compose setup is restored on **Hetzner** (the fallback), and the domain (#13) makes
     the move invisible to the apps.
 - Alternatives considered (see architecture.md): Google Cloud e2-micro (1 GB, too tight), Hetzner
@@ -437,13 +437,28 @@ Budget transfers between categories are planned for after the MVP.
 - **Retention:** 7 daily, 4 weekly, 12 monthly snapshots.
 - **A compromised server can't destroy the backups:** the server's B2 key can't delete files, and the
   bucket keeps deleted or overwritten files for 30 days. Pruning old snapshots (`restic forget --prune`)
-  runs from the user's own machine, with a separate key that can delete. An alert fires if no new
-  snapshot appears in 48 hours, and `restic check` runs regularly.
+  runs from the user's own machine, with a separate key that can delete. `restic check` runs weekly.
+- **Also before every deploy's migrations** (when a version is already running), so undoing a bad
+  migration loses minutes of data, not a day. A failed backup stops the deploy before anything changes.
+- **Each snapshot is tagged with the running image,** so a restore deploys code whose migrations match the
+  data (`migrate` refuses a database ahead of its image, D26).
+- **restic runs on the host** (the official release, its checksum pinned in docs/deployment.md; Ubuntu's
+  package is too old for `--stdin-from-command`), from systemd timers, under the deploy lock, so backups,
+  restores and deploys never overlap. The database containers have no route out (D26), so the host does
+  the upload.
+- **Restores are a tested script** (`restore-budget`): it checks the dump is complete, backs up the current
+  state first, and restores in one transaction into an emptied schema as the schema owner (never the
+  superuser, whose rights the dump's content must not get), then deploys the snapshot's image.
+- **Pruning** uses a delete-capable key created for that session only, deleted afterwards.
+- **Deferred by the user:** the alert when no backup lands in 48 hours (#47, a later phase), and B2 itself
+  (#48: the account couldn't be created yet). Until then a repository on the VM's disk covers mistakes but
+  not losing the VM, so the family's real data waits for B2.
 - **The restic password** is on the server (a root-only file: the nightly job needs it) with a copy in the
   user's password manager, so the backups can be restored when the server is gone. It protects the
   backups if Backblaze or the B2 account leaks; someone who controls the server can read the live database
   anyway.
-- The restore procedure is written down and tested before real data goes in (#16).
+- The restore procedure is written down (docs/deployment.md) and was tested end to end on a local repository
+  (#16); it's tested against B2 before real data goes in (#48).
 
 ---
 
