@@ -25,6 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Actions are pinned to the commit of their release, images to a digest (D22, D26). It needs only the
+      # repository, so it runs first.
+      - name: Check that actions and images are pinned
+        run: ./scripts/check-pins.sh --self-test && ./scripts/check-pins.sh --verify
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
@@ -50,15 +55,6 @@ jobs:
           caddy_image=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' deploy/compose.yaml)
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-      # A tag can be moved to other code; a commit SHA can't (D22). Dependabot keeps the SHA and its comment current.
-      - name: Check that workflow actions are pinned to a commit SHA
-        run: |
-          if grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml \
-              | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$'; then
-            echo "::error::Pin each action above to a full commit SHA, with its version as a comment (D22)."
-            exit 1
-          fi
 
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate

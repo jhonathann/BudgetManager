@@ -12,6 +12,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
 - **Code structure (D25):** layers × features; thin endpoints with typed results; the API and admin tool
   never use EF Core; HTTP contracts live in `BudgetManager.Contracts` and never carry entities; no
   abstraction without a second use. The architecture tests enforce the mechanical part.
+- **Pinned dependencies (D22, D26):** workflow actions use `owner/action@<commit SHA> # vX.Y.Z`, images a
+  `@sha256:` digest; `scripts/check-pins.sh` enforces it in CI.
 - **Docs follow decisions.** When a decision changes, update `docs/decisions.md` (and the affected doc)
   in the same pull request.
 
