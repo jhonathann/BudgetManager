@@ -1,10 +1,18 @@
-# Weekly check that a sample of the backups can be read back (D27).
+# Weekly check that a sample of the backups can be read back (D27). Installed like budget-backup.service.
 [Unit]
 Description=Check the budget backups can be read
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/flock --wait 3600 /run/deploy-budget.lock /usr/local/sbin/backup-budget check
 Nice=10
+# A stuck run can't hold the deploy lock forever.
+TimeoutStartSec=90min
+Restart=on-failure
+RestartSec=15min
+# Everything it prints is in `journalctl -t backup-budget`.
+SyslogIdentifier=backup-budget

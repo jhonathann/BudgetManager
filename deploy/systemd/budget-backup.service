@@ -1,11 +1,20 @@
-# Nightly database backup to B2 (D27). Installed in /etc/systemd/system (docs/deployment.md, step 9).
+# Nightly database backup (D27). Installed in /etc/systemd/system (docs/deployment.md, step 6a).
 [Unit]
-Description=Back up the budget database to B2
+Description=Back up the budget database
 Wants=network-online.target
 After=network-online.target docker.service
+# A failed run is retried after 15 minutes (a network blip shouldn't cost a day), up to 3 times.
+StartLimitIntervalSec=2h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 # Waits (up to an hour) for a deploy to finish: the two never overlap.
 ExecStart=/usr/bin/flock --wait 3600 /run/deploy-budget.lock /usr/local/sbin/backup-budget nightly
 Nice=10
+# A stuck run can't hold the deploy lock forever.
+TimeoutStartSec=90min
+Restart=on-failure
+RestartSec=15min
+# Everything it prints is in `journalctl -t backup-budget`.
+SyslogIdentifier=backup-budget

@@ -13,6 +13,9 @@ Oracle VM to a running, backed-up app. Automatic deploys (#15, part 3) are added
 - `/etc/budget/` holds the secrets (`db.env`, `api.env`, `admin.env`): root-owned, mode 0600, never in git.
 - `/usr/local/sbin/deploy-budget` deploys an image by digest. It's the only thing the `deploy` user (and
   GitHub) can run.
+- Backups (step 9): `/usr/local/sbin/backup-budget` and `restore-budget`, systemd timers, restic, and
+  `/etc/budget/backup.env` and `restic-password` (keep a copy of the password in your password manager:
+  without it no backup can be read).
 - Only Caddy can reach the internet. The API and PostgreSQL have no route out, and the API connects to the
   database with a role that can read and write rows but not change the schema (D26).
 
@@ -136,34 +139,35 @@ Don't add anyone to the `docker` group: it's the same as root (D26). Use `sudo d
 Copy the deploy files from the repository. Use a commit SHA, not `main`, so you know exactly what you
 install. The same steps update them later, whenever `deploy/` changes (see "Everyday operations").
 
-Download them to a temporary folder first, and read the deploy script before installing it: it runs as
-root.
+Download them to a temporary folder first, and read the scripts before installing them: they run as root.
 
 ```sh
 sha=<commit sha from GitHub>
 base=https://raw.githubusercontent.com/jhonathann/BudgetManager/$sha/deploy
 tmp=$(mktemp -d)
-for f in compose.yaml Caddyfile deploy-budget backup-budget initdb/10-roles.sh systemd/budget-backup.service \
-  systemd/budget-backup.timer systemd/budget-backup-check.service systemd/budget-backup-check.timer; do
+for f in compose.yaml Caddyfile deploy-budget backup-budget restore-budget initdb/10-roles.sh \
+  systemd/budget-backup.service systemd/budget-backup.timer \
+  systemd/budget-backup-check.service systemd/budget-backup-check.timer; do
   curl -fsSLo "$tmp/${f##*/}" "$base/$f"
 done
-less "$tmp/deploy-budget"
+less "$tmp/deploy-budget" "$tmp/backup-budget" "$tmp/restore-budget"
 ```
 
-Then install them, holding the deploy lock so no deploy runs meanwhile. `cp` keeps the Caddyfile the same
-file (Caddy's container follows it); `install` gives the script a new file (a running copy isn't touched).
+Then install them, holding the deploy lock so no deploy or backup runs meanwhile. `cp` keeps the Caddyfile
+the same file (Caddy's container follows it); `install` gives each script a new file (a running copy isn't
+touched).
 
 ```sh
 sudo mkdir -p /opt/budget/initdb
 sudo flock /run/deploy-budget.lock sh -c "
   cp '$tmp/compose.yaml' '$tmp/Caddyfile' /opt/budget/ &&
   install -m 0755 '$tmp/10-roles.sh' /opt/budget/initdb/10-roles.sh &&
-  install -m 0755 '$tmp/deploy-budget' /usr/local/sbin/deploy-budget &&
-  install -m 0755 '$tmp/backup-budget' /usr/local/sbin/backup-budget &&
+  install -m 0755 '$tmp/deploy-budget' '$tmp/backup-budget' '$tmp/restore-budget' /usr/local/sbin/ &&
+  install -m 0644 '$tmp'/budget-backup*.service '$tmp'/budget-backup*.timer /etc/systemd/system/ &&
+  systemctl daemon-reload &&
   echo '$sha' > /opt/budget/deploy-files.sha"
+rm -r "$tmp"
 ```
-
-Keep `$tmp` for step 9 (the backup units); remove it afterwards with `rm -r "$tmp"`.
 
 `deploy-files.sha` records which commit the server's files come from; every deploy prints it. Compare it
 with the latest change to `deploy/` on GitHub to see whether the server is behind.
@@ -265,33 +269,45 @@ sudo docker compose run --rm admin bootstrap-admin "<your name>"
 Every night at 3 a.m., and before every deploy's migrations, `backup-budget` stores an encrypted copy of
 the database with restic (D27). restic is a backup program: it encrypts with a password only you hold,
 stores only what changed since the last backup, and keeps each backup as a dated snapshot you can restore.
-Each snapshot is tagged with the app version that was running.
+Each snapshot is tagged with the app version that was running. Once a version is deployed, **a deploy
+stops if its backup fails**, including when backups aren't set up yet: do this step before the second
+deploy.
 
 **Where the backups go.** D27's destination is Backblaze B2, off the server. Until that account exists
 (#48), use a repository on the VM's own disk: it protects against mistakes (a bad migration, deleted data)
 but not against losing the VM, so don't put the family's real data in before B2 is set up.
 
-Install restic from its official release (Ubuntu's package is too old), checking its published checksum:
+Install restic from its official release (Ubuntu's package is too old). The checksum is pinned here, so the
+install stops if the download isn't exactly the reviewed release:
 
 ```sh
-v=0.20.0
-curl -fsSLo /tmp/restic.bz2 "https://github.com/restic/restic/releases/download/v$v/restic_${v}_linux_arm64.bz2"
-curl -fsSL "https://github.com/restic/restic/releases/download/v$v/SHA256SUMS" | grep linux_arm64.bz2 \
-  | sed 's|restic_.*|/tmp/restic.bz2|' | sha256sum -c -
-bunzip2 -c /tmp/restic.bz2 | sudo install -m 0755 /dev/stdin /usr/local/bin/restic && rm /tmp/restic.bz2
-restic version
+v=0.20.0; sum=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef   # restic_0.20.0_linux_arm64.bz2
+curl -fsSLo /tmp/restic.bz2 "https://github.com/restic/restic/releases/download/v$v/restic_${v}_linux_arm64.bz2" \
+  && echo "$sum  /tmp/restic.bz2" | sha256sum -c - \
+  && bunzip2 -c /tmp/restic.bz2 | sudo install -m 0755 /dev/stdin /usr/local/bin/restic \
+  && rm /tmp/restic.bz2 && restic version
+sudo install -d -m 0700 /var/cache/restic
 ```
 
-The repository's password, generated on the server. **Copy it into your password manager now**: without
-it, no backup can ever be read, by anyone.
+Later, `sudo restic self-update` updates it (it checks the release's signature).
 
-```sh
-sudo install -m 0600 /dev/null /etc/budget/restic-password
-openssl rand -base64 32 | sudo tee /etc/budget/restic-password > /dev/null
-sudo cat /etc/budget/restic-password   # → into your password manager, then clear the screen
-```
+**The repository's password.** Without it, no backup can ever be read, by anyone.
 
-Point restic at the repository and create it. For now, the local folder:
+- A new repository: generate it on the server, then **copy it into your password manager**:
+
+  ```sh
+  [ -e /etc/budget/restic-password ] || {
+    sudo install -m 0600 /dev/null /etc/budget/restic-password
+    openssl rand -base64 32 | sudo tee /etc/budget/restic-password > /dev/null
+  }
+  sudo cat /etc/budget/restic-password   # → into your password manager, then clear the screen
+  ```
+
+- A new server restoring an existing repository: put the saved password in with an editor, so it never
+  touches the shell's history: `sudo install -m 0600 /dev/null /etc/budget/restic-password && sudoedit
+  /etc/budget/restic-password`.
+
+**Where the repository is.** For now, the local folder:
 
 ```sh
 sudo install -d -m 0700 /var/backups/budget-restic
@@ -300,27 +316,24 @@ sudo tee /etc/budget/backup.env > /dev/null <<'EOF'
 RESTIC_REPOSITORY=/var/backups/budget-restic
 RESTIC_PASSWORD_FILE=/etc/budget/restic-password
 EOF
-sudo sh -c 'set -a; . /etc/budget/backup.env; restic init'
 ```
 
-**Later, with Backblaze B2 (#48)**, replace those two lines of `backup.env` and run `restic init` again:
+Later, with Backblaze B2 (#48), edit it with `sudoedit /etc/budget/backup.env` (never typed into the shell:
+it would hold the key):
 
 - In Backblaze: a private bucket; **Lifecycle Settings → keep prior versions for 30 days**; a daily
   spending cap of $0 under **Caps & Alerts**.
 - An application key for that bucket only, **without delete rights** (`listBuckets`, `listFiles`,
   `readFiles`, `writeFiles`): a compromised server can't destroy the backups; what it "deletes" stays
-  recoverable for 30 days (D27). A second key with delete rights is for pruning from your PC only.
-- `backup.env`: `RESTIC_REPOSITORY=s3:https://<the bucket's S3 endpoint>/<bucket>/budget`,
-  `AWS_ACCESS_KEY_ID=<keyID>`, `AWS_SECRET_ACCESS_KEY=<applicationKey>`, and the same password file.
+  recoverable for 30 days (D27). Pruning uses a separate, temporary key (see Pruning).
+- In `backup.env`: `RESTIC_REPOSITORY=s3:https://<the bucket's S3 endpoint>/<bucket>/budget`,
+  `AWS_ACCESS_KEY_ID=<keyID>`, `AWS_SECRET_ACCESS_KEY=<applicationKey>`, and the same password line.
 
-Install the script and the timers:
+**Create the repository** (only for a new one, not when restoring an existing one), and turn on the
+timers installed in step 6a:
 
 ```sh
-sudo install -m 0755 "$tmp/backup-budget" /usr/local/sbin/backup-budget   # downloaded in step 6a
-for u in budget-backup.service budget-backup.timer budget-backup-check.service budget-backup-check.timer; do
-  sudo install -m 0644 "$tmp/$u" /etc/systemd/system/$u
-done
-sudo systemctl daemon-reload
+sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic init'
 sudo systemctl enable --now budget-backup.timer budget-backup-check.timer
 systemctl list-timers 'budget-*'
 ```
@@ -328,49 +341,52 @@ systemctl list-timers 'budget-*'
 After the first deploy, take a backup by hand and look at it:
 
 ```sh
-sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 5
-sudo sh -c 'set -a; . /etc/budget/backup.env; restic snapshots'
+sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 20
+sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic snapshots'
 ```
-
-Until `backup.env` exists, deploys still work but print a warning that they ran without a backup.
 
 ## Restore
 
-The same steps work on this server (to undo a bad migration or lost data) and on a new one (after losing
-the VM: do steps 1 to 7 and 9 first, with the same restic password).
+`restore-budget` restores a snapshot, on this server (to undo a bad migration or lost data) or on a new
+one (after losing the VM: do steps 1 to 7 and 9 first, with your saved restic password and no `restic
+init`). List the snapshots, then restore one:
 
 ```sh
-cd /opt/budget
-sudo sh -c 'set -a; . /etc/budget/backup.env; restic snapshots'      # pick one; note its image-<hex> tag
-snapshot=<snapshot id>; digest=sha256:<hex from that tag>
-
-sudo flock /run/deploy-budget.lock sh -c "
-  set -e
-  echo BUDGET_IMAGE_DIGEST=$digest > .env
-  docker compose stop api 2> /dev/null || true
-  docker compose up -d --wait db
-  set -a; . /etc/budget/backup.env; set +a
-  restic dump $snapshot budget.sql \
-    | docker compose exec -T db psql --quiet -U postgres -d budget --single-transaction --set ON_ERROR_STOP=1"
-sudo deploy-budget $digest
+sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic snapshots'
+sudo restore-budget <snapshot id>
 ```
 
-The dump replaces everything in the database (it drops and recreates each table), and runs as one
-transaction: if anything fails, nothing changes. Deploying the snapshot's own image keeps the code and the
-schema in step. To move forward again, deploy the newer version afterwards: its migrations run as usual.
+It checks the snapshot's dump is complete before touching anything, backs up the current database first
+(so a wrong choice can be undone: that backup is tagged `before-restore`), and restores in one
+transaction: the database ends up exactly as in the snapshot, including removing whatever a later
+migration added, or nothing changes at all. Then it deploys the image the snapshot was taken with, so the
+code and the schema match. To move forward again, deploy the newer version afterwards; its migrations run
+as usual.
+
+If a future migration ever needs a superuser (for example `CREATE EXTENSION`), the restore, which runs as
+the schema owner, has to be revisited.
 
 ## Pruning old backups (from your PC)
 
-The server's key can't delete, so old snapshots are removed from your PC every few months, with the
-delete-capable key (D27): keep 7 daily, 4 weekly and 12 monthly snapshots.
+Applies from #48 (the interim local repository isn't pruned). The server's key can't delete, so every few
+months you remove old snapshots from your PC: keep 7 daily, 4 weekly and 12 monthly (D27).
 
-```sh
-winget install restic.restic          # once
-# In Git Bash, with RESTIC_REPOSITORY, the delete-capable key and RESTIC_PASSWORD set for this shell only:
-restic forget --host budget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
-```
+1. In Backblaze, create an application key **with** delete rights for the bucket, just for this session.
+2. Install restic on the PC once, the same checked way: from the GitHub release
+   (`restic_<version>_windows_amd64.zip`), comparing its SHA256 with the release's `SHA256SUMS`.
+3. In PowerShell, type the secrets at prompts (they don't go into the command history):
 
-What it deletes stays in B2 as hidden versions for 30 days (the lifecycle rule), then goes for good.
+   ```powershell
+   $env:RESTIC_REPOSITORY = "s3:https://<the bucket's S3 endpoint>/<bucket>/budget"
+   $env:AWS_ACCESS_KEY_ID = Read-Host "Temporary B2 key ID"
+   $env:AWS_SECRET_ACCESS_KEY = [Net.NetworkCredential]::new('', (Read-Host "Temporary B2 key" -AsSecureString)).Password
+   restic forget --host budget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune   # asks for the password
+   Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY
+   ```
+
+4. **Delete the temporary key in Backblaze.** A key that can delete doesn't exist between prunes.
+
+What the prune deletes stays in B2 as hidden versions for 30 days (the lifecycle rule), then goes for good.
 
 ## Everyday operations
 

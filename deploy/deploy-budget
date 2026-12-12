@@ -32,7 +32,7 @@ fi
 # One deploy at a time (also taken by the guide's other changes to what runs). /run is root-only.
 exec 9> /run/deploy-budget.lock
 if ! flock --wait 600 9; then
-  echo "Another deploy is still running." >&2
+  echo "Another deploy, a backup or a restore is still running." >&2
   exit 1
 fi
 
@@ -66,16 +66,9 @@ export BUDGET_IMAGE_DIGEST="$digest"
 phase=pull
 docker compose pull --quiet api admin
 phase=backup
-# A fresh backup before migrations, so undoing a bad one loses minutes of data, not a day (D27). Skipped
-# only while backups aren't set up yet (no /etc/budget/backup.env), loudly.
-if [[ -n "$last_good" ]]; then
-  if [[ -f /etc/budget/backup.env ]]; then
-    /usr/local/sbin/backup-budget before-deploy
-  else
-    echo "WARNING: backups aren't set up (docs/deployment.md, step 9): deploying without a backup." >&2
-    logger -t deploy-budget "deploying $digest without a backup: backups aren't set up"
-  fi
-fi
+# A fresh backup before migrations whenever a version is running, so undoing a bad one loses minutes of
+# data, not a day (D27). If it fails (including backups not set up yet), the deploy stops here.
+if [[ -s .env ]]; then /usr/local/sbin/backup-budget before-deploy; fi
 phase=migrate
 docker compose run --rm admin migrate
 

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Backs up the database to Backblaze B2 with restic (D27). Installed root-owned at /usr/local/sbin/backup-budget.
+# Backs up the database with restic, to the repository in /etc/budget/backup.env (D27: Backblaze B2).
+# Installed root-owned at /usr/local/sbin/backup-budget.
 #
 #   backup-budget nightly          # the nightly timer (budget-backup.timer)
 #   backup-budget before-deploy    # deploy-budget, before it runs migrations
+#   backup-budget before-restore   # restore-budget, before it replaces the database
 #   backup-budget check            # verifies a sample of the backups can be read (weekly timer)
 #
-# The caller holds the deploy lock (/run/deploy-budget.lock), so a backup and a deploy never overlap.
+# The caller holds the deploy lock (/run/deploy-budget.lock), so backups, restores and deploys never overlap.
 # restic runs pg_dump itself and checks its exit code: a failed or partial dump never becomes a snapshot.
 # Each snapshot is tagged with the image that was running, so a restore pairs the data with code whose
-# migrations match it (docs/deployment.md, Restore).
+# migrations match it (restore-budget).
 set -euo pipefail
 
 readonly app_dir=/opt/budget
@@ -16,9 +18,9 @@ readonly settings=/etc/budget/backup.env # RESTIC_REPOSITORY, RESTIC_PASSWORD_FI
 
 mode="${1:-}"
 case "$mode" in
-  nightly | before-deploy | check) ;;
+  nightly | before-deploy | before-restore | check) ;;
   *)
-    echo "Usage: backup-budget nightly|before-deploy|check" >&2
+    echo "Usage: backup-budget nightly|before-deploy|before-restore|check" >&2
     exit 2
     ;;
 esac
@@ -28,7 +30,13 @@ set -a
 # shellcheck source=/dev/null
 . "$settings"
 set +a
+export RESTIC_CACHE_DIR=/var/cache/restic
 cd "$app_dir"
+
+# A repository on this disk (no "scheme:" prefix) covers mistakes, not losing the server (D27, #48).
+if [[ "$RESTIC_REPOSITORY" != *:* ]]; then
+  logger -t backup-budget "warning: the repository is on this server's disk, not off-site"
+fi
 
 if [[ "$mode" == check ]]; then
   restic check --read-data-subset=10%
@@ -38,11 +46,18 @@ fi
 
 digest="$(sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env 2> /dev/null || true)"
 if [[ -z "$digest" ]]; then
+  logger -t backup-budget "$mode: nothing is deployed yet, so there's no database to back up"
   echo "Nothing is deployed yet, so there's no database to back up." >&2
   exit 1
 fi
 
-restic backup --host budget --tag "$mode" --tag "image-${digest#sha256:}" \
+# During a deploy, output reaches GitHub's (public) logs: errors only.
+quiet=()
+if [[ "$mode" == before-deploy ]]; then quiet=(--quiet); fi
+
+# A plain dump (the restore empties the schema itself). The lock timeout keeps a stuck table lock from
+# holding the deploy lock forever.
+restic backup "${quiet[@]}" --host budget --tag "$mode" --tag "image-${digest#sha256:}" \
   --stdin-filename budget.sql --stdin-from-command -- \
-  docker compose exec -T db pg_dump --username postgres --dbname budget --clean --if-exists
+  docker compose exec -T db pg_dump --username postgres --dbname budget --lock-wait-timeout=60s
 logger -t backup-budget "$mode backup done (image $digest)"

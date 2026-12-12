@@ -66,7 +66,7 @@ on the server for cold-start merchants, keeping data off third-party services.
 
 ## D9 — Deployment: Docker Compose, host-agnostic · Decided (2026-12-11)
 
-Everything runs as containers (reverse proxy, API, Postgres, backup job, later Ollama) so the stack
+Everything runs as containers (reverse proxy, API, Postgres, later Ollama; backups run on the host, D27) so the stack
 can move between a cloud VM and a home server without changes.
 
 ## D10 — Prototype code is not migrated · Decided (2026-12-11)
@@ -442,9 +442,14 @@ Budget transfers between categories are planned for after the MVP.
   migration loses minutes of data, not a day. A failed backup stops the deploy before anything changes.
 - **Each snapshot is tagged with the running image,** so a restore deploys code whose migrations match the
   data (`migrate` refuses a database ahead of its image, D26).
-- **restic runs on the host** (the official release, checksum-checked; Ubuntu's package is too old for
-  `--stdin-from-command`), from systemd timers, under the deploy lock, so a backup and a deploy never
-  overlap. The database containers have no route out (D26), so the host does the upload.
+- **restic runs on the host** (the official release, its checksum pinned in docs/deployment.md; Ubuntu's
+  package is too old for `--stdin-from-command`), from systemd timers, under the deploy lock, so backups,
+  restores and deploys never overlap. The database containers have no route out (D26), so the host does
+  the upload.
+- **Restores are a tested script** (`restore-budget`): it checks the dump is complete, backs up the current
+  state first, and restores in one transaction into an emptied schema as the schema owner (never the
+  superuser, whose rights the dump's content must not get), then deploys the snapshot's image.
+- **Pruning** uses a delete-capable key created for that session only, deleted afterwards.
 - **Deferred by the user:** the alert when no backup lands in 48 hours (#47, a later phase), and B2 itself
   (#48: the account couldn't be created yet). Until then a repository on the VM's disk covers mistakes but
   not losing the VM, so the family's real data waits for B2.

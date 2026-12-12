@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Restores the database from a restic snapshot (D27). Installed root-owned at /usr/local/sbin/restore-budget.
+#
+#   sudo restore-budget <snapshot id>      # list them: docs/deployment.md, Restore
+#
+# For undoing a bad migration or lost data on this server, and for rebuilding on a new one. Steps:
+#   1. Download the snapshot's dump to a private file and check it's complete (pg_dump's closing line), so a
+#      broken download or a wrong snapshot can never be half-restored.
+#   2. Holding the deploy lock: back up the current database first (so picking the wrong snapshot can be
+#      undone), stop the API, and restore. The restore runs in one transaction: it empties the schema
+#      (removing anything a later migration added) and replays the dump. Any failure changes nothing and
+#      restarts the API. It runs as the schema owner, never the superuser: the dump's content is the owner's.
+#   3. Deploy the image the snapshot was taken with (its tag), so code and schema match: deploy-budget.
+set -euo pipefail
+
+readonly app_dir=/opt/budget
+readonly settings=/etc/budget/backup.env
+
+snapshot="${1:-}"
+if [[ ! "$snapshot" =~ ^[0-9a-f]{8,64}$ ]]; then
+  echo "Usage: restore-budget <snapshot id> (from: restic snapshots)" >&2
+  exit 2
+fi
+
+set -a
+# shellcheck source=/dev/null
+. "$settings"
+set +a
+export RESTIC_CACHE_DIR=/var/cache/restic
+cd "$app_dir"
+
+hex="$(restic snapshots --json "$snapshot" | grep -oE '"image-[0-9a-f]{64}"' | head -n 1 | tr -d '"')"
+if [[ -z "$hex" ]]; then
+  echo "Snapshot $snapshot not found, or it has no image tag." >&2
+  exit 1
+fi
+digest="sha256:${hex#image-}"
+
+umask 077
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+restic dump "$snapshot" budget.sql > "$work/budget.sql"
+if ! grep -q '^-- PostgreSQL database dump complete' "$work/budget.sql"; then
+  echo "The dump in snapshot $snapshot is incomplete; nothing was changed." >&2
+  exit 1
+fi
+
+(
+  if ! flock --wait 600 9; then
+    echo "A deploy or a backup is still running; try again." >&2
+    exit 1
+  fi
+  if [[ -s .env ]]; then /usr/local/sbin/backup-budget before-restore; fi
+
+  # Compose needs an image to read its file; .env itself is written by the deploy below.
+  export BUDGET_IMAGE_DIGEST="$digest"
+  docker compose stop api
+  docker compose up --detach --wait db
+  if ! { printf 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public AUTHORIZATION budget_owner;\n'; cat "$work/budget.sql"; } \
+    | docker compose exec -T db psql --quiet --username budget_owner --dbname budget \
+      --single-transaction --set ON_ERROR_STOP=1 > /dev/null; then
+    docker compose start api || true
+    echo "The restore failed and was rolled back; nothing was changed." >&2
+    exit 1
+  fi
+) 9> /run/deploy-budget.lock
+
+logger -t restore-budget "restored snapshot $snapshot; deploying its image $digest"
+echo "Restored snapshot $snapshot. Deploying the image it was taken with: $digest"
+exec /usr/local/sbin/deploy-budget "$digest"

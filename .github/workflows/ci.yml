@@ -44,7 +44,7 @@ jobs:
       # Caddyfile by the pinned Caddy itself. Dependabot's updates to them merge on a green CI (D22).
       - name: Check the scripts and the server's configuration
         run: |
-          shellcheck scripts/*.sh deploy/deploy-budget deploy/backup-budget deploy/initdb/*.sh
+          shellcheck scripts/*.sh deploy/deploy-budget deploy/backup-budget deploy/restore-budget deploy/initdb/*.sh
           sudo mkdir -p /etc/budget && sudo touch /etc/budget/db.env /etc/budget/api.env /etc/budget/admin.env
           BUDGET_IMAGE_DIGEST="sha256:$(printf '0%.0s' {1..64})" docker compose -f deploy/compose.yaml config --quiet
           caddy_image=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' deploy/compose.yaml)

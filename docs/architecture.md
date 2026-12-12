@@ -18,7 +18,7 @@
  │          ├─► PostgreSQL (internal network only)                     │
  │          ├─► background jobs (recurring tasks)                      │
  │          └─► Ollama (optional, later: local AI model)               │
- │ Backup job: nightly pg_dump → encrypted, stored off the VM          │
+ │ Host (not a container): nightly backup, restic → off the VM (D27)   │
  └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -33,7 +33,7 @@
 | Auth | **ASP.NET Core Identity** or Google OAuth | `django.contrib.auth` / django-allauth | Pending (O3) |
 | Admin panel | none built in | Django admin | Known gap; maybe a small admin page or direct SQL client |
 | Background jobs | **`BackgroundService`**, later **Hangfire** if needed | Celery workers | Start without extra infrastructure |
-| Scheduled jobs | Hangfire recurring jobs / **Quartz.NET** | Celery Beat | Month rollover, recurring bills, backups |
+| Scheduled jobs | Hangfire recurring jobs / **Quartz.NET** | Celery Beat | Month rollover, recurring bills (backups run on the host: D27) |
 | Message broker | none (Hangfire can store jobs in Postgres) | Redis / RabbitMQ | One less container |
 | Realtime (optional) | **SignalR** | Django Channels | Live updates between family devices |
 | Frontend | **Blazor** (WASM + Hybrid) | Django templates / HTMX / React | One UI for web and Android |
@@ -75,7 +75,7 @@ DNS record at the new IP.
 | Home server | Hardware + power | Whatever you own | Your uptime and backups; expose with Cloudflare Tunnel (free, needs a domain on Cloudflare DNS) or keep private with Tailscale |
 
 **Decision (D23):** Oracle Cloud Always Free (Arm VM, home region Bogotá), upgraded to Pay As You Go
-with a $1 budget alert, and **nightly off-site backups** from day one, so losing the free VM is a short
+with a $1 budget alert, and **nightly off-site backups** (D27; B2 pending, #48), so losing the free VM is a short
 restore rather than a disaster. Hetzner is the fallback.
 
 ## DNS and domain
