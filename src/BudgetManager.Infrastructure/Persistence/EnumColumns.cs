@@ -1,4 +1,4 @@
-using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -12,23 +12,14 @@ namespace BudgetManager.Infrastructure.Persistence;
 /// </summary>
 public static class EnumColumns
 {
+    /// <summary>
+    /// The one snake_case rule, shared with the wire format (ContractJson uses the same policy), so a value has
+    /// the same name in the database and in the API, acronyms included (<c>CDT</c> → <c>cdt</c>).
+    /// </summary>
     public static string ToSnakeCase(string pascalCase)
     {
         ArgumentException.ThrowIfNullOrEmpty(pascalCase);
-
-        var builder = new StringBuilder(pascalCase.Length + 4);
-        for (var i = 0; i < pascalCase.Length; i++)
-        {
-            var c = pascalCase[i];
-            if (char.IsUpper(c) && i > 0)
-            {
-                builder.Append('_');
-            }
-
-            builder.Append(char.ToLowerInvariant(c));
-        }
-
-        return builder.ToString();
+        return JsonNamingPolicy.SnakeCaseLower.ConvertName(pascalCase);
     }
 
     public static TEnum Parse<TEnum>(string snakeCase)

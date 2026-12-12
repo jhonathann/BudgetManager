@@ -1,3 +1,4 @@
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,22 +12,10 @@ public class MemberAdministrationException(string message) : Exception(message);
 /// <summary>The member or device doesn't exist.</summary>
 public sealed class MemberNotFoundException(string message) : MemberAdministrationException(message);
 
-/// <summary>A device as the Devices view shows it (D15).</summary>
-public sealed record DeviceOverview(
-    Guid Id,
-    string Name,
-    DevicePlatform Platform,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? LastSeenAt,
-    DateTimeOffset? RevokedAt,
-    RevocationReason? RevokedReason,
-    DateTimeOffset? RepeatedSignInAt,
-    Guid? PairedByDeviceId);
-
-/// <summary>A family member and their devices.</summary>
-public sealed record MemberOverview(Guid Id, string DisplayName, MemberRole Role, DateTimeOffset? DeactivatedAt, IReadOnlyList<DeviceOverview> Devices);
-
-/// <summary>Server-side member administration, used by the admin tool (D15).</summary>
+/// <summary>
+/// Member administration (D15), used by the API and the admin tool. Reads for a screen return its response
+/// records directly (D25).
+/// </summary>
 public sealed class MemberAdministration(BudgetDbContext db, PairingService pairing, TimeProvider time)
 {
     public const int MaxNameLength = 100;
@@ -68,13 +57,13 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     }
 
     /// <summary>Everyone and their devices, for the admin's Devices view.</summary>
-    public async Task<IReadOnlyList<MemberOverview>> ListMembersAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MemberResponse>> ListMembersAsync(CancellationToken cancellationToken)
     {
         var members = await db.Members.AsNoTracking().OrderBy(m => m.DisplayName).ToListAsync(cancellationToken);
         var allDevices = await db.Devices.AsNoTracking().OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken);
         var issuers = await PairedByAsync(allDevices, cancellationToken);
         var devices = allDevices.ToLookup(d => d.MemberId);
-        return [.. members.Select(m => new MemberOverview(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Overview(d, issuers))]))];
+        return [.. members.Select(m => new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Response(d, issuers))]))];
     }
 
     /// <summary>A member by id. Callers pass an id from a validated access token, so it exists.</summary>
@@ -82,11 +71,11 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         db.Members.AsNoTracking().SingleAsync(m => m.Id == memberId, cancellationToken);
 
     /// <summary>One member's own devices.</summary>
-    public async Task<IReadOnlyList<DeviceOverview>> ListDevicesAsync(Guid memberId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DeviceResponse>> ListDevicesAsync(Guid memberId, CancellationToken cancellationToken)
     {
         var devices = await db.Devices.AsNoTracking().Where(d => d.MemberId == memberId).OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken);
         var issuers = await PairedByAsync(devices, cancellationToken);
-        return [.. devices.Select(d => Overview(d, issuers))];
+        return [.. devices.Select(d => Response(d, issuers))];
     }
 
     /// <summary>
@@ -149,7 +138,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             .ToDictionaryAsync(p => p.Id, p => p.CreatedByDeviceId, cancellationToken);
     }
 
-    private static DeviceOverview Overview(Device d, Dictionary<Guid, Guid?> issuers) =>
+    private static DeviceResponse Response(Device d, Dictionary<Guid, Guid?> issuers) =>
         new(d.Id, d.Name, d.Platform, d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason, d.RepeatedSignInAt,
             d.PairingCodeId is { } code ? issuers[code] : null); // null: paired before codes were linked
 

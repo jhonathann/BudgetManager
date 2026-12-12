@@ -18,6 +18,10 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+// Errors without a body (a request body that can't be read: unknown enum, broken JSON; 401, 403, 429) get a
+// problem document, like every other error (AddProblemDetails above). No exception details outside Development.
+app.UseStatusCodePages();
+
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 app.UseRateLimiter();
 app.UseAuthentication();

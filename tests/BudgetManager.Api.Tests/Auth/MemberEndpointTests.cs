@@ -67,16 +67,18 @@ public class MemberEndpointTests(PostgresFixture postgres)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
         await using (var db = postgres.CreateContext())
         {
-            await db.Devices.Where(d => d.Id == admin.DeviceId).ExecuteUpdateAsync(
-                set => set.SetProperty(d => d.RepeatedSignInAt, DateTimeOffset.UtcNow), Ct);
+            await db.Devices.Where(d => d.Id == member.DeviceId).ExecuteUpdateAsync(
+                set => set.SetProperty(d => d.RevokedAt, DateTimeOffset.UtcNow).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
         }
 
         var json = await admin.Client.GetStringAsync(Uri("/members"), Ct);
 
         Assert.Contains("\"role\":\"admin\"", json, StringComparison.Ordinal);
         Assert.Contains("\"platform\":\"android\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"revokedReason\":\"token_reuse\"", json, StringComparison.Ordinal); // several words: snake_case
     }
 
     [Fact]
@@ -134,6 +136,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
         using var unknown = await admin.Client.PostAsync(Uri($"/members/{Guid.CreateVersion7()}/pairing-codes"), null, Ct);
 
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        Assert.Equal("no-store", issued.Headers.CacheControl?.ToString()); // a pairing code is a secret
         Assert.Equal(member.MemberId, (await issued.Content.ReadFromJsonAsync<PairingCodeResponse>(ContractJson.Options, Ct))!.MemberId);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }

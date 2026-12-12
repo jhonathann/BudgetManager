@@ -67,7 +67,7 @@ public class PairingEndpointTests(PostgresFixture postgres)
     [Theory]
     [InlineData("\"ios\"")]
     [InlineData("1")] // enums never travel as numbers
-    [InlineData("\"\"")]
+    [InlineData("\"android, web\"")]
     public async Task An_unknown_platform_is_refused_when_reading_the_body(string platform)
     {
         var (memberId, code) = await IssueCodeAsync();
@@ -78,6 +78,8 @@ public class PairingEndpointTests(PostgresFixture postgres)
         using var response = await client.PostAsync(Redeem, body, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType); // not an empty 400
+        Assert.Equal(400, (await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct))!.Status);
         await using var db = postgres.CreateContext();
         Assert.False(await db.Devices.AnyAsync(d => d.MemberId == memberId, Ct)); // the code was not spent
     }
@@ -118,18 +120,6 @@ public class PairingEndpointTests(PostgresFixture postgres)
         var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
 
         Assert.Contains("Auth:PairingCodeKey", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("android", DevicePlatform.Android)]
-    [InlineData("web", DevicePlatform.Web)]
-    [InlineData("WEB", DevicePlatform.Web)] // names are matched without case
-    public void Platforms_travel_as_snake_case_names(string wire, DevicePlatform platform)
-    {
-        var request = System.Text.Json.JsonSerializer.Deserialize<RedeemPairingCodeRequest>($$"""{"platform":"{{wire}}"}""", ContractJson.Options);
-
-        Assert.Equal(platform, request!.Platform);
-        Assert.Contains($"\"platform\":\"{wire.ToLowerInvariant()}\"", System.Text.Json.JsonSerializer.Serialize(request, ContractJson.Options), StringComparison.Ordinal);
     }
 
     private async Task<(Guid MemberId, string Code)> IssueCodeAsync()

@@ -23,28 +23,11 @@ public static class MemberEndpoints
         return app;
     }
 
-    private static async Task<Ok<IReadOnlyList<DeviceResponse>>> MyDevicesAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
-    {
-        var devices = await members.ListDevicesAsync(MemberId(user), cancellationToken);
-        return TypedResults.Ok<IReadOnlyList<DeviceResponse>>([.. devices.Select(Response)]);
-    }
+    private static async Task<Ok<IReadOnlyList<DeviceResponse>>> MyDevicesAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await members.ListDevicesAsync(MemberId(user), cancellationToken));
 
-    private static async Task<Ok<IReadOnlyList<MemberResponse>>> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken)
-    {
-        var response = new List<MemberResponse>();
-        foreach (var m in await members.ListMembersAsync(cancellationToken))
-        {
-            var devices = new List<DeviceResponse>(m.Devices.Count);
-            foreach (var d in m.Devices)
-            {
-                devices.Add(Response(d));
-            }
-
-            response.Add(new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, devices));
-        }
-
-        return TypedResults.Ok<IReadOnlyList<MemberResponse>>(response);
-    }
+    private static async Task<Ok<IReadOnlyList<MemberResponse>>> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await members.ListMembersAsync(cancellationToken));
 
     private static async Task<Results<Created<PairingCodeResponse>, ValidationProblem, ProblemHttpResult>> AddMemberAsync(
         AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
@@ -127,9 +110,6 @@ public static class MemberEndpoints
         http.Response.Headers.CacheControl = "no-store";
         return new PairingCodeResponse(issued.MemberId, issued.Code, issued.ExpiresAt);
     }
-
-    private static DeviceResponse Response(DeviceOverview d) =>
-        new(d.Id, d.Name, d.Platform, d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason, d.RepeatedSignInAt, d.PairedByDeviceId);
 
     // The access token was validated (and its device and member checked) before any of these run.
     private static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);

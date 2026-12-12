@@ -55,7 +55,7 @@ src/
 ```
 
 A request flows Api → Infrastructure service → Domain rules, and the database is touched only in
-Infrastructure. The Blazor apps (#19) will reference Contracts and Domain, never Infrastructure or Api. The architecture tests fail the build when code breaks these rules, much like
+Infrastructure. The Blazor apps (#19) will reference Contracts and Domain, never Infrastructure or Api. The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
 `import-linter` contracts in a Django project.
 
 ## Data portability

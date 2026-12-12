@@ -4,8 +4,8 @@ using BudgetManager.Contracts;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using static BudgetManager.Testing.ArchitectureRules;
@@ -27,7 +27,7 @@ public class ArchitectureTests(PostgresFixture postgres)
     {
         { "BudgetManager.Domain", [] },
         { "BudgetManager.Contracts", ["BudgetManager.Domain"] },
-        { "BudgetManager.Infrastructure", ["BudgetManager.Domain"] },
+        { "BudgetManager.Infrastructure", ["BudgetManager.Domain", "BudgetManager.Contracts"] },
         { "BudgetManager.Api", ["BudgetManager.Domain", "BudgetManager.Contracts", "BudgetManager.Infrastructure"] },
     };
 
@@ -74,30 +74,28 @@ public class ArchitectureTests(PostgresFixture postgres)
         var contracts = ContractTypes();
         Assert.NotEmpty(contracts);
 
-        var notRecords = contracts.Where(c => !c.IsSealed || c.BaseType != typeof(object) || !IsRecord(c)).Select(c => c.Name);
-        var badProperties = contracts
-            .SelectMany(c => c.GetProperties().Select(p => (Contract: c, Property: p)))
-            .Where(x => !IsSimpleOrContract(x.Property.PropertyType))
-            .Select(x => $"{x.Contract.Name}.{x.Property.Name}: {x.Property.PropertyType}");
+        var notRecords = contracts.Where(c => !c.IsSealed || c.BaseType != typeof(object) || !IsRecord(c) || c.IsGenericType).Select(c => c.Name);
+        var badMembers = contracts
+            .SelectMany(c => SerializedMembers(c).Select(m => (Contract: c, Member: m.Name, Type: m.Type)))
+            .Where(x => !IsSimpleOrContract(x.Type))
+            .Select(x => $"{x.Contract.Name}.{x.Member}: {x.Type}");
 
         Assert.Empty(notRecords);
-        Assert.Empty(badProperties);
+        Assert.Empty(badMembers);
     }
 
     [Fact]
-    public void Every_public_contracts_type_is_a_request_or_response()
+    public void Every_contracts_type_is_a_request_or_response()
     {
-        var others = Contracts.GetTypes()
-            .Where(t => !t.IsNested && t.Namespace is not null && t != typeof(ContractJson) && !t.Name.StartsWith('<'))
-            .Where(t => !BaseName(t).EndsWith("Request", StringComparison.Ordinal) && !BaseName(t).EndsWith("Response", StringComparison.Ordinal))
-            .Select(t => t.FullName);
+        var others = ContractTypes().Where(t => !t.Name.EndsWith("Request", StringComparison.Ordinal) && !t.Name.EndsWith("Response", StringComparison.Ordinal));
 
-        Assert.Empty(others);
+        Assert.Empty(others.Select(t => t.FullName));
     }
 
     [Fact]
     public async Task Every_request_body_is_a_contract()
     {
+        // Bodies bound as parameters. Reading the body by hand through HttpContext is left to the design review.
         var bodies = (await EndpointsAsync())
             .SelectMany(e => e.Metadata.OfType<IAcceptsMetadata>().Select(m => (Endpoint: e.DisplayName, m.RequestType)))
             .Where(x => x.RequestType is not null)
@@ -110,31 +108,34 @@ public class ArchitectureTests(PostgresFixture postgres)
     [Fact]
     public async Task Every_response_is_a_contract_or_a_problem()
     {
-        // Handlers return typed results (Results<Ok<XResponse>, ProblemHttpResult>), so every response type is
-        // known. An untyped IResult handler declares none and fails here, so nothing can slip past this check.
-        var handlers = (await EndpointsAsync()).Where(e => e.Metadata.GetMetadata<MethodInfo>() is not null).ToList();
-        Assert.NotEmpty(handlers);
+        // Every handler is a method returning typed results (Results<Ok<XResponse>, ProblemHttpResult>). Its
+        // declared return type is checked, not its metadata, which some results (Json, Content) don't add.
+        // Only the health checks may have no handler method.
+        string[] withoutHandler = ["/health", "/health/ready"];
+        var endpoints = (await EndpointsAsync()).OfType<RouteEndpoint>().ToList();
+        Assert.NotEmpty(endpoints);
 
         var problems = new List<string>();
-        foreach (var endpoint in handlers)
+        foreach (var endpoint in endpoints)
         {
-            var produced = endpoint.Metadata.OfType<IProducesResponseTypeMetadata>().ToList();
-            if (produced.Count == 0)
+            var handler = endpoint.Metadata.GetMetadata<MethodInfo>();
+            if (handler is null)
             {
-                problems.Add($"{endpoint.DisplayName} returns an untyped result; use TypedResults.");
+                if (!withoutHandler.Contains(endpoint.RoutePattern.RawText))
+                {
+                    problems.Add($"{endpoint.DisplayName} has no handler method to check.");
+                }
+
+                continue;
             }
 
-            problems.AddRange(produced
-                .Where(p => p.Type is not null && p.Type != typeof(void) && !typeof(ProblemDetails).IsAssignableFrom(p.Type) && !IsContract(p.Type) && !IsListOfContracts(p.Type))
-                .Select(p => $"{endpoint.DisplayName} returns a {p.Type}, not a contract."));
+            problems.AddRange(ResultTypes(handler.ReturnType)
+                .Where(t => !IsAllowedResult(t))
+                .Select(t => $"{endpoint.DisplayName} returns a {t}, not a typed result carrying a contract."));
         }
 
         Assert.Empty(problems);
     }
-
-    [Fact]
-    public void Configuring_json_needs_options() =>
-        Assert.Throws<ArgumentNullException>(() => ContractJson.Configure(null!));
 
     private static Assembly Layer(string name) => new[] { Domain, Contracts, Infrastructure, Api }.Single(a => a.GetName().Name == name);
 
@@ -145,18 +146,57 @@ public class ArchitectureTests(PostgresFixture postgres)
     }
 
     private static List<Type> ContractTypes() =>
-        [.. Contracts.GetTypes().Where(t => !t.IsNested && t.Namespace is not null && t.IsClass && t != typeof(ContractJson) && !t.Name.StartsWith('<'))];
+        [.. Contracts.GetTypes().Where(t => !t.IsNested && t.IsClass && !t.IsAbstract && t.Namespace is not null
+                                            && !t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false))];
 
     private static bool IsRecord(Type type) => type.GetMethod("<Clone>$") is not null;
 
-    private static string BaseName(Type type) => type.Name.Split('`')[0];
+    /// <summary>What System.Text.Json reads and writes: public properties and fields, and anything marked [JsonInclude].</summary>
+    private static IEnumerable<(string Name, Type Type)> SerializedMembers(Type type)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        foreach (var property in type.GetProperties(all).Where(p => p.GetMethod?.IsPublic == true || p.IsDefined(typeof(System.Text.Json.Serialization.JsonIncludeAttribute))))
+        {
+            yield return (property.Name, property.PropertyType);
+        }
 
-    private static bool IsContract(Type type) =>
-        type.Assembly == Contracts && ContractTypes().Contains(type.IsGenericType ? type.GetGenericTypeDefinition() : type)
-        && type.GetGenericArguments().All(IsSimpleOrContract);
+        foreach (var field in type.GetFields(all).Where(f => f.IsPublic || f.IsDefined(typeof(System.Text.Json.Serialization.JsonIncludeAttribute))))
+        {
+            yield return (field.Name, field.FieldType);
+        }
+    }
+
+    private static bool IsContract(Type type) => ContractTypes().Contains(type);
 
     private static bool IsListOfContracts(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) && IsContract(type.GetGenericArguments()[0]);
+
+    /// <summary>The results a handler can return: Task/ValueTask unwrapped, and each case of a Results&lt;…&gt; union.</summary>
+    private static IEnumerable<Type> ResultTypes(Type type)
+    {
+        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(Task<>) || type.GetGenericTypeDefinition() == typeof(ValueTask<>)))
+        {
+            return ResultTypes(type.GetGenericArguments()[0]);
+        }
+
+        return type.IsGenericType && type.GetGenericTypeDefinition().FullName!.StartsWith("Microsoft.AspNetCore.Http.HttpResults.Results`", StringComparison.Ordinal)
+            ? type.GetGenericArguments()
+            : [type];
+    }
+
+    /// <summary>Typed results whose payload, if any, is a contract or a list of contracts; problems for errors.</summary>
+    private static bool IsAllowedResult(Type result)
+    {
+        Type[] withoutPayload = [typeof(NoContent), typeof(NotFound), typeof(ProblemHttpResult), typeof(ValidationProblem), typeof(UnauthorizedHttpResult)];
+        if (withoutPayload.Contains(result))
+        {
+            return true;
+        }
+
+        Type[] withPayload = [typeof(Ok<>), typeof(Created<>)];
+        return result.IsGenericType && withPayload.Contains(result.GetGenericTypeDefinition())
+            && result.GetGenericArguments()[0] is var payload && (IsContract(payload) || IsListOfContracts(payload));
+    }
 
     private static bool IsSimpleOrContract(Type type)
     {

@@ -31,7 +31,9 @@ public static class ArchitectureRules
 
     /// <summary>
     /// Members that hold or pass a DbContext (fields, properties, parameters, return values), including in
-    /// closures and state machines. Passing a context around adds no EF reference, so this catches it.
+    /// closures. Passing a context around adds no EF reference, so this catches it. Not caught: a context
+    /// resolved into a local that never lives across an await (no field for it in a Release build); that
+    /// needs reading IL, so it is left to the design review.
     /// </summary>
     public static IEnumerable<string> DbContextUses(Assembly assembly) =>
         from type in assembly.GetTypes()
@@ -40,12 +42,18 @@ public static class ArchitectureRules
         where typeof(DbContext).IsAssignableFrom(used)
         select $"{type.FullName}.{member.Name}";
 
-    /// <summary>Public methods that return IQueryable: a query handed out would be finished outside Infrastructure.</summary>
+    /// <summary>
+    /// Public members that hand out a query (IQueryable, IOrderedQueryable, DbSet, …): it would be finished
+    /// outside Infrastructure. The DbContext itself is covered by <see cref="DbContextUses"/>.
+    /// </summary>
     public static IEnumerable<string> PublicQueryables(Assembly assembly) =>
         from type in assembly.GetExportedTypes()
-        from method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-        where Unwrap(method.ReturnType).Any(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IQueryable<>))
-        select $"{type.FullName}.{method.Name}";
+        where !typeof(DbContext).IsAssignableFrom(type)
+        from member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+        where member is MethodInfo or PropertyInfo or FieldInfo
+        from used in TypesIn(member)
+        where typeof(IQueryable).IsAssignableFrom(used)
+        select $"{type.FullName}.{member.Name}";
 
     /// <summary>
     /// Types outside a feature folder: everything written by hand must be in
@@ -54,11 +62,11 @@ public static class ArchitectureRules
     public static IEnumerable<string> TypesOutsideFeatureFolders(Assembly assembly, params string[] roots)
     {
         var prefix = assembly.GetName().Name + ".";
+        var entryPoint = assembly.EntryPoint?.DeclaringType; // the top-level Program has no namespace
         return assembly.GetTypes()
-            .Where(t => !t.IsNested && !IsGenerated(t))
-            .Where(t => t.Namespace is not null) // only the top-level Program; CA1050 refuses any other
+            .Where(t => !t.IsNested && !IsGenerated(t) && t != entryPoint)
             .Where(t => !roots.Contains(t.FullName))
-            .Where(t => !t.Namespace!.StartsWith(prefix, StringComparison.Ordinal))
+            .Where(t => t.Namespace is null || !t.Namespace.StartsWith(prefix, StringComparison.Ordinal))
             .Select(t => t.FullName!);
     }
 

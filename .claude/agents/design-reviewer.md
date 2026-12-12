@@ -26,7 +26,7 @@ Formatting and style are enforced by `dotnet format` and the analyzers; don't co
 
 **Structure (D25)**
 - Code sits in the right layer: rules and calculations in Domain, anything that touches the database in
-  Infrastructure, HTTP concerns (routes, status codes, contracts) in Api.
+  Infrastructure, routes and status codes in Api, requests and responses in Contracts.
 - Code sits in its feature's folder. Any service may query any table (one shared `DbContext`), and a read
   spanning features belongs to the feature that owns the screen. What a feature must not do is copy or
   bypass another feature's rules or helpers: it calls that feature's service or Domain code.
