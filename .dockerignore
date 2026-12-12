@@ -1,0 +1,25 @@
+# An allowlist: the build context holds only what the Dockerfile needs (the build settings and src/), so a
+# data export or secret dropped anywhere in the repo can't reach an image.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!src/
+
+# Within src/: no build output, and never settings, secrets or data files.
+**/bin/
+**/obj/
+**/appsettings.*.json
+**/secrets.json
+**/.env
+**/.env.*
+**/*.env
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.csv
+**/*.tsv
+**/*.xls*
+**/*.ods
+**/*.numbers

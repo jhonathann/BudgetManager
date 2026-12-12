@@ -12,6 +12,48 @@ public class AdminCliTests(PostgresFixture postgres)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Migrate_brings_a_new_database_up_to_date_and_then_has_nothing_to_do()
+    {
+        var database = new Npgsql.NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"new_{Guid.NewGuid():N}" }.ConnectionString;
+
+        var first = await RunAsync(database, "migrate");
+        var second = await RunAsync(database, "migrate");
+
+        Assert.Equal(AdminCli.Success, first.ExitCode);
+        Assert.Matches(@"^The database is up to date\. Pending when this run started \(\d+\): \d{14}_InitialSchema, ", first.Output);
+        Assert.Equal((AdminCli.Success, "The database is up to date."), (second.ExitCode, second.Output.TrimEnd()));
+        Assert.Empty(first.Error + second.Error);
+    }
+
+    [Fact]
+    public async Task Migrate_refuses_a_database_ahead_of_this_version()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using (var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database)))
+        {
+            await db.Database.ExecuteSqlAsync($"INSERT INTO \"__EFMigrationsHistory\" (migration_id, product_version) VALUES ('29991231000000_FromANewerVersion', '10.0.0')", Ct);
+        }
+
+        var (exitCode, output, error) = await RunAsync(database, "migrate");
+
+        Assert.Equal(AdminCli.DatabaseAhead, exitCode);
+        Assert.Empty(output);
+        Assert.Contains("29991231000000_FromANewerVersion", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_database_that_cannot_be_reached_is_one_line_and_exit_code_3()
+    {
+        var (exitCode, output, error) = await RunAsync("Host=127.0.0.1;Port=1;Database=budget;Username=budget;Password=made-up;Timeout=1", "migrate");
+
+        Assert.Equal(AdminCli.DatabaseError, exitCode);
+        Assert.Empty(output);
+        Assert.StartsWith("Database error: ", error, StringComparison.Ordinal);
+        Assert.Single(error.TrimEnd().Split('\n'));
+        Assert.DoesNotContain("made-up", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Bootstrap_admin_prints_a_pairing_code()
     {
         var (exitCode, output, error) = await RunAsync(await postgres.CreateDatabaseAsync(), "bootstrap-admin", "Ana");
@@ -64,6 +106,7 @@ public class AdminCliTests(PostgresFixture postgres)
     [InlineData("bootstrap-admin")]
     [InlineData("delete-everything", "Ana")]
     [InlineData("add-member", "Ana", "extra")]
+    [InlineData("migrate", "now")]
     public async Task Wrong_usage_prints_help(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(postgres.ConnectionString, args);

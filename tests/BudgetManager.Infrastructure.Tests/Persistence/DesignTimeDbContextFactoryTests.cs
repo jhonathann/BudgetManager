@@ -18,7 +18,7 @@ public class DesignTimeDbContextFactoryTests
             Environment.SetEnvironmentVariable(Variable, null);
             using var db = new DesignTimeDbContextFactory().CreateDbContext([]);
 
-            Assert.Equal(DesignTimeDbContextFactory.LocalConnectionString, db.Database.GetConnectionString());
+            Assert.Equal(BudgetDatabase.WithoutGss(DesignTimeDbContextFactory.LocalConnectionString), db.Database.GetConnectionString());
         }
         finally
         {
@@ -35,7 +35,7 @@ public class DesignTimeDbContextFactoryTests
             Environment.SetEnvironmentVariable(Variable, "Host=db.example;Database=test");
             using var db = new DesignTimeDbContextFactory().CreateDbContext([]);
 
-            Assert.Equal("Host=db.example;Database=test", db.Database.GetConnectionString());
+            Assert.Equal(BudgetDatabase.WithoutGss("Host=db.example;Database=test"), db.Database.GetConnectionString());
         }
         finally
         {
