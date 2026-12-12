@@ -1,0 +1,93 @@
+using BudgetManager.Domain.Members;
+using BudgetManager.Infrastructure;
+using BudgetManager.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BudgetManager.Admin.Tests;
+
+/// <summary>Runs the admin commands against a fresh database each, exactly as on the server.</summary>
+public class AdminCliTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Bootstrap_admin_prints_a_pairing_code()
+    {
+        var (exitCode, output, error) = await RunAsync(await postgres.CreateDatabaseAsync(), "bootstrap-admin", "Ana");
+
+        Assert.Equal(AdminCli.Success, exitCode);
+        Assert.Matches(@"^Pairing code for Ana: [0-9A-Z]{4}-[0-9A-Z]{4}\r?\nValid until \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", output);
+        Assert.Empty(error);
+    }
+
+    [Fact]
+    public async Task A_second_bootstrap_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await RunAsync(database, "bootstrap-admin", "Ana");
+
+        var (exitCode, output, error) = await RunAsync(database, "bootstrap-admin", "Luis");
+
+        Assert.Equal(AdminCli.Refused, exitCode);
+        Assert.Empty(output);
+        Assert.Contains("already exists", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_member_and_pair_device_issue_codes_for_members()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+
+        var added = await RunAsync(database, "add-member", "Luis");
+        var paired = await RunAsync(database, "pair-device", "Luis");
+
+        Assert.Equal(AdminCli.Success, added.ExitCode);
+        Assert.Equal(AdminCli.Success, paired.ExitCode);
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var member = await db.Members.SingleAsync(Ct);
+        Assert.Equal(MemberRole.Member, member.Role);
+        Assert.Equal(2, await db.PairingCodes.CountAsync(p => p.MemberId == member.Id, Ct));
+    }
+
+    [Fact]
+    public async Task Pairing_a_device_for_an_unknown_member_is_refused()
+    {
+        var (exitCode, _, error) = await RunAsync(await postgres.CreateDatabaseAsync(), "pair-device", "Nobody");
+
+        Assert.Equal(AdminCli.Refused, exitCode);
+        Assert.Contains("No member", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("bootstrap-admin")]
+    [InlineData("delete-everything", "Ana")]
+    [InlineData("add-member", "Ana", "extra")]
+    public async Task Wrong_usage_prints_help(params string[] args)
+    {
+        var (exitCode, output, error) = await RunAsync(postgres.ConnectionString, args);
+
+        Assert.Equal(AdminCli.UsageError, exitCode);
+        Assert.Empty(output);
+        Assert.Contains("Usage:", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Arguments_are_required() =>
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], null!, TextWriter.Null, TextWriter.Null, Ct));
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(string connectionString, params string[] args)
+    {
+        await using var services = new ServiceCollection()
+            .AddBudgetInfrastructure(TestSettings.Configuration(connectionString))
+            .BuildServiceProvider();
+        await using var scope = services.CreateAsyncScope();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await AdminCli.RunAsync(args, scope.ServiceProvider, output, error, Ct);
+
+        return (exitCode, output.ToString(), error.ToString());
+    }
+}

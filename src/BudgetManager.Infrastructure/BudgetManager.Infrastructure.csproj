@@ -14,4 +14,8 @@
     <ProjectReference Include="..\BudgetManager.Domain\BudgetManager.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="BudgetManager.Infrastructure.Tests" />
+  </ItemGroup>
+
 </Project>

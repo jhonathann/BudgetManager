@@ -29,6 +29,21 @@ The development connection string lives in `src/BudgetManager.Api/appsettings.De
 local-only password. Outside Development, the API needs `ConnectionStrings__Budget` from the environment
 and refuses to start without it.
 
+### Pairing a device locally
+
+The API needs at least one paired device before anything else works (D15). Locally:
+
+```sh
+dotnet run --project src/BudgetManager.Admin -- bootstrap-admin "Your name"   # prints a code like K7QM-2XPF
+dotnet run --project src/BudgetManager.Api                                    # then redeem the code:
+curl -X POST http://localhost:5117/pairing/redeem -H "Content-Type: application/json" \
+     -d '{"code":"K7QM-2XPF","deviceName":"My laptop","platform":"web"}'
+```
+
+`add-member "<name>"` and `pair-device "<name>"` issue codes for other members and devices. The development
+pairing code key in `appsettings.Development.json` (API and admin tool, same value) is for local use only;
+production reads `Auth__PairingCodeKey` from the environment.
+
 ### Changing the schema
 
 1. Change an entity (`src/BudgetManager.Domain`) or its configuration
@@ -45,6 +60,7 @@ must be running for `dotnet test`.
 
 ```
 src/
+  BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes
   BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, table configurations, migrations
   BudgetManager.Api/              ASP.NET Core API
@@ -52,6 +68,8 @@ tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
+  BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
+  BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings); not a test project
 docs/                     vision, decisions, architecture
 ```
 

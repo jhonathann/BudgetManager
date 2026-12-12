@@ -172,7 +172,7 @@ token after it was rotated, so that device is revoked automatically.
 | --- | --- | --- |
 | `id` | uuid | PK |
 | `member_id` | uuid | FK → members: whose device this code pairs |
-| `code_hash` | bytea | Hash of the code, unique. The code itself is shown once, never stored. (Uniqueness scope and the hash function are settled with authentication.) |
+| `code_hash` | bytea | HMAC-SHA256 of the code with a server key; unique among unused codes (`WHERE used_at IS NULL`). The code itself is shown once, never stored |
 | `created_by` | uuid null | FK → members. Null for the bootstrap code made on the server |
 | `expires_at` | timestamptz | About 10 minutes after creation |
 | `used_at` | timestamptz null | Set on first use. A used or expired code is rejected |
