@@ -1,7 +1,7 @@
 # Deployment
 
 How the production server is set up and run (D23, D24, D26, D27). The steps are in order, from a new
-Oracle VM to a running, backed-up app. Automatic deploys (#15, part 3) are added in their own PR.
+Oracle VM to a running, backed-up app that deploys itself on every merge to `main`.
 
 ```text
  phones/browsers ──HTTPS──► Caddy (80/443) ──► API (8080, not published) ──► PostgreSQL
@@ -205,7 +205,7 @@ pairing-code key as the API, or the codes it prints won't work.
 
 ## 7. The deploy user
 
-GitHub will deploy as `deploy` (#15, part 3). That user can't log in or open a shell, and whatever it
+GitHub will deploy as `deploy` (step 10). That user can't log in or open a shell, and whatever it
 sends, the server only runs `deploy-budget`, which accepts nothing but an image digest (D26).
 
 On your PC (Git Bash), create a key just for deploys, outside the repository:
@@ -214,7 +214,7 @@ On your PC (Git Bash), create a key just for deploys, outside the repository:
 ssh-keygen -t ed25519 -f ~/.ssh/budget-deploy -C "budget deploys from GitHub" -N ""
 ```
 
-`budget-deploy.pub` goes on the server. `budget-deploy`, the private key, goes into GitHub in part 3; never
+`budget-deploy.pub` goes on the server. `budget-deploy`, the private key, goes into GitHub in step 10; never
 commit it, and delete it from your PC afterwards. (In Windows PowerShell 5.1, write `-N '""'`.)
 
 On the server:
@@ -241,18 +241,26 @@ ssh -i ~/.ssh/budget-deploy deploy@<vm-ip> 'ls /'   # → Usage: deploy-budget s
 
 ## 8. First deploy and the first admin
 
-Deploys come from GitHub once part 3 is in place: every merge to `main` publishes the image
-(`ghcr.io/jhonathann/budgetmanager`, a public package, D26) and runs `deploy-budget` with its digest. No
-image is published before that. Once one is, you can also deploy a specific one by hand:
+Every merge to `main` publishes the image (`ghcr.io/jhonathann/budgetmanager`) once CI passes; step 10
+makes GitHub deploy it too. For this first deploy, by hand:
 
-```sh
-sudo deploy-budget sha256:<digest>
-```
+1. **Make the image public** (D26: the server pulls it without a login). On GitHub: your profile →
+   **Packages** → `budgetmanager` → **Package settings** → **Change visibility** → **Public**. (A public
+   package can't be made private again, which is fine: the code is public too.) While there, check under
+   **Manage Actions access** that only `BudgetManager` can write to it.
+2. **Find the digest** of the latest image: Actions → **Deploy** → the latest run → its summary says
+   "Published `ghcr.io/jhonathann/budgetmanager@sha256:…`".
+3. **Deploy it:**
+
+   ```sh
+   sudo deploy-budget sha256:<digest>
+   ```
 
 It pulls the image, runs the migrations, starts everything and checks that the API answers through Caddy
 and reaches the database. The first deploy also gets the HTTPS certificate, which takes a few seconds. If
 the pull or the migrations fail, nothing running is replaced. If the new version fails after replacing the
-old one, the output says how to roll back.
+old one, the output says how to roll back. Don't interrupt a deploy that's running (Ctrl-C, or cancelling
+it in GitHub): let it finish, then roll back if needed.
 
 Then create the first admin and pair your phone (D15). The command prints a pairing code valid for
 10 minutes:
@@ -345,6 +353,49 @@ sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 20
 sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic snapshots'
 ```
 
+## 10. Automatic deploys from GitHub
+
+Once this is set up, every merge to `main` deploys itself: after CI passes, the **Deploy** workflow
+(`.github/workflows/deploy.yml`) builds the Arm image from that commit, publishes it, and runs
+`deploy-budget <digest>` on the server over SSH. It only deploys the latest commit on `main` (re-running an
+old CI run won't put an older version back), one deploy at a time.
+
+**When a merge changed `deploy/`, it isn't deployed automatically:** the run publishes the image, warns,
+and stops, because the server needs those files first. Copy them (step 6a), then Actions → **Deploy** →
+**Run workflow** (see "Everyday operations").
+
+On your PC (Git Bash, with `gh` signed in):
+
+1. **The `production` environment** holds the deploy secrets (D26). It exists: Settings → Environments →
+   `production`, with **Deployment branches: Selected branches → `main`** and no required reviewers (every
+   merge deploys, the user's choice). If it's ever recreated, set it up exactly so: without the branch rule,
+   any branch's workflow could read the deploy key.
+2. **Pin the server's identity.** Get its fingerprint from a source independent of the network: in the
+   Oracle console, the instance → **Console connection** → **Console history**, where the first boot prints
+   `BEGIN SSH HOST KEY FINGERPRINTS` (the `ED25519` line). Then read the key over the network and compare:
+
+   ```sh
+   ssh-keyscan -t ed25519 <vm-ip> > /tmp/budget-known-hosts
+   ssh-keygen -lf /tmp/budget-known-hosts   # must match the console's ED25519 fingerprint
+   ```
+
+3. **Give the environment its secrets**, straight from the files (never through the terminal), and tell
+   GitHub where the server is. `DEPLOY_HOST` is a *repository* variable, not an environment one: the
+   workflow checks it before the environment is opened, and until it's set nothing is deployed.
+
+   ```sh
+   gh secret set DEPLOY_SSH_KEY --env production < ~/.ssh/budget-deploy
+   gh secret set DEPLOY_KNOWN_HOSTS --env production < /tmp/budget-known-hosts
+   gh variable set DEPLOY_HOST --body "<vm-ip>"
+   rm ~/.ssh/budget-deploy /tmp/budget-known-hosts   # the key now lives only in GitHub
+   ```
+
+4. **Try it:** Actions → **Deploy** → **Run workflow** (on `main`). The deploy job's log shows
+   `deploy-budget`'s output; the server's journal has the rest (`journalctl -t deploy-budget`).
+
+If the server is ever rebuilt, its host key changes: repeat 2 and 3 for `DEPLOY_KNOWN_HOSTS`, or deploys
+are refused (as they should be).
+
 ## Restore
 
 `restore-budget` restores a snapshot, on this server (to undo a bad migration or lost data) or on a new
@@ -400,7 +451,7 @@ All from `/opt/budget`:
 | Backup history | `journalctl -t backup-budget` and `systemctl list-timers 'budget-*'` |
 | Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
-| New `deploy/` files | Step 6a with the new SHA, then `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)` and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
+| New `deploy/` files | Step 6a with the new SHA, then Actions → **Deploy** → **Run workflow** (or `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)`), and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
 
 `.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
 last deploy failed after replacing the running version, the one that was running. A rollback is an

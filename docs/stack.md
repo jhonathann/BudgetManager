@@ -71,7 +71,7 @@ Last reviewed: 2026-12-12.
 
 | Service | Used for | Plan and cost | Status | Notes |
 | --- | --- | --- | --- | --- |
-| GitHub | Repository, Actions (CI), Container Registry, Dependabot, CodeQL | Free (public repository) | Active | Ruleset "Protect main": PR, `build-and-test`, CodeQL and `pr-title` required |
+| GitHub | Repository, Actions (CI and deploys), Container Registry (the API image, public), Dependabot, CodeQL | Free (public repository) | Active | Ruleset "Protect main": PR, `build-and-test`, CodeQL and `pr-title` required; `production` environment (main only) holds the deploy key |
 | Oracle Cloud | The server (Arm VM in Bogotá) | Always Free; Pay As You Go upgrade so idle VMs aren't reclaimed, with a $1 budget alert | Account ready; VM not created yet | Fallback host: Hetzner (D23) |
 | Cloudflare | Domain registration and DNS for `jhonathann.com` | About $11/year, at cost; DNS free | Active, auto-renew on | DNS only, no proxy (D26); 2FA on |
 | Let's Encrypt | HTTPS certificates | Free | Through Caddy, automatic | Needs port 80 open and DNS pointing at the server |
@@ -96,7 +96,7 @@ Last reviewed: 2026-12-12.
 | Database passwords, API keys | On the server, in `/etc/budget/*.env` (root only, generated there, D26) |
 | Backup password | On the server (`/etc/budget/restic-password`) and in the user's password manager (D27) |
 | Backblaze keys | Server key in `/etc/budget/backup.env`; the delete-capable key only in the password manager (#48) |
-| Deploy SSH key | In GitHub's `production` environment (#15, part 3); the server only accepts it for `deploy-budget` |
+| Deploy SSH key | In GitHub's `production` environment (deployment.md, step 10); the server only accepts it for `deploy-budget` |
 | Local development settings | `appsettings.Development.json` (development-only keys, never published) and `compose.yaml` |
 
 ## Source of truth for versions

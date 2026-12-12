@@ -31,6 +31,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:2721816bf06e13da
 WORKDIR /app/api
 COPY --from=build /out/api /app/api
 COPY --from=build /out/admin /app/admin
+# Links the published package to this repository on GitHub.
+LABEL org.opencontainers.image.source=https://github.com/jhonathann/BudgetManager
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080

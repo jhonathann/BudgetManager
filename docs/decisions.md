@@ -394,12 +394,17 @@ Budget transfers between categories are planned for after the MVP.
   with a network wider than /8 (IPv4) or /16 (IPv6). Caddy's network has a pinned subnet and Caddy a fixed
   address, the API publishes no port, and nothing else joins that network. Caddy replaces client-sent
   forwarded headers; turning on the Cloudflare proxy or Caddy's `trusted_proxies` means revisiting this.
-- **Deploys: GitHub pushes over SSH.** A merge to `main` builds the image, publishes it to GitHub Container
-  Registry (a public package, like the repo, so the server needs no registry login), then connects to the
-  server and deploys it. The user chose this over the server pulling images with SSH only over Tailscale
+- **Deploys: GitHub pushes over SSH.** After CI passes on `main`, the Deploy workflow builds the image from
+  that commit, publishes it to GitHub Container Registry (a public package, like the repo, so the server
+  needs no registry login), then connects to the server and deploys it by digest. One deploy at a time,
+  only the latest commit on `main` (re-running an old CI run can't roll production back), and not
+  automatically when `deploy/` changed since the last deploy: the server's copy of those files is updated
+  by hand first, then the deploy is run by hand. The user chose this over the server pulling images with SSH only over Tailscale
   (immediate deploys, no extra service), accepting port 22 open to the internet. Mitigations:
   - The deploy job uses a GitHub environment (`production`) that only `main` can deploy from, so the SSH key
-    and the pinned host key are secrets no other branch's workflow can read. Minimal job permissions, plain
+    and the pinned host key are secrets no other branch's workflow can read. Every merge deploys without
+    an approval step (the user's choice). For runs triggered by CI (`workflow_run`), which always count as
+    `main`, the workflow's own conditions (a passing push to this repository's `main`) are the gate. Minimal job permissions, plain
     `ssh` (no third-party SSH action).
   - The key belongs to a dedicated `deploy` user, restricted (`restrict,command=…`) to one root-owned script
     run through `sudo`. The script accepts only an image digest (`sha256:` + 64 hex characters), builds the
