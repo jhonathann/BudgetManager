@@ -493,3 +493,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Claude Code personal settings (the shared agents and CLAUDE.md are committed)
+.claude/settings.local.json
+
+# Coverage reports (scripts/coverage.sh)
+coverage/

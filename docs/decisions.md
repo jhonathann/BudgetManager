@@ -147,6 +147,25 @@ The schema in [data-model.md](data-model.md): store facts, calculate everything 
 income counted in the month received; movements tied to rubros; accounts optional in the MVP.
 Budget transfers between categories are planned for after the MVP.
 
+## D18 — Reviews before every pull request · Decided (2026-12-11)
+
+- Two project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity) and
+  `security-performance-reviewer`. Both run on every branch before its PR; results go in the PR's
+  Review section, and confirmed findings are fixed before merging.
+- GitHub CodeQL default setup scans C# and workflows on every PR.
+- `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
+- Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
+
+## D19 — 100% test coverage from the start · Decided (2026-12-11)
+
+- Production code must keep **100% line and branch coverage**. `scripts/coverage.sh` enforces it in CI.
+- Excluded: test projects and generated code. `[ExcludeFromCodeCoverage]` only with a justification,
+  checked in review.
+- Coverage is a floor, not proof of correctness: reviews also check that tests assert meaningful behavior
+  and cover edge cases.
+- Revisit (with a recorded decision) if a threshold starts forcing low-value tests, e.g. compiler-generated
+  branches.
+
 ---
 
 ## Open

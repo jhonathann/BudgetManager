@@ -30,7 +30,9 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore
+        run: |
+          dotnet restore
+          dotnet tool restore
 
       - name: Check formatting
         run: dotnet format --verify-no-changes --no-restore
@@ -38,17 +40,21 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
-      - name: Test
-        run: >
-          dotnet test --configuration Release --no-build
-          --results-directory TestResults
-          --report-trx
-          --coverage --coverage-output-format cobertura
+      # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
+      - name: Test with coverage gate
+        run: NO_BUILD=1 ./scripts/coverage.sh
 
-      - name: Upload test results
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -f coverage/SummaryGithub.md ]; then cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload test results and coverage report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
-          path: TestResults
+          path: |
+            TestResults
+            coverage
           retention-days: 14

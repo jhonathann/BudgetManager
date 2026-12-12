@@ -6,6 +6,14 @@
 
 <!-- Link the decision (docs/decisions.md) or issue this implements. -->
 
+## Review
+
+<!-- Results of the code-reviewer and security-performance-reviewer agents:
+     findings fixed, and any left unfixed with the reason. -->
+
+- **Code and data integrity:**
+- **Security and performance:**
+
 ## Checklist
 
 - [ ] Tests added or updated for the change
