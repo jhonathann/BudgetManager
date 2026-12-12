@@ -61,7 +61,7 @@ erDiagram
         bytea pending_token_hash
         timestamptz last_seen_at
         timestamptz revoked_at
-        text revoked_reason "token_reuse | admin"
+        text revoked_reason "token_reuse | admin | idle"
         timestamptz repeated_sign_in_at
     }
     device_retired_tokens {
@@ -171,11 +171,11 @@ erDiagram
 | `token_hash` | bytea | SHA-256 of the current device token, unique. The token itself is never stored |
 | `pending_token_hash` | bytea null | SHA-256 of the token issued by the last sign-in and not used yet, unique. Its first use makes it current |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
-| `last_seen_at` | timestamptz null | |
+| `last_seen_at` | timestamptz null | Pairing or last sign-in. A device unused for more than 90 days is revoked (D15) |
 | `repeated_sign_in_at` | timestamptz null | Last sign-in with the current token while a newer token was unused: a lost response, or a copied token (D15). Shown on the Devices view |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
-| `revoked_reason` | text null | `token_reuse` (a retired token came back) or `admin`. Set exactly when `revoked_at` is (check constraint) |
+| `revoked_reason` | text null | `token_reuse` (a retired token came back), `admin`, or `idle` (unused for more than 90 days). Set exactly when `revoked_at` is (check constraint) |
 
 **`device_retired_tokens`**: every token a device has used and had replaced (token families, D15).
 

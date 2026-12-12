@@ -3,6 +3,12 @@ namespace BudgetManager.Domain.Members;
 /// <summary>A paired phone or browser (D15).</summary>
 public class Device
 {
+    /// <summary>
+    /// A device unused for longer than this is revoked (<see cref="RevocationReason.Idle"/>): a lost phone nobody
+    /// revoked must not stay paired forever. Pairing again takes a new code from an admin.
+    /// </summary>
+    public static readonly TimeSpan IdleLimit = TimeSpan.FromDays(90);
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid MemberId { get; set; }
@@ -50,6 +56,9 @@ public enum RevocationReason
 
     /// <summary>An admin revoked the device.</summary>
     Admin,
+
+    /// <summary>The device wasn't used for longer than <see cref="Device.IdleLimit"/>.</summary>
+    Idle,
 }
 
 public enum DevicePlatform

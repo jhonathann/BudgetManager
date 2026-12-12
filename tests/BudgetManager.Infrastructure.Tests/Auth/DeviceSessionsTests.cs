@@ -21,6 +21,42 @@ public class DeviceSessionsTests(PostgresFixture postgres)
     // ---- The normal flow
 
     [Fact]
+    public async Task A_device_idle_too_long_is_revoked_instead_of_signed_in()
+    {
+        var device = await PairDeviceAsync();
+        _time.Advance(Device.IdleLimit + TimeSpan.FromSeconds(1));
+        var logger = new CapturingLogger<DeviceSessions>();
+
+        await using (var db = postgres.CreateContext())
+        {
+            Assert.Null(await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct));
+        }
+
+        var stored = await DeviceAsync(device.DeviceId);
+        Assert.Equal((_time.GetUtcNow(), RevocationReason.Idle), (stored.RevokedAt!.Value, stored.RevokedReason!.Value));
+        Assert.Null(stored.PendingTokenHash); // no new token was issued
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains(device.DeviceId.ToString(), entry.Message, StringComparison.Ordinal);
+        Assert.Contains("90.00:00:01", entry.Message, StringComparison.Ordinal); // how long it was unused
+    }
+
+    [Fact]
+    public async Task Signing_in_within_the_idle_limit_works_and_restarts_it()
+    {
+        var device = await PairDeviceAsync();
+        _time.Advance(Device.IdleLimit); // exactly at the limit: still allowed
+
+        var first = await RotateAsync(device.Token);
+        _time.Advance(Device.IdleLimit);
+        var second = await RotateAsync(first!.DeviceToken); // counted from the last sign-in, not from pairing
+
+        Assert.NotNull(second);
+        Assert.Null((await DeviceAsync(device.DeviceId)).RevokedAt);
+    }
+
+
+    [Fact]
     public async Task The_first_sign_in_issues_a_pending_token_and_keeps_the_current_one()
     {
         var device = await PairDeviceAsync(MemberRole.Admin);
@@ -65,7 +101,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var lost = await RotateAsync(device.Token);
         _time.Advance(TimeSpan.FromHours(5));
 
-        var logger = new CapturingLogger();
+        var logger = new CapturingLogger<DeviceSessions>();
         DeviceSession? retried;
         await using (var db = postgres.CreateContext())
         {
@@ -151,7 +187,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var device = await PairDeviceAsync();
         var pending = await RotateAsync(device.Token);
         await RotateAsync(pending!.DeviceToken);
-        var logger = new CapturingLogger();
+        var logger = new CapturingLogger<DeviceSessions>();
 
         await using (var db = postgres.CreateContext())
         {
@@ -302,7 +338,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         await using var other = postgres.CreateContext();
         await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
         await other.Database.ExecuteSqlAsync($"SELECT id FROM devices WHERE id = {device.DeviceId} FOR UPDATE", Ct);
-        var logger = new CapturingLogger();
+        var logger = new CapturingLogger<DeviceSessions>();
         await using var db = postgres.CreateContext();
 
         var reuse = new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct);
@@ -352,19 +388,6 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var issued = await pairing.IssueAsync(member.Id, createdBy: null, Ct);
         var paired = await pairing.RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
         return (paired!.DeviceId, member.Id, paired.DeviceToken);
-    }
-
-    private sealed class CapturingLogger : ILogger<DeviceSessions>
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Add((logLevel, formatter(state, exception)));
     }
 
     /// <summary>Simulates the client disconnecting just before a given statement runs.</summary>
