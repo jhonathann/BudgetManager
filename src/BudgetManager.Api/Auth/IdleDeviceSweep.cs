@@ -14,7 +14,9 @@ internal sealed partial class IdleDeviceSweep(IServiceScopeFactory scopes, TimeP
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // The loop ends only by cancellation: stopping the host (a normal stop) or disposing this service.
+        // The loop ends only by cancellation: stopping the host (a normal stop) or disposing this service, which
+        // cancels before it disposes the timer. A disposed timer would return false here, but a cancelled wait
+        // throws first, so the result needs no check.
         while (true)
         {
             await _timer.WaitForNextTickAsync(stoppingToken);
@@ -24,7 +26,7 @@ internal sealed partial class IdleDeviceSweep(IServiceScopeFactory scopes, TimeP
 
     public override void Dispose()
     {
-        base.Dispose(); // cancels the loop first, so it never sees a disposed timer
+        base.Dispose(); // cancels the loop first (see ExecuteAsync)
         _timer.Dispose();
     }
 
@@ -36,7 +38,9 @@ internal sealed partial class IdleDeviceSweep(IServiceScopeFactory scopes, TimeP
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<IdleDevices>().RevokeAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // Only a stop may end the loop. Any other failure, even a cancellation from inside EF or Npgsql (a timeout),
+        // is logged: an exception escaping ExecuteAsync would stop the whole API.
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogSweepFailed(logger, exception);
         }
