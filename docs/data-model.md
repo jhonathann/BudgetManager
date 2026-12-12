@@ -32,6 +32,7 @@ erDiagram
     members ||--o{ devices : "pairs"
     devices ||--o{ device_retired_tokens : "replaced tokens"
     members ||--o{ pairing_codes : "is invited by"
+    pairing_codes |o--o| devices : "paired"
     categories ||--o{ concepts : contains
     concepts ||--o{ rubros : contains
     categories ||--o{ budget_allocations : "gets % of income"
@@ -55,6 +56,7 @@ erDiagram
         uuid member_id FK
         text name
         text platform "android | web"
+        uuid pairing_code_id FK
         bytea token_hash
         bytea pending_token_hash
         timestamptz last_seen_at
@@ -70,6 +72,7 @@ erDiagram
     pairing_codes {
         uuid id PK
         uuid member_id FK
+        uuid created_by_device_id FK
         bytea code_hash
         timestamptz expires_at
         timestamptz used_at
@@ -164,6 +167,7 @@ erDiagram
 | `member_id` | uuid | FK → members |
 | `name` | text | e.g. "Phone", "Office PC". Shown on the Devices page |
 | `platform` | text | `android` or `web` |
+| `pairing_code_id` | uuid null | FK → pairing_codes (indexed): the code that paired it. With `pairing_codes.created_by_device_id`, shows which admin device brought it in |
 | `token_hash` | bytea | SHA-256 of the current device token, unique. The token itself is never stored |
 | `pending_token_hash` | bytea null | SHA-256 of the token issued by the last sign-in and not used yet, unique. Its first use makes it current |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
@@ -192,6 +196,7 @@ Reuse detection: a retired token presented again means it was copied, so its dev
 | `member_id` | uuid | FK → members: whose device this code pairs |
 | `code_hash` | bytea | HMAC-SHA256 of the code with a server key; unique among unused codes (`WHERE used_at IS NULL`). The code itself is shown once, never stored |
 | `created_by` | uuid null | FK → members. Null for the bootstrap code made on the server |
+| `created_by_device_id` | uuid null | FK → devices (indexed): the admin's device that issued it. Null for codes made by the server tool |
 | `expires_at` | timestamptz | About 10 minutes after creation |
 | `used_at` | timestamptz null | Set on first use. A used or expired code is rejected |
 | `created_at` | timestamptz | |

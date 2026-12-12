@@ -36,7 +36,8 @@ public static class Authentication
             options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveDevicesAsync };
         });
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(MemberEndpoints.AdminPolicy, policy => policy.RequireRole("admin"));
         return services;
     }
 

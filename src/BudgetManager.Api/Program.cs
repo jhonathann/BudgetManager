@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
 builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
+builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
@@ -29,5 +30,6 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 // Every endpoint requires a signed-in device unless it calls AllowAnonymous() (D15).
 app.MapPairingEndpoints();
 app.MapSessionEndpoints();
+app.MapMemberEndpoints();
 
 app.Run();

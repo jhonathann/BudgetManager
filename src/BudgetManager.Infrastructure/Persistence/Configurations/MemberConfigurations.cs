@@ -24,6 +24,7 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
         entity.ToTable("devices", t => t.HasCheckConstraint("ck_devices_revoked_reason_set", "(revoked_at IS NULL) = (revoked_reason IS NULL)"));
         entity.Property(d => d.Id).ValueGeneratedNever();
         entity.HasOne(d => d.Member).WithMany().HasForeignKey(d => d.MemberId);
+        entity.HasOne<PairingCode>().WithMany().HasForeignKey(d => d.PairingCodeId);
         entity.IsSnakeCaseEnum(d => d.Platform, "devices", "platform");
         entity.HasIndex(d => d.TokenHash).IsUnique();
         entity.HasIndex(d => d.PendingTokenHash).IsUnique();
@@ -50,6 +51,7 @@ internal sealed class PairingCodeConfiguration : IEntityTypeConfiguration<Pairin
         entity.Property(p => p.Id).ValueGeneratedNever();
         entity.HasOne<Member>().WithMany().HasForeignKey(p => p.MemberId);
         entity.HasOne<Member>().WithMany().HasForeignKey(p => p.CreatedBy);
+        entity.HasOne<Device>().WithMany().HasForeignKey(p => p.CreatedByDeviceId);
         // Unique among unused codes only: used codes are kept as history and may repeat a value.
         entity.HasIndex(p => p.CodeHash).IsUnique().HasFilter("used_at IS NULL");
         entity.Property(p => p.CreatedAt).HasDefaultValueSql("now()");

@@ -185,6 +185,20 @@ Test fixtures use made-up amounts and merchants.
   - Later hardening (#14 part 3): a device that never signs in again stays paired; an automatic expiry for
     devices unused for a long time would close that.
 
+- **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
+  `GET /members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
+  `POST /members` (adds a member and returns their pairing code; the app can show it as a QR code),
+  `POST /members/{id}/pairing-codes`, `POST /devices/{id}/revoke` (reason `admin`; an already revoked device
+  keeps its original reason), `POST /members/{id}/deactivate` (also revokes all their devices, in one
+  transaction; an admin can't deactivate themselves, so an active admin always remains). Any member:
+  `GET /me/devices`. Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
+  retired-token history. An admin can't revoke the device they're using (they'd lock themselves out mid-request).
+  Audit: each pairing code records the admin device that issued it (`created_by_device_id`) and each device the
+  code that paired it (`pairing_code_id`), so the Devices view shows "paired by"; every admin action is logged
+  with the admin, their device and the target (never a code). Pairing takes a shared lock on the member, so a
+  pairing and a deactivation running together can't leave an active device on a deactivated member.
+  The screens come with the web app shell (#19); idle-device expiry is part 3b.
+
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
 - Target **.NET 10** (LTS, supported until November 2028), not .NET 11 (released November 2026, short-term support).

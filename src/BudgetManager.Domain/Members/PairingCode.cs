@@ -14,6 +14,9 @@ public class PairingCode
     /// <summary>The admin who issued it; null for the bootstrap code created on the server.</summary>
     public Guid? CreatedBy { get; set; }
 
+    /// <summary>The admin's device that issued it (audit trail); null when issued by the server tool.</summary>
+    public Guid? CreatedByDeviceId { get; set; }
+
     public required DateTimeOffset ExpiresAt { get; set; }
 
     public DateTimeOffset? UsedAt { get; set; }

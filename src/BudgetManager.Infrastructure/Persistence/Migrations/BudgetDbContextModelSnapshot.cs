@@ -303,6 +303,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("PairingCodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pairing_code_id");
+
                     b.Property<byte[]>("PendingTokenHash")
                         .HasColumnType("bytea")
                         .HasColumnName("pending_token_hash");
@@ -338,6 +342,9 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MemberId")
                         .HasDatabaseName("ix_devices_member_id");
+
+                    b.HasIndex("PairingCodeId")
+                        .HasDatabaseName("ix_devices_pairing_code_id");
 
                     b.HasIndex("PendingTokenHash")
                         .IsUnique()
@@ -417,6 +424,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<Guid?>("CreatedByDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_device_id");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
@@ -439,6 +450,9 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_pairing_codes_created_by");
+
+                    b.HasIndex("CreatedByDeviceId")
+                        .HasDatabaseName("ix_pairing_codes_created_by_device_id");
 
                     b.HasIndex("MemberId")
                         .HasDatabaseName("ix_pairing_codes_member_id");
@@ -610,6 +624,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_devices_members_member_id");
 
+                    b.HasOne("BudgetManager.Domain.Members.PairingCode", null)
+                        .WithMany()
+                        .HasForeignKey("PairingCodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_devices_pairing_codes_pairing_code_id");
+
                     b.Navigation("Member");
                 });
 
@@ -620,6 +640,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pairing_codes_members_created_by");
+
+                    b.HasOne("BudgetManager.Domain.Members.Device", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByDeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pairing_codes_devices_created_by_device_id");
 
                     b.HasOne("BudgetManager.Domain.Members.Member", null)
                         .WithMany()
