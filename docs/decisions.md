@@ -181,7 +181,7 @@ Test fixtures use made-up amounts and merchants.
     Two parallel sign-ins both succeed, and the earlier response's pending token is retired, so using it
     later revokes the device. Store the new device token from each sign-in before anything else.
   - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
-    checks, pairing, sign-in). Each request also checks that the device isn't revoked and the member is
+    checks, pairing, sign-in, the web app's files; a test lists them). Each request also checks that the device isn't revoked and the member is
     active, so revocation and deactivation take effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
@@ -489,6 +489,13 @@ Budget transfers between categories are planned for after the MVP.
 - **The screens are in Spanish only**, written directly in the components. Code, docs and commits stay in
   English. Adding another language later means moving the texts into resource files then.
 - **Components are tested with bUnit**, under the coverage rule of D19.
+- **The API sets the browser security policy (CSP)** on every response: only this origin's files, no inline
+  scripts, WebAssembly allowed, inline styles allowed (MudBlazor sets them), no framing. So `index.html`
+  names its files plainly, without the build's placeholders (an inline import map, fingerprinted names).
+- **Implemented (#19, part 1): the shell.** `BudgetManager.Ui` (layout, menu, home and "page not found",
+  the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it),
+  served by the API: its files are public, `index.html` is revalidated on every load (`no-cache`) so a new
+  version is picked up, fingerprinted files are cached for good, and the offline worker never caches `/api`.
 
 ---
 

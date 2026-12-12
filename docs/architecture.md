@@ -52,10 +52,13 @@ src/
   BudgetManager.Api/             endpoints                                 ≈ urls.py + views
     Hosting/ (host setup, middleware)   Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
+  BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
+    Shell/ (layout, navigation, routes)   <feature>/
+  BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
 ```
 
 A request flows Api → Infrastructure service → Domain rules, and the database is touched only in
-Infrastructure. The Blazor apps (#19) will reference Contracts and Domain, never Infrastructure or Api. The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
+Infrastructure. The apps' screens (Ui, Web) reference Contracts and Domain, never Infrastructure or Api, and the API serves the web app's files (D28). The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
 `import-linter` contracts in a Django project.
 
 ## Data portability

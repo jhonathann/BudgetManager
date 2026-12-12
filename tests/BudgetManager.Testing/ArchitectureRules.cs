@@ -64,18 +64,21 @@ public static class ArchitectureRules
         var prefix = assembly.GetName().Name + ".";
         var entryPoint = assembly.EntryPoint?.DeclaringType; // the top-level Program has no namespace
         return assembly.GetTypes()
-            .Where(t => !t.IsNested && !IsGenerated(t) && !IsInjectedByCoverage(t) && t != entryPoint)
+            .Where(t => !t.IsNested && !IsGenerated(t) && t != entryPoint)
             .Where(t => !roots.Contains(t.FullName))
             .Where(t => t.Namespace is null || !t.Namespace.StartsWith(prefix, StringComparison.Ordinal))
             .Select(t => t.FullName!);
     }
 
-    /// <summary>On Linux (CI) the coverage tool instruments assemblies on disk and adds its own tracker types.</summary>
-    private static bool IsInjectedByCoverage(Type type) =>
-        type.Namespace?.StartsWith("Microsoft.CodeCoverage.", StringComparison.Ordinal) == true;
-
+    /// <summary>
+    /// Written by a tool: marked as generated, embedded into its own Microsoft.* namespace (Roslyn, source
+    /// generators, and on Linux the coverage tool's trackers; no hand-written type lives there), or Razor's
+    /// _Imports class for _Imports.razor.
+    /// </summary>
     private static bool IsGenerated(Type type) =>
-        type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) || type.IsDefined(typeof(GeneratedCodeAttribute), inherit: false);
+        type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) || type.IsDefined(typeof(GeneratedCodeAttribute), inherit: false)
+        || type.Namespace?.StartsWith("Microsoft.", StringComparison.Ordinal) == true
+        || type.Name == "_Imports";
 
     private static IEnumerable<string> References(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(a => a.Name!);

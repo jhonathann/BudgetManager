@@ -12,6 +12,9 @@ public sealed class ApiFactory(
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // The web app's files come from the build, not a published folder, in every environment the tests use
+        // (Development does this by itself; the Production tests need it too).
+        builder.UseStaticWebAssets();
         builder.UseSetting($"ConnectionStrings:{ServiceRegistration.ConnectionStringName}", connectionString);
         builder.UseSetting(ServiceRegistration.PairingCodeKeySetting, pairingCodeKey);
         builder.UseSetting(BudgetManager.Api.Auth.Authentication.AccessTokenKeySetting, accessTokenKey);

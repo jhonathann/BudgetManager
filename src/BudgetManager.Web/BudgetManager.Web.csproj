@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- The installable web app (PWA, D5): the browser head for the shared screens in BudgetManager.Ui. The API
+       serves its files (D28). -->
+  <!-- index.html names its files plainly, without the build's placeholders (an import map, fingerprinted
+       names): those are filled only when this project publishes itself, not when the API publishes it, and
+       an inline import map would need an exception in the security policy (D28). -->
+  <PropertyGroup>
+    <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BudgetManager.Ui\BudgetManager.Ui.csproj" />
+  </ItemGroup>
+
+</Project>

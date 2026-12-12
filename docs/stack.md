@@ -18,7 +18,7 @@ Last reviewed: 2026-12-12.
 | Language and runtime | C# on .NET 10 (LTS, supported to November 2028) | D16 |
 | API | ASP.NET Core Minimal APIs, JWT access tokens, device pairing | D15, D25 |
 | Data | PostgreSQL 18, EF Core 10 with Npgsql, snake_case names | D20 |
-| Web app | Blazor WebAssembly PWA served by the API, MudBlazor (planned, #19) | D4, D5, D28 |
+| Web app | Blazor WebAssembly PWA served by the API, MudBlazor | D4, D5, D28 |
 | Android app | .NET MAUI Blazor Hybrid (planned, Phase 2) | D4, D5 |
 | Server | Oracle Cloud Always Free Arm VM, Ubuntu 24.04, Docker Compose | D23, D26 |
 | HTTPS and proxy | Caddy, with Let's Encrypt certificates | D26 |
@@ -36,7 +36,9 @@ Last reviewed: 2026-12-12.
 | API | ASP.NET Core Minimal APIs, typed results | `src/BudgetManager.Api`; JWT bearer auth, rate limiting, forwarded headers from Caddy only |
 | Admin tool | .NET console app | `src/BudgetManager.Admin`: migrations, first admin, members, pairing codes |
 | Database | PostgreSQL 18 | Two limited roles in production: schema owner (admin tool), read/write (API) (D26) |
-| Web and Android apps | Blazor (WASM PWA, MAUI Hybrid) | Not started: Phase 1 (#19) and Phase 2 |
+| Screens | Razor components, MudBlazor (MIT) | `src/BudgetManager.Ui`, in Spanish, shared with the Android app (D28) |
+| Web app | Blazor WebAssembly PWA | `src/BudgetManager.Web`, served by the API; security policy (CSP) set by the API (D28) |
+| Android app | .NET MAUI Blazor Hybrid | Not started: Phase 2 |
 
 ## Development and quality
 
@@ -45,6 +47,7 @@ Last reviewed: 2026-12-12.
 | .NET SDK 10 | Building and running | `global.json` |
 | xUnit v3 on Microsoft.Testing.Platform | Tests | `tests/` |
 | Testcontainers | Real PostgreSQL in tests | `tests/BudgetManager.Testing` |
+| bUnit | Rendering the screens in tests, no browser (D28) | `tests/BudgetManager.Ui.Tests` |
 | FakeTimeProvider | Testing time-dependent code | Test projects |
 | Microsoft code coverage, ReportGenerator | The 100% coverage gate (D19) | `scripts/coverage.sh` |
 | Stryker.NET | Mutation testing of the Domain (D21) | `tests/BudgetManager.Domain.Tests` |

@@ -1,8 +1,10 @@
 using System.Reflection;
 using BudgetManager.Api.Auth;
+using BudgetManager.Api.Hosting;
 using BudgetManager.Contracts;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -25,6 +27,8 @@ public class ArchitectureTests(PostgresFixture postgres)
     private static readonly Assembly Contracts = typeof(ContractJson).Assembly;
     private static readonly Assembly Infrastructure = typeof(ServiceRegistration).Assembly;
     private static readonly Assembly Api = typeof(Authentication).Assembly;
+    private static readonly Assembly Ui = typeof(BudgetManager.Ui.Shell.Routes).Assembly;
+    private static readonly Assembly Web = Assembly.Load("BudgetManager.Web");
 
     public static TheoryData<string, string[]> Layers => new()
     {
@@ -32,6 +36,9 @@ public class ArchitectureTests(PostgresFixture postgres)
         { "BudgetManager.Contracts", ["BudgetManager.Domain"] },
         { "BudgetManager.Infrastructure", ["BudgetManager.Domain", "BudgetManager.Contracts"] },
         { "BudgetManager.Api", ["BudgetManager.Domain", "BudgetManager.Contracts", "BudgetManager.Infrastructure"] },
+        // The screens see only the contracts (and their enums), never Infrastructure or the API (D25, D28).
+        { "BudgetManager.Ui", ["BudgetManager.Domain", "BudgetManager.Contracts"] },
+        { "BudgetManager.Web", ["BudgetManager.Domain", "BudgetManager.Contracts", "BudgetManager.Ui"] },
     };
 
     [Theory]
@@ -67,6 +74,8 @@ public class ArchitectureTests(PostgresFixture postgres)
         Assert.Empty(TypesOutsideFeatureFolders(Contracts, "BudgetManager.Contracts.ContractJson"));
         Assert.Empty(TypesOutsideFeatureFolders(Infrastructure, "BudgetManager.Infrastructure.ServiceRegistration"));
         Assert.Empty(TypesOutsideFeatureFolders(Api));
+        Assert.Empty(TypesOutsideFeatureFolders(Ui));
+        Assert.Empty(TypesOutsideFeatureFolders(Web));
     }
 
     [Fact]
@@ -113,8 +122,8 @@ public class ArchitectureTests(PostgresFixture postgres)
     {
         // Every handler is a method returning typed results (Results<Ok<XResponse>, ProblemHttpResult>). Its
         // declared return type is checked, not its metadata, which some results (Json, Content) don't add.
-        // Only the health checks may have no handler method.
-        var endpoints = (await EndpointsAsync()).OfType<RouteEndpoint>().ToList();
+        // Only the health checks and the web app's files (D28) may have no handler method.
+        var endpoints = ApiEndpoints(await EndpointsAsync());
         Assert.NotEmpty(endpoints);
 
         var problems = new List<string>();
@@ -140,17 +149,40 @@ public class ArchitectureTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Every_endpoint_but_the_health_checks_is_under_api()
+    public async Task Every_endpoint_but_the_health_checks_and_the_web_app_is_under_api()
     {
         // Every other path belongs to the web app (D28), so an endpoint outside /api would shadow one of its pages.
-        var patterns = (await EndpointsAsync()).OfType<RouteEndpoint>().Select(e => e.RoutePattern.RawText!).ToList();
+        // The web app's own endpoints are told apart by their mark, not by their paths.
+        var endpoints = await EndpointsAsync();
+        var patterns = ApiEndpoints(endpoints).Select(e => e.RoutePattern.RawText!).ToList();
 
         Assert.Contains("/api/auth/token", patterns);
+        Assert.Contains(endpoints, e => e.Metadata.GetMetadata<WebAppEndpoint>() is not null);
         Assert.All(patterns.Where(p => !HealthChecks.Contains(p)),
             p => Assert.StartsWith("/api/", p, StringComparison.Ordinal));
     }
 
-    private static Assembly Layer(string name) => new[] { Domain, Contracts, Infrastructure, Api }.Single(a => a.GetName().Name == name);
+    [Fact]
+    public async Task Only_the_listed_endpoints_are_public()
+    {
+        // Everything needs a signed-in device unless it opts out (D15). A new AllowAnonymous fails here until it's
+        // added to this list on purpose. The web app's files are public too (D28), told apart by their mark.
+        string[] expected = ["/health", "/health/ready", "/api/pairing/redeem", "/api/auth/token", "/api/{**path}"];
+        var endpoints = await EndpointsAsync();
+
+        var anonymous = ApiEndpoints(endpoints).Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .Select(e => e.RoutePattern.RawText!);
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), anonymous.Order(StringComparer.Ordinal));
+        Assert.All(endpoints.Where(e => e.Metadata.GetMetadata<WebAppEndpoint>() is not null),
+            e => Assert.NotNull(e.Metadata.GetMetadata<IAllowAnonymous>()));
+    }
+
+    /// <summary>The API's endpoints and the health checks: everything but the web app's files (D28).</summary>
+    private static List<RouteEndpoint> ApiEndpoints(IEnumerable<Endpoint> endpoints) =>
+        [.. endpoints.OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<WebAppEndpoint>() is null)];
+
+    private static Assembly Layer(string name) => new[] { Domain, Contracts, Infrastructure, Api, Ui, Web }.Single(a => a.GetName().Name == name);
 
     private async Task<IReadOnlyList<Endpoint>> EndpointsAsync()
     {
