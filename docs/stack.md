@@ -108,7 +108,7 @@ Last reviewed: 2026-12-12.
 | Developer tools (EF, ReportGenerator, Stryker) | `.config/dotnet-tools.json` |
 | Base images | `Dockerfile` |
 | Server images (Caddy, PostgreSQL) | `deploy/compose.yaml` |
-| GitHub Actions | `.github/workflows/*.yml` |
+| GitHub Actions (pinned by commit SHA, D22) | `.github/workflows/*.yml` |
 | What Dependabot updates, and what it doesn't | `.github/dependabot.yml` |
 
 ## Recurring chores

@@ -288,6 +288,13 @@ Budget transfers between categories are planned for after the MVP.
   release notes get a look first. **Major updates need a recorded decision first.**
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
+- **Workflow actions are pinned to a full commit SHA**, with the release as a comment
+  (`actions/checkout@<sha> # v7.0.1`): a tag can be moved to other code, a SHA can't. Dependabot updates
+  the SHA and the comment together. `build-and-test` runs `scripts/check-pins.sh`, which fails on any
+  action that isn't pinned this way, on a SHA that isn't the commented release in the action's own
+  repository (a commit from a fork would pass a format check), and on an image without a digest (D26).
+  The cost: Dependabot's *security alerts* only cover actions pinned to a version tag, so a fix for a
+  pinned action arrives as the weekly version-update PR, not as an alert.
 
 ## D23 — Hosting: Oracle Cloud Always Free · Decided (2026-12-11)
 

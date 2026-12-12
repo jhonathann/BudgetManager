@@ -73,5 +73,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Actions are pinned to commit SHAs (D22), so every release is a PR: one a week for the patches and
+    # minors, while a major stays its own PR (it needs a recorded decision first).
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore(deps)"

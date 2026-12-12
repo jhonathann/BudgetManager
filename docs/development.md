@@ -160,7 +160,10 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 ## Automation
 
 - **CI** (`.github/workflows/ci.yml`) runs on every PR and on `main`. Besides the build and tests, it checks
-  the scripts (ShellCheck) and the server's Compose file and Caddyfile, and builds the production image.
+  that actions and images are pinned (`scripts/check-pins.sh`, D22), the scripts (ShellCheck) and the
+  server's Compose file and Caddyfile, and builds the production image. To add an action, pin the commit
+  of its release: `gh api repos/OWNER/REPO/commits/vX.Y.Z -q .sha`, then
+  `uses: OWNER/REPO@<sha> # vX.Y.Z`. Run `./scripts/check-pins.sh --verify` to check it before pushing.
   Test results and coverage are uploaded as the `test-results` artifact of each run.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages, actions, the
   Dockerfile's base images and the server's Compose images (`deploy/`). A merged update to `deploy/` reaches
