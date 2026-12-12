@@ -363,6 +363,36 @@ Budget transfers between categories are planned for after the MVP.
   agent, `design-reviewer`, checks what tests can't see (responsibilities, duplication, naming,
   consistency, needless abstraction), with findings decided by the user like the other two (D18).
 
+## D26 — Deployment: budget.jhonathann.com, Caddy, deploys over SSH · Decided (2026-12-12)
+
+- **Address: `budget.jhonathann.com`,** one name for the web app and the API (same origin: no CORS, and the
+  PWA's cookie stays first-party). Changing it later means re-pairing every device (D24).
+- **Cloudflare DNS only** (no proxy): an `A` record to the VM. Caddy gets the Let's Encrypt certificate and
+  sees each device's real address; nothing between the phones and the server decrypts the traffic. The
+  server's IP is public, which is fine with only 80/443 (and SSH, below) open.
+- **Docker Compose on the VM:** Caddy (HTTPS, the only public service) → API → PostgreSQL, the database only
+  on an internal network. Caddy exposes `/health` but not `/health/ready`. The API trusts `X-Forwarded-For`
+  from Caddy's network only, one hop (`ReverseProxy:Network`), and refuses to start in production without
+  it, so each device keeps its own rate limit. Migrations run as an explicit deploy step (D20).
+- **Deploys: GitHub pushes over SSH.** A merge to `main` builds the image, publishes it to GitHub Container
+  Registry, then connects to the server and deploys it. The user chose this over the server pulling images
+  with SSH only over Tailscale (immediate deploys, no extra service), accepting port 22 open to the
+  internet. Mitigations: key-only SSH, no root or password login, and the deploy key belongs to a
+  dedicated `deploy` user and is restricted to one command (deploy an image), with no shell or forwarding;
+  the server's host key is pinned in the workflow.
+- **Secrets** live only on the server, in an env file readable by the deploy user, never in the repo or an
+  image.
+
+## D27 — Backups: restic to Backblaze B2 · Decided (2026-12-12)
+
+- **Nightly `pg_dump` piped into restic** (encrypted, deduplicated), stored in **Backblaze B2**: 10 GB free,
+  and a different company from both Oracle (the server) and Cloudflare (the name), so one account problem
+  can't take the server and its backups together (D23).
+- **Retention:** 7 daily, 4 weekly, 12 monthly snapshots (`restic forget --prune`).
+- A failed dump never becomes a snapshot (restic runs the dump itself and checks its exit code).
+- The restore procedure is written down and tested before real data goes in (#16). The restic password is
+  kept off the server too (in the user's password manager): without it the backups can't be read.
+
 ---
 
 ## Open
