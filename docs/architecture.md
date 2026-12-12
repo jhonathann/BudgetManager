@@ -55,8 +55,9 @@ DNS record at the new IP.
 | Hetzner Cloud | ~€5.50–6/month | 2 vCPU / 4 GB (CX23 / CAX11) | Prices raised June 2026; reports of limited availability for new customers (late 2026) |
 | Home server | Hardware + power | Whatever you own | Your uptime and backups; expose with Cloudflare Tunnel (free, needs a domain on Cloudflare DNS) or keep private with Tailscale |
 
-**Current leaning:** start on a free VM, with **nightly off-site backups** from day one, so losing a
-free VM is a short restore rather than a disaster. Keep a paid VM or the home server as fallback.
+**Decision (D23):** Oracle Cloud Always Free (Arm VM, home region Bogotá), upgraded to Pay As You Go
+with a $1 budget alert, and **nightly off-site backups** from day one, so losing the free VM is a short
+restore rather than a disaster. Hetzner is the fallback.
 
 ## DNS and domain
 

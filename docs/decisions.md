@@ -206,13 +206,26 @@ Budget transfers between categories are planned for after the MVP.
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
   release notes get a look first. **Major updates need a recorded decision first.**
 
+## D23 — Hosting: Oracle Cloud Always Free · Decided (2026-12-11)
+
+- The server (Caddy, API, PostgreSQL in Docker Compose) runs on an **Oracle Cloud Always Free** Arm VM
+  (Ampere A1, up to 2 OCPU / 12 GB under the mid-2026 limits): $0, with room for a small AI model later.
+- **Home region: Bogotá** (`sa-bogota-1`), closest to the family. It's fixed at signup, and Always Free
+  resources only exist there. If Arm capacity isn't available, retry or use the free AMD micro VM
+  temporarily.
+- **Safeguards:**
+  - The account is upgraded to **Pay As You Go** so idle Always Free VMs aren't reclaimed; usage stays
+    within the free limits ($0), with a **$1 budget alert** to catch any charge.
+  - **Backups are stored outside Oracle from day one** (#16). If Oracle reclaims the VM or closes the
+    account, the same Compose setup is restored on **Hetzner** (the fallback), and the domain (#13) makes
+    the move invisible to the apps.
+- Alternatives considered (see architecture.md): Google Cloud e2-micro (1 GB, too tight), Hetzner
+  (~€6/month, the fallback), a home server (none yet).
+
 ---
 
 ## Open
 
-- **O1 — Hosting provider** (#12). Candidates: Oracle Cloud Always Free (generous but reclamation and
-  account-ban reports), Google Cloud e2-micro (free, 1 GB RAM, tight), Hetzner (~€5.50–6/month,
-  reliable, recent availability issues), home server later. See architecture.md.
 - **O2 — Domain** (#13). Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
   vs. free subdomain (DuckDNS, mixed reliability reports).
 - **O8 — History import** (#27). Which years of spreadsheet data to import.
