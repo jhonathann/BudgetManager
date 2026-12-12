@@ -1,7 +1,7 @@
 # Data Model
 
-> **Status: draft for review.** Once agreed, it is implemented with EF Core migrations, and changes
-> after that go through new migrations.
+> **Status: agreed (2026-12-11, D17).** Implemented with EF Core migrations. Any change after that
+> goes through a new migration.
 
 PostgreSQL schema for phases 0–1, plus the pieces reserved for later phases (shown so the early
 design doesn't block them).
@@ -273,14 +273,39 @@ the family's own accounts) and phase 4 (investments, net worth).
 At the family's volume (a few thousand movements a year), computing these on every request is fast. If
 it ever isn't, a cache can be added without changing the tables.
 
-## Decisions to confirm in review
+## Decisions (agreed in review)
 
 1. **Three tables for the tree** instead of one self-referencing table. Fixed depth matches the
-   spreadsheet, and foreign keys guarantee movements point at rubros and budgets at categories. A
-   flexible-depth tree would need extra checks for both.
-2. **History follows the current tree** when a rubro is moved.
+   spreadsheet, and foreign keys guarantee movements point at rubros and budgets at categories.
+2. **History follows the current tree.** Renaming or moving a rubro shows in past months too. (In the
+   spreadsheet, each month tab was an independent copy.) Archive instead of delete to keep old items intact.
 3. **Income kinds** `salary` / `bonus` / `other`, with an optional earner.
-4. **Who paid** isn't stored separately. A movement has `created_by` (who logged it) and an optional
-   account, whose owner says whose money it was.
-5. **One currency (COP).** A `currency` column can be added later if an investment account needs USD.
-6. **A month's shares must add up to 100%** is enforced by the app as a warning, not by the database.
+4. **"Who paid" isn't stored.** A movement has `created_by` (who logged it) and an optional account.
+5. **One currency (COP).** Foreign-currency spending is recorded at its COP amount.
+6. **A month's shares should add up to 100%.** The app warns; the database doesn't block it.
+7. **Income counts in the month it's received.** The rare payment split across two months (e.g. a bonus
+   split 80/20) is entered as two entries, the second dated the 1st of the next month.
+8. **Rule for archiving a category that still has a remaining balance:** decided when implementing
+   archiving (likely: move the balance to another category first).
+
+## Flexibility and limits
+
+Rule of thumb: **adding new things is cheap later; changing what existing data means is expensive.**
+
+| Fixed by this design (expensive to change) | Can be added later without reworking existing data |
+| --- | --- |
+| Tree depth of 3 levels (a 4th level is a migration plus code: moderate) | Any number of categories, concepts and rubros, any time (no code) |
+| Budgets are a % of income, per top-level category | A new category with its own % from any month on (past months unaffected) |
+| Amount sign: + spend, − refund | Fixed-amount budgets next to percentages |
+| Income month = month received | A `budget_month` override on income, if splitting becomes common |
+| One currency | **Budget transfers** between categories (planned after the MVP; workaround: adjust that month's %) |
+| | Tags across rubros (e.g. one trip's costs), recurring movements, locking closed months |
+| | Goals, investments, net worth (phase 4) |
+
+**Behavior compared with the spreadsheet:**
+
+- Every movement needs a rubro; there's no uncategorized spending in the budget. Captured notifications
+  wait in an inbox until categorized.
+- Each purchase is its own row (merchant, note, account) instead of a daily sum per rubro.
+- Free-form side calculations in the spreadsheet only exist in the app if they're built (goals and net
+  worth are on the roadmap).
