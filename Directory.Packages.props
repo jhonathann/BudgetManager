@@ -22,14 +22,11 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
-    <!-- Serves the web app's files from the API (D28). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Web app">
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
     <PackageVersion Include="MudBlazor" Version="9.15.0" />
   </ItemGroup>
 

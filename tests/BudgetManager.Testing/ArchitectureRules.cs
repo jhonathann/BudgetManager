@@ -71,14 +71,17 @@ public static class ArchitectureRules
     }
 
     /// <summary>
-    /// Written by a tool: marked as generated, embedded into its own Microsoft.* namespace (Roslyn, source
-    /// generators, and on Linux the coverage tool's trackers; no hand-written type lives there), or Razor's
-    /// _Imports class for _Imports.razor.
+    /// Written by a tool: marked as generated; embedded by Roslyn or a source generator (marked with Roslyn's
+    /// EmbeddedAttribute, or that attribute itself); the coverage tool's trackers (on Linux it instruments the
+    /// assemblies on disk). Matched by marks a hand-written type doesn't carry, not by namespace, so nothing
+    /// hand-written slips through. (Razor's _Imports class is listed as a root by the test instead.)
     /// </summary>
     private static bool IsGenerated(Type type) =>
         type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) || type.IsDefined(typeof(GeneratedCodeAttribute), inherit: false)
-        || type.Namespace?.StartsWith("Microsoft.", StringComparison.Ordinal) == true
-        || type.Name == "_Imports";
+        || type.FullName == EmbeddedAttribute || type.GetCustomAttributesData().Any(a => a.AttributeType.FullName == EmbeddedAttribute)
+        || type.Namespace?.StartsWith("Microsoft.CodeCoverage.", StringComparison.Ordinal) == true;
+
+    private const string EmbeddedAttribute = "Microsoft.CodeAnalysis.EmbeddedAttribute";
 
     private static IEnumerable<string> References(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(a => a.Name!);

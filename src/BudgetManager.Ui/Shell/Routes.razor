@@ -1,4 +1,10 @@
-@* The app's root: every screen in this library is a route; unknown paths show NotFound. *@
+@* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs,
+   snackbars) whatever its layout, then the screens of this library as routes; unknown paths show NotFound. *@
+<MudThemeProvider Theme="BudgetTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
 <Router AppAssembly="@typeof(Routes).Assembly" NotFoundPage="typeof(NotFound)">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />

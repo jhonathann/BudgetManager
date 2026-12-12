@@ -8,12 +8,18 @@ namespace BudgetManager.Ui.Shell;
 /// </summary>
 internal static class BudgetTheme
 {
+    /// <summary>
+    /// The app's color. The browser shows it before the app loads, so the web app's static files repeat it:
+    /// index.html (theme-color), manifest.webmanifest (theme_color) and css/app.css (the loading ring).
+    /// </summary>
+    internal const string Green = "#2E7D32";
+
     internal static MudTheme Theme { get; } = new()
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#2E7D32",
-            AppbarBackground = "#2E7D32",
+            Primary = Green,
+            AppbarBackground = Green,
         },
         Typography = new Typography
         {

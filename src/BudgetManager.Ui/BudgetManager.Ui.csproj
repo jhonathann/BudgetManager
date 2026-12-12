@@ -11,10 +11,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="BudgetManager.Ui.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\BudgetManager.Contracts\BudgetManager.Contracts.csproj" />
   </ItemGroup>
 

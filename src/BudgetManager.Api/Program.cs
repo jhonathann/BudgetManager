@@ -24,7 +24,7 @@ var app = builder.Build();
 // problem document, like every other error (AddProblemDetails above). No exception details outside Development.
 app.UseStatusCodePages();
 app.UseNoStoreForApi();
-app.UseContentSecurityPolicy();
+app.UseSecurityHeaders();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 // The client's real address, from Caddy's header, before anything keys on it (rate limits).

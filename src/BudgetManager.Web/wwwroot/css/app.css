@@ -1,4 +1,33 @@
-/* Only what MudBlazor doesn't cover: the loading indicator and the unexpected-error bar. */
+/* Only what MudBlazor doesn't cover: the loading indicator, the new-version bar and the unexpected-error bar.
+   The green is BudgetTheme.Green. */
+
+#update-bar {
+    background: #2E7D32;
+    bottom: 0;
+    box-sizing: border-box;
+    color: white;
+    font-family: system-ui, sans-serif;
+    left: 0;
+    padding: 0.6rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2001;
+}
+
+    #update-bar[hidden] {
+        display: none;
+    }
+
+    #update-bar button {
+        background: white;
+        border: none;
+        border-radius: 4px;
+        color: #2E7D32;
+        cursor: pointer;
+        font-weight: bold;
+        margin-left: 0.75rem;
+        padding: 0.3rem 0.8rem;
+    }
 
 #blazor-error-ui {
     color-scheme: light only;

@@ -6,10 +6,19 @@ self.addEventListener('install', event => event.waitUntil(onInstall(event)));
 self.addEventListener('activate', event => event.waitUntil(onActivate(event)));
 self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
 
+// The page asks a waiting new version to take over when the user taps "Actualizar" (register-service-worker.js).
+self.addEventListener('message', event => {
+    if (event.data === 'skip-waiting') {
+        self.skipWaiting();
+    }
+});
+
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
-const offlineAssetsExclude = [ /^service-worker\.js$/ ];
+// The screens are in Spanish (D28): of the three globalization data files only icudt_EFIGS (Western
+// languages) is needed. A browser in another language downloads its own file when the app asks for it.
+const offlineAssetsExclude = [ /^service-worker\.js$/, /icudt_(?!EFIGS)/ ];
 
 // Replace with your base path if you are hosting on a subfolder. Ensure there is a trailing '/'.
 const base = "/";
@@ -38,8 +47,10 @@ async function onActivate(event) {
 }
 
 async function onFetch(event) {
-    // The API's answers are never cached (D28): they always go to the network.
-    if (new URL(event.request.url).pathname.startsWith('/api/')) {
+    // The API's answers are never cached (D28): they always go to the network. The server reads paths without
+    // regard to case, so this does too.
+    const path = new URL(event.request.url).pathname.toLowerCase();
+    if (path === '/api' || path.startsWith('/api/')) {
         return fetch(event.request);
     }
 

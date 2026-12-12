@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
-using BudgetManager.Api.Hosting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Api.Tests.Hosting;
 
@@ -10,40 +13,71 @@ public class WebAppTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("/")]
-    [InlineData("/members")]
-    [InlineData("/some/deep/page")]
-    public async Task Every_path_outside_the_api_loads_the_web_app(string path)
+    public static TheoryData<string, string> PagesInEachEnvironment => new()
     {
-        await using var factory = new ApiFactory(postgres.ConnectionString);
+        { "Development", "/" }, { "Development", "/members" }, { "Development", "/some/deep/page" },
+        { "Production", "/" }, { "Production", "/members" }, { "Production", "/some/deep/page" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PagesInEachEnvironment))]
+    public async Task Every_page_outside_the_api_loads_the_web_app(string environment, string path)
+    {
+        await using var factory = Factory(environment);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoCache, "The app's page must be revalidated, so a new version is picked up.");
+        Assert.True(response.Headers.CacheControl?.NoCache, "The app's page must be revalidated, so a new version is found.");
         Assert.Contains("<title>Presupuesto</title>", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task The_web_app_files_are_public()
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task The_web_app_files_are_public(string environment)
     {
-        await using var factory = new ApiFactory(postgres.ConnectionString);
+        // Fingerprinted files are cached for good only from a published build's list of files (checked on the
+        // image); a test build serves every file revalidated.
+        await using var factory = Factory(environment);
         using var client = factory.CreateClient();
+        var fingerprinted = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Select(e => e.RoutePattern.RawText!.TrimStart('/'))
+            .First(p => Regex.IsMatch(p, @"^_framework/BudgetManager\.Ui\.[a-z0-9]+\.wasm$"));
 
-        using var manifest = await client.GetAsync(new Uri("/manifest.webmanifest", UriKind.Relative), Ct);
+        using var worker = await client.GetAsync(new Uri("/service-worker.js", UriKind.Relative), Ct);
         using var styles = await client.GetAsync(new Uri("/_content/MudBlazor/MudBlazor.min.css", UriKind.Relative), Ct);
+        using var assembly = await client.GetAsync(new Uri("/" + fingerprinted, UriKind.Relative), Ct);
 
-        Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
+        Assert.True(worker.Headers.CacheControl?.NoCache);
         Assert.Equal(HttpStatusCode.OK, styles.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, assembly.StatusCode);
     }
 
     [Theory]
+    [InlineData("/favicon.ico")]
+    [InlineData("/missing.js")]
+    [InlineData("/members/a.b")]
+    public async Task Unknown_files_outside_the_api_get_404(string path)
+    {
+        await using var factory = Factory("Production");
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api")]
     [InlineData("GET", "/api/no-such-endpoint")]
     [InlineData("POST", "/api/members/no-such-thing/x")]
     [InlineData("GET", "/api/file.json")]
+    [InlineData("GET", "/api/auth/token")] // a real path with the wrong method: 404 too (D28)
     public async Task Unknown_api_paths_get_a_404_problem_never_the_app(string method, string path)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -56,30 +90,23 @@ public class WebAppTests(PostgresFixture postgres)
         Assert.Equal(404, (await response.Content.ReadFromJsonAsync<ProblemDetails>(Ct))!.Status);
     }
 
-    [Theory]
-    [InlineData("/")]
-    [InlineData("/api/me")]
-    [InlineData("/health")]
-    public async Task Every_response_carries_the_security_policy(string path)
-    {
-        await using var factory = new ApiFactory(postgres.ConnectionString);
-        using var client = factory.CreateClient();
-
-        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
-
-        Assert.Equal(ContentSecurityPolicy.Policy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
-    }
-
     [Fact]
     public async Task The_app_page_has_no_inline_scripts()
     {
-        // The policy runs only this origin's script files; an inline script would be blocked in the browser.
+        // The security policy runs only this origin's script files; an inline script would be blocked.
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
         var page = await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct);
 
         Assert.DoesNotMatch(new Regex("<script(?![^>]*\\ssrc=)[^>]*>", RegexOptions.IgnoreCase), page);
-        Assert.Contains("<script src=\"_framework/blazor.webassembly.js\"></script>", page, StringComparison.Ordinal);
+        Assert.Contains("<script src=\"js/register-service-worker.js\"></script>", page, StringComparison.Ordinal);
     }
+
+    private WebApplicationFactory<Program> Factory(string environment) =>
+        new ApiFactory(postgres.ConnectionString).WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(environment);
+            builder.UseSetting(BudgetManager.Api.Hosting.ReverseProxy.NetworkSetting, "172.30.0.2/32");
+        });
 }

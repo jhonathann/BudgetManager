@@ -74,7 +74,7 @@ public class ArchitectureTests(PostgresFixture postgres)
         Assert.Empty(TypesOutsideFeatureFolders(Contracts, "BudgetManager.Contracts.ContractJson"));
         Assert.Empty(TypesOutsideFeatureFolders(Infrastructure, "BudgetManager.Infrastructure.ServiceRegistration"));
         Assert.Empty(TypesOutsideFeatureFolders(Api));
-        Assert.Empty(TypesOutsideFeatureFolders(Ui));
+        Assert.Empty(TypesOutsideFeatureFolders(Ui, "BudgetManager.Ui._Imports")); // Razor's class for _Imports.razor
         Assert.Empty(TypesOutsideFeatureFolders(Web));
     }
 
@@ -157,9 +157,23 @@ public class ArchitectureTests(PostgresFixture postgres)
         var patterns = ApiEndpoints(endpoints).Select(e => e.RoutePattern.RawText!).ToList();
 
         Assert.Contains("/api/auth/token", patterns);
-        Assert.Contains(endpoints, e => e.Metadata.GetMetadata<WebAppEndpoint>() is not null);
         Assert.All(patterns.Where(p => !HealthChecks.Contains(p)),
             p => Assert.StartsWith("/api/", p, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_web_app_mark_covers_only_files_outside_the_api()
+    {
+        // The mark exempts an endpoint from the API's rules, so it must not fit an API handler: marked endpoints
+        // serve files (no handler method) and none is under /api.
+        var marked = (await EndpointsAsync()).OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<WebApp.Mark>() is not null).ToList();
+
+        Assert.NotEmpty(marked);
+        Assert.All(marked, e => Assert.Null(e.Metadata.GetMetadata<MethodInfo>()));
+        Assert.All(marked, e => Assert.False(
+            e.RoutePattern.RawText!.TrimStart('/').StartsWith("api", StringComparison.OrdinalIgnoreCase),
+            $"{e.DisplayName} is marked as the web app's but sits under /api."));
     }
 
     [Fact]
@@ -167,20 +181,20 @@ public class ArchitectureTests(PostgresFixture postgres)
     {
         // Everything needs a signed-in device unless it opts out (D15). A new AllowAnonymous fails here until it's
         // added to this list on purpose. The web app's files are public too (D28), told apart by their mark.
-        string[] expected = ["/health", "/health/ready", "/api/pairing/redeem", "/api/auth/token", "/api/{**path}"];
+        string[] expected = [.. HealthChecks, "/api/pairing/redeem", "/api/auth/token", "/api/{**path}"];
         var endpoints = await EndpointsAsync();
 
         var anonymous = ApiEndpoints(endpoints).Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
             .Select(e => e.RoutePattern.RawText!);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), anonymous.Order(StringComparer.Ordinal));
-        Assert.All(endpoints.Where(e => e.Metadata.GetMetadata<WebAppEndpoint>() is not null),
+        Assert.All(endpoints.Where(e => e.Metadata.GetMetadata<WebApp.Mark>() is not null),
             e => Assert.NotNull(e.Metadata.GetMetadata<IAllowAnonymous>()));
     }
 
     /// <summary>The API's endpoints and the health checks: everything but the web app's files (D28).</summary>
     private static List<RouteEndpoint> ApiEndpoints(IEnumerable<Endpoint> endpoints) =>
-        [.. endpoints.OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<WebAppEndpoint>() is null)];
+        [.. endpoints.OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<WebApp.Mark>() is null)];
 
     private static Assembly Layer(string name) => new[] { Domain, Contracts, Infrastructure, Api, Ui, Web }.Single(a => a.GetName().Name == name);
 
