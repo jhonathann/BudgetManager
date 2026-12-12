@@ -1,0 +1,178 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using BudgetManager.Api.Auth;
+using BudgetManager.Domain.Members;
+using BudgetManager.Infrastructure.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
+namespace BudgetManager.Api.Tests.Auth;
+
+public class MemberEndpointTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Only_admins_manage_members()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var anonymous = factory.CreateClient();
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+
+        using var noToken = await anonymous.GetAsync(Uri("/members"), Ct);
+        using var notAdmin = await member.Client.GetAsync(Uri("/members"), Ct);
+        using var notAdminRevoke = await member.Client.PostAsync(Uri($"/devices/{member.DeviceId}/revoke"), null, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, noToken.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, notAdminRevoke.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_admin_sees_members_with_their_devices()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+
+        var me = Assert.Single(members!, m => m.Id == admin.MemberId);
+        Assert.Equal("admin", me.Role);
+        var device = Assert.Single(me.Devices);
+        Assert.Equal((admin.DeviceId, "android", (string?)null), (device.Id, device.Platform, device.RevokedReason));
+    }
+
+    [Fact]
+    public async Task An_admin_adds_a_member_whose_code_pairs_a_device()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        using var created = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest($"New member {Guid.NewGuid():N}"), Ct);
+        var code = await created.Content.ReadFromJsonAsync<PairingCodeResponse>(Ct);
+        using var anonymous = factory.CreateClient();
+        using var paired = await anonymous.PostAsJsonAsync(Uri("/pairing/redeem"), new RedeemPairingCodeRequest(code!.Code, "Phone", "android"), Ct);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal("no-store", created.Headers.CacheControl?.ToString());
+        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
+        Assert.Equal(code.MemberId, (await paired.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(Ct))!.MemberId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task Adding_a_member_needs_a_name(string? name)
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(name), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("displayName", (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(Ct))!.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task Adding_a_member_with_a_taken_name_is_a_conflict()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(admin.Name), Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_admin_issues_another_code_for_a_member()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+
+        using var issued = await admin.Client.PostAsync(Uri($"/members/{member.MemberId}/pairing-codes"), null, Ct);
+        using var unknown = await admin.Client.PostAsync(Uri($"/members/{Guid.CreateVersion7()}/pairing-codes"), null, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        Assert.Equal(member.MemberId, (await issued.Content.ReadFromJsonAsync<PairingCodeResponse>(Ct))!.MemberId);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task Revoking_a_device_locks_it_out_immediately()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var before = await member.Client.GetAsync(Uri("/me/devices"), Ct);
+
+        using var revoke = await admin.Client.PostAsync(Uri($"/devices/{member.DeviceId}/revoke"), null, Ct);
+        using var after = await member.Client.GetAsync(Uri("/me/devices"), Ct);
+        using var unknown = await admin.Client.PostAsync(Uri($"/devices/{Guid.CreateVersion7()}/revoke"), null, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+        var revoked = Assert.Single(members!.Single(m => m.Id == member.MemberId).Devices);
+        Assert.Equal("admin", revoked.RevokedReason); // the Devices view can say why
+        Assert.NotNull(revoked.RevokedAt);
+    }
+
+    [Fact]
+    public async Task Deactivating_a_member_locks_out_their_devices()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+
+        using var deactivate = await admin.Client.PostAsync(Uri($"/members/{member.MemberId}/deactivate"), null, Ct);
+        using var after = await member.Client.GetAsync(Uri("/me/devices"), Ct);
+        using var self = await admin.Client.PostAsync(Uri($"/members/{admin.MemberId}/deactivate"), null, Ct);
+        using var unknown = await admin.Client.PostAsync(Uri($"/members/{Guid.CreateVersion7()}/deactivate"), null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, deactivate.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, self.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task Members_see_only_their_own_devices()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var other = await SignedInAsync(factory, MemberRole.Member);
+
+        var devices = await member.Client.GetFromJsonAsync<List<DeviceResponse>>(Uri("/me/devices"), Ct);
+
+        Assert.Equal([member.DeviceId], devices!.Select(d => d.Id));
+    }
+
+    private static Uri Uri(string path) => new(path, UriKind.Relative);
+
+    /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
+    private async Task<SignedIn> SignedInAsync(ApiFactory factory, MemberRole role)
+    {
+        await using var db = postgres.CreateContext();
+        var member = new Member { DisplayName = $"Endpoint {role} {Guid.NewGuid():N}", Role = role };
+        db.Members.Add(member);
+        await db.SaveChangesAsync(Ct);
+        var pairing = new PairingService(db, TestSettings.Hasher, TimeProvider.System);
+        var paired = await pairing.RedeemAsync((await pairing.IssueAsync(member.Id, null, Ct)).Code, "Phone", DevicePlatform.Android, Ct);
+        var token = new AccessTokens(new SymmetricSecurityKey(Convert.FromBase64String(TestSettings.AccessTokenKey)), TimeProvider.System)
+            .Issue(new DeviceSession(paired!.DeviceId, member.Id, role, paired.DeviceToken)).Token;
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return new SignedIn(member.Id, member.DisplayName, paired.DeviceId, client);
+    }
+
+    private sealed record SignedIn(Guid MemberId, string Name, Guid DeviceId, HttpClient Client) : IDisposable
+    {
+        public void Dispose() => Client.Dispose();
+    }
+}

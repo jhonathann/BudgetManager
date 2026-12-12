@@ -203,6 +203,126 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         static DbUpdateException Failure(Exception inner) => new("save failed", inner);
     }
 
+    // ---- Managing members and devices from the app
+
+    [Fact]
+    public async Task An_admin_issued_code_records_the_admin()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var admin = await db.Members.SingleAsync(Ct);
+
+        var added = await Administration(db).AddMemberAsync("Luis", admin.Id, Ct);
+        var another = await Administration(db).IssueCodeForMemberAsync(added.MemberId, admin.Id, Ct);
+
+        Assert.Equal(added.MemberId, another.MemberId);
+        Assert.Equal(2, await db.PairingCodes.CountAsync(p => p.MemberId == added.MemberId && p.CreatedBy == admin.Id, Ct));
+    }
+
+    [Fact]
+    public async Task A_code_for_an_unknown_or_deactivated_member_id_is_refused()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        await db.Members.Where(m => m.Id == luis.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Now), Ct);
+
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForMemberAsync(Guid.CreateVersion7(), luis.MemberId, Ct));
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForMemberAsync(luis.MemberId, luis.MemberId, Ct));
+        Assert.Contains("deactivated", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Members_are_listed_by_name_with_their_devices()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        await Administration(db).AddMemberAsync("Ana", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await PairAsync(db, (await Administration(db).IssueCodeForAsync("Luis", Ct)).Code, "Laptop");
+
+        var members = await Administration(db).ListMembersAsync(Ct);
+
+        Assert.Equal(["Ana", "Luis"], members.Select(m => m.DisplayName));
+        Assert.Empty(members[0].Devices);
+        Assert.Equal(["Phone", "Laptop"], members[1].Devices.Select(d => d.Name));
+        var first = members[1].Devices[0];
+        Assert.Equal((phone, DevicePlatform.Android, Now), (first.Id, first.Platform, first.CreatedAt));
+        Assert.Equal(["Phone", "Laptop"], (await Administration(db).ListDevicesAsync(luis.MemberId, Ct)).Select(d => d.Name));
+    }
+
+    [Fact]
+    public async Task Revoking_a_device_records_when_and_that_a_person_did_it()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+
+        await Administration(db).RevokeDeviceAsync(phone, Ct);
+
+        var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
+        Assert.Equal((Now, RevocationReason.Admin), (device.RevokedAt, device.RevokedReason));
+    }
+
+    [Fact]
+    public async Task Revoking_an_already_revoked_device_keeps_its_original_reason()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+        var earlier = Now.AddDays(-1);
+        await db.Devices.Where(d => d.Id == phone).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, earlier).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
+
+        await Administration(db).RevokeDeviceAsync(phone, Ct);
+
+        var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
+        Assert.Equal((earlier, RevocationReason.TokenReuse), (device.RevokedAt, device.RevokedReason));
+    }
+
+    [Fact]
+    public async Task Revoking_an_unknown_device_is_refused()
+    {
+        await using var db = await FreshDatabaseAsync();
+
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).RevokeDeviceAsync(Guid.CreateVersion7(), Ct));
+    }
+
+    [Fact]
+    public async Task Deactivating_a_member_revokes_all_their_devices_together()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var admin = await db.Members.SingleAsync(Ct);
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+        var laptop = await PairAsync(db, (await Administration(db).IssueCodeForAsync("Luis", Ct)).Code, "Laptop");
+        await db.Devices.Where(d => d.Id == laptop).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Now.AddDays(-1)).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
+
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct);
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct); // again: nothing changes
+
+        Assert.Equal(Now, (await db.Members.AsNoTracking().SingleAsync(m => m.Id == luis.MemberId, Ct)).DeactivatedAt);
+        var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Id, Ct);
+        Assert.Equal((Now, RevocationReason.Admin), (devices[phone].RevokedAt, devices[phone].RevokedReason));
+        Assert.Equal(RevocationReason.TokenReuse, devices[laptop].RevokedReason); // its own reason is kept
+        Assert.Null((await db.Members.AsNoTracking().SingleAsync(m => m.Id == admin.Id, Ct)).DeactivatedAt);
+    }
+
+    [Fact]
+    public async Task An_admin_cannot_deactivate_themselves_and_unknown_members_are_refused()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        var admin = await db.Members.SingleAsync(Ct);
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(admin.Id, admin.Id, Ct));
+        Assert.Contains("yourself", refusal.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).DeactivateMemberAsync(Guid.CreateVersion7(), admin.Id, Ct));
+    }
+
+    private async Task<Guid> PairAsync(BudgetDbContext db, string code, string deviceName) =>
+        (await new PairingService(db, TestSettings.Hasher, _time).RedeemAsync(code, deviceName, DevicePlatform.Android, Ct))!.DeviceId;
+
     private MemberAdministration Administration(BudgetDbContext db) =>
         new(db, new PairingService(db, TestSettings.Hasher, _time), _time);
 

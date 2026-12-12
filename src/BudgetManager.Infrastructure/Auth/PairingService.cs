@@ -6,7 +6,7 @@ using Npgsql;
 namespace BudgetManager.Infrastructure.Auth;
 
 /// <summary>A code shown once to the admin: canonical form for display (<c>K7QM-2XPF</c>) and its expiry.</summary>
-public sealed record IssuedPairingCode(string Code, DateTimeOffset ExpiresAt);
+public sealed record IssuedPairingCode(string Code, DateTimeOffset ExpiresAt, Guid MemberId);
 
 /// <summary>A newly paired device and its token. The token is returned only here, once.</summary>
 public sealed record PairedDevice(Guid DeviceId, Guid MemberId, string DeviceToken);
@@ -60,7 +60,7 @@ public sealed class PairingService
             try
             {
                 await _db.SaveChangesAsync(cancellationToken);
-                return new IssuedPairingCode(PairingCodes.Format(code), expiresAt);
+                return new IssuedPairingCode(PairingCodes.Format(code), expiresAt, memberId);
             }
             catch (DbUpdateException error) when (IsCodeCollision(error) && attempt < MaxIssueAttempts)
             {

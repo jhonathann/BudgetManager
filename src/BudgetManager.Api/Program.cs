@@ -29,5 +29,6 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 // Every endpoint requires a signed-in device unless it calls AllowAnonymous() (D15).
 app.MapPairingEndpoints();
 app.MapSessionEndpoints();
+app.MapMemberEndpoints();
 
 app.Run();

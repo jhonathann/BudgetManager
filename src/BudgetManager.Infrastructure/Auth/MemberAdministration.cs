@@ -6,7 +6,24 @@ using Npgsql;
 namespace BudgetManager.Infrastructure.Auth;
 
 /// <summary>An administration request that can't be carried out; the message is safe to show the operator.</summary>
-public sealed class MemberAdministrationException(string message) : Exception(message);
+public class MemberAdministrationException(string message) : Exception(message);
+
+/// <summary>The member or device doesn't exist.</summary>
+public sealed class MemberNotFoundException(string message) : MemberAdministrationException(message);
+
+/// <summary>A device as the Devices view shows it (D15).</summary>
+public sealed record DeviceOverview(
+    Guid Id,
+    string Name,
+    DevicePlatform Platform,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastSeenAt,
+    DateTimeOffset? RevokedAt,
+    RevocationReason? RevokedReason,
+    DateTimeOffset? RepeatedSignInAt);
+
+/// <summary>A family member and their devices.</summary>
+public sealed record MemberOverview(Guid Id, string DisplayName, MemberRole Role, DateTimeOffset? DeactivatedAt, IReadOnlyList<DeviceOverview> Devices);
 
 /// <summary>Server-side member administration, used by the admin tool (D15).</summary>
 public sealed class MemberAdministration(BudgetDbContext db, PairingService pairing, TimeProvider time)
@@ -26,11 +43,84 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             {
                 throw new MemberAdministrationException("An admin already exists. Use add-member or pair-device instead.");
             }
-        }, cancellationToken);
+        }, createdBy: null, cancellationToken);
 
     /// <summary>Creates a family member and a pairing code for their device.</summary>
     public Task<IssuedPairingCode> AddMemberAsync(string name, CancellationToken cancellationToken) =>
-        CreateMemberAsync(name, MemberRole.Member, checkFirst: null, cancellationToken);
+        AddMemberAsync(name, createdBy: null, cancellationToken);
+
+    /// <summary>Creates a family member and a pairing code for their device, recording which admin issued it.</summary>
+    public Task<IssuedPairingCode> AddMemberAsync(string name, Guid? createdBy, CancellationToken cancellationToken) =>
+        CreateMemberAsync(name, MemberRole.Member, checkFirst: null, createdBy, cancellationToken);
+
+    /// <summary>Issues a pairing code for another device of an active member (from the app, by an admin).</summary>
+    public async Task<IssuedPairingCode> IssueCodeForMemberAsync(Guid memberId, Guid createdBy, CancellationToken cancellationToken)
+    {
+        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.Id == memberId, cancellationToken)
+            ?? throw new MemberNotFoundException("No such member.");
+        if (member.DeactivatedAt is not null)
+        {
+            throw new MemberAdministrationException($"'{member.DisplayName}' is deactivated.");
+        }
+
+        return await pairing.IssueAsync(memberId, createdBy, cancellationToken);
+    }
+
+    /// <summary>Everyone and their devices, for the admin's Devices view.</summary>
+    public async Task<IReadOnlyList<MemberOverview>> ListMembersAsync(CancellationToken cancellationToken)
+    {
+        var members = await db.Members.AsNoTracking().OrderBy(m => m.DisplayName).ToListAsync(cancellationToken);
+        var devices = (await db.Devices.AsNoTracking().OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken)).ToLookup(d => d.MemberId);
+        return [.. members.Select(m => new MemberOverview(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(Overview)]))];
+    }
+
+    /// <summary>One member's own devices.</summary>
+    public async Task<IReadOnlyList<DeviceOverview>> ListDevicesAsync(Guid memberId, CancellationToken cancellationToken) =>
+        [.. (await db.Devices.AsNoTracking().Where(d => d.MemberId == memberId).OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken)).Select(Overview)];
+
+    /// <summary>Revokes a device: it can no longer sign in, and its access tokens stop working immediately.</summary>
+    public async Task RevokeDeviceAsync(Guid deviceId, CancellationToken cancellationToken)
+    {
+        if (!await db.Devices.AnyAsync(d => d.Id == deviceId, cancellationToken))
+        {
+            throw new MemberNotFoundException("No such device.");
+        }
+
+        // Already revoked devices keep their original time and reason.
+        var now = time.GetUtcNow();
+        await db.Devices.Where(d => d.Id == deviceId && d.RevokedAt == null).ExecuteUpdateAsync(
+            set => set.SetProperty(d => d.RevokedAt, now).SetProperty(d => d.RevokedReason, RevocationReason.Admin),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Deactivates a member and revokes all their devices, together. An admin can't deactivate themselves, so
+    /// at least one active admin always remains.
+    /// </summary>
+    public async Task DeactivateMemberAsync(Guid memberId, Guid actingAdminId, CancellationToken cancellationToken)
+    {
+        if (memberId == actingAdminId)
+        {
+            throw new MemberAdministrationException("You can't deactivate yourself.");
+        }
+
+        if (!await db.Members.AnyAsync(m => m.Id == memberId, cancellationToken))
+        {
+            throw new MemberNotFoundException("No such member.");
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Members.Where(m => m.Id == memberId && m.DeactivatedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeactivatedAt, now), cancellationToken);
+        await db.Devices.Where(d => d.MemberId == memberId && d.RevokedAt == null).ExecuteUpdateAsync(
+            set => set.SetProperty(d => d.RevokedAt, now).SetProperty(d => d.RevokedReason, RevocationReason.Admin),
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static DeviceOverview Overview(Device d) =>
+        new(d.Id, d.Name, d.Platform, d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason, d.RepeatedSignInAt);
 
     /// <summary>Issues a new pairing code for an existing, active member (e.g. a second device).</summary>
     public async Task<IssuedPairingCode> IssueCodeForAsync(string name, CancellationToken cancellationToken)
@@ -50,7 +140,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     internal static bool IsDuplicateName(DbUpdateException error) =>
         error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_members_display_name" };
 
-    private async Task<IssuedPairingCode> CreateMemberAsync(string name, MemberRole role, Func<Task>? checkFirst, CancellationToken cancellationToken)
+    private async Task<IssuedPairingCode> CreateMemberAsync(string name, MemberRole role, Func<Task>? checkFirst, Guid? createdBy, CancellationToken cancellationToken)
     {
         var displayName = ValidName(name);
 
@@ -71,7 +161,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            var issued = await pairing.IssueAsync(member.Id, createdBy: null, cancellationToken);
+            var issued = await pairing.IssueAsync(member.Id, createdBy, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return issued;
         }
