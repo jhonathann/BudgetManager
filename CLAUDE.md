@@ -14,17 +14,27 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
 
 ## Workflow (every change)
 
+0. **Work comes from an issue.** Pick it from the current phase's milestone; create one if it's missing.
+   Keep PRs small: one thin, reviewable slice (e.g. "category tree: API + tests", then "…: UI").
 1. Branch from an up-to-date `main`: `feat/`, `fix/`, `chore/` or `docs/` prefix. Never commit to `main`;
    the ruleset rejects it anyway.
 2. Implement with tests. Run `dotnet format`, `dotnet build` and `./scripts/coverage.sh`; all must pass,
-   and coverage must stay at 100% (D19).
+   and coverage must stay at 100% (D19). If Domain code changed, also run mutation testing
+   (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
+   (step 3); don't add tests for them before the user decides.
 3. **Review before the PR.** Run the `code-reviewer` and `security-performance-reviewer` agents in
    parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
    location, scenario, recommendation) and wait for their decision before changing anything. Findings
-   left unfixed go in the PR with the reason.
+   left unfixed go in the PR with the reason. Surviving mutants are findings too.
+   - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
+     Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
 4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template.
-   Include the **Review** section with the agents' results.
+   Include the **Review** section with the agents' results, and `Closes #<issue>`.
 5. CI (`build-and-test`) and CodeQL must pass. The user merges with a merge commit.
+
+**Dependabot PRs** (D22): patch and minor updates are merged once CI is green, except the developer tools
+in `.config/dotnet-tools.json` (they run on developer machines), whose release notes get a look first.
+Major updates need a recorded decision first.
 
 ## Commands
 
@@ -33,4 +43,6 @@ dotnet build
 dotnet test
 dotnet format
 dotnet run --project src/BudgetManager.Api
+./scripts/coverage.sh                                   # tests + 100% coverage gate
+cd tests/BudgetManager.Domain.Tests && dotnet stryker   # mutation testing (Domain)
 ```

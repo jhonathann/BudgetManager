@@ -67,14 +67,28 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 | `.editorconfig` | Formatting and code style. `dotnet format` and the build enforce it |
 | `.gitattributes` | LF line endings everywhere, so Windows and the Linux CI agree |
 
+## Planning: issues and milestones
+
+- Every piece of work is a **GitHub issue**. Each roadmap phase is a **milestone** ("Phase 0 — Foundations",
+  …), so the milestone page shows what's left in the phase.
+- Labels say what kind of work it is: `feature`, `chore`, `docs`, `security`, `ci`, and `decision` for
+  issues that need a decision before work starts.
+- A PR closes its issue with `Closes #N` in the description.
+- **Keep PRs small:** one thin slice that can be reviewed in one sitting, e.g. "category tree: API +
+  tests", then "category tree: UI". Large foundations (like the first database PR) are the exception.
+
 ## Making a change (GitHub Flow)
 
-1. `git switch main && git pull`
+1. Pick (or create) the issue. `git switch main && git pull`
 2. `git switch -c feat/short-description` (prefixes: `feat/`, `fix/`, `chore/`, `docs/`)
 3. Implement with tests, then run `dotnet format` and `./scripts/coverage.sh`. Coverage must stay at 100%.
-4. Run the review agents (`code-reviewer`, `security-performance-reviewer`). You decide which findings get fixed.
+   If Domain code changed, run mutation testing too (see below).
+4. Run the review agents (`code-reviewer`, `security-performance-reviewer`). You decide which findings get
+   fixed. **Docs-only PRs skip this step**: every changed file is under `docs/` or is `README.md` (never `CLAUDE.md`,
+   `.claude/` or `.github/`).
 5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
-6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review section.
+6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review
+   section and `Closes #N`.
 7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL. The PR can't merge until it's green.
 8. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
 
@@ -89,13 +103,17 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 - **CI** (`.github/workflows/ci.yml`) runs on every PR and on `main`. Test results and coverage are
   uploaded as the `test-results` artifact of each run.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages and actions.
-  New major .NET versions are ignored; upgrading .NET is a deliberate decision.
+  New major .NET versions are ignored; upgrading .NET is a deliberate decision. **Patch and minor updates
+  are merged once CI is green**, except the `developer-tools` group (local tools that run on your
+  machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
+- **Mutation testing** (`.github/workflows/mutation.yml`), see below.
 - **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on
   `main`. Alerts appear in the PR and under the repo's Security tab.
 
 ## Reviews before every PR
 
-Two review agents live in `.claude/agents/` and run on the branch before a PR is opened (see `CLAUDE.md`):
+Two review agents live in `.claude/agents/` and run on the branch before a PR is opened, except for
+docs-only PRs (see `CLAUDE.md`, D22):
 
 | Agent | Checks |
 | --- | --- |
@@ -120,3 +138,27 @@ Production code is held at **100% line and branch coverage**. CI fails the build
   exercised by a test, always with a justification. The `code-reviewer` agent checks every use.
 - Coverage shows which code ran, not that it's right. Tests still need meaningful assertions and edge cases.
 - In CI, the coverage table appears in the run's summary, and the HTML report is in the `test-results` artifact.
+
+## Mutation testing
+
+[Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) plants small bugs ("mutants")
+in the Domain code, such as `<` changed to `<=` or a statement removed, and runs the tests against each one.
+A mutant the tests catch is **killed**; one they miss **survives** and points at a missing test. The
+**mutation score** is the share of mutants killed (D21).
+
+```sh
+cd tests/BudgetManager.Domain.Tests
+dotnet stryker                 # all Domain code -> StrykerOutput/reports/mutation-report.html
+dotnet stryker --since:main    # only code changed since main (fast)
+```
+
+When it runs in CI:
+
+| Trigger | What's mutated | Effect |
+| --- | --- | --- |
+| A PR that changes Domain code, its tests, or the mutation setup | The changed code (all Domain code if the test project's csproj or config changed) | Report on the run's summary page; never blocks |
+| Every Monday on `main` | All Domain code | Fails below the break threshold (80%) |
+| On demand (Actions → Mutation testing → Run workflow) | All Domain code | Fails below the break threshold (80%) |
+
+Thresholds live in `tests/BudgetManager.Domain.Tests/stryker-config.json`. Surviving mutants are treated
+like review findings: you decide which get a test.

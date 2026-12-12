@@ -504,3 +504,6 @@ $RECYCLE.BIN/
 
 # Coverage reports (scripts/coverage.sh)
 coverage/
+
+# Mutation testing output (Stryker.NET)
+StrykerOutput/
