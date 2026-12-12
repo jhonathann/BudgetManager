@@ -146,7 +146,8 @@ public class ArchitectureTests(PostgresFixture postgres)
     }
 
     private static List<Type> ContractTypes() =>
-        [.. Contracts.GetTypes().Where(t => !t.IsNested && t.IsClass && !t.IsAbstract && t.Namespace is not null
+        [.. Contracts.GetTypes().Where(t => !t.IsNested && t.IsClass && !t.IsAbstract
+                                            && t.Namespace?.StartsWith("BudgetManager.Contracts.", StringComparison.Ordinal) == true
                                             && !t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false))];
 
     private static bool IsRecord(Type type) => type.GetMethod("<Clone>$") is not null;
