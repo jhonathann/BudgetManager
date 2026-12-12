@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using BudgetManager.Api.Auth;
+using BudgetManager.Contracts;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -52,12 +54,29 @@ public class MemberEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var admin = await SignedInAsync(factory, MemberRole.Admin);
 
-        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), ContractJson.Options, Ct);
 
         var me = Assert.Single(members!, m => m.Id == admin.MemberId);
-        Assert.Equal("admin", me.Role);
+        Assert.Equal(MemberRole.Admin, me.Role);
         var device = Assert.Single(me.Devices);
-        Assert.Equal((admin.DeviceId, "android", (string?)null), (device.Id, device.Platform, device.RevokedReason));
+        Assert.Equal((admin.DeviceId, DevicePlatform.Android, (RevocationReason?)null), (device.Id, device.Platform, device.RevokedReason));
+    }
+
+    [Fact]
+    public async Task Enums_travel_as_snake_case_strings()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        await using (var db = postgres.CreateContext())
+        {
+            await db.Devices.Where(d => d.Id == admin.DeviceId).ExecuteUpdateAsync(
+                set => set.SetProperty(d => d.RepeatedSignInAt, DateTimeOffset.UtcNow), Ct);
+        }
+
+        var json = await admin.Client.GetStringAsync(Uri("/members"), Ct);
+
+        Assert.Contains("\"role\":\"admin\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"platform\":\"android\"", json, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,16 +85,16 @@ public class MemberEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var admin = await SignedInAsync(factory, MemberRole.Admin);
 
-        using var created = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest($"New member {Guid.NewGuid():N}"), Ct);
-        var code = await created.Content.ReadFromJsonAsync<PairingCodeResponse>(Ct);
+        using var created = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest($"New member {Guid.NewGuid():N}"), ContractJson.Options, Ct);
+        var code = await created.Content.ReadFromJsonAsync<PairingCodeResponse>(ContractJson.Options, Ct);
         using var anonymous = factory.CreateClient();
-        using var paired = await anonymous.PostAsJsonAsync(Uri("/pairing/redeem"), new RedeemPairingCodeRequest(code!.Code, "Phone", "android"), Ct);
+        using var paired = await anonymous.PostAsJsonAsync(Uri("/pairing/redeem"), new RedeemPairingCodeRequest(code!.Code, "Phone", DevicePlatform.Android), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal("no-store", created.Headers.CacheControl?.ToString());
         Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
-        Assert.Equal(code.MemberId, (await paired.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(Ct))!.MemberId);
-        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+        Assert.Equal(code.MemberId, (await paired.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(ContractJson.Options, Ct))!.MemberId);
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), ContractJson.Options, Ct);
         Assert.Equal(admin.DeviceId, members!.Single(m => m.Id == code.MemberId).Devices.Single().PairedByDeviceId);
     }
 
@@ -87,10 +106,10 @@ public class MemberEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var admin = await SignedInAsync(factory, MemberRole.Admin);
 
-        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(name), Ct);
+        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(name), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("displayName", (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(Ct))!.Errors.Keys);
+        Assert.Contains("displayName", (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
     }
 
     [Fact]
@@ -99,7 +118,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var admin = await SignedInAsync(factory, MemberRole.Admin);
 
-        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(admin.Name), Ct);
+        using var response = await admin.Client.PostAsJsonAsync(Uri("/members"), new AddMemberRequest(admin.Name), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -115,7 +134,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
         using var unknown = await admin.Client.PostAsync(Uri($"/members/{Guid.CreateVersion7()}/pairing-codes"), null, Ct);
 
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
-        Assert.Equal(member.MemberId, (await issued.Content.ReadFromJsonAsync<PairingCodeResponse>(Ct))!.MemberId);
+        Assert.Equal(member.MemberId, (await issued.Content.ReadFromJsonAsync<PairingCodeResponse>(ContractJson.Options, Ct))!.MemberId);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
@@ -135,9 +154,9 @@ public class MemberEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
-        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), Ct);
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/members"), ContractJson.Options, Ct);
         var revoked = Assert.Single(members!.Single(m => m.Id == member.MemberId).Devices);
-        Assert.Equal("admin", revoked.RevokedReason); // the Devices view can say why
+        Assert.Equal(RevocationReason.Admin, revoked.RevokedReason); // the Devices view can say why
         Assert.NotNull(revoked.RevokedAt);
     }
 
@@ -166,7 +185,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
         using var member = await SignedInAsync(factory, MemberRole.Member);
         using var other = await SignedInAsync(factory, MemberRole.Member);
 
-        var devices = await member.Client.GetFromJsonAsync<List<DeviceResponse>>(Uri("/me/devices"), Ct);
+        var devices = await member.Client.GetFromJsonAsync<List<DeviceResponse>>(Uri("/me/devices"), ContractJson.Options, Ct);
 
         Assert.Equal([member.DeviceId], devices!.Select(d => d.Id));
     }
@@ -176,7 +195,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
         method == "GET"
             ? client.GetAsync(Uri(path), Ct)
-            : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), Ct);
+            : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), ContractJson.Options, Ct);
 
     /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
     private async Task<SignedIn> SignedInAsync(ApiFactory factory, MemberRole role)

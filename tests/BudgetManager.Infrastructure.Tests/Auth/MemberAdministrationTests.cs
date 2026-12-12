@@ -433,6 +433,17 @@ public class MemberAdministrationTests(PostgresFixture postgres)
                 : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
     }
 
+    [Fact]
+    public async Task Gets_a_member_by_id()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+
+        var member = await Administration(db).GetMemberAsync(luis.MemberId, Ct);
+
+        Assert.Equal((luis.MemberId, "Luis", MemberRole.Member), (member.Id, member.DisplayName, member.Role));
+    }
+
     private async Task<Guid> PairAsync(BudgetDbContext db, string code, string deviceName) =>
         (await new PairingService(db, TestSettings.Hasher, _time).RedeemAsync(code, deviceName, DevicePlatform.Android, Ct))!.DeviceId;
 

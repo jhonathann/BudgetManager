@@ -1,29 +1,9 @@
 using System.Security.Claims;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Infrastructure.Auth;
-using BudgetManager.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace BudgetManager.Api.Auth;
-
-/// <summary>Adding a member: their name.</summary>
-public sealed record AddMemberRequest(string? DisplayName);
-
-/// <summary>A one-time pairing code for a member's device (the app can also show it as a QR code).</summary>
-public sealed record PairingCodeResponse(Guid MemberId, string Code, DateTimeOffset ExpiresAt);
-
-/// <summary>A device as the Devices view shows it. Enum values are snake_case text, like in the database.</summary>
-public sealed record DeviceResponse(
-    Guid Id,
-    string Name,
-    string Platform,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? LastSeenAt,
-    DateTimeOffset? RevokedAt,
-    string? RevokedReason,
-    DateTimeOffset? RepeatedSignInAt,
-    Guid? PairedByDeviceId);
-
-/// <summary>A family member and their devices.</summary>
-public sealed record MemberResponse(Guid Id, string DisplayName, string Role, DateTimeOffset? DeactivatedAt, IReadOnlyList<DeviceResponse> Devices);
 
 /// <summary>Member and device management (D15, #14 part 3). Everything here needs a signed-in device.</summary>
 public static class MemberEndpoints
@@ -43,10 +23,13 @@ public static class MemberEndpoints
         return app;
     }
 
-    private static async Task<IResult> MyDevicesAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken) =>
-        Results.Ok((await members.ListDevicesAsync(MemberId(user), cancellationToken)).Select(Response));
+    private static async Task<Ok<IReadOnlyList<DeviceResponse>>> MyDevicesAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
+    {
+        var devices = await members.ListDevicesAsync(MemberId(user), cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<DeviceResponse>>([.. devices.Select(Response)]);
+    }
 
-    private static async Task<IResult> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken)
+    private static async Task<Ok<IReadOnlyList<MemberResponse>>> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken)
     {
         var response = new List<MemberResponse>();
         foreach (var m in await members.ListMembersAsync(cancellationToken))
@@ -57,83 +40,96 @@ public static class MemberEndpoints
                 devices.Add(Response(d));
             }
 
-            response.Add(new MemberResponse(m.Id, m.DisplayName, Snake(m.Role), m.DeactivatedAt, devices));
+            response.Add(new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, devices));
         }
 
-        return Results.Ok(response);
+        return TypedResults.Ok<IReadOnlyList<MemberResponse>>(response);
     }
 
-    private static Task<IResult> AddMemberAsync(AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
+    private static async Task<Results<Created<PairingCodeResponse>, ValidationProblem, ProblemHttpResult>> AddMemberAsync(
+        AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
     {
         var name = request.DisplayName?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MemberAdministration.MaxNameLength)
         {
-            return Task.FromResult(Results.ValidationProblem(new Dictionary<string, string[]>
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["displayName"] = [$"A member name needs 1 to {MemberAdministration.MaxNameLength} characters."],
-            }));
+            });
         }
 
-        return RunAsync(async () =>
+        try
         {
             var issued = await members.AddMemberAsync(name, MemberId(user), DeviceId(user), cancellationToken);
             audit.MemberAdded(MemberId(user), DeviceId(user), issued.MemberId);
-            return CodeResult(http, issued, StatusCodes.Status201Created);
-        });
-    }
-
-    private static Task<IResult> IssueCodeAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken) =>
-        RunAsync(async () =>
-        {
-            var issued = await members.IssueCodeForMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
-            audit.PairingCodeIssued(MemberId(user), DeviceId(user), memberId);
-            return CodeResult(http, issued, StatusCodes.Status200OK);
-        });
-
-    private static Task<IResult> DeactivateAsync(Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken) =>
-        RunAsync(async () =>
-        {
-            await members.DeactivateMemberAsync(memberId, MemberId(user), cancellationToken);
-            audit.MemberDeactivated(MemberId(user), DeviceId(user), memberId);
-            return Results.NoContent();
-        });
-
-    private static Task<IResult> RevokeAsync(Guid deviceId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken) =>
-        RunAsync(async () =>
-        {
-            await members.RevokeDeviceAsync(deviceId, DeviceId(user), cancellationToken);
-            audit.DeviceRevoked(MemberId(user), DeviceId(user), deviceId);
-            return Results.NoContent();
-        });
-
-    /// <summary>Turns refusals into problem responses: 404 for unknown members or devices, 409 for the rest.</summary>
-    private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
-    {
-        try
-        {
-            return await action();
-        }
-        catch (MemberNotFoundException notFound)
-        {
-            return Results.Problem(title: notFound.Message, statusCode: StatusCodes.Status404NotFound);
+            return TypedResults.Created((string?)null, Code(http, issued));
         }
         catch (MemberAdministrationException refusal)
         {
-            return Results.Problem(title: refusal.Message, statusCode: StatusCodes.Status409Conflict);
+            return Refused(refusal);
         }
     }
 
-    private static IResult CodeResult(HttpContext http, IssuedPairingCode issued, int statusCode)
+    private static async Task<Results<Ok<PairingCodeResponse>, ProblemHttpResult>> IssueCodeAsync(
+        Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var issued = await members.IssueCodeForMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
+            audit.PairingCodeIssued(MemberId(user), DeviceId(user), memberId);
+            return TypedResults.Ok(Code(http, issued));
+        }
+        catch (MemberAdministrationException refusal)
+        {
+            return Refused(refusal);
+        }
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeactivateAsync(
+        Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await members.DeactivateMemberAsync(memberId, MemberId(user), cancellationToken);
+            audit.MemberDeactivated(MemberId(user), DeviceId(user), memberId);
+            return TypedResults.NoContent();
+        }
+        catch (MemberAdministrationException refusal)
+        {
+            return Refused(refusal);
+        }
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> RevokeAsync(
+        Guid deviceId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await members.RevokeDeviceAsync(deviceId, DeviceId(user), cancellationToken);
+            audit.DeviceRevoked(MemberId(user), DeviceId(user), deviceId);
+            return TypedResults.NoContent();
+        }
+        catch (MemberAdministrationException refusal)
+        {
+            return Refused(refusal);
+        }
+    }
+
+    /// <summary>A refusal as a problem response: 404 for unknown members or devices, 409 for the rest.</summary>
+    private static ProblemHttpResult Refused(MemberAdministrationException refusal) =>
+        TypedResults.Problem(
+            title: refusal.Message,
+            statusCode: refusal is MemberNotFoundException ? StatusCodes.Status404NotFound : StatusCodes.Status409Conflict);
+
+    /// <summary>A pairing code is a secret: never cached.</summary>
+    private static PairingCodeResponse Code(HttpContext http, IssuedPairingCode issued)
     {
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Json(new PairingCodeResponse(issued.MemberId, issued.Code, issued.ExpiresAt), statusCode: statusCode);
+        return new PairingCodeResponse(issued.MemberId, issued.Code, issued.ExpiresAt);
     }
 
     private static DeviceResponse Response(DeviceOverview d) =>
-        new(d.Id, d.Name, Snake(d.Platform), d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason is { } reason ? Snake(reason) : null, d.RepeatedSignInAt, d.PairedByDeviceId);
-
-    private static string Snake<TEnum>(TEnum value)
-        where TEnum : struct, Enum => EnumColumns.ToSnakeCase(value.ToString());
+        new(d.Id, d.Name, d.Platform, d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokedReason, d.RepeatedSignInAt, d.PairedByDeviceId);
 
     // The access token was validated (and its device and member checked) before any of these run.
     private static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);

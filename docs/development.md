@@ -111,7 +111,7 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 2. `git switch -c feat/short-description` (prefixes: `feat/`, `fix/`, `chore/`, `docs/`)
 3. Implement with tests, then run `dotnet format` and `./scripts/coverage.sh`. Coverage must stay at 100%.
    If Domain code changed, run mutation testing too (see below).
-4. Run the review agents (`code-reviewer`, `security-performance-reviewer`). You decide which findings get
+4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`). You decide which findings get
    fixed. **Docs-only PRs skip this step**: every changed file is under `docs/` or is `README.md` (never `CLAUDE.md`,
    `.claude/` or `.github/`).
 5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
@@ -140,13 +140,14 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 
 ## Reviews before every PR
 
-Two review agents live in `.claude/agents/` and run on the branch before a PR is opened, except for
+Three review agents live in `.claude/agents/` and run on the branch before a PR is opened, except for
 docs-only PRs (see `CLAUDE.md`, D22):
 
 | Agent | Checks |
 | --- | --- |
 | `code-reviewer` | Correctness bugs and data integrity: money types, calculated-vs-stored values, dates and month boundaries, idempotent writes, archiving, constraints and migrations, test coverage |
 | `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
+| `design-reviewer` | Code design (D25): the right layer and feature folder, thin endpoints, one job per class, rules in one place, duplication, domain naming, consistency with existing patterns, no needless abstraction |
 
 Their findings are presented to the user, who decides what gets fixed. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
 or database constraints, which are what actually guarantee data integrity.

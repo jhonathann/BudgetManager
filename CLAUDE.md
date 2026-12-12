@@ -9,7 +9,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
   made up. Spreadsheets, `.csv` files and `docs/private/` are gitignored and must stay that way.
 - **.NET 10 (LTS).** Don't move to a newer major .NET version without a recorded decision.
 - **Money** is `decimal` / `numeric(14,2)`. Derived values are calculated, never stored.
-- **Code structure (D25):** layers × features, thin endpoints, contracts never carry entities, no
+- **Code structure (D25):** layers × features; thin endpoints with typed results; the API and admin tool
+  never use EF Core; HTTP contracts live in `BudgetManager.Contracts` and never carry entities; no
   abstraction without a second use. The architecture tests enforce the mechanical part.
 - **Docs follow decisions.** When a decision changes, update `docs/decisions.md` (and the affected doc)
   in the same pull request.

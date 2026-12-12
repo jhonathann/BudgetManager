@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using BudgetManager.Api.Auth;
+using BudgetManager.Contracts;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -25,8 +27,8 @@ public class SessionEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var signIn = await client.PostAsJsonAsync(Token, new TokenRequest(device.Token), Ct);
-        var session = await signIn.Content.ReadFromJsonAsync<TokenResponse>(Ct);
+        using var signIn = await client.PostAsJsonAsync(Token, new TokenRequest(device.Token), ContractJson.Options, Ct);
+        var session = await signIn.Content.ReadFromJsonAsync<TokenResponse>(ContractJson.Options, Ct);
         using var me = await GetMeAsync(client, session!.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
@@ -34,8 +36,8 @@ public class SessionEndpointTests(PostgresFixture postgres)
         Assert.NotEqual(device.Token, session.DeviceToken);
         Assert.InRange(session.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-        var body = await me.Content.ReadFromJsonAsync<MeResponse>(Ct);
-        Assert.Equal(new MeResponse(device.MemberId, device.Name, "admin", device.DeviceId), body);
+        var body = await me.Content.ReadFromJsonAsync<MeResponse>(ContractJson.Options, Ct);
+        Assert.Equal(new MeResponse(device.MemberId, device.Name, MemberRole.Admin, device.DeviceId), body);
     }
 
     [Theory]
@@ -47,10 +49,10 @@ public class SessionEndpointTests(PostgresFixture postgres)
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Token, new TokenRequest(token), Ct);
+        using var response = await client.PostAsJsonAsync(Token, new TokenRequest(token), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal(SessionEndpoints.InvalidTokenMessage, (await response.Content.ReadFromJsonAsync<ProblemDetails>(Ct))?.Title);
+        Assert.Equal(SessionEndpoints.InvalidTokenMessage, (await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct))?.Title);
     }
 
     [Fact]
@@ -183,7 +185,7 @@ public class SessionEndpointTests(PostgresFixture postgres)
 
         for (var i = 0; i <= RateLimiting.TokenRequestsPerMinute; i++)
         {
-            using var response = await client.PostAsJsonAsync(Token, new TokenRequest("not-a-device-token"), Ct);
+            using var response = await client.PostAsJsonAsync(Token, new TokenRequest("not-a-device-token"), ContractJson.Options, Ct);
             last = response.StatusCode;
         }
 

@@ -353,6 +353,47 @@ public class DeviceSessionsTests(PostgresFixture postgres)
 
     // ---- Helpers
 
+    // ---- The per-request check
+
+    [Fact]
+    public async Task A_paired_device_of_an_active_member_is_active()
+    {
+        var device = await PairDeviceAsync();
+
+        Assert.True(await IsActiveAsync(device.DeviceId));
+    }
+
+    [Fact]
+    public async Task A_revoked_device_is_not_active()
+    {
+        var device = await PairDeviceAsync();
+        await RevokeByAdminAsync(device.DeviceId);
+
+        Assert.False(await IsActiveAsync(device.DeviceId));
+    }
+
+    [Fact]
+    public async Task A_deactivated_members_device_is_not_active()
+    {
+        var device = await PairDeviceAsync();
+        await using (var db = postgres.CreateContext())
+        {
+            await db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Start), Ct);
+        }
+
+        Assert.False(await IsActiveAsync(device.DeviceId));
+    }
+
+    [Fact]
+    public async Task An_unknown_device_is_not_active() =>
+        Assert.False(await IsActiveAsync(Guid.CreateVersion7()));
+
+    private async Task<bool> IsActiveAsync(Guid deviceId)
+    {
+        await using var db = postgres.CreateContext();
+        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).IsActiveAsync(deviceId, Ct);
+    }
+
     private async Task<DeviceSession?> RotateAsync(string? token)
     {
         await using var db = postgres.CreateContext();

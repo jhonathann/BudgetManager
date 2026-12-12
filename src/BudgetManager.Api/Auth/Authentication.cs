@@ -1,6 +1,5 @@
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Auth;
-using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;

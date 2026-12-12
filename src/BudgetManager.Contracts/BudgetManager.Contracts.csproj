@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- HTTP contracts (D25): the requests and responses the API and the apps share. Records of simple values,
+       plus the Domain's enums, which travel as snake_case strings (ContractJson). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\BudgetManager.Domain\BudgetManager.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

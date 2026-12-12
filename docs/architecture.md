@@ -45,15 +45,17 @@
 src/
   BudgetManager.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
     Categories/  Budgeting/  Movements/  Members/  Accounts/
+  BudgetManager.Contracts/       HTTP requests/responses, shared with apps ≈ DRF serializers (the shape only)
+    Auth/   <feature>/
   BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
     Persistence/ (DbContext, migrations)   Auth/   <feature>/
-  BudgetManager.Api/             endpoints and HTTP contracts              ≈ urls.py + views + DRF serializers
+  BudgetManager.Api/             endpoints                                 ≈ urls.py + views
     Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
 ```
 
 A request flows Api → Infrastructure service → Domain rules, and the database is touched only in
-Infrastructure. The architecture tests fail the build when code breaks these rules, much like
+Infrastructure. The Blazor apps (#19) will reference Contracts and Domain, never Infrastructure or Api. The architecture tests fail the build when code breaks these rules, much like
 `import-linter` contracts in a Django project.
 
 ## Data portability
