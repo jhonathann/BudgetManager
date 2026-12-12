@@ -8,8 +8,9 @@
 # never passed to a shell. The image name, the Compose files and the secrets are fixed on the server.
 #
 # Steps, in /opt/budget:
-#   1. Pull the image and run the migrations (`admin migrate`) as their own step. If either fails, nothing
-#      running has been replaced and nothing is recorded: the current version keeps serving.
+#   1. Pull the image, back up the database (when a version is already running, D27), and run the
+#      migrations (`admin migrate`) as their own step. If any of these fails, nothing running has been
+#      replaced and nothing is recorded: the current version keeps serving.
 #   2. Record the digest in .env (what Compose runs) and `docker compose up --wait`: the new API replaces
 #      the old one, and Caddy is (re)started if needed.
 #   3. Check the API end to end: /health through this server's Caddy (with the real certificate), and
@@ -64,6 +65,17 @@ export BUDGET_IMAGE_DIGEST="$digest"
 
 phase=pull
 docker compose pull --quiet api admin
+phase=backup
+# A fresh backup before migrations, so undoing a bad one loses minutes of data, not a day (D27). Skipped
+# only while backups aren't set up yet (no /etc/budget/backup.env), loudly.
+if [[ -n "$last_good" ]]; then
+  if [[ -f /etc/budget/backup.env ]]; then
+    /usr/local/sbin/backup-budget before-deploy
+  else
+    echo "WARNING: backups aren't set up (docs/deployment.md, step 9): deploying without a backup." >&2
+    logger -t deploy-budget "deploying $digest without a backup: backups aren't set up"
+  fi
+fi
 phase=migrate
 docker compose run --rm admin migrate
 

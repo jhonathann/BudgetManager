@@ -1,0 +1,11 @@
+# Nightly database backup to B2 (D27). Installed in /etc/systemd/system (docs/deployment.md, step 9).
+[Unit]
+Description=Back up the budget database to B2
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Waits (up to an hour) for a deploy to finish: the two never overlap.
+ExecStart=/usr/bin/flock --wait 3600 /run/deploy-budget.lock /usr/local/sbin/backup-budget nightly
+Nice=10

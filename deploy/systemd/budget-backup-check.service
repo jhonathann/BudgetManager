@@ -1,0 +1,10 @@
+# Weekly check that a sample of the backups can be read back (D27).
+[Unit]
+Description=Check the budget backups can be read
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock --wait 3600 /run/deploy-budget.lock /usr/local/sbin/backup-budget check
+Nice=10

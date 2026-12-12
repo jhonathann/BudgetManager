@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Backs up the database to Backblaze B2 with restic (D27). Installed root-owned at /usr/local/sbin/backup-budget.
+#
+#   backup-budget nightly          # the nightly timer (budget-backup.timer)
+#   backup-budget before-deploy    # deploy-budget, before it runs migrations
+#   backup-budget check            # verifies a sample of the backups can be read (weekly timer)
+#
+# The caller holds the deploy lock (/run/deploy-budget.lock), so a backup and a deploy never overlap.
+# restic runs pg_dump itself and checks its exit code: a failed or partial dump never becomes a snapshot.
+# Each snapshot is tagged with the image that was running, so a restore pairs the data with code whose
+# migrations match it (docs/deployment.md, Restore).
+set -euo pipefail
+
+readonly app_dir=/opt/budget
+readonly settings=/etc/budget/backup.env # RESTIC_REPOSITORY, RESTIC_PASSWORD_FILE, the B2 key (no delete rights)
+
+mode="${1:-}"
+case "$mode" in
+  nightly | before-deploy | check) ;;
+  *)
+    echo "Usage: backup-budget nightly|before-deploy|check" >&2
+    exit 2
+    ;;
+esac
+
+trap 'logger -t backup-budget "$mode failed"' ERR
+set -a
+# shellcheck source=/dev/null
+. "$settings"
+set +a
+cd "$app_dir"
+
+if [[ "$mode" == check ]]; then
+  restic check --read-data-subset=10%
+  logger -t backup-budget "check passed"
+  exit 0
+fi
+
+digest="$(sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env 2> /dev/null || true)"
+if [[ -z "$digest" ]]; then
+  echo "Nothing is deployed yet, so there's no database to back up." >&2
+  exit 1
+fi
+
+restic backup --host budget --tag "$mode" --tag "image-${digest#sha256:}" \
+  --stdin-filename budget.sql --stdin-from-command -- \
+  docker compose exec -T db pg_dump --username postgres --dbname budget --clean --if-exists
+logger -t backup-budget "$mode backup done (image $digest)"

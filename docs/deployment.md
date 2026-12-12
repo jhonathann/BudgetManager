@@ -1,8 +1,7 @@
 # Deployment
 
-How the production server is set up and run (D23, D24, D26). The steps are in order, from a new Oracle
-VM to a running app. Backups (D27, #16) and automatic deploys (#15, part 3) are added to this guide in
-their own PRs.
+How the production server is set up and run (D23, D24, D26, D27). The steps are in order, from a new
+Oracle VM to a running, backed-up app. Automatic deploys (#15, part 3) are added in their own PR.
 
 ```text
  phones/browsers ──HTTPS──► Caddy (80/443) ──► API (8080, not published) ──► PostgreSQL
@@ -144,7 +143,10 @@ root.
 sha=<commit sha from GitHub>
 base=https://raw.githubusercontent.com/jhonathann/BudgetManager/$sha/deploy
 tmp=$(mktemp -d)
-for f in compose.yaml Caddyfile deploy-budget initdb/10-roles.sh; do curl -fsSLo "$tmp/${f##*/}" "$base/$f"; done
+for f in compose.yaml Caddyfile deploy-budget backup-budget initdb/10-roles.sh systemd/budget-backup.service \
+  systemd/budget-backup.timer systemd/budget-backup-check.service systemd/budget-backup-check.timer; do
+  curl -fsSLo "$tmp/${f##*/}" "$base/$f"
+done
 less "$tmp/deploy-budget"
 ```
 
@@ -157,9 +159,11 @@ sudo flock /run/deploy-budget.lock sh -c "
   cp '$tmp/compose.yaml' '$tmp/Caddyfile' /opt/budget/ &&
   install -m 0755 '$tmp/10-roles.sh' /opt/budget/initdb/10-roles.sh &&
   install -m 0755 '$tmp/deploy-budget' /usr/local/sbin/deploy-budget &&
+  install -m 0755 '$tmp/backup-budget' /usr/local/sbin/backup-budget &&
   echo '$sha' > /opt/budget/deploy-files.sha"
-rm -r "$tmp"
 ```
+
+Keep `$tmp` for step 9 (the backup units); remove it afterwards with `rm -r "$tmp"`.
 
 `deploy-files.sha` records which commit the server's files come from; every deploy prints it. Compare it
 with the latest change to `deploy/` on GitHub to see whether the server is behind.
@@ -256,6 +260,118 @@ sudo docker compose run --rm admin bootstrap-admin "<your name>"
 
 `add-member "<name>"` and `pair-device "<name>"` work the same way.
 
+## 9. Backups
+
+Every night at 3 a.m., and before every deploy's migrations, `backup-budget` stores an encrypted copy of
+the database with restic (D27). restic is a backup program: it encrypts with a password only you hold,
+stores only what changed since the last backup, and keeps each backup as a dated snapshot you can restore.
+Each snapshot is tagged with the app version that was running.
+
+**Where the backups go.** D27's destination is Backblaze B2, off the server. Until that account exists
+(#48), use a repository on the VM's own disk: it protects against mistakes (a bad migration, deleted data)
+but not against losing the VM, so don't put the family's real data in before B2 is set up.
+
+Install restic from its official release (Ubuntu's package is too old), checking its published checksum:
+
+```sh
+v=0.20.0
+curl -fsSLo /tmp/restic.bz2 "https://github.com/restic/restic/releases/download/v$v/restic_${v}_linux_arm64.bz2"
+curl -fsSL "https://github.com/restic/restic/releases/download/v$v/SHA256SUMS" | grep linux_arm64.bz2 \
+  | sed 's|restic_.*|/tmp/restic.bz2|' | sha256sum -c -
+bunzip2 -c /tmp/restic.bz2 | sudo install -m 0755 /dev/stdin /usr/local/bin/restic && rm /tmp/restic.bz2
+restic version
+```
+
+The repository's password, generated on the server. **Copy it into your password manager now**: without
+it, no backup can ever be read, by anyone.
+
+```sh
+sudo install -m 0600 /dev/null /etc/budget/restic-password
+openssl rand -base64 32 | sudo tee /etc/budget/restic-password > /dev/null
+sudo cat /etc/budget/restic-password   # → into your password manager, then clear the screen
+```
+
+Point restic at the repository and create it. For now, the local folder:
+
+```sh
+sudo install -d -m 0700 /var/backups/budget-restic
+sudo install -m 0600 /dev/null /etc/budget/backup.env
+sudo tee /etc/budget/backup.env > /dev/null <<'EOF'
+RESTIC_REPOSITORY=/var/backups/budget-restic
+RESTIC_PASSWORD_FILE=/etc/budget/restic-password
+EOF
+sudo sh -c 'set -a; . /etc/budget/backup.env; restic init'
+```
+
+**Later, with Backblaze B2 (#48)**, replace those two lines of `backup.env` and run `restic init` again:
+
+- In Backblaze: a private bucket; **Lifecycle Settings → keep prior versions for 30 days**; a daily
+  spending cap of $0 under **Caps & Alerts**.
+- An application key for that bucket only, **without delete rights** (`listBuckets`, `listFiles`,
+  `readFiles`, `writeFiles`): a compromised server can't destroy the backups; what it "deletes" stays
+  recoverable for 30 days (D27). A second key with delete rights is for pruning from your PC only.
+- `backup.env`: `RESTIC_REPOSITORY=s3:https://<the bucket's S3 endpoint>/<bucket>/budget`,
+  `AWS_ACCESS_KEY_ID=<keyID>`, `AWS_SECRET_ACCESS_KEY=<applicationKey>`, and the same password file.
+
+Install the script and the timers:
+
+```sh
+sudo install -m 0755 "$tmp/backup-budget" /usr/local/sbin/backup-budget   # downloaded in step 6a
+for u in budget-backup.service budget-backup.timer budget-backup-check.service budget-backup-check.timer; do
+  sudo install -m 0644 "$tmp/$u" /etc/systemd/system/$u
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now budget-backup.timer budget-backup-check.timer
+systemctl list-timers 'budget-*'
+```
+
+After the first deploy, take a backup by hand and look at it:
+
+```sh
+sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 5
+sudo sh -c 'set -a; . /etc/budget/backup.env; restic snapshots'
+```
+
+Until `backup.env` exists, deploys still work but print a warning that they ran without a backup.
+
+## Restore
+
+The same steps work on this server (to undo a bad migration or lost data) and on a new one (after losing
+the VM: do steps 1 to 7 and 9 first, with the same restic password).
+
+```sh
+cd /opt/budget
+sudo sh -c 'set -a; . /etc/budget/backup.env; restic snapshots'      # pick one; note its image-<hex> tag
+snapshot=<snapshot id>; digest=sha256:<hex from that tag>
+
+sudo flock /run/deploy-budget.lock sh -c "
+  set -e
+  echo BUDGET_IMAGE_DIGEST=$digest > .env
+  docker compose stop api 2> /dev/null || true
+  docker compose up -d --wait db
+  set -a; . /etc/budget/backup.env; set +a
+  restic dump $snapshot budget.sql \
+    | docker compose exec -T db psql --quiet -U postgres -d budget --single-transaction --set ON_ERROR_STOP=1"
+sudo deploy-budget $digest
+```
+
+The dump replaces everything in the database (it drops and recreates each table), and runs as one
+transaction: if anything fails, nothing changes. Deploying the snapshot's own image keeps the code and the
+schema in step. To move forward again, deploy the newer version afterwards: its migrations run as usual.
+
+## Pruning old backups (from your PC)
+
+The server's key can't delete, so old snapshots are removed from your PC every few months, with the
+delete-capable key (D27): keep 7 daily, 4 weekly and 12 monthly snapshots.
+
+```sh
+winget install restic.restic          # once
+# In Git Bash, with RESTIC_REPOSITORY, the delete-capable key and RESTIC_PASSWORD set for this shell only:
+restic forget --host budget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
+```
+
+What it deletes stays in B2 as hidden versions for 30 days (the lifecycle rule), then goes for good.
+
 ## Everyday operations
 
 All from `/opt/budget`:
@@ -265,6 +381,7 @@ All from `/opt/budget`:
 | What's running | `sudo docker compose ps` |
 | Logs | `sudo docker compose logs --tail 100 -f api` (or `caddy`, `db`) |
 | Deploy history | `journalctl -t deploy-budget` |
+| Backup history | `journalctl -t backup-budget` and `systemctl list-timers 'budget-*'` |
 | Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
 | New `deploy/` files | Step 6a with the new SHA, then `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)` and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
@@ -272,8 +389,8 @@ All from `/opt/budget`:
 `.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
 last deploy failed after replacing the running version, the one that was running. A rollback is an
 ordinary deploy. If the newer version changed the database, it stops at the migrations (exit code 4, see
-Troubleshooting) and the newer version keeps running: fix forward, or restore a backup taken before the
-migration (#16).
+Troubleshooting) and the newer version keeps running: fix forward, or restore the backup the deploy took
+before migrating (see Restore).
 
 ### Changing a secret
 
