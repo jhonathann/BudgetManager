@@ -34,7 +34,7 @@ public class MigrationTests(PostgresFixture postgres)
 
         Assert.Equal(0, tablesAfterRollback);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
-        Assert.Equal(10, await CountTablesAsync(db));
+        Assert.Equal(db.Model.GetEntityTypes().Select(e => e.GetTableName()).Distinct().Count(), await CountTablesAsync(db));
     }
 
     /// <summary>Application tables, excluding EF's migration history table.</summary>

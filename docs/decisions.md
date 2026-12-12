@@ -145,18 +145,28 @@ Test fixtures use made-up amounts and merchants.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
-- **Implemented (#14, part 2): sessions.**
+- **Implemented (#14, part 2): sessions, with token families.**
   - `POST /auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
-    `Auth:AccessTokenKey`) and a **new device token**. The old one becomes `previous_token_hash`.
-  - **Reuse detection:** a previous token presented again revokes the device. **Grace period of 30 seconds:** within
-    it, the previous token is accepted once more and gets a fresh token. This covers a client that never received
-    the rotated token (dropped connection). A copied token used inside that window goes unnoticed; that is the
-    accepted trade-off.
-  - Rotation is a single `UPDATE … RETURNING`, so concurrent sign-ins can't both rotate from the same token.
-  - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health checks,
-    pairing, sign-in). Each request also checks that the device isn't revoked and the member is active, so
-    revocation and deactivation take effect immediately.
-  - Sign-in is rate-limited to 30 requests per minute per client network.
+    `Auth:AccessTokenKey`) and a **new device token**. Malformed tokens (not 43 URL-safe characters) are
+    refused before any database work.
+  - **Every replaced device token is remembered** (`device_retired_tokens`). A replaced token presented
+    again **after its grace period revokes the device**, however many rotations ago it was replaced. A
+    thief can't escape detection by rotating several times.
+  - **Grace period: 60 seconds, counted from the moment the token was replaced and never extended.**
+    Within it, a replaced token gets a fresh token (covers a client that never received its new one).
+    The token that retry supersedes is remembered too. A copied token used inside the window isn't caught
+    at that moment, but whichever party later uses a superseded token outside its window revokes the device.
+  - **Client requirements** (web app #19, Android app): only **one sign-in request at a time** per device
+    (two parallel sign-ins both succeed, and the earlier response's token then revokes the device if
+    used), and a sign-in request **timeout of 20 seconds**, well inside the grace period.
+  - Rotation runs in one transaction. Replacing the current token is a single `UPDATE … RETURNING`, so two
+    concurrent sign-ins can't both take that path. A deactivated member's tokens are refused without
+    revoking the device.
+  - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
+    checks, pairing, sign-in). Each request also checks that the device isn't revoked and the member is
+    active, so revocation and deactivation take effect immediately.
+  - Sign-in is rate-limited to 30 requests per minute per client network (needs #15's forwarded headers
+    before it's public, like pairing).
   - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
     designed with the web app shell (#19).
 

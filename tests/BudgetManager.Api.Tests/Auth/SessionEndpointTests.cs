@@ -40,7 +40,8 @@ public class SessionEndpointTests(PostgresFixture postgres)
 
     [Theory]
     [InlineData(null)]
-    [InlineData("never-issued-token")]
+    [InlineData("not-a-device-token")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234")] // well-formed, never issued
     public async Task An_invalid_device_token_gets_401(string? token)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -63,98 +64,114 @@ public class SessionEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("not-a-jwt")]
-    [InlineData("eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.")] // unsigned ("alg": "none")
-    public async Task Garbage_and_unsigned_tokens_are_rejected(string accessToken)
+    [Fact]
+    public async Task Garbage_is_not_an_access_token()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await GetMeAsync(client, accessToken);
+        using var response = await GetMeAsync(client, "not-a-jwt");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unsigned_token_is_rejected_even_with_valid_claims()
+    {
+        var device = await PairDeviceAsync();
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+        var claims = ValidClaims(device);
+
+        using var signed = await GetMeAsync(client, SignedToken(claims, TestKey()));
+        using var unsigned = await GetMeAsync(client, UnsignedToken(claims));
+
+        Assert.Equal(HttpStatusCode.OK, signed.StatusCode);       // the claims themselves are fine...
+        Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode); // ...but "alg": "none" is refused
     }
 
     [Fact]
     public async Task A_token_signed_with_another_key_is_rejected()
     {
         var device = await PairDeviceAsync();
-        var foreign = new AccessTokens(new SymmetricSecurityKey(new byte[32]), TimeProvider.System).Issue(Session(device));
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
+        var claims = ValidClaims(device);
 
-        using var response = await GetMeAsync(client, foreign.Token);
+        using var ours = await GetMeAsync(client, SignedToken(claims, TestKey()));
+        using var foreign = await GetMeAsync(client, SignedToken(claims, new SymmetricSecurityKey(new byte[32])));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ours.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, foreign.StatusCode);
     }
 
     [Fact]
     public async Task An_expired_access_token_is_rejected()
     {
         var device = await PairDeviceAsync();
-        var anHourAgo = new FakeTimeProvider(DateTimeOffset.UtcNow.AddHours(-1));
-        var expired = new AccessTokens(TestKey(), anHourAgo).Issue(Session(device));
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        using var response = await GetMeAsync(client, expired.Token);
+        using var current = await GetMeAsync(client, new AccessTokens(TestKey(), TimeProvider.System).Issue(Session(device)).Token);
+        using var expired = await GetMeAsync(client, new AccessTokens(TestKey(), new FakeTimeProvider(DateTimeOffset.UtcNow.AddHours(-1))).Issue(Session(device)).Token);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
     }
 
     [Fact]
     public async Task Revoking_a_device_takes_effect_immediately()
     {
         var device = await PairDeviceAsync();
-        var valid = new AccessTokens(TestKey(), TimeProvider.System).Issue(Session(device));
+        var token = new AccessTokens(TestKey(), TimeProvider.System).Issue(Session(device)).Token;
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+        using var before = await GetMeAsync(client, token);
+
         await using (var db = postgres.CreateContext())
         {
             await db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(set => set.SetProperty(d => d.RevokedAt, DateTimeOffset.UtcNow), Ct);
         }
 
-        await using var factory = new ApiFactory(postgres.ConnectionString);
-        using var client = factory.CreateClient();
-        using var response = await GetMeAsync(client, valid.Token);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var after = await GetMeAsync(client, token);
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
 
     [Fact]
     public async Task Deactivating_a_member_takes_effect_immediately()
     {
         var device = await PairDeviceAsync();
-        var valid = new AccessTokens(TestKey(), TimeProvider.System).Issue(Session(device));
+        var token = new AccessTokens(TestKey(), TimeProvider.System).Issue(Session(device)).Token;
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+        using var before = await GetMeAsync(client, token);
+
         await using (var db = postgres.CreateContext())
         {
             await db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(set => set.SetProperty(m => m.DeactivatedAt, DateTimeOffset.UtcNow), Ct);
         }
 
-        await using var factory = new ApiFactory(postgres.ConnectionString);
-        using var client = factory.CreateClient();
-        using var response = await GetMeAsync(client, valid.Token);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var after = await GetMeAsync(client, token);
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
 
     [Fact]
     public async Task A_correctly_signed_token_without_a_device_is_rejected()
     {
         var device = await PairDeviceAsync();
-        var noDevice = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = AccessTokens.Issuer,
-            Audience = AccessTokens.Audience,
-            Expires = DateTime.UtcNow.AddMinutes(5),
-            Claims = new Dictionary<string, object> { [AccessTokens.MemberIdClaim] = device.MemberId.ToString() },
-            SigningCredentials = new SigningCredentials(TestKey(), SecurityAlgorithms.HmacSha256),
-        });
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
+        var withDevice = ValidClaims(device);
+        var withoutDevice = new Dictionary<string, object>(withDevice);
+        withoutDevice.Remove(AccessTokens.DeviceIdClaim);
 
-        using var response = await GetMeAsync(client, noDevice);
+        using var accepted = await GetMeAsync(client, SignedToken(withDevice, TestKey()));
+        using var rejected = await GetMeAsync(client, SignedToken(withoutDevice, TestKey()));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
     }
 
     [Fact]
@@ -166,7 +183,7 @@ public class SessionEndpointTests(PostgresFixture postgres)
 
         for (var i = 0; i <= RateLimiting.TokenRequestsPerMinute; i++)
         {
-            using var response = await client.PostAsJsonAsync(Token, new TokenRequest("never-issued-token"), Ct);
+            using var response = await client.PostAsJsonAsync(Token, new TokenRequest("not-a-device-token"), Ct);
             last = response.StatusCode;
         }
 
@@ -188,6 +205,33 @@ public class SessionEndpointTests(PostgresFixture postgres)
         Assert.Throws<ArgumentNullException>(() => new AccessTokens(TestKey(), TimeProvider.System).Issue(null!));
 
     private static SymmetricSecurityKey TestKey() => new(Convert.FromBase64String(TestSettings.AccessTokenKey));
+
+    private static Dictionary<string, object> ValidClaims((Guid DeviceId, Guid MemberId, string Name, string Token) device) => new()
+    {
+        [AccessTokens.MemberIdClaim] = device.MemberId.ToString(),
+        [AccessTokens.DeviceIdClaim] = device.DeviceId.ToString(),
+        [AccessTokens.RoleClaim] = "member",
+    };
+
+    private static string SignedToken(Dictionary<string, object> claims, SymmetricSecurityKey key) =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = AccessTokens.Issuer,
+            Audience = AccessTokens.Audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            Claims = claims,
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+        });
+
+    /// <summary>The same claims, with "alg": "none" and no signature.</summary>
+    private static string UnsignedToken(Dictionary<string, object> claims) =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = AccessTokens.Issuer,
+            Audience = AccessTokens.Audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            Claims = claims,
+        });
 
     private static DeviceSession Session((Guid DeviceId, Guid MemberId, string Name, string Token) device) =>
         new(device.DeviceId, device.MemberId, MemberRole.Member, device.Token);

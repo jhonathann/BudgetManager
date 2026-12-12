@@ -30,6 +30,7 @@ design doesn't block them).
 ```mermaid
 erDiagram
     members ||--o{ devices : "pairs"
+    devices ||--o{ device_retired_tokens : "replaced tokens"
     members ||--o{ pairing_codes : "is invited by"
     categories ||--o{ concepts : contains
     concepts ||--o{ rubros : contains
@@ -55,9 +56,13 @@ erDiagram
         text name
         text platform "android | web"
         bytea token_hash
-        bytea previous_token_hash
         timestamptz last_seen_at
         timestamptz revoked_at
+    }
+    device_retired_tokens {
+        bytea token_hash PK
+        uuid device_id FK
+        timestamptz retired_at
     }
     pairing_codes {
         uuid id PK
@@ -157,14 +162,21 @@ erDiagram
 | `name` | text | e.g. "Phone", "Office PC". Shown on the Devices page |
 | `platform` | text | `android` or `web` |
 | `token_hash` | bytea | SHA-256 of the current device token, unique. The token itself is never stored |
-| `previous_token_hash` | bytea null | SHA-256 of the token before the last rotation, unique. Seeing it again means the token was copied |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
 | `last_seen_at` | timestamptz null | |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
 
-Reuse detection: if a token matching `previous_token_hash` is presented, someone used a copy of the
-token after it was rotated, so that device is revoked automatically.
+**`device_retired_tokens`**: every token a device has used and had replaced (token families, D15).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `token_hash` | bytea | PK. SHA-256 of the replaced token |
+| `device_id` | uuid | FK → devices (indexed) |
+| `retired_at` | timestamptz | When it was replaced; starts its 60-second grace period |
+
+Reuse detection: a retired token presented after its grace period means it was copied, so its device is
+revoked automatically.
 
 **`pairing_codes`**: one-time codes to pair a new device.
 

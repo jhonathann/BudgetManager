@@ -16,12 +16,6 @@ public class Device
     /// <summary>SHA-256 of the current device token. The token itself is never stored.</summary>
     public required byte[] TokenHash { get; set; }
 
-    /// <summary>
-    /// SHA-256 of the token before the last rotation. If it is ever presented again, the token was
-    /// copied, and the device is revoked (D15).
-    /// </summary>
-    public byte[]? PreviousTokenHash { get; set; }
-
     public required DateTimeOffset TokenRotatedAt { get; set; }
 
     public DateTimeOffset? LastSeenAt { get; set; }

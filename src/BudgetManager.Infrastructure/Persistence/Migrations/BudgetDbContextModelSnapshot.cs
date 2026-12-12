@@ -308,10 +308,6 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("platform");
 
-                    b.Property<byte[]>("PreviousTokenHash")
-                        .HasColumnType("bytea")
-                        .HasColumnName("previous_token_hash");
-
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
@@ -330,10 +326,6 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MemberId")
                         .HasDatabaseName("ix_devices_member_id");
-
-                    b.HasIndex("PreviousTokenHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_devices_previous_token_hash");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -432,6 +424,29 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_pairing_codes_member_id");
 
                     b.ToTable("pairing_codes", (string)null);
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Members.RetiredDeviceToken", b =>
+                {
+                    b.Property<byte[]>("TokenHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
+                    b.HasKey("TokenHash")
+                        .HasName("pk_device_retired_tokens");
+
+                    b.HasIndex("DeviceId")
+                        .HasDatabaseName("ix_device_retired_tokens_device_id");
+
+                    b.ToTable("device_retired_tokens", (string)null);
                 });
 
             modelBuilder.Entity("BudgetManager.Domain.Movements.Movement", b =>
@@ -592,6 +607,16 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_pairing_codes_members_member_id");
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Members.RetiredDeviceToken", b =>
+                {
+                    b.HasOne("BudgetManager.Domain.Members.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_retired_tokens_devices_device_id");
                 });
 
             modelBuilder.Entity("BudgetManager.Domain.Movements.Movement", b =>

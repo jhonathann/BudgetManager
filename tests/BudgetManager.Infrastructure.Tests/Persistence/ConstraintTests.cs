@@ -188,15 +188,37 @@ public class ConstraintTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Previous_token_hashes_are_unique()
+    public async Task A_retired_token_is_recorded_only_once()
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var member = TestData.Member(db);
-        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [11], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
-        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [13], PreviousTokenHash = [12], TokenRotatedAt = DateTimeOffset.UtcNow });
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [21], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [22], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
 
-        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_previous_token_hash");
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [22], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "pk_device_retired_tokens");
+    }
+
+    [Fact]
+    public async Task A_device_with_retired_tokens_cannot_be_deleted()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [31], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        db.RetiredDeviceTokens.Add(new RetiredDeviceToken { TokenHash = [32], DeviceId = device.Id, RetiredAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        db.Devices.Remove(await db.Devices.SingleAsync(d => d.Id == device.Id, Ct));
+
+        await DbAssert.RejectsAsync(db, DbAssert.RestrictViolation, "fk_device_retired_tokens_devices_device_id");
     }
 
     [Fact]
