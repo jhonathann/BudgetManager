@@ -1,7 +1,7 @@
 # Deployment
 
 How the production server is set up and run (D23, D24, D26, D27). The steps are in order, from a new
-Oracle VM to a running, backed-up app. Automatic deploys (#15, part 3) are added in their own PR.
+Oracle VM to a running, backed-up app that deploys itself on every merge to `main`.
 
 ```text
  phones/browsers ──HTTPS──► Caddy (80/443) ──► API (8080, not published) ──► PostgreSQL
@@ -241,9 +241,9 @@ ssh -i ~/.ssh/budget-deploy deploy@<vm-ip> 'ls /'   # → Usage: deploy-budget s
 
 ## 8. First deploy and the first admin
 
-Deploys come from GitHub once part 3 is in place: every merge to `main` publishes the image
-(`ghcr.io/jhonathann/budgetmanager`, a public package, D26) and runs `deploy-budget` with its digest. No
-image is published before that. Once one is, you can also deploy a specific one by hand:
+Deploys come from GitHub (step 10): every merge to `main` publishes the image
+(`ghcr.io/jhonathann/budgetmanager`, a public package, D26) and runs `deploy-budget` with its digest. You
+can also deploy a specific published image by hand:
 
 ```sh
 sudo deploy-budget sha256:<digest>
@@ -344,6 +344,44 @@ After the first deploy, take a backup by hand and look at it:
 sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 20
 sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic snapshots'
 ```
+
+## 10. Automatic deploys from GitHub
+
+Once this is set up, every merge to `main` deploys itself: after CI passes, the **Deploy** workflow
+(`.github/workflows/deploy.yml`) builds the Arm image from that commit, publishes it to
+`ghcr.io/jhonathann/budgetmanager`, and runs `deploy-budget <digest>` on the server over SSH. Until
+`DEPLOY_HOST` is set (below), it only publishes the image and skips the deploy. Its summary says when a
+change touched `deploy/`, which still has to be copied to the server by hand (step 6a).
+
+On your PC (Git Bash, with `gh` signed in):
+
+1. **Make the image public** (D26: the server pulls it without a login). After the first publish, on
+   GitHub: your profile → **Packages** → `budgetmanager` → **Package settings** → **Change visibility** →
+   **Public**.
+2. **Pin the server's identity.** Read its host key over the network, then compare the fingerprint with the
+   one the server itself reports. They must match, or someone is in between:
+
+   ```sh
+   ssh-keyscan -t ed25519 <vm-ip> > /tmp/budget-known-hosts
+   ssh-keygen -lf /tmp/budget-known-hosts                          # on your PC
+   ssh ubuntu@<vm-ip> ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub   # the server's own
+   ```
+
+3. **Give the `production` environment its secrets** (Settings → Environments → `production`, which only
+   `main` can deploy from). The private key goes straight from the file, never through the terminal:
+
+   ```sh
+   gh secret set DEPLOY_SSH_KEY --env production < ~/.ssh/budget-deploy
+   gh secret set DEPLOY_KNOWN_HOSTS --env production < /tmp/budget-known-hosts
+   gh variable set DEPLOY_HOST --body "<vm-ip>"
+   rm ~/.ssh/budget-deploy /tmp/budget-known-hosts   # the key now lives only in GitHub
+   ```
+
+4. **Try it:** Actions → **Deploy** → **Run workflow** (on `main`). The deploy job's log shows
+   `deploy-budget`'s output; the server's journal has the rest (`journalctl -t deploy-budget`).
+
+If the server is ever rebuilt, its host key changes: repeat 2 and 3 for `DEPLOY_KNOWN_HOSTS`, or deploys
+are refused (as they should be).
 
 ## Restore
 

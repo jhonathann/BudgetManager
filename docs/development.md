@@ -169,6 +169,8 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
   machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
 - **Mutation testing** (`.github/workflows/mutation.yml`), see below.
+- **Deploy** (`.github/workflows/deploy.yml`): after CI passes on `main`, publishes the image and deploys
+  it to the server ([deployment.md](deployment.md), step 10).
 - **PR title** (`.github/workflows/pr-title.yml`) checks that the PR title follows Conventional Commits, and
   runs again whenever the title is edited.
 - **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on

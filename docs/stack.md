@@ -71,7 +71,7 @@ Last reviewed: 2026-12-12.
 
 | Service | Used for | Plan and cost | Status | Notes |
 | --- | --- | --- | --- | --- |
-| GitHub | Repository, Actions (CI), Container Registry, Dependabot, CodeQL | Free (public repository) | Active | Ruleset "Protect main": PR, `build-and-test`, CodeQL and `pr-title` required |
+| GitHub | Repository, Actions (CI and deploys), Container Registry (the API image, public), Dependabot, CodeQL | Free (public repository) | Active | Ruleset "Protect main": PR, `build-and-test`, CodeQL and `pr-title` required; `production` environment (main only) holds the deploy key |
 | Oracle Cloud | The server (Arm VM in Bogotá) | Always Free; Pay As You Go upgrade so idle VMs aren't reclaimed, with a $1 budget alert | Account ready; VM not created yet | Fallback host: Hetzner (D23) |
 | Cloudflare | Domain registration and DNS for `jhonathann.com` | About $11/year, at cost; DNS free | Active, auto-renew on | DNS only, no proxy (D26); 2FA on |
 | Let's Encrypt | HTTPS certificates | Free | Through Caddy, automatic | Needs port 80 open and DNS pointing at the server |

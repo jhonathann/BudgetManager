@@ -394,9 +394,10 @@ Budget transfers between categories are planned for after the MVP.
   with a network wider than /8 (IPv4) or /16 (IPv6). Caddy's network has a pinned subnet and Caddy a fixed
   address, the API publishes no port, and nothing else joins that network. Caddy replaces client-sent
   forwarded headers; turning on the Cloudflare proxy or Caddy's `trusted_proxies` means revisiting this.
-- **Deploys: GitHub pushes over SSH.** A merge to `main` builds the image, publishes it to GitHub Container
-  Registry (a public package, like the repo, so the server needs no registry login), then connects to the
-  server and deploys it. The user chose this over the server pulling images with SSH only over Tailscale
+- **Deploys: GitHub pushes over SSH.** After CI passes on `main`, the Deploy workflow builds the image from
+  that commit, publishes it to GitHub Container Registry (a public package, like the repo, so the server
+  needs no registry login), then connects to the server and deploys it by digest. One deploy at a time;
+  the deploy job is skipped until `DEPLOY_HOST` is set. The user chose this over the server pulling images with SSH only over Tailscale
   (immediate deploys, no extra service), accepting port 22 open to the internet. Mitigations:
   - The deploy job uses a GitHub environment (`production`) that only `main` can deploy from, so the SSH key
     and the pinned host key are secrets no other branch's workflow can read. Minimal job permissions, plain
