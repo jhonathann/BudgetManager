@@ -105,6 +105,17 @@ Test fixtures use made-up amounts and merchants.
   Releases.
 - Depends on the release workflow (signed APK per version tag) from D11.
 
+## D14 — Budget model follows the spreadsheet · Decided (2026-12-11)
+
+- **Budget level:** one percentage per top-level category per month, applied to that month's
+  total income. Finer-grained limits may be discussed later.
+- **Income:** recorded as individual entries (member, source, date, amount). An entry counts toward
+  the month it is received in.
+- **Savings:** a contribution is a movement in the savings category. Later it also serves as an
+  investment cash flow. The investments module (accounts, valuations, XIRR) is out of scope until phase 4.
+- **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
+  overspending carries forward as a negative.
+
 ---
 
 ## Open
@@ -114,13 +125,9 @@ Test fixtures use made-up amounts and merchants.
   reliable, recent availability issues), home server later. See architecture.md.
 - **O2 — Domain.** Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
   vs. free subdomain (DuckDNS, mixed reliability reports).
-- **O3 — Authentication.** Google sign-in restricted to 3 allowed emails vs. ASP.NET Core Identity
-  accounts (+ passkeys).
-- **O4 — Budget granularity.** Spreadsheet budgets only the top-level categories. Keep that, or
-  allow optional limits at concept/rubro level?
-- **O5 — Income model.** Record each income payment (by member and source) vs. one monthly number.
-  Which month's income funds which month's budget?
-- **O6 — Savings vs. investments.** Savings contributions are budgeted outflows today. Model them as
-  transfers into investment accounts so the same entry feeds both the budget and XIRR?
-- **O7 — Carry-over rules.** Continuous (no yearly reset) per top-level category, including negatives?
+- **O3 — Authentication.** Leaning: **device pairing**. The admin issues a one-time, short-lived
+  pairing code per member and device; the device exchanges it for a long-lived, revocable device token
+  (stored in Android SecureStorage, or an HttpOnly cookie in the PWA) and gets short-lived JWT access
+  tokens with it. Optional biometric/PIN app lock. Alternatives: Google sign-in (needs a Google Cloud
+  OAuth client), Identity accounts with passwords or passkeys.
 - **O8 — History import.** Which years of spreadsheet data to import.
