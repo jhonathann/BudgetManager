@@ -285,8 +285,7 @@ Budget transfers between categories are planned for after the MVP.
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
-  release notes get a look first. **Major updates need a recorded decision first.** A merged update to the
-  server's files (`deploy/`) still has to be copied to the server (D26).
+  release notes get a look first. **Major updates need a recorded decision first.**
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
 
@@ -383,7 +382,7 @@ Budget transfers between categories are planned for after the MVP.
   manager) and runs as a non-root user; the image is cross-compiled for the server's Arm CPU. Base images
   are pinned by digest, and Dependabot proposes each .NET 10 patch as a PR, so runtime security fixes are
   reviewed and deployed like any change. CI builds the image on every PR.
-- **Migrations run as a deploy step, before anything running is replaced** (so a failure leaves the current
+- **Migrations run once per deploy, before anything running is replaced** (so a failure leaves the current
   version serving): `BudgetManager.Admin migrate` (D20), not an EF
   migration bundle. It uses the same configuration and code path as everything else, runs in the test
   suite, and needs no separate per-CPU build. It needs the connection string and the pairing-code key. It stops the deploy
@@ -414,11 +413,14 @@ Budget transfers between categories are planned for after the MVP.
 - **Containers are locked down:** the API and the admin tool run as the app's user whatever the image says,
   read-only, with no capabilities. Caddy and PostgreSQL drop what they don't need. Only Caddy can reach
   the internet; the API and the database have no route out. Container logs are rotated, and Docker's own
-  packages update themselves with the OS (they're the boundary between a container and the host).
-- **Two limited database roles:** `budget_owner` owns the schema and is used only by `migrate` and the
-  admin commands; `budget_app` (the API) reads and writes rows but can't change the schema. The superuser
-  is for setup only. A bad image or a SQL bug in the API can't alter the database's structure or run
-  commands in its container.
+  packages update themselves with the OS (they're the boundary between a container and the host; the
+  containers restart on the new version within seconds).
+- **Two limited database roles:** `budget_owner` owns the schema and is used only by the admin tool
+  (migrations, admin commands); `budget_app` (the API) reads and writes rows but can't change the schema.
+  The superuser is for setup only. A SQL bug in the API can't alter the database's structure or run
+  commands in its container. A bad image runs migrations as the owner, so against that the container
+  restrictions and code review are the protection, not the roles. Accepted: the API's role can write to
+  EF's migration history table; at worst that blocks deploys (exit code 4), it exposes nothing.
 - **The Compose file and Caddyfile are fixed on the server** (copies of `deploy/`, installed by the admin
   from a known commit, docs/deployment.md). A deploy only chooses the image digest. If they came with each
   deploy, anyone who could publish an image could change them (for example, mount the host's disk) and

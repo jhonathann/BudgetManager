@@ -11,7 +11,7 @@ their own PRs.
 
 - `/opt/budget/` holds copies of [`deploy/`](../deploy): `compose.yaml`, `Caddyfile` and `initdb/`. They
   change only when you copy them over (step 6a). A deploy changes nothing but the image that runs.
-- `/etc/budget/` holds the secrets (`db.env`, `api.env`, `migrate.env`): root-owned, mode 0600, never in git.
+- `/etc/budget/` holds the secrets (`db.env`, `api.env`, `admin.env`): root-owned, mode 0600, never in git.
 - `/usr/local/sbin/deploy-budget` deploys an image by digest. It's the only thing the `deploy` user (and
   GitHub) can run.
 - Only Caddy can reach the internet. The API and PostgreSQL have no route out, and the API connects to the
@@ -83,12 +83,12 @@ MaxAuthTries 3
 
 Match User deploy
     ForceCommand sudo /usr/local/sbin/deploy-budget
-    AllowTcpForwarding no
-    AllowAgentForwarding no
-    X11Forwarding no
+    DisableForwarding yes
     PermitTTY no
 EOF
 sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T -C user=deploy,host=x,addr=203.0.113.1 | grep -Ei 'forcecommand|disableforwarding|permittty'
+sudo sshd -T -C user=ubuntu,host=x,addr=203.0.113.1 | grep -i forcecommand   # → forcecommand none
 ```
 
 **Keep this session open** and check from a second terminal that `ssh ubuntu@<vm-ip>` still works before
@@ -106,23 +106,22 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 ```
 
-Container logs are rotated (so they can't fill the disk), and the containers keep running while Docker
-itself restarts for an update:
+Container logs are rotated, so they can't fill the disk:
 
 ```sh
 sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 {
   "log-driver": "local",
-  "log-opts": { "max-size": "10m", "max-file": "5" },
-  "live-restore": true
+  "log-opts": { "max-size": "10m", "max-file": "5" }
 }
 EOF
 sudo systemctl restart docker && sudo docker run --rm hello-world
 ```
 
 Docker's updates install themselves too: they include the parts that keep containers apart (`runc`,
-`containerd`), whose security fixes matter most here (D26). `apt-cache policy docker-ce` shows the
-origin and label used below:
+`containerd`), whose security fixes matter most here (D26). When Docker updates, the containers restart
+on the new version within seconds (at about 6 a.m.). `apt-cache policy docker-ce` shows the origin and
+label used below:
 
 ```sh
 sudo tee /etc/apt/apt.conf.d/53budget-docker-upgrades > /dev/null <<'EOF'
@@ -136,23 +135,34 @@ Don't add anyone to the `docker` group: it's the same as root (D26). Use `sudo d
 ## 6a. The app's files
 
 Copy the deploy files from the repository. Use a commit SHA, not `main`, so you know exactly what you
-installed. Do this again whenever `deploy/` changes (see "Everyday operations").
+install. The same steps update them later, whenever `deploy/` changes (see "Everyday operations").
+
+Download them to a temporary folder first, and read the deploy script before installing it: it runs as
+root.
 
 ```sh
 sha=<commit sha from GitHub>
 base=https://raw.githubusercontent.com/jhonathann/BudgetManager/$sha/deploy
-sudo mkdir -p /opt/budget/initdb
-sudo curl -fsSLo /opt/budget/compose.yaml "$base/compose.yaml"
-sudo curl -fsSLo /opt/budget/Caddyfile "$base/Caddyfile"
-sudo curl -fsSLo /opt/budget/initdb/10-roles.sh "$base/initdb/10-roles.sh"
-sudo curl -fsSLo /usr/local/sbin/deploy-budget "$base/deploy-budget"
-sudo chmod 0755 /opt/budget/initdb/10-roles.sh /usr/local/sbin/deploy-budget
-echo "$sha" | sudo tee /opt/budget/deploy-files.sha > /dev/null
+tmp=$(mktemp -d)
+for f in compose.yaml Caddyfile deploy-budget initdb/10-roles.sh; do curl -fsSLo "$tmp/${f##*/}" "$base/$f"; done
+less "$tmp/deploy-budget"
 ```
 
-Read what you downloaded (`less /usr/local/sbin/deploy-budget`) before you go on: it runs as root.
-`deploy-files.sha` records which commit the server's files come from. Compare it with the latest change to
-`deploy/` on GitHub to see whether the server is behind.
+Then install them, holding the deploy lock so no deploy runs meanwhile. `cp` keeps the Caddyfile the same
+file (Caddy's container follows it); `install` gives the script a new file (a running copy isn't touched).
+
+```sh
+sudo mkdir -p /opt/budget/initdb
+sudo flock /run/deploy-budget.lock sh -c "
+  cp '$tmp/compose.yaml' '$tmp/Caddyfile' /opt/budget/ &&
+  install -m 0755 '$tmp/10-roles.sh' /opt/budget/initdb/10-roles.sh &&
+  install -m 0755 '$tmp/deploy-budget' /usr/local/sbin/deploy-budget &&
+  echo '$sha' > /opt/budget/deploy-files.sha"
+rm -r "$tmp"
+```
+
+`deploy-files.sha` records which commit the server's files come from; every deploy prints it. Compare it
+with the latest change to `deploy/` on GitHub to see whether the server is behind.
 
 ## 6b. The secrets (once)
 
@@ -163,7 +173,7 @@ new ones later doesn't change the database's passwords and would break the app (
 sudo install -d -m 0700 /etc/budget
 superuser=$(openssl rand -hex 24); owner=$(openssl rand -hex 24); app=$(openssl rand -hex 24)
 pairing_key=$(openssl rand -base64 32)
-for f in db api migrate; do sudo install -m 0600 /dev/null /etc/budget/$f.env; done
+for f in db api admin; do sudo install -m 0600 /dev/null /etc/budget/$f.env; done
 sudo tee /etc/budget/db.env > /dev/null <<EOF
 POSTGRES_PASSWORD=$superuser
 BUDGET_OWNER_PASSWORD=$owner
@@ -174,16 +184,16 @@ ConnectionStrings__Budget=Host=db;Database=budget;Username=budget_app;Password=$
 Auth__PairingCodeKey=$pairing_key
 Auth__AccessTokenKey=$(openssl rand -base64 32)
 EOF
-sudo tee /etc/budget/migrate.env > /dev/null <<EOF
+sudo tee /etc/budget/admin.env > /dev/null <<EOF
 ConnectionStrings__Budget=Host=db;Database=budget;Username=budget_owner;Password=$owner
 Auth__PairingCodeKey=$pairing_key
 EOF
 unset superuser owner app pairing_key
 ```
 
-The database creates its two roles from these passwords on its first start (`initdb/10-roles.sh`): the
-schema owner, used by `migrate` and the admin commands, and `budget_app`, used by the API (D26). The admin
-tool needs the same pairing-code key as the API, or the codes it prints won't work.
+The database creates its two roles from these passwords on its first start (D26): `budget_owner` for the
+admin tool (migrations and admin commands), `budget_app` for the API. The admin tool needs the same
+pairing-code key as the API, or the codes it prints won't work.
 
 ## 7. The deploy user
 
@@ -231,16 +241,17 @@ image is published before that. Once one is, you can also deploy a specific one 
 sudo deploy-budget sha256:<digest>
 ```
 
-It pulls the image, runs the migrations, starts everything and checks `https://budget.jhonathann.com/health`.
-The first deploy also gets the HTTPS certificate, which takes a few seconds. If anything fails, it prints
-why and the version that was running keeps running.
+It pulls the image, runs the migrations, starts everything and checks that the API answers through Caddy
+and reaches the database. The first deploy also gets the HTTPS certificate, which takes a few seconds. If
+the pull or the migrations fail, nothing running is replaced. If the new version fails after replacing the
+old one, the output says how to roll back.
 
 Then create the first admin and pair your phone (D15). The command prints a pairing code valid for
 10 minutes:
 
 ```sh
 cd /opt/budget
-sudo docker compose run --rm migrate bootstrap-admin "<your name>"
+sudo docker compose run --rm admin bootstrap-admin "<your name>"
 ```
 
 `add-member "<name>"` and `pair-device "<name>"` work the same way.
@@ -254,32 +265,35 @@ All from `/opt/budget`:
 | What's running | `sudo docker compose ps` |
 | Logs | `sudo docker compose logs --tail 100 -f api` (or `caddy`, `db`) |
 | Deploy history | `journalctl -t deploy-budget` |
-| Roll back to the version before | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.previous)` |
+| Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
-| New `deploy/` files | Step 6a with the new SHA, then `sudo docker compose up -d` and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
+| New `deploy/` files | Step 6a with the new SHA, then `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)` and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
 
-A rollback is an ordinary deploy, so rolling back twice returns to the newer version. If the newer
-version changed the database, the rollback stops at `migrate` (exit code 4, see Troubleshooting) and the
-newer version keeps running: fix forward, or restore a backup taken before the migration (#16).
+`.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
+last deploy failed after replacing the running version, the one that was running. A rollback is an
+ordinary deploy. If the newer version changed the database, it stops at the migrations (exit code 4, see
+Troubleshooting) and the newer version keeps running: fix forward, or restore a backup taken before the
+migration (#16).
 
 ### Changing a secret
 
 - **`Auth__AccessTokenKey`** (in `api.env`): everyone is signed out for up to 15 minutes, then signs in
   again on their own.
-- **`Auth__PairingCodeKey`** (in both `api.env` and `migrate.env`, the same value): unused pairing codes
+- **`Auth__PairingCodeKey`** (in both `api.env` and `admin.env`, the same value): unused pairing codes
   stop working.
 - **A database password:** the database keeps its passwords; the env files only tell it the first time.
   Change it in the database first, then in the files. For the API's role:
 
   ```sh
-  sudo docker compose exec db psql -U postgres -d budget    # then type: \password budget_app
-  sudoedit /etc/budget/api.env /etc/budget/db.env           # the new password in both
-  sudo docker compose up -d --force-recreate api
+  sudo docker compose exec db psql -U postgres -d postgres  # then type: \password budget_app
+  sudoedit /etc/budget/api.env /etc/budget/db.env            # the new password in both
   ```
 
-  Same for `budget_owner` (`migrate.env` and `db.env`; nothing to restart).
+  Same for `budget_owner` (`admin.env` and `db.env`). Connect to the `postgres` database, as above, and
+  never run other SQL as the superuser inside `budget`: its owner could have planted functions there.
 
-After editing `api.env`, `sudo docker compose up -d --force-recreate api` applies it.
+After editing `api.env`, apply it (holding the deploy lock):
+`sudo flock /run/deploy-budget.lock docker compose up -d --force-recreate api`.
 
 ## Troubleshooting
 
@@ -289,10 +303,15 @@ After editing `api.env`, `sudo docker compose up -d --force-recreate api` applie
 - **`deploy-budget` stops at migrate.** Its output shows the one-line reason, and the running version
   keeps serving.
   - **Exit code 3:** a database problem. Is `db` healthy (`sudo docker compose ps`)? Do the passwords in
-    `migrate.env` and `db.env` match?
+    `admin.env` and `db.env` match? On a new server, do the roles exist (next item)?
   - **Exit code 4:** the database is ahead of the image being deployed, typically after a rollback past a
     migration. Deploy that newer version (or a newer one) instead.
+- **The roles are missing** (`sudo docker compose exec db psql -U postgres -d postgres -c '\du'` lists
+  neither `budget_owner` nor `budget_app`): the database's first start failed during setup, for example a
+  password missing from `db.env`, and a restart doesn't retry it. **Only on a new server with no data:** fix
+  `db.env`, then `sudo docker compose down -v` (this deletes the database) and deploy again.
 - **The health check fails after a deploy.** The new version is running but unhealthy; the output prints
-  the rollback command. `sudo docker compose logs api` shows why.
+  the rollback command. `sudo docker compose logs api` shows why. If `/health` works but the deploy still
+  failed, the API can't reach the database: check `budget_app`'s password in `api.env` and `db.env`.
 - **The API refuses to start** with a message about `ReverseProxy:Network`, a key or the connection string:
   `compose.yaml` or `/etc/budget/api.env` is incomplete. The message names the setting.

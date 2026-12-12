@@ -164,7 +164,7 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
   Test results and coverage are uploaded as the `test-results` artifact of each run.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages, actions, the
   Dockerfile's base images and the server's Compose images (`deploy/`). A merged update to `deploy/` reaches
-  the server only when the admin copies the files over (deployment.md, step 6a).
+  the server only when the admin copies the files over ([deployment.md](deployment.md#everyday-operations)).
   New major .NET versions are ignored; upgrading .NET is a deliberate decision. **Patch and minor updates
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
   machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
