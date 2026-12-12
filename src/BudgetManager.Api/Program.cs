@@ -1,4 +1,5 @@
 using BudgetManager.Api.Auth;
+using BudgetManager.Api.Hosting;
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -9,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
 builder.Services.AddBudgetAuthentication(builder.Configuration);
 builder.Services.AddBudgetRateLimiting();
+builder.Services.AddBudgetForwardedHeaders(builder.Configuration, builder.Environment);
 builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
@@ -23,6 +25,8 @@ var app = builder.Build();
 app.UseStatusCodePages();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
+// The client's real address, from Caddy's header, before anything keys on it (rate limits).
+app.UseForwardedHeaders();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -38,8 +38,9 @@ public static class RateLimiting
 
     /// <summary>
     /// The client's network: an IPv4 address, or an IPv6 address's /64 block (one customer usually holds a
-    /// whole /64, so per-address limits would be easy to dodge). Behind the reverse proxy this needs
-    /// forwarded headers that trust only the proxy (#15); without an address, all such clients share one limit.
+    /// whole /64, so per-address limits would be easy to dodge). Behind the reverse proxy the address comes
+    /// from its X-Forwarded-For, trusted from the proxy only (ReverseProxy); without an address, all such
+    /// clients share one limit.
     /// </summary>
     internal static string PartitionKey(HttpContext http)
     {

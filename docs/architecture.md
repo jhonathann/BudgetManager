@@ -50,7 +50,7 @@ src/
   BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
     Persistence/ (DbContext, migrations)   Auth/   <feature>/
   BudgetManager.Api/             endpoints                                 ≈ urls.py + views
-    Auth/   <feature>/
+    Hosting/ (host setup, middleware)   Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
 ```
 
@@ -82,16 +82,17 @@ restore rather than a disaster. Hetzner is the fallback.
 
 - **DNS** maps a name to the server's IP. The DNS service itself is free (e.g. Cloudflare).
 - **The domain name** is rented yearly. **Decision (D24): `jhonathann.com`** at Cloudflare Registrar
-  (~$11.17/year), DNS on Cloudflare's Free plan. Subdomains for the app and API are chosen with #15.
+  (~$11.17/year), DNS on Cloudflare's Free plan. **D26:** the app and API share `budget.jhonathann.com`,
+  DNS only (no Cloudflare proxy).
 - A name is required for HTTPS certificates, and installing a PWA requires HTTPS.
 
 ## Security baseline
 
 1. HTTPS everywhere (Caddy, Let's Encrypt).
-2. Firewall: only 80/443 public. SSH key-only, ideally reachable only over Tailscale.
+2. Firewall: only 80/443 and SSH public; SSH locked down as in D26 (deploys come over SSH).
 3. Postgres only on the internal Docker network.
 4. Real authentication, every endpoint authorized, only the 3 family accounts allowed.
 5. Secrets only on the server (env file), never in client builds.
 6. Automatic OS security updates; images rebuilt periodically.
-7. Encrypted nightly backups stored off the VM, with a tested restore.
+7. Encrypted nightly backups stored off the VM (restic to Backblaze B2, D27), with a tested restore.
 8. ~~Retire the prototype's Cosmos DB account~~. Done: the account was deleted (#17), so the key in old builds is dead.
