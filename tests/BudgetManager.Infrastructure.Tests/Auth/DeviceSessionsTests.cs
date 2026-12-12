@@ -1,7 +1,11 @@
+using System.Data.Common;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BudgetManager.Infrastructure.Tests.Auth;
@@ -10,13 +14,14 @@ namespace BudgetManager.Infrastructure.Tests.Auth;
 public class DeviceSessionsTests(PostgresFixture postgres)
 {
     private static readonly DateTimeOffset Start = new(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan JustInside = DeviceSessions.ReuseGracePeriod - TimeSpan.FromSeconds(1);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly FakeTimeProvider _time = new(Start);
 
+    // ---- The normal flow
+
     [Fact]
-    public async Task Signing_in_replaces_the_token_and_remembers_the_old_one()
+    public async Task The_first_sign_in_issues_a_pending_token_and_keeps_the_current_one()
     {
         var device = await PairDeviceAsync(MemberRole.Admin);
         _time.Advance(TimeSpan.FromMinutes(5));
@@ -24,22 +29,17 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var session = await RotateAsync(device.Token);
 
         Assert.NotNull(session);
-        Assert.Equal(device.DeviceId, session.DeviceId);
-        Assert.Equal(device.MemberId, session.MemberId);
-        Assert.Equal(MemberRole.Admin, session.Role);
-        Assert.NotEqual(device.Token, session.DeviceToken);
-        await using var db = postgres.CreateContext();
-        var stored = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
-        Assert.Equal(DeviceTokens.Hash(session.DeviceToken), stored.TokenHash);
+        Assert.Equal((device.DeviceId, device.MemberId, MemberRole.Admin), (session.DeviceId, session.MemberId, session.Role));
+        var stored = await DeviceAsync(device.DeviceId);
+        Assert.Equal(DeviceTokens.Hash(device.Token), stored.TokenHash);
+        Assert.Equal(DeviceTokens.Hash(session.DeviceToken), stored.PendingTokenHash);
         Assert.Equal(_time.GetUtcNow(), stored.TokenRotatedAt);
         Assert.Equal(_time.GetUtcNow(), stored.LastSeenAt);
-        var retired = await db.RetiredDeviceTokens.SingleAsync(t => t.DeviceId == device.DeviceId, Ct);
-        Assert.Equal(DeviceTokens.Hash(device.Token), retired.TokenHash);
-        Assert.Equal(_time.GetUtcNow(), retired.RetiredAt);
+        Assert.Empty(await RetiredAsync(device.DeviceId));
     }
 
     [Fact]
-    public async Task The_new_token_works_for_the_next_sign_in()
+    public async Task Using_the_pending_token_makes_it_current_and_retires_the_old_one()
     {
         var device = await PairDeviceAsync();
         var first = await RotateAsync(device.Token);
@@ -47,9 +47,133 @@ public class DeviceSessionsTests(PostgresFixture postgres)
 
         var second = await RotateAsync(first!.DeviceToken);
 
-        Assert.Equal(device.DeviceId, second?.DeviceId);
-        Assert.Equal(MemberRole.Member, second?.Role);
+        Assert.NotNull(second);
+        var stored = await DeviceAsync(device.DeviceId);
+        Assert.Equal(DeviceTokens.Hash(first.DeviceToken), stored.TokenHash);
+        Assert.Equal(DeviceTokens.Hash(second.DeviceToken), stored.PendingTokenHash);
+        var retired = Assert.Single(await RetiredAsync(device.DeviceId));
+        Assert.Equal(DeviceTokens.Hash(device.Token), retired.TokenHash);
+        Assert.Equal(_time.GetUtcNow(), retired.RetiredAt);
     }
+
+    [Fact]
+    public async Task A_lost_response_is_harmless_the_current_token_still_works_hours_later()
+    {
+        // The app was killed after the server answered: the pending token never reached the device.
+        var device = await PairDeviceAsync();
+        var lost = await RotateAsync(device.Token);
+        _time.Advance(TimeSpan.FromHours(5));
+
+        var retried = await RotateAsync(device.Token);
+
+        Assert.NotNull(retried);
+        Assert.Null((await DeviceAsync(device.DeviceId)).RevokedAt);
+        Assert.Equal(DeviceTokens.Hash(lost!.DeviceToken), Assert.Single(await RetiredAsync(device.DeviceId)).TokenHash);
+        Assert.NotNull(await RotateAsync(retried.DeviceToken)); // the new pending token works
+    }
+
+    // ---- Theft detection
+
+    [Fact]
+    public async Task A_retired_token_coming_back_revokes_the_device_for_token_reuse()
+    {
+        var device = await PairDeviceAsync();
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken); // device.Token is now retired
+        _time.Advance(TimeSpan.FromDays(3));
+
+        Assert.Null(await RotateAsync(device.Token));
+
+        var stored = await DeviceAsync(device.DeviceId);
+        Assert.Equal(_time.GetUtcNow(), stored.RevokedAt);
+        Assert.Equal(RevocationReason.TokenReuse, stored.RevokedReason);
+        Assert.Null(await RotateAsync(pending.DeviceToken)); // locked out entirely
+    }
+
+    [Fact]
+    public async Task A_thief_using_the_current_token_is_caught_when_the_real_device_uses_its_pending_token()
+    {
+        var device = await PairDeviceAsync();
+        var real = await RotateAsync(device.Token);   // the real device holds a pending token
+        var thief = await RotateAsync(device.Token);  // a copy of the current token is used: the real pending token is retired
+        Assert.NotNull(thief);
+
+        Assert.Null(await RotateAsync(real!.DeviceToken));
+
+        Assert.Equal(RevocationReason.TokenReuse, (await DeviceAsync(device.DeviceId)).RevokedReason);
+        Assert.Null(await RotateAsync(thief.DeviceToken));
+    }
+
+    [Fact]
+    public async Task A_thief_who_moves_on_is_caught_when_the_real_device_comes_back()
+    {
+        var device = await PairDeviceAsync();
+        var thief1 = await RotateAsync(device.Token);
+        await RotateAsync(thief1!.DeviceToken);        // the thief promotes its token: device.Token is retired
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.Null(await RotateAsync(device.Token));  // the real device comes back
+
+        Assert.Equal(RevocationReason.TokenReuse, (await DeviceAsync(device.DeviceId)).RevokedReason);
+    }
+
+    [Fact]
+    public async Task A_token_retired_many_rotations_ago_still_revokes_the_device()
+    {
+        var device = await PairDeviceAsync();
+        var token = device.Token;
+        for (var i = 0; i < 4; i++)
+        {
+            var pending = await RotateAsync(token);
+            token = (await RotateAsync(pending!.DeviceToken))!.DeviceToken;
+        }
+
+        Assert.Null(await RotateAsync(device.Token));
+
+        Assert.NotNull((await DeviceAsync(device.DeviceId)).RevokedAt);
+    }
+
+    [Fact]
+    public async Task A_revocation_for_reuse_is_logged_without_the_token()
+    {
+        var device = await PairDeviceAsync();
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken);
+        var logger = new CapturingLogger();
+
+        await using (var db = postgres.CreateContext())
+        {
+            Assert.Null(await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct));
+        }
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains(device.DeviceId.ToString(), entry.Message, StringComparison.Ordinal);
+        Assert.Contains(device.MemberId.ToString(), entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(device.Token, entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_revocation_is_kept_even_if_the_caller_goes_away()
+    {
+        var device = await PairDeviceAsync();
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken);
+        using var caller = new CancellationTokenSource();
+        var options = new DbContextOptionsBuilder<BudgetDbContext>();
+        BudgetDatabase.Configure(options, postgres.ConnectionString);
+        options.AddInterceptors(new CancelAfterRevoking(caller));
+
+        await using (var db = new BudgetDbContext(options.Options))
+        {
+            Assert.Null(await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).RotateAsync(device.Token, caller.Token));
+        }
+
+        Assert.True(caller.IsCancellationRequested);
+        Assert.Equal(RevocationReason.TokenReuse, (await DeviceAsync(device.DeviceId)).RevokedReason);
+    }
+
+    // ---- Refusals that revoke nothing
 
     [Theory]
     [InlineData(null)]
@@ -64,152 +188,101 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         Assert.Null(await RotateAsync(DeviceTokens.Generate()));
 
     [Fact]
-    public async Task A_revoked_device_cannot_sign_in()
+    public async Task A_revoked_device_cannot_sign_in_and_its_reason_is_kept()
     {
         var device = await PairDeviceAsync();
-        await SetAsync(db => db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Start), Ct));
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken);
+        await RevokeByAdminAsync(device.DeviceId);
 
-        Assert.Null(await RotateAsync(device.Token));
+        Assert.Null(await RotateAsync(pending.DeviceToken)); // current token
+        Assert.Null(await RotateAsync(device.Token));        // retired token
+
+        Assert.Equal(RevocationReason.Admin, (await DeviceAsync(device.DeviceId)).RevokedReason);
     }
 
     [Fact]
-    public async Task A_deactivated_members_device_cannot_sign_in_and_is_not_revoked()
+    public async Task A_deactivated_members_tokens_are_rejected_without_revoking()
     {
         var device = await PairDeviceAsync();
-        await SetAsync(db => db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Start), Ct));
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken);
+        await using (var db = postgres.CreateContext())
+        {
+            await db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Start), Ct);
+        }
 
-        Assert.Null(await RotateAsync(device.Token));
-        Assert.Null(await RevokedAtAsync(device.DeviceId));
+        Assert.Null(await RotateAsync(pending.DeviceToken)); // current token
+        Assert.Null(await RotateAsync(device.Token));        // retired token
+
+        Assert.Null((await DeviceAsync(device.DeviceId)).RevokedAt);
+    }
+
+    // ---- Concurrency: the device row lock (set up deterministically)
+
+    [Fact]
+    public async Task A_sign_in_waiting_on_the_device_sees_a_revocation_made_meanwhile()
+    {
+        var device = await PairDeviceAsync();
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT id FROM devices WHERE id = {device.DeviceId} FOR UPDATE", Ct);
+
+        var signIn = RotateAsync(device.Token);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "FOR UPDATE OF d", Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE devices SET revoked_at = now(), revoked_reason = 'admin' WHERE id = {device.DeviceId}", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Null(await signIn);
+        Assert.Null((await DeviceAsync(device.DeviceId)).PendingTokenHash);
+        Assert.Empty(await RetiredAsync(device.DeviceId));
     }
 
     [Fact]
-    public async Task A_replaced_token_after_its_grace_period_revokes_the_device()
+    public async Task A_sign_in_waiting_on_the_device_retires_a_pending_token_issued_meanwhile()
     {
         var device = await PairDeviceAsync();
-        var rotated = await RotateAsync(device.Token);
-        _time.Advance(DeviceSessions.ReuseGracePeriod);
+        byte[] issuedMeanwhile = [7, 7, 7, 7];
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT id FROM devices WHERE id = {device.DeviceId} FOR UPDATE", Ct);
 
-        Assert.Null(await RotateAsync(device.Token));
+        var signIn = RotateAsync(device.Token);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "FOR UPDATE OF d", Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE devices SET pending_token_hash = {issuedMeanwhile} WHERE id = {device.DeviceId}", Ct);
+        await otherTransaction.CommitAsync(Ct);
 
-        Assert.Equal(_time.GetUtcNow(), await RevokedAtAsync(device.DeviceId));
-        Assert.Null(await RotateAsync(rotated!.DeviceToken)); // the device is locked out entirely
+        var session = await signIn;
+        Assert.NotNull(session);
+        Assert.Equal(issuedMeanwhile, Assert.Single(await RetiredAsync(device.DeviceId)).TokenHash);
+        Assert.Equal(DeviceTokens.Hash(session.DeviceToken), (await DeviceAsync(device.DeviceId)).PendingTokenHash);
     }
 
-    [Fact]
-    public async Task A_token_replaced_several_rotations_ago_still_revokes_the_device()
-    {
-        // A copied token used twice in a row: the real device's token is now two rotations old.
-        var device = await PairDeviceAsync();
-        var copy1 = await RotateAsync(device.Token);
-        _time.Advance(TimeSpan.FromSeconds(1));
-        await RotateAsync(copy1!.DeviceToken);
-        _time.Advance(TimeSpan.FromMinutes(10));
-
-        Assert.Null(await RotateAsync(device.Token));
-
-        Assert.NotNull(await RevokedAtAsync(device.DeviceId));
-    }
-
-    [Fact]
-    public async Task A_retry_within_the_grace_period_gets_a_fresh_token()
-    {
-        var device = await PairDeviceAsync();
-        await RotateAsync(device.Token); // the client never receives this response
-        _time.Advance(JustInside);
-
-        var retried = await RotateAsync(device.Token);
-
-        Assert.NotNull(retried);
-        Assert.Equal(device.DeviceId, retried.DeviceId);
-        Assert.Null(await RevokedAtAsync(device.DeviceId));
-        Assert.NotNull(await RotateAsync(retried.DeviceToken));
-    }
-
-    [Fact]
-    public async Task The_grace_period_is_counted_from_the_replacement_and_never_extended()
-    {
-        var device = await PairDeviceAsync();
-        await RotateAsync(device.Token);
-        _time.Advance(JustInside);
-        Assert.NotNull(await RotateAsync(device.Token)); // first retry: inside the window
-
-        _time.Advance(TimeSpan.FromSeconds(2));           // 61 s after the token was replaced
-        Assert.Null(await RotateAsync(device.Token));     // same old token again: revoked
-
-        Assert.NotNull(await RevokedAtAsync(device.DeviceId));
-    }
-
-    [Fact]
-    public async Task The_token_superseded_by_a_retry_also_revokes_the_device_if_it_comes_back_later()
-    {
-        // The token the client never received is remembered too: if it ever shows up after its window, it was copied.
-        var device = await PairDeviceAsync();
-        var lostInTransit = await RotateAsync(device.Token);
-        _time.Advance(JustInside);
-        await RotateAsync(device.Token);
-        _time.Advance(DeviceSessions.ReuseGracePeriod);
-
-        Assert.Null(await RotateAsync(lostInTransit!.DeviceToken));
-
-        Assert.NotNull(await RevokedAtAsync(device.DeviceId));
-    }
-
-    [Fact]
-    public async Task Two_sign_ins_with_the_same_token_both_succeed_but_only_the_later_token_lives()
-    {
-        // Why clients must sign in one at a time: the earlier response's token is already replaced, and using
-        // it after its window revokes the device.
-        var device = await PairDeviceAsync();
-        var first = await RotateAsync(device.Token);
-        var second = await RotateAsync(device.Token);
-        Assert.NotNull(first);
-        Assert.NotNull(second);
-        _time.Advance(DeviceSessions.ReuseGracePeriod);
-
-        Assert.Null(await RotateAsync(first.DeviceToken));
-
-        Assert.NotNull(await RevokedAtAsync(device.DeviceId));
-    }
-
-    [Fact]
-    public async Task A_deactivated_members_replaced_token_is_rejected_without_revoking()
-    {
-        var device = await PairDeviceAsync();
-        await RotateAsync(device.Token);
-        await SetAsync(db => db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Start), Ct));
-        _time.Advance(TimeSpan.FromMinutes(10));
-
-        Assert.Null(await RotateAsync(device.Token));
-        Assert.Null(await RevokedAtAsync(device.DeviceId));
-    }
-
-    [Fact]
-    public async Task A_revoked_devices_replaced_token_is_rejected()
-    {
-        var device = await PairDeviceAsync();
-        await RotateAsync(device.Token);
-        await SetAsync(db => db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Start), Ct));
-
-        Assert.Null(await RotateAsync(device.Token));
-        Assert.Equal(Start, await RevokedAtAsync(device.DeviceId)); // unchanged
-    }
+    // ---- Helpers
 
     private async Task<DeviceSession?> RotateAsync(string? token)
     {
         await using var db = postgres.CreateContext();
-        return await new DeviceSessions(db, _time).RotateAsync(token, Ct);
+        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).RotateAsync(token, Ct);
     }
 
-    private async Task<DateTimeOffset?> RevokedAtAsync(Guid deviceId)
+    private async Task<Device> DeviceAsync(Guid deviceId)
     {
         await using var db = postgres.CreateContext();
-        return (await db.Devices.SingleAsync(d => d.Id == deviceId, Ct)).RevokedAt;
+        return await db.Devices.AsNoTracking().SingleAsync(d => d.Id == deviceId, Ct);
     }
 
-    private async Task SetAsync(Func<BudgetDbContext, Task<int>> change)
+    private async Task<List<RetiredDeviceToken>> RetiredAsync(Guid deviceId)
     {
         await using var db = postgres.CreateContext();
-        await change(db);
+        return await db.RetiredDeviceTokens.AsNoTracking().Where(t => t.DeviceId == deviceId).ToListAsync(Ct);
+    }
+
+    private async Task RevokeByAdminAsync(Guid deviceId)
+    {
+        await using var db = postgres.CreateContext();
+        await db.Devices.Where(d => d.Id == deviceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Start).SetProperty(d => d.RevokedReason, RevocationReason.Admin), Ct);
     }
 
     private async Task<(Guid DeviceId, Guid MemberId, string Token)> PairDeviceAsync(MemberRole role = MemberRole.Member)
@@ -222,5 +295,32 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var issued = await pairing.IssueAsync(member.Id, createdBy: null, Ct);
         var paired = await pairing.RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
         return (paired!.DeviceId, member.Id, paired.DeviceToken);
+    }
+
+    private sealed class CapturingLogger : ILogger<DeviceSessions>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    /// <summary>Simulates the client disconnecting right after the revocation statement ran.</summary>
+    private sealed class CancelAfterRevoking(CancellationTokenSource caller) : DbCommandInterceptor
+    {
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("revoked_reason = 'token_reuse'", StringComparison.Ordinal))
+            {
+                caller.Cancel();
+            }
+
+            return base.NonQueryExecutedAsync(command, eventData, result, cancellationToken);
+        }
     }
 }

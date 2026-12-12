@@ -3,6 +3,7 @@ using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace BudgetManager.Infrastructure;
 
@@ -29,6 +30,7 @@ public static class ServiceRegistration
 
         var hasher = new PairingCodeHasher(ReadKey(configuration, PairingCodeKeySetting));
 
+        services.AddLogging();
         services.AddBudgetDatabase(connectionString);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(hasher);

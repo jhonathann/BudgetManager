@@ -56,7 +56,10 @@ erDiagram
         text name
         text platform "android | web"
         bytea token_hash
+        bytea pending_token_hash
         timestamptz last_seen_at
+        timestamptz revoked_at
+        text revoked_reason "token_reuse | admin"
         timestamptz revoked_at
     }
     device_retired_tokens {
@@ -162,10 +165,12 @@ erDiagram
 | `name` | text | e.g. "Phone", "Office PC". Shown on the Devices page |
 | `platform` | text | `android` or `web` |
 | `token_hash` | bytea | SHA-256 of the current device token, unique. The token itself is never stored |
+| `pending_token_hash` | bytea null | SHA-256 of the token issued by the last sign-in and not used yet, unique. Its first use makes it current |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
 | `last_seen_at` | timestamptz null | |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
+| `revoked_reason` | text null | `token_reuse` (a retired token came back) or `admin`. Set exactly when `revoked_at` is (check constraint) |
 
 **`device_retired_tokens`**: every token a device has used and had replaced (token families, D15).
 
@@ -173,10 +178,10 @@ erDiagram
 | --- | --- | --- |
 | `token_hash` | bytea | PK. SHA-256 of the replaced token |
 | `device_id` | uuid | FK → devices (indexed) |
-| `retired_at` | timestamptz | When it was replaced; starts its 60-second grace period |
+| `retired_at` | timestamptz | When it was replaced |
 
-Reuse detection: a retired token presented after its grace period means it was copied, so its device is
-revoked automatically.
+Reuse detection: a retired token presented again means it was copied, so its device is revoked automatically
+(`revoked_reason = token_reuse`). See D15 for the pending-token flow.
 
 **`pairing_codes`**: one-time codes to pair a new device.
 

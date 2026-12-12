@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BudgetManager.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(BudgetDbContext))]
-    [Migration("20261212055403_DeviceTokenFamilies")]
-    partial class DeviceTokenFamilies
+    [Migration("20261212060502_DevicePendingTokensAndRetiredTokens")]
+    partial class DevicePendingTokensAndRetiredTokens
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -306,6 +306,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<byte[]>("PendingTokenHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("pending_token_hash");
+
                     b.Property<string>("Platform")
                         .IsRequired()
                         .HasColumnType("text")
@@ -314,6 +318,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedReason")
+                        .HasColumnType("text")
+                        .HasColumnName("revoked_reason");
 
                     b.Property<byte[]>("TokenHash")
                         .IsRequired()
@@ -330,6 +338,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     b.HasIndex("MemberId")
                         .HasDatabaseName("ix_devices_member_id");
 
+                    b.HasIndex("PendingTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_devices_pending_token_hash");
+
                     b.HasIndex("TokenHash")
                         .IsUnique()
                         .HasDatabaseName("ix_devices_token_hash");
@@ -337,6 +349,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     b.ToTable("devices", null, t =>
                         {
                             t.HasCheckConstraint("ck_devices_platform", "platform IN ('android', 'web')");
+
+                            t.HasCheckConstraint("ck_devices_revoked_reason", "revoked_reason IN ('token_reuse', 'admin')");
+
+                            t.HasCheckConstraint("ck_devices_revoked_reason_set", "(revoked_at IS NULL) = (revoked_reason IS NULL)");
                         });
                 });
 

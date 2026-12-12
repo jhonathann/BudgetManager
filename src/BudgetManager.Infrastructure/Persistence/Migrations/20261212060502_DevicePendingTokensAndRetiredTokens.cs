@@ -6,13 +6,15 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BudgetManager.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
-    public partial class DeviceTokenFamilies : Migration
+    public partial class DevicePendingTokensAndRetiredTokens : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Order matters: create the new table and copy the remembered previous tokens into it before the
-            // old column is dropped, so no device loses its reuse detection.
+            // Hand-written. EF proposed renaming previous_token_hash to pending_token_hash, which would make every
+            // device's old token valid again. Old tokens must become retired, never pending.
+
+            // 1. Retired tokens: every replaced token, so any of them coming back revokes its device.
             migrationBuilder.CreateTable(
                 name: "device_retired_tokens",
                 columns: table => new
@@ -37,6 +39,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                 table: "device_retired_tokens",
                 column: "device_id");
 
+            // 2. The old design's previous tokens are retired tokens.
             migrationBuilder.Sql("""
                 INSERT INTO device_retired_tokens (token_hash, device_id, retired_at)
                 SELECT previous_token_hash, id, token_rotated_at FROM devices WHERE previous_token_hash IS NOT NULL;
@@ -49,12 +52,65 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "previous_token_hash",
                 table: "devices");
+
+            // 3. Pending tokens start empty: each device's next sign-in issues one.
+            migrationBuilder.AddColumn<byte[]>(
+                name: "pending_token_hash",
+                table: "devices",
+                type: "bytea",
+                nullable: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_devices_pending_token_hash",
+                table: "devices",
+                column: "pending_token_hash",
+                unique: true);
+
+            // 4. Why a device was revoked. Devices revoked before this existed were revoked by hand.
+            migrationBuilder.AddColumn<string>(
+                name: "revoked_reason",
+                table: "devices",
+                type: "text",
+                nullable: true);
+
+            migrationBuilder.Sql("UPDATE devices SET revoked_reason = 'admin' WHERE revoked_at IS NOT NULL;");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_devices_revoked_reason",
+                table: "devices",
+                sql: "revoked_reason IN ('token_reuse', 'admin')");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_devices_revoked_reason_set",
+                table: "devices",
+                sql: "(revoked_at IS NULL) = (revoked_reason IS NULL)");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Rolling back keeps only each device's most recently retired token (all the old design could hold).
+            // Back to one remembered token per device: the most recently retired one. Pending tokens are dropped;
+            // affected devices keep working with their current token.
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_devices_revoked_reason_set",
+                table: "devices");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_devices_revoked_reason",
+                table: "devices");
+
+            migrationBuilder.DropColumn(
+                name: "revoked_reason",
+                table: "devices");
+
+            migrationBuilder.DropIndex(
+                name: "ix_devices_pending_token_hash",
+                table: "devices");
+
+            migrationBuilder.DropColumn(
+                name: "pending_token_hash",
+                table: "devices");
+
             migrationBuilder.AddColumn<byte[]>(
                 name: "previous_token_hash",
                 table: "devices",

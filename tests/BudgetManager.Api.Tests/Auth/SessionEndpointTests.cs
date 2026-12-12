@@ -130,7 +130,7 @@ public class SessionEndpointTests(PostgresFixture postgres)
 
         await using (var db = postgres.CreateContext())
         {
-            await db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(set => set.SetProperty(d => d.RevokedAt, DateTimeOffset.UtcNow), Ct);
+            await db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(set => set.SetProperty(d => d.RevokedAt, DateTimeOffset.UtcNow).SetProperty(d => d.RevokedReason, RevocationReason.Admin), Ct);
         }
 
         using var after = await GetMeAsync(client, token);

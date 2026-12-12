@@ -16,6 +16,12 @@ public class Device
     /// <summary>SHA-256 of the current device token. The token itself is never stored.</summary>
     public required byte[] TokenHash { get; set; }
 
+    /// <summary>
+    /// SHA-256 of the token issued by the last sign-in but not used yet (D15, pending tokens). Until it is used,
+    /// the current token keeps working, so a lost sign-in response never locks the device out.
+    /// </summary>
+    public byte[]? PendingTokenHash { get; set; }
+
     public required DateTimeOffset TokenRotatedAt { get; set; }
 
     public DateTimeOffset? LastSeenAt { get; set; }
@@ -23,6 +29,18 @@ public class Device
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>Why the device was revoked; set exactly when <see cref="RevokedAt"/> is.</summary>
+    public RevocationReason? RevokedReason { get; set; }
+}
+
+public enum RevocationReason
+{
+    /// <summary>A replaced device token was presented again: it had been copied (D15).</summary>
+    TokenReuse,
+
+    /// <summary>An admin revoked the device.</summary>
+    Admin,
 }
 
 public enum DevicePlatform
