@@ -1,0 +1,65 @@
+name: Mutation testing
+
+# Stryker.NET plants small bugs ("mutants") in the Domain code and checks that a test fails for
+# each one (D21). Coverage says the code ran; this says the tests would notice it being wrong.
+#   - Pull requests that touch Domain: only the changed code is mutated. Report only, never blocks.
+#   - Weekly on main, and on demand: all Domain code, failing below the break threshold in
+#     tests/BudgetManager.Domain.Tests/stryker-config.json.
+on:
+  pull_request:
+    paths:
+      - "src/BudgetManager.Domain/**"
+      - "tests/BudgetManager.Domain.Tests/**"
+  schedule:
+    - cron: "0 11 * * 1" # Mondays 11:00 UTC (06:00 in Bogotá)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: mutation-testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/BudgetManager.Domain.Tests
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # --since compares the PR with main
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Mutate changed Domain code (pull request)
+        if: github.event_name == 'pull_request'
+        run: dotnet stryker --since:origin/main --break-at 0 --output StrykerOutput
+
+      - name: Mutate all Domain code (weekly or on demand)
+        if: github.event_name != 'pull_request'
+        run: dotnet stryker --output StrykerOutput
+
+      - name: Mutation summary
+        if: always()
+        run: |
+          report=StrykerOutput/reports/mutation-report.md
+          if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: tests/BudgetManager.Domain.Tests/StrykerOutput/reports
+          retention-days: 30

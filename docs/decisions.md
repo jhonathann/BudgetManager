@@ -182,13 +182,29 @@ Budget transfers between categories are planned for after the MVP.
   the reverse proxy doesn't expose it.
 - Every timestamp is saved as UTC (a converter handles other offsets).
 
+## D21 — Mutation testing · Decided (2026-12-11)
+
+- **Stryker.NET** mutates the Domain project, where the business rules live. Infrastructure is covered by
+  the database tests, and mutating EF configuration adds little.
+- Runs on PRs that change Domain code (changed code only, report only), weekly on `main` and on demand
+  (all Domain code, failing below the break threshold in `stryker-config.json`).
+- Surviving mutants are handled like review findings: the user decides which get a test.
+- First baseline: 64.71% (11 of 17 mutants killed in `CarryOver`), despite 100% line and branch coverage.
+
+## D22 — Planning and review rules · Decided (2026-12-11)
+
+- Work is tracked as **GitHub issues**, grouped in one **milestone per roadmap phase**. PRs close their issue.
+- **Small PRs:** one reviewable slice each.
+- **Docs-only PRs** skip the review agents. **Dependabot** patch and minor updates merge once CI is green;
+  majors get a closer look first.
+
 ---
 
 ## Open
 
-- **O1 — Hosting provider.** Candidates: Oracle Cloud Always Free (generous but reclamation and
+- **O1 — Hosting provider** (#12). Candidates: Oracle Cloud Always Free (generous but reclamation and
   account-ban reports), Google Cloud e2-micro (free, 1 GB RAM, tight), Hetzner (~€5.50–6/month,
   reliable, recent availability issues), home server later. See architecture.md.
-- **O2 — Domain.** Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
+- **O2 — Domain** (#13). Own domain (~10 USD/year, recommended: makes host moves invisible to clients)
   vs. free subdomain (DuckDNS, mixed reliability reports).
-- **O8 — History import.** Which years of spreadsheet data to import.
+- **O8 — History import** (#27). Which years of spreadsheet data to import.

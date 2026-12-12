@@ -4,7 +4,9 @@
 
 ## Why
 
-<!-- Link the decision (docs/decisions.md) or issue this implements. -->
+<!-- Link the decision (docs/decisions.md) this implements. -->
+
+Closes #
 
 ## Review
 
