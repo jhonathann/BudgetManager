@@ -182,8 +182,7 @@ Test fixtures use made-up amounts and merchants.
     before it's public, like pairing).
   - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
     designed with the web app shell (#19).
-  - Later hardening (#14 part 3): a device that never signs in again stays paired; an automatic expiry for
-    devices unused for a long time would close that.
+  - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
   `GET /members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
@@ -197,7 +196,13 @@ Test fixtures use made-up amounts and merchants.
   code that paired it (`pairing_code_id`), so the Devices view shows "paired by"; every admin action is logged
   with the admin, their device and the target (never a code). Pairing takes a shared lock on the member, so a
   pairing and a deactivation running together can't leave an active device on a deactivated member.
-  The screens come with the web app shell (#19); idle-device expiry is part 3b.
+  The screens come with the web app shell (#19).
+- **Implemented (#14, part 3b): idle devices expire.** A device unused for more than **90 days** is revoked
+  (`revoked_reason = idle`), so a lost phone nobody revoked doesn't stay paired forever. "Used" means its last
+  sign-in (`last_seen_at`, or when it was paired if it never signed in); a phone in use signs in at least every
+  time its 15-minute access token runs out. The API sweeps every hour (first an hour after startup), and sign-in
+  applies the same rule in between, so an idle token never works. Pairing again takes a new code from an admin.
+  A failed sweep is logged and retried the next hour.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
