@@ -1,5 +1,7 @@
 # BudgetManager
 
+[![CI](https://github.com/jhonathann/BudgetManager/actions/workflows/ci.yml/badge.svg)](https://github.com/jhonathann/BudgetManager/actions/workflows/ci.yml)
+
 A family budgeting app: shared monthly budget, a Category → Concept → Rubro tree, quick expense
 logging, and automatic expense capture from Android bank notifications.
 
@@ -11,6 +13,15 @@ logging, and automatic expense capture from Android bank notifications.
 - **Backend:** ASP.NET Core API, EF Core, PostgreSQL, in Docker Compose
 - **Web / Windows:** Blazor WebAssembly PWA
 - **Android:** .NET MAUI Blazor Hybrid (UI shared with the web, plus a notification listener)
+
+## Getting started
+
+```sh
+dotnet build
+dotnet test
+```
+
+See [docs/development.md](docs/development.md) for the workflow.
 
 ## Docs
 

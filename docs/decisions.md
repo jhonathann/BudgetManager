@@ -132,6 +132,14 @@ Test fixtures use made-up amounts and merchants.
   notification and approves after checking the code matches on both screens.
 - Google sign-in or passkeys can be added later as other ways to pair.
 
+## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
+
+- Target **.NET 10** (LTS, supported until November 2028), not .NET 11 (released November 2026, short-term support).
+  Dependabot ignores major-version bumps of .NET packages. Upgrading .NET is a deliberate decision.
+- Tests: **xUnit v3** on **Microsoft.Testing.Platform** (`dotnet test` opts in via `global.json`),
+  with TRX reports and code coverage from the Microsoft.Testing extensions.
+- Every warning fails the build (`TreatWarningsAsErrors`), with the recommended .NET analyzers on.
+
 ---
 
 ## Open

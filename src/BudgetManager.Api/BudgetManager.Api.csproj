@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\BudgetManager.Domain\BudgetManager.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

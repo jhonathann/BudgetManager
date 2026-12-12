@@ -10,12 +10,13 @@ data into useful dashboards and, later, insights.
 | [decisions.md](decisions.md) | Decision log: what was decided, why, and what is still open |
 | [architecture.md](architecture.md) | Target stack, components, hosting and security |
 | [current-system.md](current-system.md) | How the spreadsheet being replaced works, and how each part maps to the app |
+| [development.md](development.md) | How to build, test and ship a change: commands, layout, GitHub Flow, CI |
 
 ## Status (2026-12-11)
 
-- The code in this repo (MAUI Blazor Hybrid + Azure Cosmos DB) is a **prototype**. It will be
-  rebuilt on the target stack; its domain ideas (category tree, soft deletes, carry-over) carry over.
-- Planning phase: stack decided, hosting and data model still being refined.
+- Phase 0 (foundations) in progress: solution skeleton, tests and CI are in place.
+- The earlier MAUI + Cosmos DB prototype is preserved at tag `v0-prototype`. Its domain ideas
+  (category tree, soft deletes, carry-over) carry over into the rebuild.
 
 ## Conventions
 

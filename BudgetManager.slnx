@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BudgetManager.Api/BudgetManager.Api.csproj" />
+    <Project Path="src/BudgetManager.Domain/BudgetManager.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BudgetManager.Api.Tests/BudgetManager.Api.Tests.csproj" />
+    <Project Path="tests/BudgetManager.Domain.Tests/BudgetManager.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
