@@ -77,6 +77,10 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         return [.. members.Select(m => new MemberOverview(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Overview(d, issuers))]))];
     }
 
+    /// <summary>A member by id. Callers pass an id from a validated access token, so it exists.</summary>
+    public Task<Member> GetMemberAsync(Guid memberId, CancellationToken cancellationToken) =>
+        db.Members.AsNoTracking().SingleAsync(m => m.Id == memberId, cancellationToken);
+
     /// <summary>One member's own devices.</summary>
     public async Task<IReadOnlyList<DeviceOverview>> ListDevicesAsync(Guid memberId, CancellationToken cancellationToken)
     {

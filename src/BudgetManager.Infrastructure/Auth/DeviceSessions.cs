@@ -94,6 +94,15 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         return new DeviceSession(device.DeviceId, device.MemberId, EnumColumns.Parse<MemberRole>(device.Role), next);
     }
 
+    /// <summary>
+    /// Whether a device may still be used: not revoked, and its member not deactivated. Checked on every
+    /// request, so revocation and deactivation take effect immediately (D15).
+    /// </summary>
+    public Task<bool> IsActiveAsync(Guid deviceId, CancellationToken cancellationToken) =>
+        db.Devices.AnyAsync(
+            d => d.Id == deviceId && d.RevokedAt == null && db.Members.Any(m => m.Id == d.MemberId && m.DeactivatedAt == null),
+            cancellationToken);
+
     private async Task<DeviceSession?> HandleUnknownOrRetiredAsync(
         byte[] presented, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
     {

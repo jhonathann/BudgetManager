@@ -1,6 +1,6 @@
-using BudgetManager.Api;
 using BudgetManager.Api.Auth;
 using BudgetManager.Infrastructure;
+using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);

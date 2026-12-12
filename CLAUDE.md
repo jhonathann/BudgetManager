@@ -9,6 +9,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
   made up. Spreadsheets, `.csv` files and `docs/private/` are gitignored and must stay that way.
 - **.NET 10 (LTS).** Don't move to a newer major .NET version without a recorded decision.
 - **Money** is `decimal` / `numeric(14,2)`. Derived values are calculated, never stored.
+- **Code structure (D25):** layers × features, thin endpoints, contracts never carry entities, no
+  abstraction without a second use. The architecture tests enforce the mechanical part.
 - **Docs follow decisions.** When a decision changes, update `docs/decisions.md` (and the affected doc)
   in the same pull request.
 
@@ -22,8 +24,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    and coverage must stay at 100% (D19). If Domain code changed, also run mutation testing
    (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
    (step 3); don't add tests for them before the user decides.
-3. **Review before the PR.** Run the `code-reviewer` and `security-performance-reviewer` agents in
-   parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
+3. **Review before the PR.** Run the `code-reviewer`, `security-performance-reviewer` and `design-reviewer`
+   agents in parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
    location, scenario, recommendation) and wait for their decision before changing anything. Findings
    left unfixed go in the PR with the reason. Surviving mutants are findings too.
    - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).

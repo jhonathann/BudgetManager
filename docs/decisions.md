@@ -300,6 +300,31 @@ Budget transfers between categories are planned for after the MVP.
 - If a renewal payment fails, the app becomes unreachable by name (the data is unaffected) until the
   domain is renewed, typically with about a month of grace plus a redemption period.
 
+## D25 — Code structure: layers × features · Decided (2026-12-12)
+
+- **Three layers, dependencies point inward:** `Domain` (entities and rules, base library only) ←
+  `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin` (HTTP and the
+  server tool). Each project only knows the ones to its left.
+- **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
+  `Infrastructure/Categories`, `Api/Categories`. Like a Django app, a feature keeps its models, queries and
+  endpoints together; unlike one, the three parts sit in their layer's project. The member feature is the
+  one naming exception: `Domain/Members`, with its use cases in `Infrastructure/Auth` and `Api/Auth`.
+  Shared plumbing has its own folder (`Infrastructure/Persistence`).
+- **Thin endpoints:** an endpoint parses the request, calls one Infrastructure service, and maps the
+  result. The API never uses EF Core directly, so every query is tested against real Postgres.
+- **HTTP contracts are records named `*Request` / `*Response`,** built from simple values (strings, ids,
+  numbers, dates) and other contracts. Never an entity, which would allow over-posting (D15). Enums travel
+  as snake_case strings.
+- **No abstraction without a second use.** No interfaces with one implementation: tests use the real
+  thing (Postgres in a container, `FakeTimeProvider`). SOLID is a goal for the reviewers, not a checklist:
+  one job per class, rules in one place, no speculative layers.
+- **Enforced:** architecture tests (`tests/BudgetManager.Api.Tests/ArchitectureTests.cs`) check the
+  mechanical rules on the compiled code: a pure Domain, inward-only references, no EF Core in the API,
+  feature folders, and contracts without entities. If rules ever need type-by-type checks across features,
+  add ArchUnitNET then. A third review agent, `design-reviewer`, checks what tests can't see
+  (responsibilities, duplication, naming, consistency, needless abstraction), with findings decided by the
+  user like the other two (D22).
+
 ---
 
 ## Open

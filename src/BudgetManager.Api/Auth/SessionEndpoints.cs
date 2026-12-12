@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace BudgetManager.Api.Auth;
 
@@ -46,12 +45,12 @@ public static class SessionEndpoints
         return Results.Ok(new TokenResponse(accessToken, expiresAt, session.DeviceToken));
     }
 
-    private static async Task<IResult> MeAsync(ClaimsPrincipal user, BudgetDbContext db, CancellationToken cancellationToken)
+    private static async Task<IResult> MeAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
     {
         // The token was validated, and its device and member checked, before this runs.
         var memberId = Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);
         var deviceId = Guid.Parse(user.FindFirst(AccessTokens.DeviceIdClaim)!.Value);
-        var member = await db.Members.AsNoTracking().SingleAsync(m => m.Id == memberId, cancellationToken);
+        var member = await members.GetMemberAsync(memberId, cancellationToken);
         return Results.Ok(new MeResponse(member.Id, member.DisplayName, EnumColumns.ToSnakeCase(member.Role.ToString()), deviceId));
     }
 }
