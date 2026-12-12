@@ -422,7 +422,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CodeHash")
                         .IsUnique()
-                        .HasDatabaseName("ix_pairing_codes_code_hash");
+                        .HasDatabaseName("ix_pairing_codes_code_hash")
+                        .HasFilter("used_at IS NULL");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_pairing_codes_created_by");

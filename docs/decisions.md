@@ -132,6 +132,16 @@ Test fixtures use made-up amounts and merchants.
 - **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
   notification and approves after checking the code matches on both screens.
 - Google sign-in or passkeys can be added later as other ways to pair.
+- **Implemented so far (#14, part 1):**
+  - Pairing codes: 8 characters (Crockford base32, shown as `K7QM-2XPF`, 40 bits), valid 10 minutes, single
+    use. Typed codes are forgiving: any case, optional hyphen, O read as 0, I and L as 1.
+  - Codes are stored as **HMAC-SHA256** with a server key (`Auth:PairingCodeKey`, at least 32 bytes, from the
+    environment in production). The hash is unique among unused codes only.
+  - A code is claimed with one `UPDATE … RETURNING` statement, so it works exactly once even under concurrent
+    redeems. Unknown, used, expired and deactivated-member codes all get the same answer.
+  - `POST /pairing/redeem` is anonymous by design and rate-limited to 5 attempts per minute per client address
+    (needs forwarded headers behind Caddy, #15). The device token is returned once, with `Cache-Control: no-store`.
+  - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

@@ -1,0 +1,243 @@
+using BudgetManager.Domain.Members;
+using BudgetManager.Infrastructure.Auth;
+using BudgetManager.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+using Npgsql;
+
+namespace BudgetManager.Infrastructure.Tests.Auth;
+
+/// <summary>
+/// Pairing runs its own transactions, so these tests commit to the shared test database and keep
+/// themselves apart with unique members.
+/// </summary>
+public class PairingServiceTests(PostgresFixture postgres)
+{
+    private static readonly DateTimeOffset Start = new(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly FakeTimeProvider _time = new(Start);
+
+    [Fact]
+    public async Task An_issued_code_is_stored_only_as_an_hmac()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+
+        Assert.Matches("^[0-9A-Z]{4}-[0-9A-Z]{4}$", issued.Code);
+        Assert.Equal(Start + PairingCodes.Lifetime, issued.ExpiresAt);
+        var stored = await db.PairingCodes.SingleAsync(p => p.MemberId == member.Id, Ct);
+        Assert.Equal(TestSettings.Hasher.Hash(PairingCodes.Normalize(issued.Code)!), stored.CodeHash);
+        Assert.Null(stored.UsedAt);
+        Assert.Null(stored.CreatedBy);
+    }
+
+    [Fact]
+    public async Task Redeeming_pairs_a_device_and_uses_up_the_code()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        _time.Advance(TimeSpan.FromMinutes(3));
+
+        var paired = await Service(db).RedeemAsync(issued.Code, "  Phone  ", DevicePlatform.Android, Ct);
+
+        Assert.NotNull(paired);
+        Assert.Equal(member.Id, paired.MemberId);
+        db.ChangeTracker.Clear();
+        var device = await db.Devices.SingleAsync(d => d.Id == paired.DeviceId, Ct);
+        Assert.Equal("Phone", device.Name);
+        Assert.Equal(DevicePlatform.Android, device.Platform);
+        Assert.Equal(DeviceTokens.Hash(paired.DeviceToken), device.TokenHash);
+        Assert.Equal(_time.GetUtcNow(), device.TokenRotatedAt);
+        Assert.Equal(_time.GetUtcNow(), (await db.PairingCodes.SingleAsync(p => p.MemberId == member.Id, Ct)).UsedAt);
+    }
+
+    [Theory]
+    [InlineData(true, false)]  // lowercase
+    [InlineData(false, true)]  // without the hyphen
+    public async Task Codes_are_accepted_the_way_people_type_them(bool lowercase, bool withoutHyphen)
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var code = (await Service(db).IssueAsync(member.Id, createdBy: null, Ct)).Code;
+        code = lowercase ? code.ToLowerInvariant() : code;
+        code = withoutHyphen ? code.Replace("-", "", StringComparison.Ordinal) : code;
+
+        Assert.NotNull(await Service(db).RedeemAsync(code, "Phone", DevicePlatform.Web, Ct));
+    }
+
+    [Fact]
+    public async Task A_code_works_only_once()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
+
+        Assert.Null(await Service(db).RedeemAsync(issued.Code, "Laptop", DevicePlatform.Web, Ct));
+    }
+
+    [Fact]
+    public async Task A_code_still_works_just_before_it_expires()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        _time.Advance(PairingCodes.Lifetime - TimeSpan.FromSeconds(1));
+
+        Assert.NotNull(await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct));
+    }
+
+    [Fact]
+    public async Task A_code_is_rejected_once_it_expires()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        _time.Advance(PairingCodes.Lifetime);
+
+        Assert.Null(await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct));
+    }
+
+    [Fact]
+    public async Task A_deactivated_members_code_is_rejected()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, createdBy: null, Ct);
+        member.DeactivatedAt = Start;
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Null(await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("ZZZZ-ZZZZ")] // well-formed, never issued
+    [InlineData("not a code")]
+    public async Task Unknown_or_malformed_codes_are_rejected(string? code)
+    {
+        await using var db = postgres.CreateContext();
+
+        Assert.Null(await Service(db).RedeemAsync(code, "Phone", DevicePlatform.Android, Ct));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task A_device_name_is_required(string deviceName)
+    {
+        await using var db = postgres.CreateContext();
+
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => Service(db).RedeemAsync("K7QM-2XPF", deviceName, DevicePlatform.Android, Ct));
+    }
+
+    [Fact]
+    public async Task Two_devices_redeeming_the_same_code_at_once_pair_only_one()
+    {
+        string code;
+        Guid memberId;
+        await using (var db = postgres.CreateContext())
+        {
+            var member = await AddMemberAsync(db);
+            memberId = member.Id;
+            code = (await Service(db).IssueAsync(member.Id, createdBy: null, Ct)).Code;
+        }
+
+        await using var first = postgres.CreateContext();
+        await using var second = postgres.CreateContext();
+        var results = await Task.WhenAll(
+            Service(first).RedeemAsync(code, "Phone", DevicePlatform.Android, Ct),
+            Service(second).RedeemAsync(code, "Laptop", DevicePlatform.Web, Ct));
+
+        Assert.Single(results, r => r is not null);
+        await using var check = postgres.CreateContext();
+        Assert.Equal(1, await check.Devices.CountAsync(d => d.MemberId == memberId, Ct));
+    }
+
+    [Fact]
+    public async Task A_new_code_is_drawn_if_it_collides_with_an_unused_one()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var taken = UniqueCode();
+        await Service(db, () => taken).IssueAsync(member.Id, createdBy: null, Ct);
+        var fresh = UniqueCode();
+        var draws = new Queue<string>([taken, fresh]);
+
+        var issued = await Service(db, draws.Dequeue).IssueAsync(member.Id, createdBy: null, Ct);
+
+        Assert.Equal(PairingCodes.Format(fresh), issued.Code);
+    }
+
+    [Fact]
+    public async Task Issuing_gives_up_after_three_collisions()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var taken = UniqueCode();
+        await Service(db, () => taken).IssueAsync(member.Id, createdBy: null, Ct);
+        var draws = 0;
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => Service(db, () => { draws++; return taken; }).IssueAsync(member.Id, createdBy: null, Ct));
+
+        Assert.Equal(3, draws);
+    }
+
+    [Fact]
+    public async Task Other_database_errors_are_not_retried()
+    {
+        await using var db = postgres.CreateContext();
+        var draws = 0;
+
+        // No such member: a foreign key violation, which a new code can't fix.
+        await Assert.ThrowsAsync<DbUpdateException>(() => Service(db, () => { draws++; return UniqueCode(); }).IssueAsync(Guid.CreateVersion7(), createdBy: null, Ct));
+
+        Assert.Equal(1, draws);
+    }
+
+    [Fact]
+    public void Only_a_duplicate_unused_code_counts_as_a_collision()
+    {
+        Assert.True(PairingService.IsCodeCollision(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: "ix_pairing_codes_code_hash"))));
+        Assert.False(PairingService.IsCodeCollision(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: "pk_pairing_codes"))));
+        Assert.False(PairingService.IsCodeCollision(Failure(new PostgresException("x", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation, constraintName: "ix_pairing_codes_code_hash"))));
+        Assert.False(PairingService.IsCodeCollision(Failure(new InvalidOperationException("not from PostgreSQL"))));
+        Assert.False(PairingService.IsCodeCollision(new DbUpdateException("no inner exception")));
+
+        static DbUpdateException Failure(Exception inner) => new("save failed", inner);
+    }
+
+    [Fact]
+    public async Task Used_codes_may_repeat_a_value()
+    {
+        await using var db = postgres.CreateContext();
+        var member = await AddMemberAsync(db);
+        var code = UniqueCode();
+        foreach (var device in new[] { "Phone", "Laptop" })
+        {
+            var issued = await Service(db, () => code).IssueAsync(member.Id, createdBy: null, Ct);
+            Assert.NotNull(await Service(db).RedeemAsync(issued.Code, device, DevicePlatform.Web, Ct));
+        }
+
+        Assert.Equal(2, await db.PairingCodes.CountAsync(p => p.MemberId == member.Id && p.UsedAt != null, Ct));
+    }
+
+    private PairingService Service(BudgetDbContext db) => new(db, TestSettings.Hasher, _time);
+
+    private PairingService Service(BudgetDbContext db, Func<string> generate) => new(db, TestSettings.Hasher, _time, generate);
+
+    private static async Task<Member> AddMemberAsync(BudgetDbContext db)
+    {
+        var member = new Member { DisplayName = TestData.Unique("Pairing member") };
+        db.Members.Add(member);
+        await db.SaveChangesAsync(Ct);
+        return member;
+    }
+
+    /// <summary>A valid code that no other test will draw.</summary>
+    private static string UniqueCode() => PairingCodes.Generate();
+}

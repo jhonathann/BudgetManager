@@ -30,7 +30,7 @@ dotnet tool run reportgenerator -- \
   "-reports:TestResults/*.cobertura.xml" \
   "-targetdir:coverage" \
   "-reporttypes:Html;MarkdownSummaryGithub;TextSummary" \
-  "-assemblyfilters:+BudgetManager.*;-*.Tests" \
+  "-assemblyfilters:+BudgetManager.*;-*.Tests;-BudgetManager.Testing" \
   "-filefilters:-**/Migrations/*;-**/*.g.cs"
 
 # Reads an integer count such as "Covered lines: 20" from the text summary.

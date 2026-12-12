@@ -38,7 +38,8 @@ internal sealed class PairingCodeConfiguration : IEntityTypeConfiguration<Pairin
         entity.Property(p => p.Id).ValueGeneratedNever();
         entity.HasOne<Member>().WithMany().HasForeignKey(p => p.MemberId);
         entity.HasOne<Member>().WithMany().HasForeignKey(p => p.CreatedBy);
-        entity.HasIndex(p => p.CodeHash).IsUnique();
+        // Unique among unused codes only: used codes are kept as history and may repeat a value.
+        entity.HasIndex(p => p.CodeHash).IsUnique().HasFilter("used_at IS NULL");
         entity.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
     }
 }
