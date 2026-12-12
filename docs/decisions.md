@@ -254,8 +254,8 @@ Budget transfers between categories are planned for after the MVP.
 - **PostgreSQL 18** (`postgres:18-alpine`) for local development (Docker Compose, port 5433) and tests.
 - **EF Core 10 + Npgsql**, snake_case names via EFCore.NamingConventions. Entities live in Domain;
   table configuration and migrations live in Infrastructure.
-- **Migrations are applied explicitly** (`dotnet ef database update`, later a deploy step), never
-  automatically at API startup.
+- **Migrations are applied explicitly**, never automatically at API startup: locally with
+  `dotnet ef database update`, on the server by the deploy step `BudgetManager.Admin migrate` (D26).
 - **Tests run against a real PostgreSQL** started by Testcontainers (one container per test project,
   each test in a rolled-back transaction). They also verify that migrations match the model.
 - The API refuses to start without a connection string.
@@ -376,7 +376,17 @@ Budget transfers between categories are planned for after the MVP.
   server's IP is public, which is fine with only 80/443 and SSH open. An `AAAA` (IPv6) record later needs an
   IPv6-enabled Compose network first, or every IPv6 client reaches Caddy as one Docker address.
 - **Docker Compose on the VM:** Caddy (HTTPS, the only public service) → API → PostgreSQL, the database only
-  on an internal network. Caddy exposes only `/health` (D20). Migrations run as an explicit deploy step (D20).
+  on an internal network. Caddy exposes only `/health` (D20).
+- **One image for the API and the admin tool** (the API is the entrypoint, the admin tool is beside it), so
+  the migrations always ship with the code that needs them. The runtime is chiseled (no shell or package
+  manager) and runs as a non-root user; the image is cross-compiled for the server's Arm CPU. Base images
+  are pinned by digest, and Dependabot proposes each .NET 10 patch as a PR, so runtime security fixes are
+  reviewed and deployed like any change. CI builds the image on every PR.
+- **Migrations run as a deploy step before the API starts:** `BudgetManager.Admin migrate` (D20), not an EF
+  migration bundle. It uses the same configuration and code path as everything else, runs in the test
+  suite, and needs no separate per-CPU build. It needs the same settings as the API. It stops the deploy
+  with exit code 3 on a database error, and 4 if the database is ahead of the image (after a rollback, the
+  older API would run against a schema it doesn't match).
 - **Client addresses:** the API trusts `X-Forwarded-For` from Caddy's network only, one hop
   (`ReverseProxy:Network`), so each client network (an IPv4 address or an IPv6 /64) keeps its own rate
   limit instead of all sharing Caddy's. It refuses to start outside Development without the setting, or
