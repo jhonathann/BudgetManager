@@ -18,6 +18,12 @@ docs/private/
 
 # dotenv files
 .env
+# Any other env file (e.g. .env.production, prod.env) may hold real secrets; only examples are committed.
+.env.*
+*.env
+!.env.example
+# Production config is never committed; it comes from the server's environment.
+appsettings.Production.json
 
 # User-specific files
 *.rsuser
