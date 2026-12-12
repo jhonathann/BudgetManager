@@ -1,5 +1,4 @@
-# Local development database: `docker compose up -d`.
-# Deployment gets its own configuration later (phase 0); this file is for development only.
+# Local development database: `docker compose up -d`. Development only; production is deploy/compose.yaml.
 services:
   postgres:
     image: postgres:18-alpine

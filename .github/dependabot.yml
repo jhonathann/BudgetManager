@@ -53,6 +53,21 @@ updates:
       - dependency-name: "*dotnet/*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
+  # Images in the production Compose file (Caddy, PostgreSQL), pinned by digest. Remember: the server only
+  # gets a new deploy/compose.yaml when the admin copies it over (docs/deployment.md).
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # A new PostgreSQL major means migrating the data files (dump and restore): a recorded decision.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "caddy"
+        update-types: ["version-update:semver-major"]
+
   # Versions of the actions used in .github/workflows.
   - package-ecosystem: github-actions
     directory: /

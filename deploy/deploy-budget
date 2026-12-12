@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Deploys one image, by digest, on the server (D26). Installed root-owned at /usr/local/sbin/deploy-budget.
+#
+#   sudo deploy-budget sha256:<64 hex>     # by the admin, e.g. to roll back (docs/deployment.md)
+#
+# The deploy user's SSH key is forced to run only this, through sudo; its argument arrives in
+# SSH_ORIGINAL_COMMAND. Either way the input must be exactly a digest: it's checked before anything runs and
+# never passed to a shell. The image name, the Compose files and the secrets are fixed on the server.
+#
+# Steps, in /opt/budget:
+#   1. Pull the image and run the migrations (`admin migrate`) as their own step. If either fails, nothing
+#      running has been replaced and nothing is recorded: the current version keeps serving.
+#   2. Record the digest in .env (what Compose runs) and `docker compose up --wait`: the new API replaces
+#      the old one, and Caddy is (re)started if needed.
+#   3. Check the API end to end: /health through this server's Caddy (with the real certificate), and
+#      /health/ready from inside (it reaches the database as the API's role; never exposed, D20).
+#   4. On success, .env.last-good is this version and .env.rollback the one before. If step 2 or 3 fails,
+#      .env.rollback is the version that was running before, and the output says how to go back to it.
+# Deploys are logged to the journal: journalctl -t deploy-budget.
+set -euo pipefail
+
+readonly app_dir=/opt/budget
+readonly site=budget.jhonathann.com
+
+digest="${1:-${SSH_ORIGINAL_COMMAND:-}}"
+if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "Usage: deploy-budget sha256:<64 hex digits>" >&2
+  exit 2
+fi
+
+# One deploy at a time (also taken by the guide's other changes to what runs). /run is root-only.
+exec 9> /run/deploy-budget.lock
+if ! flock --wait 600 9; then
+  echo "Another deploy is still running." >&2
+  exit 1
+fi
+
+cd "$app_dir"
+last_good="$(sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.last-good 2> /dev/null || true)"
+phase=prepare
+
+record() { printf 'BUDGET_IMAGE_DIGEST=%s\n' "$1" > "$2"; }
+
+on_failure() {
+  logger -t deploy-budget "deploy of $digest failed during: $phase"
+  if [[ "$phase" == start ]]; then
+    # The new version replaced the old one but isn't healthy: point the rollback at the one before.
+    echo "Deploying $digest failed after it replaced the running version." >&2
+    if [[ -n "$last_good" ]]; then
+      record "$last_good" .env.rollback
+      echo "Roll back with: sudo deploy-budget $last_good" >&2
+      echo "(It stops with exit code 4 if this version already migrated the database: then fix forward.)" >&2
+    fi
+  else
+    echo "Deploying $digest failed during $phase; nothing running was replaced." >&2
+  fi
+}
+trap on_failure ERR
+trap 'on_failure; exit 130' INT TERM HUP
+
+logger -t deploy-budget "deploying $digest (deploy files from commit $(cat deploy-files.sha 2> /dev/null || echo unknown))"
+echo "Server's deploy files: commit $(cat deploy-files.sha 2> /dev/null || echo unknown)"
+export BUDGET_IMAGE_DIGEST="$digest"
+
+phase=pull
+docker compose pull --quiet api admin
+phase=migrate
+docker compose run --rm admin migrate
+
+phase=start
+record "$digest" .env
+docker compose up --detach --wait --remove-orphans
+
+healthy() {
+  # --resolve: this server's Caddy, whatever DNS says, still validating the real certificate.
+  curl --fail --silent --show-error --max-time 5 --output /dev/null \
+    --resolve "$site:443:127.0.0.1" "https://$site/health" \
+    && docker compose exec -T caddy wget -q -O /dev/null -T 5 http://api:8080/health/ready
+}
+for attempt in $(seq 1 30); do
+  if healthy; then break; fi
+  if ((attempt == 30)); then
+    on_failure
+    exit 1
+  fi
+  sleep 2
+done
+
+if [[ "$digest" != "$last_good" ]]; then
+  if [[ -n "$last_good" ]]; then record "$last_good" .env.rollback; fi
+  record "$digest" .env.last-good
+fi
+logger -t deploy-budget "deployed $digest"
+echo "Deployed $digest"
+
+# Images built more than 30 days ago and not in use. A rollback pulls its image again if needed.
+docker image prune --all --force --filter "until=720h" > /dev/null || true

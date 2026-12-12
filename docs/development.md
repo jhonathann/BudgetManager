@@ -84,10 +84,9 @@ docker run --rm --env-file local.env --entrypoint /app/admin/BudgetManager.Admin
 In Git Bash, set `MSYS_NO_PATHCONV=1` first, or it rewrites `/app/...` into a Windows path. On a brand-new
 database the first `migrate` logs two "Failed executing DbCommand" errors while EF looks for its history
 table; they're expected. The API needs `ConnectionStrings__Budget`, `Auth__PairingCodeKey`,
-`Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`; the admin tool needs the first two
-(including for `migrate`). Env files are gitignored (`*.env`). Only images built by CI are published.
-`migrate` exits with 3 on a database error and 4 if the database is ahead of the image (after a rollback):
-the deploy stops before the API starts. The base images are pinned by digest; Dependabot proposes updates.
+`Auth__AccessTokenKey` and, outside Development, `ReverseProxy__Network`; the admin tool needs the first two.
+Env files are gitignored (`*.env`). Only images built by CI are published. How the image runs in
+production, and the production settings, are in [deployment.md](deployment.md).
 
 ## Repository layout
 
@@ -104,7 +103,9 @@ tests/
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
   BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
-docs/                     vision, decisions, architecture
+deploy/                   the production server's files: Compose, Caddyfile, deploy script (deployment.md)
+scripts/                  coverage gate and PR title check
+docs/                     vision, decisions, architecture, deployment
 Dockerfile                the production image: API + admin tool (see "Container image")
 ```
 
@@ -158,9 +159,12 @@ More projects (shared UI, web PWA, Android app) are added when the roadmap reach
 
 ## Automation
 
-- **CI** (`.github/workflows/ci.yml`) runs on every PR and on `main`. Test results and coverage are
-  uploaded as the `test-results` artifact of each run.
-- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages and actions.
+- **CI** (`.github/workflows/ci.yml`) runs on every PR and on `main`. Besides the build and tests, it checks
+  the scripts (ShellCheck) and the server's Compose file and Caddyfile, and builds the production image.
+  Test results and coverage are uploaded as the `test-results` artifact of each run.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for NuGet packages, actions, the
+  Dockerfile's base images and the server's Compose images (`deploy/`). A merged update to `deploy/` reaches
+  the server only when the admin copies the files over ([deployment.md](deployment.md#everyday-operations)).
   New major .NET versions are ignored; upgrading .NET is a deliberate decision. **Patch and minor updates
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
   machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).

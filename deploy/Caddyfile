@@ -1,0 +1,21 @@
+# Production (D26).
+budget.jhonathann.com {
+	encode zstd gzip
+
+	# Readiness checks the database: for the server itself, never the internet (D20). The wildcard also
+	# catches /health/ready/ and anything after it, which the API's routing would still answer.
+	respond /health/ready* 404
+
+	# Caddy replaces any X-Forwarded-For a client sends with the client's real address, which the API
+	# trusts from this proxy only (D26).
+	reverse_proxy api:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log
+}
