@@ -2,12 +2,14 @@ name: Deploy
 
 # After CI passes on main (D26): publish the image built from that exact commit, then deploy it to the
 # server over SSH. The server runs only `deploy-budget <digest>` for this key, whatever is sent.
+# A separate workflow, not jobs in CI: CI stays read-only, and its cancel-in-progress can never interrupt a
+# deploy halfway.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Redeploy main by hand (Actions → Deploy → Run workflow); the environment allows main only.
+  # Deploy main by hand (Actions → Deploy → Run workflow), e.g. after copying new deploy/ files.
   workflow_dispatch:
 
 permissions: {}
@@ -20,27 +22,66 @@ concurrency:
 jobs:
   publish:
     name: publish
-    # Only CI runs from pushes to main (never from pull requests), and only when they passed.
+    # For workflow_run, the environment's "main only" rule doesn't apply (the run always counts as main), so
+    # this condition is the gate: a passing CI run of a push to this repository's main, or a manual run on
+    # main. The deploy job repeats it.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
+      deployments: read
     outputs:
+      current: ${{ steps.check.outputs.current }}
+      deploy-files-changed: ${{ steps.check.outputs.deploy-files-changed }}
       digest: ${{ steps.push.outputs.digest }}
 
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
+
+      # Only the tip of main is deployed: re-running an old CI run must not put an older version back.
+      # And a change to deploy/ since the last deploy isn't deployed automatically: the server's copy of
+      # those files is updated by hand first (docs/deployment.md, Everyday operations).
+      - name: Check this is the latest main, and what changed since the last deploy
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$sha" != "$tip" ]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$sha is no longer the tip of main ($tip): not publishing or deploying it."
+            exit 0
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
+          # The commit of the last successful deploy: GitHub records a deployment for each deploy job.
+          last=""
+          for row in $(gh api "repos/$REPO/deployments?environment=production&per_page=30" --jq '.[] | "\(.id),\(.sha)"'); do
+            if [ "$(gh api "repos/$REPO/deployments/${row%%,*}/statuses" --jq '.[0].state')" = success ]; then
+              last=${row#*,}
+              break
+            fi
+          done
+          if [ -n "$last" ] && [ -n "$(git diff --name-only "$last" "$sha" -- deploy/)" ]; then
+            echo "deploy-files-changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy-files-changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build and push the arm64 image
         id: push
+        if: steps.check.outputs.current == 'true'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -51,20 +92,35 @@ jobs:
           docker build --platform linux/arm64 --tag "$image:sha-$sha" .
           docker push "$image:sha-$sha"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:sha-$sha" | cut -d@ -f2)
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "No digest for $image:sha-$sha" >&2
+            exit 1
+          fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published \`$image@$digest\` (commit \`$sha\`)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn when deploy/ changed
+        if: steps.check.outputs.deploy-files-changed == 'true' && github.event_name == 'workflow_run'
+        run: |
+          echo "::warning::deploy/ changed since the last deploy: not deploying automatically. Copy the files to the server, then run this workflow by hand (docs/deployment.md, Everyday operations)."
           {
-            echo "Published \`$image@$digest\` (commit \`$sha\`)."
-            if [ -n "$(git diff --name-only HEAD~1 HEAD -- deploy/)" ]; then
-              echo
-              echo "**This change touched \`deploy/\`: copy the files to the server** (docs/deployment.md, Everyday operations)."
-            fi
+            echo
+            echo "**Not deployed automatically: \`deploy/\` changed since the last deploy.** Copy the files to the"
+            echo "server (docs/deployment.md, Everyday operations), then Actions → Deploy → Run workflow."
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: deploy
     needs: publish
-    # Skipped until the server is set up and DEPLOY_HOST is set (docs/deployment.md, step 10).
-    if: vars.DEPLOY_HOST != ''
+    # The same gate as publish, again, so editing one condition can't open the other. DEPLOY_HOST is a
+    # repository variable (a job's `if` can't see environment variables); until it's set, nothing deploys.
+    if: >-
+      vars.DEPLOY_HOST != '' && needs.publish.outputs.current == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        needs.publish.outputs.deploy-files-changed != 'true'))
     runs-on: ubuntu-latest
     # Longer than deploy-budget's wait for the lock (600 s) plus a backup and the health checks.
     timeout-minutes: 30

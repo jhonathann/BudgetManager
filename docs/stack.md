@@ -96,7 +96,7 @@ Last reviewed: 2026-12-12.
 | Database passwords, API keys | On the server, in `/etc/budget/*.env` (root only, generated there, D26) |
 | Backup password | On the server (`/etc/budget/restic-password`) and in the user's password manager (D27) |
 | Backblaze keys | Server key in `/etc/budget/backup.env`; the delete-capable key only in the password manager (#48) |
-| Deploy SSH key | In GitHub's `production` environment (#15, part 3); the server only accepts it for `deploy-budget` |
+| Deploy SSH key | In GitHub's `production` environment (deployment.md, step 10); the server only accepts it for `deploy-budget` |
 | Local development settings | `appsettings.Development.json` (development-only keys, never published) and `compose.yaml` |
 
 ## Source of truth for versions
