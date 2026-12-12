@@ -19,7 +19,9 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
 2. Implement with tests. Run `dotnet format`, `dotnet build` and `./scripts/coverage.sh`; all must pass,
    and coverage must stay at 100% (D19).
 3. **Review before the PR.** Run the `code-reviewer` and `security-performance-reviewer` agents in
-   parallel on the branch. Fix confirmed findings; anything left unfixed goes in the PR with the reason.
+   parallel on the branch. **The user decides what gets fixed:** present every finding (severity,
+   location, scenario, recommendation) and wait for their decision before changing anything. Findings
+   left unfixed go in the PR with the reason.
 4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template.
    Include the **Review** section with the agents' results.
 5. CI (`build-and-test`) and CodeQL must pass. The user merges with a merge commit.

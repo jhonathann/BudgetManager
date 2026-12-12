@@ -10,6 +10,11 @@
 *.xlsx
 *.xls
 *.csv
+*.xlsm
+*.xlsb
+*.ods
+*.tsv
+*.numbers
 
 # Private planning notes (personal financial details)
 docs/private/

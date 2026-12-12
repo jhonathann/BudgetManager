@@ -42,10 +42,12 @@ More projects (EF Core infrastructure, shared UI, web PWA, Android app) are adde
 
 1. `git switch main && git pull`
 2. `git switch -c feat/short-description` (prefixes: `feat/`, `fix/`, `chore/`, `docs/`)
-3. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
-4. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub)
-5. CI runs: formatting check, build, tests. The PR can't merge until it's green.
-6. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
+3. Implement with tests, then run `dotnet format` and `./scripts/coverage.sh`. Coverage must stay at 100%.
+4. Run the review agents (`code-reviewer`, `security-performance-reviewer`). You decide which findings get fixed.
+5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`
+6. `git push -u origin HEAD`, then `gh pr create` (or open the PR on GitHub). Fill in the template's Review section.
+7. CI runs: formatting check, build, tests and the coverage gate, plus CodeQL. The PR can't merge until it's green.
+8. **Create a merge commit**. Every commit from the branch is kept, the merge commit is titled after the PR, and the branch is deleted.
 
 ## Rules on `main`
 
@@ -71,7 +73,7 @@ Two review agents live in `.claude/agents/` and run on the branch before a PR is
 | `code-reviewer` | Correctness bugs and data integrity: money types, calculated-vs-stored values, dates and month boundaries, idempotent writes, archiving, constraints and migrations, test coverage |
 | `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
 
-Their results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
+Their findings are presented to the user, who decides what gets fixed. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
 or database constraints, which are what actually guarantee data integrity.
 
 To run one by hand in Claude Code: ask it to "use the code-reviewer agent on this branch".

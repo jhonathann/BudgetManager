@@ -29,10 +29,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Local tools (ReportGenerator) are restored by scripts/coverage.sh.
       - name: Restore
-        run: |
-          dotnet restore
-          dotnet tool restore
+        run: dotnet restore
 
       - name: Check formatting
         run: dotnet format --verify-no-changes --no-restore
