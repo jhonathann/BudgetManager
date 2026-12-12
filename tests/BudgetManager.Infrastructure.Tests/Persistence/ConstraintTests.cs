@@ -222,6 +222,55 @@ public class ConstraintTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Pending_token_hashes_are_unique()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device { Member = member, Name = "Phone", TokenHash = [41], PendingTokenHash = [42], TokenRotatedAt = DateTimeOffset.UtcNow });
+        db.Devices.Add(new Device { Member = member, Name = "Laptop", TokenHash = [43], PendingTokenHash = [42], TokenRotatedAt = DateTimeOffset.UtcNow });
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_devices_pending_token_hash");
+    }
+
+    [Theory]
+    [InlineData(true, false)]  // revoked without a reason
+    [InlineData(false, true)]  // a reason without being revoked
+    public async Task A_revocation_reason_is_set_exactly_when_the_device_is_revoked(bool revoked, bool withReason)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        db.Devices.Add(new Device
+        {
+            Member = member,
+            Name = "Phone",
+            TokenHash = [51],
+            TokenRotatedAt = DateTimeOffset.UtcNow,
+            RevokedAt = revoked ? DateTimeOffset.UtcNow : null,
+            RevokedReason = withReason ? RevocationReason.Admin : null,
+        });
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_devices_revoked_reason_set");
+    }
+
+    [Fact]
+    public async Task Unknown_revocation_reasons_are_rejected_even_from_raw_sql()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var member = TestData.Member(db);
+        var device = new Device { Member = member, Name = "Phone", TokenHash = [61], TokenRotatedAt = DateTimeOffset.UtcNow };
+        db.Devices.Add(device);
+        await db.SaveChangesAsync(Ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"UPDATE devices SET revoked_at = now(), revoked_reason = {"stolen"} WHERE id = {device.Id}", Ct));
+
+        Assert.Equal("ck_devices_revoked_reason", error.ConstraintName);
+    }
+
+    [Fact]
     public async Task Enum_columns_reject_unknown_values_even_from_raw_sql()
     {
         await using var db = postgres.CreateContext();

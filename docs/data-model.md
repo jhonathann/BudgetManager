@@ -60,7 +60,7 @@ erDiagram
         timestamptz last_seen_at
         timestamptz revoked_at
         text revoked_reason "token_reuse | admin"
-        timestamptz revoked_at
+        timestamptz repeated_sign_in_at
     }
     device_retired_tokens {
         bytea token_hash PK
@@ -168,6 +168,7 @@ erDiagram
 | `pending_token_hash` | bytea null | SHA-256 of the token issued by the last sign-in and not used yet, unique. Its first use makes it current |
 | `token_rotated_at` | timestamptz | The token changes every time it's used to get a new access token |
 | `last_seen_at` | timestamptz null | |
+| `repeated_sign_in_at` | timestamptz null | Last sign-in with the current token while a newer token was unused: a lost response, or a copied token (D15). Shown on the Devices view |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
 | `revoked_reason` | text null | `token_reuse` (a retired token came back) or `admin`. Set exactly when `revoked_at` is (check constraint) |

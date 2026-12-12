@@ -54,6 +54,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var retired = Assert.Single(await RetiredAsync(device.DeviceId));
         Assert.Equal(DeviceTokens.Hash(device.Token), retired.TokenHash);
         Assert.Equal(_time.GetUtcNow(), retired.RetiredAt);
+        Assert.Null(stored.RepeatedSignInAt); // normal use raises no flag
     }
 
     [Fact]
@@ -64,10 +65,21 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var lost = await RotateAsync(device.Token);
         _time.Advance(TimeSpan.FromHours(5));
 
-        var retried = await RotateAsync(device.Token);
+        var logger = new CapturingLogger();
+        DeviceSession? retried;
+        await using (var db = postgres.CreateContext())
+        {
+            retried = await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct);
+        }
 
         Assert.NotNull(retried);
-        Assert.Null((await DeviceAsync(device.DeviceId)).RevokedAt);
+        var stored = await DeviceAsync(device.DeviceId);
+        Assert.Null(stored.RevokedAt);
+        Assert.Equal(_time.GetUtcNow(), stored.RepeatedSignInAt); // visible on the Devices view
+        var warning = Assert.Single(logger.Entries);
+        Assert.Contains("signed in again", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("05:00:00", warning.Message, StringComparison.Ordinal); // how old the unused token was
+        Assert.DoesNotContain(device.Token, warning.Message, StringComparison.Ordinal);
         Assert.Equal(DeviceTokens.Hash(lost!.DeviceToken), Assert.Single(await RetiredAsync(device.DeviceId)).TokenHash);
         Assert.NotNull(await RotateAsync(retried.DeviceToken)); // the new pending token works
     }
@@ -153,8 +165,10 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         Assert.DoesNotContain(device.Token, entry.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_revocation_is_kept_even_if_the_caller_goes_away()
+    [Theory]
+    [InlineData("FROM device_retired_tokens r")]         // before looking the token up
+    [InlineData("revoked_reason = 'token_reuse'")]      // before the revocation statement runs
+    public async Task A_revocation_is_kept_even_if_the_caller_goes_away(string cancelBefore)
     {
         var device = await PairDeviceAsync();
         var pending = await RotateAsync(device.Token);
@@ -162,7 +176,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         using var caller = new CancellationTokenSource();
         var options = new DbContextOptionsBuilder<BudgetDbContext>();
         BudgetDatabase.Configure(options, postgres.ConnectionString);
-        options.AddInterceptors(new CancelAfterRevoking(caller));
+        options.AddInterceptors(new CancelBefore(cancelBefore, caller));
 
         await using (var db = new BudgetDbContext(options.Options))
         {
@@ -258,6 +272,49 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         Assert.Equal(DeviceTokens.Hash(session.DeviceToken), (await DeviceAsync(device.DeviceId)).PendingTokenHash);
     }
 
+    [Fact]
+    public async Task A_sign_in_whose_token_is_retired_while_it_waits_revokes_the_device()
+    {
+        var device = await PairDeviceAsync();
+        var pending = await RotateAsync(device.Token);
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT id FROM devices WHERE id = {device.DeviceId} FOR UPDATE", Ct);
+
+        var signIn = RotateAsync(device.Token);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "FOR UPDATE OF d", Ct);
+        // Meanwhile the pending token is used: it becomes current and device.Token is retired.
+        byte[] pendingHash = DeviceTokens.Hash(pending!.DeviceToken), currentHash = DeviceTokens.Hash(device.Token), nextPending = [9, 9, 9];
+        await other.Database.ExecuteSqlAsync($"UPDATE devices SET token_hash = {pendingHash}, pending_token_hash = {nextPending} WHERE id = {device.DeviceId}", Ct);
+        await other.Database.ExecuteSqlAsync($"INSERT INTO device_retired_tokens (token_hash, device_id, retired_at) VALUES ({currentHash}, {device.DeviceId}, now())", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Null(await signIn);
+        Assert.Equal(RevocationReason.TokenReuse, (await DeviceAsync(device.DeviceId)).RevokedReason);
+    }
+
+    [Fact]
+    public async Task A_revocation_made_by_someone_else_meanwhile_is_kept_and_not_logged_twice()
+    {
+        var device = await PairDeviceAsync();
+        var pending = await RotateAsync(device.Token);
+        await RotateAsync(pending!.DeviceToken); // device.Token is retired
+        await using var other = postgres.CreateContext();
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT id FROM devices WHERE id = {device.DeviceId} FOR UPDATE", Ct);
+        var logger = new CapturingLogger();
+        await using var db = postgres.CreateContext();
+
+        var reuse = new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(postgres.ConnectionString, "UPDATE devices SET revoked_at", Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE devices SET revoked_at = now(), revoked_reason = 'admin' WHERE id = {device.DeviceId}", Ct);
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Null(await reuse);
+        Assert.Equal(RevocationReason.Admin, (await DeviceAsync(device.DeviceId)).RevokedReason);
+        Assert.Empty(logger.Entries);
+    }
+
     // ---- Helpers
 
     private async Task<DeviceSession?> RotateAsync(string? token)
@@ -310,17 +367,27 @@ public class DeviceSessionsTests(PostgresFixture postgres)
             Entries.Add((logLevel, formatter(state, exception)));
     }
 
-    /// <summary>Simulates the client disconnecting right after the revocation statement ran.</summary>
-    private sealed class CancelAfterRevoking(CancellationTokenSource caller) : DbCommandInterceptor
+    /// <summary>Simulates the client disconnecting just before a given statement runs.</summary>
+    private sealed class CancelBefore(string commandFragment, CancellationTokenSource caller) : DbCommandInterceptor
     {
-        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("revoked_reason = 'token_reuse'", StringComparison.Ordinal))
+            CancelIfMatching(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            CancelIfMatching(command);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private void CancelIfMatching(DbCommand command)
+        {
+            if (command.CommandText.Contains(commandFragment, StringComparison.Ordinal))
             {
                 caller.Cancel();
             }
-
-            return base.NonQueryExecutedAsync(command, eventData, result, cancellationToken);
         }
     }
 }

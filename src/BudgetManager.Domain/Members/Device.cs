@@ -26,6 +26,12 @@ public class Device
 
     public DateTimeOffset? LastSeenAt { get; set; }
 
+    /// <summary>
+    /// Last time the device signed in with its current token while a newer token was still unused. Normal after a
+    /// lost response, but it is also what a copied token looks like (D15), so the Devices view shows it.
+    /// </summary>
+    public DateTimeOffset? RepeatedSignInAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }

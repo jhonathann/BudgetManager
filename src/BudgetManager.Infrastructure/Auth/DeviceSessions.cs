@@ -39,18 +39,19 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // Lock the device whose current or pending token this is. A concurrent sign-in for the same device waits
-        // here and then reads the device as the first one left it.
+        // here and then reads the device as the first one left it. From here until a reuse is recorded, the
+        // caller disconnecting must not cancel the work, or a revocation could be skipped (CancellationToken.None).
         var device = await SingleAsync(db.Database.SqlQuery<LockedDevice>($"""
-            SELECT d.id AS device_id, d.member_id, d.token_hash, d.pending_token_hash,
+            SELECT d.id AS device_id, d.member_id, d.token_hash, d.pending_token_hash, d.token_rotated_at,
                    (d.revoked_at IS NULL AND m.deactivated_at IS NULL) AS usable, m.role
             FROM devices d JOIN members m ON m.id = d.member_id
             WHERE d.token_hash = {presented} OR d.pending_token_hash = {presented}
             FOR UPDATE OF d
-            """), cancellationToken);
+            """), CancellationToken.None);
 
         if (device is null)
         {
-            return await HandleUnknownOrRetiredAsync(presented, now, transaction, cancellationToken);
+            return await HandleUnknownOrRetiredAsync(presented, now, transaction);
         }
 
         if (!device.Usable)
@@ -68,9 +69,14 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         var retire = presentedPending ? device.TokenHash : device.PendingTokenHash;
         var current = presentedPending ? presented : device.TokenHash;
 
+        // The current token again while a newer token is unused: a lost response, or a copied token (the one case
+        // pending tokens can't tell apart, D15). Record it so the Devices view can show it, and log it.
+        var repeated = !presentedPending && device.PendingTokenHash is not null;
+
         await db.Database.ExecuteSqlAsync($"""
             UPDATE devices
-            SET token_hash = {current}, pending_token_hash = {nextHash}, token_rotated_at = {now}, last_seen_at = {now}
+            SET token_hash = {current}, pending_token_hash = {nextHash}, token_rotated_at = {now}, last_seen_at = {now},
+                repeated_sign_in_at = CASE WHEN {repeated} THEN {now} ELSE repeated_sign_in_at END
             WHERE id = {device.DeviceId}
             """, cancellationToken);
         if (retire is not null)
@@ -80,11 +86,16 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         }
 
         await transaction.CommitAsync(cancellationToken);
+        if (repeated)
+        {
+            LogRepeatedSignIn(logger, device.DeviceId, device.MemberId, now - device.TokenRotatedAt);
+        }
+
         return new DeviceSession(device.DeviceId, device.MemberId, EnumColumns.Parse<MemberRole>(device.Role), next);
     }
 
     private async Task<DeviceSession?> HandleUnknownOrRetiredAsync(
-        byte[] presented, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
+        byte[] presented, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
     {
         var retired = await SingleAsync(db.Database.SqlQuery<RetiredLookup>($"""
             SELECT r.device_id, d.member_id, r.retired_at, (d.revoked_at IS NULL AND m.deactivated_at IS NULL) AS usable
@@ -92,18 +103,23 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
             JOIN devices d ON d.id = r.device_id
             JOIN members m ON m.id = d.member_id
             WHERE r.token_hash = {presented}
-            """), cancellationToken);
+            """), CancellationToken.None);
 
         if (retired is { Usable: true })
         {
             // A retired token came back: it was copied. Revoke the device even if this caller has gone away,
             // so detection never depends on the request staying connected.
-            await db.Database.ExecuteSqlAsync($"""
+            var revoked = await db.Database.ExecuteSqlAsync($"""
                 UPDATE devices SET revoked_at = {now}, revoked_reason = 'token_reuse'
                 WHERE id = {retired.DeviceId} AND revoked_at IS NULL
                 """, CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
-            LogRevokedForReuse(logger, retired.DeviceId, retired.MemberId, now - retired.RetiredAt);
+
+            // Zero rows: someone else revoked it a moment ago (e.g. a simultaneous attempt). Log only once.
+            if (revoked == 1)
+            {
+                LogRevokedForReuse(logger, retired.DeviceId, retired.MemberId, now - retired.RetiredAt);
+            }
         }
 
         // Unknown, already inactive, or just revoked: the same answer every time.
@@ -111,7 +127,11 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
     }
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "Device {DeviceId} of member {MemberId} was revoked: a replaced device token was presented again, {SinceRetired} after it was replaced. The token had been copied.")]
+        Message = "Device {DeviceId} of member {MemberId} signed in again with its current token while a newer token issued {SinceIssued} ago was unused. Expected after a lost response; otherwise the token may have been copied.")]
+    private static partial void LogRepeatedSignIn(ILogger logger, Guid deviceId, Guid memberId, TimeSpan sinceIssued);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Device {DeviceId} of member {MemberId} was revoked: a replaced device token was presented again, {SinceRetired} after it was replaced. It was copied, or two sign-ins ran at once.")]
     private static partial void LogRevokedForReuse(ILogger logger, Guid deviceId, Guid memberId, TimeSpan sinceRetired);
 
     private static async Task<T?> SingleAsync<T>(IQueryable<T> query, CancellationToken cancellationToken)
@@ -128,6 +148,8 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
         public byte[] TokenHash { get; set; } = [];
 
         public byte[]? PendingTokenHash { get; set; }
+
+        public DateTimeOffset TokenRotatedAt { get; set; }
 
         public bool Usable { get; set; }
 

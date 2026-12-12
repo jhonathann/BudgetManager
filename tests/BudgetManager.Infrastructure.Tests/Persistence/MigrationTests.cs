@@ -70,15 +70,26 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Null(devices[active].RevokedReason);
         Assert.Equal(RevocationReason.Admin, devices[revoked].RevokedReason);
 
-        // Back down: each device keeps its most recently retired token as "previous".
-        byte[] newerRetired = [5];
-        await db.Database.ExecuteSqlAsync($"INSERT INTO device_retired_tokens (token_hash, device_id, retired_at) VALUES ({newerRetired}, {active}, {rotatedAt.AddDays(1)})", Ct);
+        // Back down. A device with a pending token: its app holds the pending one, so that becomes current.
+        // A device without one keeps its current token, and its most recently retired token becomes "previous".
+        byte[] pending = [6], newerRetired = [5];
+        await db.Database.ExecuteSqlAsync($"UPDATE devices SET pending_token_hash = {pending} WHERE id = {active}", Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO device_retired_tokens (token_hash, device_id, retired_at) VALUES ({newerRetired}, {revoked}, {rotatedAt.AddDays(1)})", Ct);
         await migrator.MigrateAsync("PairingCodesUniqueWhenUnused", cancellationToken: Ct);
 
-        var previous = await db.Database
-            .SqlQuery<byte[]>($"SELECT previous_token_hash AS \"Value\" FROM devices WHERE id = {active}")
-            .SingleAsync(Ct);
-        Assert.Equal(newerRetired, previous);
+        var (activeNow, activePrevious2) = await TokensAsync(db, active);
+        Assert.Equal(pending, activeNow);
+        Assert.Equal(activeCurrent, activePrevious2);
+        var (revokedNow, revokedPrevious2) = await TokensAsync(db, revoked);
+        Assert.Equal(revokedCurrent, revokedNow);
+        Assert.Equal(newerRetired, revokedPrevious2);
+    }
+
+    private static async Task<(byte[] Current, byte[]? Previous)> TokensAsync(BudgetDbContext db, Guid deviceId)
+    {
+        var current = await db.Database.SqlQuery<byte[]>($"SELECT token_hash AS \"Value\" FROM devices WHERE id = {deviceId}").SingleAsync(Ct);
+        var previous = await db.Database.SqlQuery<byte[]>($"SELECT previous_token_hash AS \"Value\" FROM devices WHERE id = {deviceId}").SingleAsync(Ct);
+        return (current, previous);
     }
 
     /// <summary>Application tables, excluding EF's migration history table.</summary>

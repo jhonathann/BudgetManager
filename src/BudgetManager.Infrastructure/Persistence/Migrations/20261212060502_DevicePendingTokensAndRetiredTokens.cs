@@ -89,8 +89,26 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Back to one remembered token per device: the most recently retired one. Pending tokens are dropped;
-            // affected devices keep working with their current token.
+            // Back to one current and one remembered previous token per device. A client keeps only the newest
+            // token it received, which is the pending one when it exists, so that becomes current (its old current
+            // becomes "previous"). Devices without a pending token keep their current token, and their most recently
+            // retired token becomes "previous". A device whose last sign-in response was lost would have to re-pair.
+            migrationBuilder.AddColumn<byte[]>(
+                name: "previous_token_hash",
+                table: "devices",
+                type: "bytea",
+                nullable: true);
+
+            migrationBuilder.Sql("""
+                UPDATE devices SET previous_token_hash = token_hash, token_hash = pending_token_hash
+                WHERE pending_token_hash IS NOT NULL;
+
+                UPDATE devices SET previous_token_hash = latest.token_hash
+                FROM (SELECT DISTINCT ON (device_id) device_id, token_hash
+                      FROM device_retired_tokens ORDER BY device_id, retired_at DESC) AS latest
+                WHERE devices.id = latest.device_id AND devices.previous_token_hash IS NULL;
+                """);
+
             migrationBuilder.DropCheckConstraint(
                 name: "ck_devices_revoked_reason_set",
                 table: "devices");
@@ -110,19 +128,6 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "pending_token_hash",
                 table: "devices");
-
-            migrationBuilder.AddColumn<byte[]>(
-                name: "previous_token_hash",
-                table: "devices",
-                type: "bytea",
-                nullable: true);
-
-            migrationBuilder.Sql("""
-                UPDATE devices SET previous_token_hash = latest.token_hash
-                FROM (SELECT DISTINCT ON (device_id) device_id, token_hash
-                      FROM device_retired_tokens ORDER BY device_id, retired_at DESC) AS latest
-                WHERE devices.id = latest.device_id;
-                """);
 
             migrationBuilder.CreateIndex(
                 name: "ix_devices_previous_token_hash",

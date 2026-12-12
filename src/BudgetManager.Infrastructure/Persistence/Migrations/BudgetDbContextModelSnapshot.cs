@@ -312,6 +312,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("platform");
 
+                    b.Property<DateTimeOffset?>("RepeatedSignInAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("repeated_sign_in_at");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");

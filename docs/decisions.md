@@ -158,8 +158,16 @@ Test fixtures use made-up amounts and merchants.
     remembered** (`device_retired_tokens`), and **presenting any retired token revokes the device**
     (`revoked_reason = token_reuse`), however long ago it was retired. Whichever of a thief and the real
     device comes back with a token the other has moved past triggers the revocation.
-  - Revocations for reuse are committed even if the caller disconnects, and logged as a warning with the
-    device and member (never the token). `revoked_reason` (`token_reuse` or `admin`) is set exactly when
+  - **Remaining risk, accepted for now:** if someone copies the token stored on the device, signs in once and
+    stops, the real device's next sign-in with that same token looks exactly like a retry after a lost response,
+    so nothing is revoked. Pending tokens make lost responses harmless at the cost of this one case. Mitigation:
+    such a sign-in sets `repeated_sign_in_at` on the device and logs a warning, and the Devices view (#14 part 3)
+    shows it ("a sign-in was repeated; if that wasn't you, revoke this device"). The real fix is proof of
+    possession: a device key that can't be copied (Android Keystore, non-extractable WebCrypto key) signing each
+    sign-in, planned with the apps (#33, Phase 2).
+  - Once a token is well formed, detecting and recording a reuse doesn't depend on the caller staying connected
+    (the lookups, the revocation and its commit ignore cancellation). Revocations for reuse are logged as a
+    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse` or `admin`) is set exactly when
     `revoked_at` is (check constraint), for the Devices view (#14 part 3).
   - Sign-in locks the device row (`SELECT … FOR UPDATE`), so concurrent sign-ins for one device run one
     after the other and each sees the other's result. A deactivated member's or revoked device's tokens are
