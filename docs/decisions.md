@@ -140,6 +140,13 @@ Test fixtures use made-up amounts and merchants.
   with TRX reports and code coverage from the Microsoft.Testing extensions.
 - Every warning fails the build (`TreatWarningsAsErrors`), with the recommended .NET analyzers on.
 
+## D17 — Data model · Decided (2026-12-11)
+
+The schema in [data-model.md](data-model.md): store facts, calculate everything else; UUID v7 IDs;
+`numeric` money in COP; a three-table category tree with archiving; per-month budget allocations;
+income counted in the month received; movements tied to rubros; accounts optional in the MVP.
+Budget transfers between categories are planned for after the MVP.
+
 ---
 
 ## Open
