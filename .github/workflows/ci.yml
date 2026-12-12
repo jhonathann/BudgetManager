@@ -23,9 +23,9 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -51,6 +51,15 @@ jobs:
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      # A tag can be moved to other code; a commit SHA can't (D22). Dependabot keeps the SHA and its comment current.
+      - name: Check that workflow actions are pinned to a commit SHA
+        run: |
+          if grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml \
+              | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+(\.[0-9]+)*$'; then
+            echo "::error::Pin each action above to a full commit SHA, with its version as a comment (D22)."
+            exit 1
+          fi
+
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate
         run: NO_BUILD=1 ./scripts/coverage.sh
@@ -62,7 +71,7 @@ jobs:
 
       - name: Upload test results and coverage report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: |
@@ -78,7 +87,7 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

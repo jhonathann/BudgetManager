@@ -288,6 +288,9 @@ Budget transfers between categories are planned for after the MVP.
   release notes get a look first. **Major updates need a recorded decision first.**
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
+- **Workflow actions are pinned to a full commit SHA**, with the release as a comment
+  (`actions/checkout@<sha> # v7.0.1`): a tag can be moved to other code, a SHA can't. Dependabot updates
+  the SHA and the comment together, and `build-and-test` fails on any `uses:` that isn't pinned this way.
 
 ## D23 — Hosting: Oracle Cloud Always Free · Decided (2026-12-11)
 
