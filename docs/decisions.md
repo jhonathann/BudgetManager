@@ -145,6 +145,20 @@ Test fixtures use made-up amounts and merchants.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
+- **Implemented (#14, part 2): sessions.**
+  - `POST /auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
+    `Auth:AccessTokenKey`) and a **new device token**. The old one becomes `previous_token_hash`.
+  - **Reuse detection:** a previous token presented again revokes the device. **Grace period of 30 seconds:** within
+    it, the previous token is accepted once more and gets a fresh token. This covers a client that never received
+    the rotated token (dropped connection). A copied token used inside that window goes unnoticed; that is the
+    accepted trade-off.
+  - Rotation is a single `UPDATE … RETURNING`, so concurrent sign-ins can't both rotate from the same token.
+  - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health checks,
+    pairing, sign-in). Each request also checks that the device isn't revoked and the member is active, so
+    revocation and deactivation take effect immediately.
+  - Sign-in is rate-limited to 30 requests per minute per client network.
+  - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
+    designed with the web app shell (#19).
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

@@ -12,6 +12,9 @@ public static class ServiceRegistration
     public const string ConnectionStringName = "Budget";
     public const string PairingCodeKeySetting = "Auth:PairingCodeKey";
 
+    /// <summary>Secret keys must be at least 256 bits.</summary>
+    public const int MinimumKeyBytes = 32;
+
     public static IServiceCollection AddBudgetInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -24,19 +27,26 @@ public static class ServiceRegistration
             throw new InvalidOperationException($"The '{ConnectionStringName}' connection string is not configured.");
         }
 
-        var hasher = new PairingCodeHasher(ReadPairingCodeKey(configuration));
+        var hasher = new PairingCodeHasher(ReadKey(configuration, PairingCodeKeySetting));
 
         services.AddBudgetDatabase(connectionString);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(hasher);
         services.AddScoped<PairingService>();
         services.AddScoped<MemberAdministration>();
+        services.AddScoped<DeviceSessions>();
         return services;
     }
 
-    private static byte[] ReadPairingCodeKey(IConfiguration configuration)
+    /// <summary>
+    /// Reads a secret key: base64, at least 32 bytes. Fails with a message that names the setting but never
+    /// shows its value.
+    /// </summary>
+    public static byte[] ReadKey(IConfiguration configuration, string setting)
     {
-        var value = configuration[PairingCodeKeySetting];
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var value = configuration[setting];
         byte[]? key = null;
         if (!string.IsNullOrWhiteSpace(value))
         {
@@ -47,10 +57,10 @@ public static class ServiceRegistration
             }
         }
 
-        if (key is null || key.Length < PairingCodeHasher.MinimumKeyBytes)
+        if (key is null || key.Length < MinimumKeyBytes)
         {
             throw new InvalidOperationException(
-                $"'{PairingCodeKeySetting}' must be a base64 key of at least {PairingCodeHasher.MinimumKeyBytes} bytes " +
+                $"'{setting}' must be a base64 key of at least {MinimumKeyBytes} bytes " +
                 "(generate one with: openssl rand -base64 32).");
         }
 

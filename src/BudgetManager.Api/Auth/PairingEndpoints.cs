@@ -18,7 +18,7 @@ public static class PairingEndpoints
     public static IEndpointRouteBuilder MapPairingEndpoints(this IEndpointRouteBuilder app)
     {
         // Anonymous by design: a device has no credentials until it pairs. Rate-limited against guessing.
-        app.MapPost("/pairing/redeem", RedeemAsync).RequireRateLimiting(RateLimitPolicy);
+        app.MapPost("/pairing/redeem", RedeemAsync).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
         return app;
     }
 
