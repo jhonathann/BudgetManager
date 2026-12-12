@@ -54,11 +54,29 @@ first dashboard.
 withdrawals as cash flows. XIRR per account and overall comes from cash flows plus the latest
 valuation.
 
+## Investments workbook
+
+A second workbook, based on a common investment-tracker template:
+
+- **One tab per investment account.** Each row is a date, an amount invested (negative = withdrawal)
+  and the account's total value. Invested total, gain, % gain and XIRR are computed from those rows.
+  A "value check" row (no contribution) is usually followed by a contribution row on the same day.
+- **Summary:** per-account totals and XIRR, and a portfolio figure that is a value-weighted average of
+  the per-account XIRRs.
+- **Allocation helper:** splits the month's savings across providers and portfolios in proportion to
+  their XIRR.
+- **Goals:** money earmarked by purpose, checked against account balances; a planned large purchase
+  broken into parts; a small loans section.
+
+→ **App (phase 4):** `accounts` with cash flows and valuations; XIRR computed per account and for
+the true combined portfolio (from all cash flows together); goals; an allocation helper with
+proportional-to-return and fixed-target options. See [data-model.md](data-model.md).
+
 ## Implications for the data model
 
-1. Keep the three-level tree. Budgets attach to top-level categories (see O4).
+1. Keep the three-level tree. Budgets attach to top-level categories (D14).
 2. Movements need fields the spreadsheet never had: merchant, account, member, source.
-3. A savings contribution is both a budget outflow and an investment cash flow (see O6).
-4. Carry-over is per top-level category and continuous (see O7).
+3. A savings contribution is both a budget outflow and an investment cash flow (D14).
+4. Carry-over is per top-level category and continuous (D14).
 5. `Account` should be a first-class entity early: it's used for bank accounts, investments and
    net worth, and for detecting transfers between the family's own accounts.
