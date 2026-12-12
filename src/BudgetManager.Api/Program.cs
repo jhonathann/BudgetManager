@@ -23,6 +23,7 @@ var app = builder.Build();
 // Errors without a body (a request body that can't be read: unknown enum, broken JSON; 401, 403, 429) get a
 // problem document, like every other error (AddProblemDetails above). No exception details outside Development.
 app.UseStatusCodePages();
+app.UseNoStoreForApi();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 // The client's real address, from Caddy's header, before anything keys on it (rate limits).

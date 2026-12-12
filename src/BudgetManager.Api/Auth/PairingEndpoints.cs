@@ -6,19 +6,18 @@ namespace BudgetManager.Api.Auth;
 
 public static class PairingEndpoints
 {
-    public const string RateLimitPolicy = "pairing";
     public const int MaxDeviceNameLength = 100;
     public const string InvalidCodeMessage = "The pairing code is invalid or has expired.";
 
     public static IEndpointRouteBuilder MapPairingEndpoints(this IEndpointRouteBuilder app)
     {
         // Anonymous by design: a device has no credentials until it pairs. Rate-limited against guessing.
-        app.MapPost("/pairing/redeem", RedeemAsync).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+        app.MapPost("/pairing/redeem", RedeemAsync).AllowAnonymous().RequirePairingLimits();
         return app;
     }
 
     private static async Task<Results<Ok<RedeemPairingCodeResponse>, ValidationProblem, ProblemHttpResult>> RedeemAsync(
-        RedeemPairingCodeRequest request, PairingService pairing, HttpContext http, CancellationToken cancellationToken)
+        RedeemPairingCodeRequest request, PairingService pairing, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
         var deviceName = request.DeviceName?.Trim();
@@ -45,7 +44,6 @@ public static class PairingEndpoints
             return TypedResults.Problem(title: InvalidCodeMessage, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, paired.DeviceToken));
     }
 }

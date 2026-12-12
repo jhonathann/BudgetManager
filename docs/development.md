@@ -44,7 +44,7 @@ The response contains a `deviceToken`. Exchange it for an access token, then cal
 
 ```sh
 curl -X POST http://localhost:5117/api/auth/token -H "Content-Type: application/json" -d '{"deviceToken":"<deviceToken>"}'
-curl http://localhost:5117/me -H "Authorization: Bearer <accessToken>"
+curl http://localhost:5117/api/me -H "Authorization: Bearer <accessToken>"
 ```
 
 Each sign-in returns a **new** device token; the one you sent stops working (D15). Use the newest one next time.

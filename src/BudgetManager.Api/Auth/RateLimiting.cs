@@ -7,7 +7,8 @@ namespace BudgetManager.Api.Auth;
 /// <summary>
 /// Limits pairing attempts: 5 per minute per client network, and 100 per minute in total. With 40-bit
 /// codes that live 10 minutes, guessing a code is hopeless either way; the total cap also bounds the
-/// database work an anonymous caller can cause.
+/// database work an anonymous caller can cause. The per-network limit is checked first, so attempts it
+/// refuses don't use up the total: one network can't block pairing for everyone.
 /// </summary>
 public static class RateLimiting
 {
@@ -22,19 +23,33 @@ public static class RateLimiting
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = CreateGlobalLimiter();
-            options.AddPolicy(PairingEndpoints.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
-                PartitionKey(http),
-                _ => PerMinute(PairingAttemptsPerMinute)));
             options.AddPolicy(SessionEndpoints.RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 PartitionKey(http),
                 _ => PerMinute(TokenRequestsPerMinute)));
         });
 
-    /// <summary>The total cap for pairing endpoints, whatever the client address. Other endpoints are not limited here.</summary>
+    /// <summary>
+    /// Marks an endpoint as a pairing attempt. The mark, not the path, selects what the pairing limits count,
+    /// so moving a route can't switch them off, and requests to paths that don't exist aren't counted.
+    /// </summary>
+    public static TBuilder RequirePairingLimits<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(PairingAttempt.Instance);
+
+    /// <summary>
+    /// The pairing limits, per network and then in total, for endpoints marked RequirePairingLimits. A chained
+    /// limiter stops at the first refusal, so an attempt refused per network never reaches the total. Routing
+    /// runs before the rate limiter, so the request's endpoint is known here.
+    /// </summary>
     internal static PartitionedRateLimiter<HttpContext> CreateGlobalLimiter() =>
-        PartitionedRateLimiter.Create<HttpContext, string>(http => http.Request.Path.StartsWithSegments("/api/pairing")
-            ? RateLimitPartition.GetFixedWindowLimiter("pairing", _ => PerMinute(PairingAttemptsPerMinuteInTotal))
-            : RateLimitPartition.GetNoLimiter("other"));
+        PartitionedRateLimiter.CreateChained(
+            PartitionedRateLimiter.Create<HttpContext, string>(http => IsPairingAttempt(http)
+                ? RateLimitPartition.GetFixedWindowLimiter(PartitionKey(http), _ => PerMinute(PairingAttemptsPerMinute))
+                : RateLimitPartition.GetNoLimiter(string.Empty)),
+            PartitionedRateLimiter.Create<HttpContext, string>(http => IsPairingAttempt(http)
+                ? RateLimitPartition.GetFixedWindowLimiter("pairing", _ => PerMinute(PairingAttemptsPerMinuteInTotal))
+                : RateLimitPartition.GetNoLimiter(string.Empty)));
+
+    private static bool IsPairingAttempt(HttpContext http) => http.GetEndpoint()?.Metadata.GetMetadata<PairingAttempt>() is not null;
 
     /// <summary>
     /// The client's network: an IPv4 address, or an IPv6 address's /64 block (one customer usually holds a
@@ -63,6 +78,16 @@ public static class RateLimiting
         var bytes = address.GetAddressBytes();
         Array.Clear(bytes, 8, 8);
         return $"{new IPAddress(bytes)}/64";
+    }
+
+    /// <summary>The mark RequirePairingLimits puts on an endpoint.</summary>
+    internal sealed class PairingAttempt
+    {
+        internal static readonly PairingAttempt Instance = new();
+
+        private PairingAttempt()
+        {
+        }
     }
 
     private static FixedWindowRateLimiterOptions PerMinute(int permits) => new()

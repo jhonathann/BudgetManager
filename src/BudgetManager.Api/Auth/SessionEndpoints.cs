@@ -21,7 +21,7 @@ public static class SessionEndpoints
     }
 
     private static async Task<Results<Ok<TokenResponse>, ProblemHttpResult>> TokenAsync(
-        TokenRequest request, DeviceSessions sessions, AccessTokens accessTokens, HttpContext http, CancellationToken cancellationToken)
+        TokenRequest request, DeviceSessions sessions, AccessTokens accessTokens, CancellationToken cancellationToken)
     {
         var session = await sessions.RotateAsync(request.DeviceToken, cancellationToken);
         if (session is null)
@@ -30,7 +30,6 @@ public static class SessionEndpoints
         }
 
         var (accessToken, expiresAt) = accessTokens.Issue(session);
-        http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Ok(new TokenResponse(accessToken, expiresAt, session.DeviceToken));
     }
 

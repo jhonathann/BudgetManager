@@ -13,11 +13,14 @@ using static BudgetManager.Testing.ArchitectureRules;
 namespace BudgetManager.Api.Tests;
 
 /// <summary>
-/// The code-structure rules of D25, checked on the compiled assemblies so a broken rule fails CI. Each failure
+/// The code-structure rules of D25, and D28's /api prefix, checked on the compiled assemblies so a broken rule fails CI. Each failure
 /// names the rule's offender. The admin tool's share of these rules is in BudgetManager.Admin.Tests.
 /// </summary>
 public class ArchitectureTests(PostgresFixture postgres)
 {
+    /// <summary>The only endpoints without a handler method, and the only ones outside /api (D20, D28).</summary>
+    private static readonly string[] HealthChecks = ["/health", "/health/ready"];
+
     private static readonly Assembly Domain = typeof(Member).Assembly;
     private static readonly Assembly Contracts = typeof(ContractJson).Assembly;
     private static readonly Assembly Infrastructure = typeof(ServiceRegistration).Assembly;
@@ -111,7 +114,6 @@ public class ArchitectureTests(PostgresFixture postgres)
         // Every handler is a method returning typed results (Results<Ok<XResponse>, ProblemHttpResult>). Its
         // declared return type is checked, not its metadata, which some results (Json, Content) don't add.
         // Only the health checks may have no handler method.
-        string[] withoutHandler = ["/health", "/health/ready"];
         var endpoints = (await EndpointsAsync()).OfType<RouteEndpoint>().ToList();
         Assert.NotEmpty(endpoints);
 
@@ -121,7 +123,7 @@ public class ArchitectureTests(PostgresFixture postgres)
             var handler = endpoint.Metadata.GetMetadata<MethodInfo>();
             if (handler is null)
             {
-                if (!withoutHandler.Contains(endpoint.RoutePattern.RawText))
+                if (!HealthChecks.Contains(endpoint.RoutePattern.RawText))
                 {
                     problems.Add($"{endpoint.DisplayName} has no handler method to check.");
                 }
@@ -141,11 +143,10 @@ public class ArchitectureTests(PostgresFixture postgres)
     public async Task Every_endpoint_but_the_health_checks_is_under_api()
     {
         // Every other path belongs to the web app (D28), so an endpoint outside /api would shadow one of its pages.
-        string[] outside = ["/health", "/health/ready"];
         var patterns = (await EndpointsAsync()).OfType<RouteEndpoint>().Select(e => e.RoutePattern.RawText!).ToList();
 
         Assert.Contains("/api/auth/token", patterns);
-        Assert.All(patterns.Where(p => !outside.Contains(p)),
+        Assert.All(patterns.Where(p => !HealthChecks.Contains(p)),
             p => Assert.StartsWith("/api/", p, StringComparison.Ordinal));
     }
 
