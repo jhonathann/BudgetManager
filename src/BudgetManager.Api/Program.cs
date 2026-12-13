@@ -23,6 +23,7 @@ var app = builder.Build();
 // Errors without a body (a request body that can't be read: unknown enum, broken JSON; 401, 403, 429) get a
 // problem document, like every other error (AddProblemDetails above). No exception details outside Development.
 app.UseStatusCodePages();
+app.UseNoStoreForApi();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 // The client's real address, from Caddy's header, before anything keys on it (rate limits).
@@ -37,9 +38,11 @@ app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }
 // Readiness: checks the database. For the deployment's internal checks; not exposed through Caddy.
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 
-// Every endpoint requires a signed-in device unless it calls AllowAnonymous() (D15).
-app.MapPairingEndpoints();
-app.MapSessionEndpoints();
-app.MapMemberEndpoints();
+// The API lives under /api; every other path will belong to the web app (D28). Every endpoint requires a
+// signed-in device unless it calls AllowAnonymous() (D15).
+var api = app.MapGroup("/api");
+api.MapPairingEndpoints();
+api.MapSessionEndpoints();
+api.MapMemberEndpoints();
 
 app.Run();

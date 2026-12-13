@@ -18,7 +18,7 @@ Last reviewed: 2026-12-12.
 | Language and runtime | C# on .NET 10 (LTS, supported to November 2028) | D16 |
 | API | ASP.NET Core Minimal APIs, JWT access tokens, device pairing | D15, D25 |
 | Data | PostgreSQL 18, EF Core 10 with Npgsql, snake_case names | D20 |
-| Web app | Blazor WebAssembly PWA (planned, #19) | D4, D5 |
+| Web app | Blazor WebAssembly PWA served by the API, MudBlazor (planned, #19) | D4, D5, D28 |
 | Android app | .NET MAUI Blazor Hybrid (planned, Phase 2) | D4, D5 |
 | Server | Oracle Cloud Always Free Arm VM, Ubuntu 24.04, Docker Compose | D23, D26 |
 | HTTPS and proxy | Caddy, with Let's Encrypt certificates | D26 |
@@ -49,7 +49,7 @@ Last reviewed: 2026-12-12.
 | Microsoft code coverage, ReportGenerator | The 100% coverage gate (D19) | `scripts/coverage.sh` |
 | Stryker.NET | Mutation testing of the Domain (D21) | `tests/BudgetManager.Domain.Tests` |
 | Roslyn analyzers, `dotnet format` | Warnings as errors, code style | `Directory.Build.props`, `.editorconfig` |
-| Architecture tests | The code-structure rules (D25) | `ArchitectureTests.cs` in the API and Admin test projects |
+| Architecture tests | The code-structure rules (D25) and the `/api` prefix (D28) | `ArchitectureTests.cs` in the API and Admin test projects |
 | ShellCheck | The bash scripts | CI |
 | Docker Desktop | Local database (`compose.yaml`, port 5433) and image builds | Developer machine |
 | Review agents | Code, security and design review before each PR (D18, D25) | `.claude/agents/` |

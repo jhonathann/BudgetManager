@@ -175,7 +175,7 @@ public class ReverseProxyTests(PostgresFixture postgres)
         {
             context.Connection.RemoteIpAddress = IPAddress.Parse(from);
             context.Request.Method = HttpMethods.Post;
-            context.Request.Path = "/pairing/redeem";
+            context.Request.Path = "/api/pairing/redeem";
             context.Request.Headers["X-Forwarded-For"] = forwardedFor;
             context.Request.ContentType = "application/json";
             context.Request.Body = new MemoryStream(body);

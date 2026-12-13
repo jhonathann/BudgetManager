@@ -140,17 +140,18 @@ Test fixtures use made-up amounts and merchants.
     environment in production). The hash is unique among unused codes only.
   - A code is claimed with one `UPDATE … RETURNING` statement, so it works exactly once even under concurrent
     redeems. Unknown, used, expired and deactivated-member codes all get the same answer.
-  - `POST /pairing/redeem` is anonymous by design and rate-limited: 5 attempts per minute per client network
-    (an IPv4 address, or an IPv6 /64 block) and 100 per minute in total. Behind Caddy the client network
-    comes from forwarded headers trusted from Caddy only (D26). The device token is returned once, with
-    `Cache-Control: no-store`. Accepted risk: someone with about 20 addresses can use up the 100-per-minute
-    total and block pairing while it lasts (no code leaks: 40-bit codes, 10 minutes). Pairing is rare and
-    admin-initiated, so this is acceptable.
+  - `POST /api/pairing/redeem` is anonymous by design and rate-limited: 5 attempts per minute per client network
+    (an IPv4 address, or an IPv6 /64 block) and 100 per minute in total. The per-network limit is checked
+    first, so attempts it refuses don't count toward the total, and only the endpoints marked as pairing
+    count. Behind Caddy the client network comes from forwarded headers trusted from Caddy only (D26). The
+    device token is returned once, never cached (D28). Accepted risk: someone with about 20 networks can use
+    up the 100-per-minute total and block pairing while it lasts (no code leaks: 40-bit codes, 10 minutes).
+    Pairing is rare and admin-initiated, so this is acceptable.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
   - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
 - **Implemented (#14, part 2): sessions, with pending tokens and token families.**
-  - `POST /auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
+  - `POST /api/auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
     `Auth:AccessTokenKey`) and the **device token to use next**. Malformed tokens (not 43 URL-safe
     characters) are refused before any database work.
   - **Pending tokens:** each sign-in returns a *pending* token, and the current token keeps working until
@@ -189,12 +190,12 @@ Test fixtures use made-up amounts and merchants.
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
-  `GET /members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
-  `POST /members` (adds a member and returns their pairing code; the app can show it as a QR code),
-  `POST /members/{id}/pairing-codes`, `POST /devices/{id}/revoke` (reason `admin`; an already revoked device
-  keeps its original reason), `POST /members/{id}/deactivate` (also revokes all their devices, in one
+  `GET /api/members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
+  `POST /api/members` (adds a member and returns their pairing code; the app can show it as a QR code),
+  `POST /api/members/{id}/pairing-codes`, `POST /api/devices/{id}/revoke` (reason `admin`; an already revoked device
+  keeps its original reason), `POST /api/members/{id}/deactivate` (also revokes all their devices, in one
   transaction; an admin can't deactivate themselves, so an active admin always remains). Any member:
-  `GET /me/devices`. Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
+  `GET /api/me/devices`. Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
   retired-token history. An admin can't revoke the device they're using (they'd lock themselves out mid-request).
   Audit: each pairing code records the admin device that issued it (`created_by_device_id`) and each device the
   code that paired it (`pairing_code_id`), so the Devices view shows "paired by"; every admin action is logged
@@ -383,7 +384,7 @@ Budget transfers between categories are planned for after the MVP.
   server's IP is public, which is fine with only 80/443 and SSH open. An `AAAA` (IPv6) record later needs an
   IPv6-enabled Compose network first, or every IPv6 client reaches Caddy as one Docker address.
 - **Docker Compose on the VM:** Caddy (HTTPS, the only public service) → API → PostgreSQL, the database only
-  on an internal network. Caddy exposes only `/health` (D20).
+  on an internal network. Of the health checks, Caddy exposes only `/health` (D20).
 - **One image for the API and the admin tool** (the API is the entrypoint, the admin tool is beside it), so
   the migrations always ship with the code that needs them. The runtime is chiseled (no shell or package
   manager) and runs as a non-root user; the image is cross-compiled for the server's Arm CPU. Base images
@@ -471,6 +472,23 @@ Budget transfers between categories are planned for after the MVP.
   anyway.
 - The restore procedure is written down (docs/deployment.md) and was tested end to end on a local repository
   (#16); it's tested against B2 before real data goes in (#48).
+
+## D28 — Web app: Blazor WebAssembly served by the API, MudBlazor, Spanish · Decided (2026-12-12)
+
+- **The API serves the web app's files** (the Blazor WebAssembly PWA, D5), so the image carries the web app
+  and one deploy updates both; the app and the API share one origin (D26).
+- **API endpoints live under `/api`** (`/api/auth/token`, `/api/members`, …). Outside it there are only the
+  health checks (`/health`, `/health/ready`, D20) and the web app, which answers every other path and shows
+  its own "page not found". An unknown `/api` path gets the API's 404 problem, never the app. The app's files
+  are public; everything under `/api` needs a signed-in device unless it is marked anonymous (D15). An
+  architecture test fails on any API endpoint outside `/api`.
+- **Every `/api` response is marked `Cache-Control: no-store`**, errors included: they carry secrets (device
+  tokens, pairing codes) or a family's financial data, on devices that may be shared.
+- **Screens use MudBlazor** (MIT; Material Design, mobile-friendly forms, tables, dialogs and date pickers),
+  in the shared Razor class library (D5). Plain HTML and CSS components fill any gap it leaves.
+- **The screens are in Spanish only**, written directly in the components. Code, docs and commits stay in
+  English. Adding another language later means moving the texts into resource files then.
+- **Components are tested with bUnit**, under the coverage rule of D19.
 
 ---
 

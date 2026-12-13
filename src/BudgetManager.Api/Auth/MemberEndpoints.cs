@@ -30,7 +30,7 @@ public static class MemberEndpoints
         TypedResults.Ok(await members.ListMembersAsync(cancellationToken));
 
     private static async Task<Results<Created<PairingCodeResponse>, ValidationProblem, ProblemHttpResult>> AddMemberAsync(
-        AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
+        AddMemberRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
     {
         var name = request.DisplayName?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MemberAdministration.MaxNameLength)
@@ -45,7 +45,7 @@ public static class MemberEndpoints
         {
             var issued = await members.AddMemberAsync(name, MemberId(user), DeviceId(user), cancellationToken);
             audit.MemberAdded(MemberId(user), DeviceId(user), issued.MemberId);
-            return TypedResults.Created((string?)null, Code(http, issued));
+            return TypedResults.Created((string?)null, Code(issued));
         }
         catch (MemberAdministrationException refusal)
         {
@@ -54,13 +54,13 @@ public static class MemberEndpoints
     }
 
     private static async Task<Results<Ok<PairingCodeResponse>, ProblemHttpResult>> IssueCodeAsync(
-        Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, HttpContext http, CancellationToken cancellationToken)
+        Guid memberId, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
     {
         try
         {
             var issued = await members.IssueCodeForMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
             audit.PairingCodeIssued(MemberId(user), DeviceId(user), memberId);
-            return TypedResults.Ok(Code(http, issued));
+            return TypedResults.Ok(Code(issued));
         }
         catch (MemberAdministrationException refusal)
         {
@@ -104,12 +104,7 @@ public static class MemberEndpoints
             title: refusal.Message,
             statusCode: refusal is MemberNotFoundException ? StatusCodes.Status404NotFound : StatusCodes.Status409Conflict);
 
-    /// <summary>A pairing code is a secret: never cached.</summary>
-    private static PairingCodeResponse Code(HttpContext http, IssuedPairingCode issued)
-    {
-        http.Response.Headers.CacheControl = "no-store";
-        return new PairingCodeResponse(issued.MemberId, issued.Code, issued.ExpiresAt);
-    }
+    private static PairingCodeResponse Code(IssuedPairingCode issued) => new(issued.MemberId, issued.Code, issued.ExpiresAt);
 
     // The access token was validated (and its device and member checked) before any of these run.
     private static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);
