@@ -7,11 +7,13 @@ namespace BudgetManager.Ui.Tests.Shell;
 public class ShellTests : UiTestContext
 {
     [Fact]
-    public void The_home_page_welcomes_in_spanish()
+    public async Task The_home_page_greets_whoever_is_signed_in()
     {
+        await Session.StartAsync();
+
         var home = Render<Home>();
 
-        Assert.Equal("Presupuesto familiar", home.Find("h1").TextContent);
+        Assert.Equal("Hola, Ana", home.Find("h1").TextContent);
         Assert.Contains("lo planeado, lo gastado y lo que queda", home.Markup, StringComparison.Ordinal);
     }
 
@@ -48,7 +50,7 @@ public class ShellTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("/", "Presupuesto familiar")]
+    [InlineData("/", "Hola, Ana")]
     [InlineData("/no-existe", "Página no encontrada")]
     public void The_router_shows_each_path_inside_the_layout(string path, string heading)
     {

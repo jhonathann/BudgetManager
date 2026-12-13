@@ -530,6 +530,14 @@ Budget transfers between categories are planned for after the MVP.
   the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
+- **Implemented (#19, part 3): pairing and signing in.** The app shows pairing until the device is paired,
+  "Sin conexión" with a retry when the server can't be reached, and the screens once signed in; the app bar
+  shows who is signed in and "Cerrar sesión". A small script (`BudgetManager.Ui/wwwroot/auth.js`) runs the
+  requests that use the device's cookie, following D15's client rules: one tab at a time pairs or signs in
+  (a Web Locks lock), the access token is shared with the other tabs (a BroadcastChannel), sign-out renews
+  the access token first, finishes even if the tab closes (`keepalive`), and only a 204 counts; another tab
+  signing out shows pairing everywhere. The only admin signing out of their last active device is warned.
+  The access token lives in memory only, renewed when it has less than a minute left.
 
 ---
 

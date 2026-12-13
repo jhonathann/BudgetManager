@@ -1,0 +1,32 @@
+@* Who is signed in, and signing this device out (D15): it is revoked, so coming back takes a new code. *@
+@inject DeviceSession Session
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" AnchorOrigin="Origin.BottomRight"
+         TransformOrigin="Origin.TopRight" aria-label="Cuenta">
+    <MudText Typo="Typo.subtitle2" Class="px-4 py-2">@Session.Me!.DisplayName</MudText>
+    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync">Cerrar sesión</MudMenuItem>
+</MudMenu>
+
+@code {
+    private async Task SignOutAsync()
+    {
+        var message = "Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo.";
+        if (await Session.IsLastAdminDeviceAsync())
+        {
+            message += " Es el último dispositivo de administración activo: para volver a entrar habrá que generar un código desde el servidor.";
+        }
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync("¿Cerrar sesión?", message, yesText: "Cerrar sesión", cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        if (!await Session.SignOutAsync())
+        {
+            Snackbar.Add("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.", Severity.Error);
+        }
+    }
+}

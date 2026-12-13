@@ -1,0 +1,48 @@
+@* Pairing this browser with a code from an admin (D15). Shown only while the device isn't signed in. *@
+@inject DeviceSession Session
+
+<PageTitle>Vincular dispositivo · Presupuesto</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="py-8">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Vincular este dispositivo</MudText>
+    <MudText Class="mb-6">
+        Pide a quien administra el presupuesto un código de vinculación y escríbelo aquí.
+        Solo se necesita una vez en cada dispositivo.
+    </MudText>
+
+    <EditForm Model="this" OnSubmit="PairAsync">
+        <MudStack Spacing="4">
+            <MudTextField @bind-Value="code" Label="Código" Placeholder="K7QM-2XPF" Variant="Variant.Outlined"
+                          Required="true" MaxLength="20" autocomplete="off" />
+            <MudTextField @bind-Value="deviceName" Label="Nombre de este dispositivo" Variant="Variant.Outlined"
+                          HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="100" />
+            @if (error is not null)
+            {
+                <MudAlert Severity="Severity.Error">@error</MudAlert>
+            }
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="busy">
+                Vincular
+            </MudButton>
+        </MudStack>
+    </EditForm>
+</MudContainer>
+
+@code {
+    private string code = "";
+    private string deviceName = "Navegador";
+    private string? error;
+    private bool busy;
+
+    private async Task PairAsync()
+    {
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(deviceName))
+        {
+            error = "Escribe el código y el nombre del dispositivo.";
+            return;
+        }
+
+        busy = true;
+        error = await Session.PairAsync(code, deviceName);
+        busy = false;
+    }
+}
