@@ -1,0 +1,41 @@
+@* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
+   couldn't be reached at startup, and a moment of loading while it signs in. *@
+@implements IDisposable
+@inject DeviceSession Session
+
+@switch (Session.State)
+{
+    case SessionState.SignedIn:
+        @ChildContent
+        break;
+    case SessionState.SignedOut:
+        <PairDevice />
+        break;
+    case SessionState.Unavailable:
+        <MudContainer MaxWidth="MaxWidth.Small" Class="py-8">
+            <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">Sin conexión</MudText>
+            <MudText Class="mb-4">No se pudo conectar con el servidor.</MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Session.RetryAsync">Reintentar</MudButton>
+        </MudContainer>
+        break;
+    default:
+        <div class="d-flex justify-center py-8">
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
+        </div>
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnChanged;
+        await Session.StartAsync();
+    }
+
+    public void Dispose() => Session.Changed -= OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+}

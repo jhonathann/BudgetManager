@@ -65,7 +65,27 @@ async function onFetch(event) {
         const request = shouldServeIndexHtml ? 'index.html' : event.request;
         const cache = await caches.open(cacheName);
         cachedResponse = await cache.match(request);
+        if (cachedResponse && event.request.mode === 'navigate') {
+            cachedResponse = withSecurityHeaders(cachedResponse);
+        }
     }
 
     return cachedResponse || fetch(event.request);
+}
+
+// A page served from the cache carries the API's browser security headers again (SecurityHeaders.cs; a test
+// keeps these the same), so a script someone managed to put in the cache can't run inline.
+const securityHeaders = {
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+};
+
+function withSecurityHeaders(response) {
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(securityHeaders)) {
+        headers.set(name, value);
+    }
+
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }

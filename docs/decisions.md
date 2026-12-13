@@ -238,6 +238,27 @@ Test fixtures use made-up amounts and merchants.
     second pairing would leave the first device unused until it expires); warn, without blocking, when the
     only admin signs out of their last active device (getting back in then takes `pair-device` on the server).
 
+- **Implemented (#19, part 3): the web app follows the client rules.**
+  - A small script (`BudgetManager.Ui/wwwroot/auth.js`) sends the requests that use the device's cookie, and
+    nothing else: one tab at a time pairs, signs in or signs out (a Web Locks lock); the access token is
+    shared with the other tabs (a BroadcastChannel), never stored; another tab signing in or out moves this one
+    along. `DeviceSession` (C#) reads what comes back.
+  - The access token's expiry is judged by its lifetime as the server counts it (`expiresAt` minus the
+    response's `Date`), from when it arrived, so a device whose clock is off still renews on time. It is
+    renewed with less than a minute left.
+  - **A token the server refuses is forgotten, and the server asked once more** (the shared `ApiClient` does
+    this for every screen): refused again means the device is no longer paired, so the app shows pairing in
+    every tab. A sign-out whose token is refused counts as done once the server confirms the device is no
+    longer paired (revoked meanwhile, or an earlier sign-out whose answer was lost).
+  - Pairing whose sign-in failed afterwards shows the retry screen, not pairing: the cookie is set, and
+    retrying signs in without a code. A browser already signed in doesn't pair again.
+  - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).
+  - The only admin signing out of their last active device is warned; if that can't be checked, the dialog
+    says so.
+  - **auth.js has no automated test:** bUnit fakes it. It is kept to transport, lock and broadcast, and
+    checked by hand when it changes (docs/development.md, "Checking the web app's sign-in"); browser tests are
+    planned (#57).
+
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
 - Target **.NET 10** (LTS, supported until November 2028), not .NET 11 (released November 2026, short-term support).
@@ -530,6 +551,9 @@ Budget transfers between categories are planned for after the MVP.
   the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
+- **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
+  conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
+  "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
 
 ---
 

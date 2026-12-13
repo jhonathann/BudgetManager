@@ -8,7 +8,7 @@ namespace BudgetManager.Api.Auth;
 public static class PairingEndpoints
 {
     public const int MaxDeviceNameLength = 100;
-    public const string InvalidCodeMessage = "The pairing code is invalid or has expired.";
+    public const string InvalidCodeMessage = PairingProblems.InvalidCode;
 
     public static IEndpointRouteBuilder MapPairingEndpoints(this IEndpointRouteBuilder app)
     {

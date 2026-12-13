@@ -1,13 +1,16 @@
 @* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs,
-   snackbars) whatever its layout, then the screens of this library as routes; unknown paths show NotFound. *@
+   snackbars) whatever its layout, then, once the device is signed in (AuthGate), the screens of this library
+   as routes; unknown paths show NotFound. *@
 <MudThemeProvider Theme="BudgetTheme.Theme" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<Router AppAssembly="@typeof(Routes).Assembly" NotFoundPage="typeof(NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-</Router>
+<AuthGate>
+    <Router AppAssembly="@typeof(Routes).Assembly" NotFoundPage="typeof(NotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+    </Router>
+</AuthGate>
