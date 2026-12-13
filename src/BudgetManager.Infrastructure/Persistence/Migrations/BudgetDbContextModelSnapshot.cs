@@ -358,7 +358,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_devices_platform", "platform IN ('android', 'web')");
 
-                            t.HasCheckConstraint("ck_devices_revoked_reason", "revoked_reason IN ('token_reuse', 'admin', 'idle')");
+                            t.HasCheckConstraint("ck_devices_revoked_reason", "revoked_reason IN ('token_reuse', 'admin', 'idle', 'signed_out')");
 
                             t.HasCheckConstraint("ck_devices_revoked_reason_set", "(revoked_at IS NULL) = (revoked_reason IS NULL)");
                         });

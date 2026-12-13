@@ -110,6 +110,31 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Equal("token_reuse", devices[reused].RevokedReason);
     }
 
+    [Fact]
+    public async Task Rolling_back_sign_out_revocations_keeps_those_devices_revoked()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(cancellationToken: Ct);
+        var member = Guid.CreateVersion7();
+        var signedOut = Guid.CreateVersion7();
+        var idle = Guid.CreateVersion7();
+        var revokedAt = new DateTimeOffset(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role) VALUES ({member}, 'Migrated member', 'member')", Ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at, revoked_at, revoked_reason)
+            VALUES ({signedOut}, {member}, 'Shared laptop', 'web', {new byte[] { 1 }}, {revokedAt}, {revokedAt}, 'signed_out'),
+                   ({idle}, {member}, 'Lost phone', 'android', {new byte[] { 2 }}, {revokedAt}, {revokedAt}, 'idle')
+            """, Ct);
+
+        await migrator.MigrateAsync("DeviceIdleRevocation", cancellationToken: Ct); // the migration before sign-out
+
+        var devices = await db.Database.SqlQuery<ReasonRow>($"SELECT id, revoked_at, revoked_reason FROM devices").ToDictionaryAsync(d => d.Id, Ct);
+        Assert.Equal((revokedAt, "admin"), (devices[signedOut].RevokedAt!.Value, devices[signedOut].RevokedReason!)); // still revoked
+        Assert.Equal("idle", devices[idle].RevokedReason);
+    }
+
     private sealed class ReasonRow
     {
         public Guid Id { get; set; }

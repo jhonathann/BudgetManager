@@ -31,7 +31,7 @@ public class PairingEndpointTests(PostgresFixture postgres)
         Assert.Equal(memberId, body.MemberId);
         await using var db = postgres.CreateContext();
         var device = await db.Devices.SingleAsync(d => d.Id == body.DeviceId, Ct);
-        Assert.Equal(DeviceTokens.Hash(body.DeviceToken), device.TokenHash);
+        Assert.Equal(DeviceTokens.Hash(body.DeviceToken!), device.TokenHash);
         Assert.Equal(DevicePlatform.Android, device.Platform);
     }
 

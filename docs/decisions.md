@@ -186,8 +186,7 @@ Test fixtures use made-up amounts and merchants.
     active, so revocation and deactivation take effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
-  - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
-    designed with the pairing and sign-in screens (#19, part 2).
+  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below.
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
@@ -212,6 +211,19 @@ Test fixtures use made-up amounts and merchants.
   - Admins expire too: a lost admin phone is the most valuable one to cut off. An admin whose every device
     expired (say, the only admin after three months away) pairs again from the server, like the bootstrap:
     `BudgetManager.Admin pair-device` prints a new code.
+
+- **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
+  - Pairing with `platform: web` returns the device token in an **HttpOnly cookie** instead of the body
+    (`__Secure-budget-device`: `Secure` always, `SameSite=Strict`, `Path=/api/auth`, lasting 90 days, the idle
+    limit), so the page's scripts can never read it. The Android app still gets it in the body.
+  - Sign-in takes the token from the body or, when the body has none (`{}`), from the cookie, and returns the
+    next one the same way. A cookie that doesn't work gets 401 and is deleted, so the app shows pairing again.
+  - Another site can't use the cookie: the browser doesn't send it cross-site (`SameSite=Strict`), and sign-in
+    reads only a JSON body, which a plain HTML form can't send (it gets 404).
+  - **Signing out revokes the device** (`POST /api/auth/sign-out`, with the device's access token): reason
+    `signed_out`, its tokens stop working at once, a browser's cookie is deleted, and coming back takes a new
+    pairing code. The user chose this over only forgetting the token locally, so nothing usable stays behind
+    on a shared computer.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
