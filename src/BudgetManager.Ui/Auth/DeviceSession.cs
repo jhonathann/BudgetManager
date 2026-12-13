@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
@@ -11,19 +12,17 @@ namespace BudgetManager.Ui.Auth;
 /// <summary>
 /// This device's session (D15): whether it is paired and signed in, who is signed in, and the access token the
 /// screens send to the API. Pairing, signing in and signing out go through auth.js, which keeps one tab at a
-/// time signing in; the device token itself stays in a cookie no script can read.
+/// time at it and shares the access token across tabs; this class reads what comes back. The device token
+/// stays in a cookie no script can read.
 /// </summary>
-public sealed class DeviceSession(IJSRuntime js, HttpClient http, TimeProvider time) : IAsyncDisposable
+public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDisposable
 {
     public const string Module = "./_content/BudgetManager.Ui/auth.js";
 
-    /// <summary>An access token with less than this left is renewed before use.</summary>
-    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(1);
-
     private IJSObjectReference? _module;
     private DotNetObjectReference<DeviceSession>? _self;
-    private string? _accessToken;
-    private DateTimeOffset _expiresAt;
+    private int? _subscription;
+    private int _version; // bumped on every state change, so a late answer can't undo a newer one
 
     public SessionState State { get; private set; } = SessionState.Starting;
 
@@ -37,8 +36,12 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http, TimeProvider t
     public async Task StartAsync()
     {
         var module = await ModuleAsync();
-        _self ??= DotNetObjectReference.Create(this);
-        await module.InvokeVoidAsync("onSignedOutElsewhere", _self);
+        if (_subscription is null)
+        {
+            _self = DotNetObjectReference.Create(this);
+            _subscription = await module.InvokeAsync<int>("subscribe", _self);
+        }
+
         await SignInAsync();
     }
 
@@ -46,41 +49,63 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http, TimeProvider t
     public Task RetryAsync() => SignInAsync();
 
     /// <summary>
-    /// Pairs this browser with an admin's code, then signs in. Returns why it failed, in Spanish, or null when the
-    /// device is now signed in.
+    /// Pairs this browser with an admin's code, then signs in. If the code worked but the sign-in after it
+    /// didn't, the session becomes <see cref="SessionState.Unavailable"/>: retrying signs in with the cookie,
+    /// without a code.
     /// </summary>
-    public async Task<string?> PairAsync(string code, string deviceName)
+    public async Task<PairingOutcome> PairAsync(string code, string deviceName)
     {
-        var result = await (await ModuleAsync()).InvokeAsync<SignInResult>("pair", code.Trim().ToUpperInvariant(), deviceName.Trim());
+        var request = JsonSerializer.Serialize(
+            new RedeemPairingCodeRequest(code.Trim().ToUpperInvariant(), deviceName.Trim(), DevicePlatform.Web), ContractJson.Options);
+        var result = await CallAsync<AuthResult>("pair", request);
+        if (result.Paired)
+        {
+            if (result.Status == (int)HttpStatusCode.OK && await AcceptAsync(result.Body!, _version))
+            {
+                return PairingOutcome.Paired;
+            }
+
+            SetState(SessionState.Unavailable);
+            return PairingOutcome.PairedNotSignedIn;
+        }
+
         return result.Status switch
         {
-            200 => await AcceptAsync(result) ? null : "Se vinculó el dispositivo, pero no se pudo iniciar sesión. Recarga la página.",
-            400 when result.Title == "The pairing code is invalid or has expired." => "El código no es válido o ya venció. Pide uno nuevo.",
-            400 => "Revisa el código y el nombre del dispositivo.",
-            429 => "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
-            0 => "No hay conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.",
-            _ => "No se pudo vincular el dispositivo. Inténtalo de nuevo.",
+            400 when ProblemTitle(result.Body) == PairingProblems.InvalidCode => PairingOutcome.InvalidCode,
+            400 => PairingOutcome.Rejected,
+            429 => PairingOutcome.TooManyAttempts,
+            0 => PairingOutcome.Unreachable,
+            _ => PairingOutcome.Failed,
         };
     }
 
     /// <summary>
-    /// The access token to send to the API, renewed first if it has run out. Null when the device is no longer
-    /// signed in (the screens then show pairing).
+    /// The access token to send to the API, renewed first if it is about to run out. Null if there is none: the
+    /// device is no longer paired (the session becomes signed out, and the app shows pairing), or the server
+    /// can't be reached right now (the session stays as it is; the screen can say its action failed).
     /// </summary>
     public async Task<string?> AccessTokenAsync()
     {
-        if (_accessToken is not null && _expiresAt - time.GetUtcNow() > Fresh)
+        var result = await CallAsync<AuthResult>("signIn");
+        switch (result.Status)
         {
-            return _accessToken;
+            case (int)HttpStatusCode.OK:
+                return Token(result.Body);
+            case (int)HttpStatusCode.Unauthorized:
+                SetSignedOut();
+                return null;
+            default:
+                return null;
         }
-
-        await SignInAsync();
-        return _accessToken;
     }
 
+    /// <summary>The server refused an access token: forget it, so the next one comes from the server.</summary>
+    public async Task TokenRefusedAsync() => await (await ModuleAsync()).InvokeVoidAsync("forget");
+
     /// <summary>
-    /// Signs this device out for good (D15): the server revokes it. True once the server confirmed it (or the
-    /// device was already signed out); false if it couldn't, and the screen says so instead of looking signed out.
+    /// Signs this device out for good (D15): the server revokes it. True once that is certain: the server
+    /// confirmed it, or the device turns out to be signed out already (revoked meanwhile, or an earlier sign-out
+    /// whose answer was lost). False if it couldn't tell, and the screen says so instead of looking signed out.
     /// </summary>
     public async Task<bool> SignOutAsync()
     {
@@ -90,107 +115,151 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http, TimeProvider t
             return State == SessionState.SignedOut;
         }
 
-        var status = await (await ModuleAsync()).InvokeAsync<int>("signOut", token);
-        if (status != (int)HttpStatusCode.NoContent)
+        var status = await CallAsync<int>("signOut", token);
+        if (status == (int)HttpStatusCode.NoContent)
+        {
+            SetSignedOut();
+            return true;
+        }
+
+        if (status != (int)HttpStatusCode.Unauthorized)
         {
             return false;
         }
 
-        SetSignedOut();
-        return true;
-    }
-
-    /// <summary>
-    /// Whether signing out would leave no admin with an active device: getting back in would then take
-    /// pair-device on the server (D15). Only an admin can see that, and only an admin can be the last one.
-    /// </summary>
-    public async Task<bool> IsLastAdminDeviceAsync()
-    {
-        if (Me?.Role != MemberRole.Admin)
-        {
-            return false;
-        }
-
-        var members = await GetAsync<List<MemberResponse>>("api/members");
-        var activeAdminDevices = members?
-            .Where(m => m.Role == MemberRole.Admin && m.DeactivatedAt is null)
-            .Sum(m => m.Devices.Count(d => d.RevokedAt is null));
-        return activeAdminDevices == 1;
+        // Its token was refused: ask the server whether the device is still paired at all.
+        await TokenRefusedAsync();
+        return await AccessTokenAsync() is null && State == SessionState.SignedOut;
     }
 
     /// <summary>Another tab signed this device out.</summary>
     [JSInvokable]
     public void SignedOutElsewhere() => SetSignedOut();
 
+    /// <summary>Another tab signed in (it may have just paired): a tab still showing pairing or a retry joins it.</summary>
+    [JSInvokable]
+    public Task SignedInElsewhere() => State is SessionState.SignedOut or SessionState.Unavailable ? SignInAsync() : Task.CompletedTask;
+
     public async ValueTask DisposeAsync()
     {
-        _self?.Dispose();
         if (_module is not null)
         {
+            if (_subscription is { } handle)
+            {
+                await _module.InvokeVoidAsync("unsubscribe", handle);
+            }
+
             await _module.DisposeAsync();
         }
+
+        _self?.Dispose();
     }
 
+    /// <summary>Startup and retry: sign in, and say what the app should show.</summary>
     private async Task SignInAsync()
     {
-        var result = await (await ModuleAsync()).InvokeAsync<SignInResult>("signIn");
-        switch (result.Status)
+        var version = _version;
+        var result = await CallAsync<AuthResult>("signIn");
+        if (result.Status == (int)HttpStatusCode.Unauthorized)
         {
-            case 200:
-                if (!await AcceptAsync(result))
-                {
-                    SetState(SessionState.Offline);
-                }
-
-                break;
-            case 401:
-                SetSignedOut();
-                break;
-            default:
-                SetState(SessionState.Offline); // unreachable, or the server failed: offer to retry
-                break;
+            SetSignedOut();
+        }
+        else if (result.Status != (int)HttpStatusCode.OK || !await AcceptAsync(result.Body!, version))
+        {
+            SetState(SessionState.Unavailable); // unreachable, or the server failed: offer to retry
         }
     }
 
-    /// <summary>Keeps the access token and learns who is signed in. False if that failed.</summary>
-    private async Task<bool> AcceptAsync(SignInResult result)
+    /// <summary>
+    /// Learns who is signed in with a fresh sign-in's access token. A refused token is forgotten and the server
+    /// asked once more; refused again means the device is no longer paired. False if it couldn't finish. If the
+    /// state changed meanwhile (another tab signed out), the newer state stands and nothing is changed.
+    /// </summary>
+    private async Task<bool> AcceptAsync(string signInBody, int version)
     {
-        _accessToken = result.AccessToken;
-        _expiresAt = result.ExpiresAt!.Value;
-        Me = await GetAsync<MeResponse>("api/me");
-        if (Me is null)
+        var me = await LoadMeAsync(Token(signInBody));
+        if (me.Refused)
+        {
+            await TokenRefusedAsync();
+            var token = await AccessTokenAsync();
+            if (token is null)
+            {
+                return State == SessionState.SignedOut; // no longer paired: settled, not a failure
+            }
+
+            me = await LoadMeAsync(token);
+        }
+
+        if (version != _version)
+        {
+            return true;
+        }
+
+        if (me.Value is null)
         {
             return false;
         }
 
+        Me = me.Value;
         SetState(SessionState.SignedIn);
         return true;
     }
 
-    private async Task<T?> GetAsync<T>(string path)
+    private async Task<(MeResponse? Value, bool Refused)> LoadMeAsync(string? accessToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         try
         {
             using var response = await http.SendAsync(request);
-            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options) : default;
+            return response.IsSuccessStatusCode
+                ? (await response.Content.ReadFromJsonAsync<MeResponse>(ContractJson.Options), false)
+                : (null, response.StatusCode == HttpStatusCode.Unauthorized);
         }
         catch (HttpRequestException)
         {
-            return default;
+            return (null, false);
+        }
+    }
+
+    /// <summary>The access token in a successful sign-in's body (auth.js passes only a TokenResponse there).</summary>
+    private static string Token(string? signInBody) =>
+        JsonSerializer.Deserialize<TokenResponse>(signInBody!, ContractJson.Options)!.AccessToken;
+
+    private static string? ProblemTitle(string? body)
+    {
+        try
+        {
+            return body is null ? null : JsonDocument.Parse(body).RootElement.GetProperty("title").GetString();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Calls auth.js. If the script itself fails (it shouldn't), that counts as unreachable.</summary>
+    private async Task<T> CallAsync<T>(string function, params object?[] args)
+    {
+        try
+        {
+            return await (await ModuleAsync()).InvokeAsync<T>(function, args);
+        }
+        catch (JSException)
+        {
+            return typeof(T) == typeof(int) ? (T)(object)0 : (T)(object)new AuthResult(0);
         }
     }
 
     private void SetSignedOut()
     {
-        _accessToken = null;
         Me = null;
         SetState(SessionState.SignedOut);
     }
 
     private void SetState(SessionState state)
     {
+        _version++;
         State = state;
         Changed?.Invoke();
     }
@@ -208,11 +277,38 @@ public enum SessionState
     /// <summary>Not paired, or no longer: the app shows pairing.</summary>
     SignedOut,
 
-    /// <summary>The server couldn't be reached: the app offers to retry.</summary>
-    Offline,
+    /// <summary>At startup the server couldn't be reached or failed: the app offers to retry.</summary>
+    Unavailable,
 
     SignedIn,
 }
 
-/// <summary>What auth.js answers for pairing and signing in.</summary>
-public sealed record SignInResult(int Status, string? AccessToken = null, DateTimeOffset? ExpiresAt = null, string? Title = null);
+/// <summary>How pairing went; the pairing screen says it in Spanish.</summary>
+public enum PairingOutcome
+{
+    Paired,
+
+    /// <summary>The code was used, but the sign-in after it failed: retrying signs in, without a code.</summary>
+    PairedNotSignedIn,
+
+    InvalidCode,
+
+    /// <summary>The request was refused for another reason (the device name, say).</summary>
+    Rejected,
+
+    TooManyAttempts,
+
+    Unreachable,
+
+    Failed,
+}
+
+/// <summary>
+/// What auth.js answers: the HTTP status (0 when unreachable), the response body as JSON text, and for pairing,
+/// whether the code was used.
+/// </summary>
+public sealed record AuthResult(int Status, string? Body = null, bool Paired = false)
+{
+    /// <summary>Leaves the body out: it can hold an access token, which must never reach a log.</summary>
+    public override string ToString() => $"AuthResult {{ Status = {Status}, Paired = {Paired} }}";
+}

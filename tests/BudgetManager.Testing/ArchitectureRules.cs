@@ -74,8 +74,8 @@ public static class ArchitectureRules
     /// Written by a tool: marked as generated; embedded by Roslyn or a source generator (marked with Roslyn's
     /// EmbeddedAttribute, or that attribute itself); the coverage tool's trackers (on Linux it instruments the
     /// assemblies on disk); or Razor's type-inference helpers for generic components, in its reserved
-    /// __Blazor namespace. Matched by marks a hand-written type doesn't carry, not by a broad namespace, so
-    /// nothing hand-written slips through. (Razor's _Imports class is listed as a root by the test instead.)
+    /// __Blazor namespace, which nothing hand-written uses. The others are matched by marks a hand-written type
+    /// doesn't carry, not by namespace. (Razor's _Imports class is listed as a root by the test instead.)
     /// </summary>
     private static bool IsGenerated(Type type) =>
         type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) || type.IsDefined(typeof(GeneratedCodeAttribute), inherit: false)

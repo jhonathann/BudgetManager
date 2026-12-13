@@ -1,15 +1,16 @@
+using System.Text.Json;
+using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
 
 namespace BudgetManager.Ui.Tests;
 
 /// <summary>
-/// A bUnit context with the services the screens get in the app (AddBudgetUi), a fake API, a fake auth.js and a
-/// fake clock. By default the device is paired and signs in as an ordinary member.
+/// A bUnit context with the services the screens get in the app (AddBudgetUi), a fake API and a fake auth.js.
+/// By default the device is paired and signs in as an ordinary member.
 /// </summary>
 public abstract class UiTestContext : BunitContext
 {
@@ -21,27 +22,29 @@ public abstract class UiTestContext : BunitContext
     {
         // MudBlazor calls JavaScript (popovers, scroll, resize); these tests check what is rendered, not those calls.
         JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddBudgetUi();
-        Services.AddSingleton<TimeProvider>(Clock);
-        Services.AddSingleton(new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
+        Services.AddBudgetUi(new Uri("https://localhost/"));
+        Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
         Auth = JSInterop.SetupModule(DeviceSession.Module);
-        Auth.SetupVoid("onSignedOutElsewhere", _ => true).SetVoidResult();
-        SignIn = Auth.Setup<SignInResult>("signIn");
+        Auth.Setup<int>("subscribe", _ => true).SetResult(7);
+        Auth.SetupVoid("unsubscribe", _ => true).SetVoidResult();
+        Auth.SetupVoid("forget", _ => true).SetVoidResult();
+        SignIn = Auth.Setup<AuthResult>("signIn");
         SignIn.SetResult(SignedIn());
         Api.Answer("api/me", Member);
     }
 
     protected FakeApi Api { get; } = new();
 
-    protected FakeTimeProvider Clock { get; } = new(Now);
-
     protected BunitJSModuleInterop Auth { get; }
 
-    protected JSRuntimeInvocationHandler<SignInResult> SignIn { get; }
-
-    /// <summary>What auth.js answers for a successful sign-in: an access token valid for 15 minutes.</summary>
-    protected static SignInResult SignedIn(string token = "access-1") => new(200, token, Now.AddMinutes(15));
+    protected JSRuntimeInvocationHandler<AuthResult> SignIn { get; }
 
     protected DeviceSession Session => Services.GetRequiredService<DeviceSession>();
+
+    /// <summary>What auth.js answers for a successful sign-in: the server's body, with an access token.</summary>
+    protected static AuthResult SignedIn(string token = "access-1", bool paired = false) =>
+        new(200, JsonSerializer.Serialize(new TokenResponse(token, Now.AddMinutes(15), DeviceToken: null), ContractJson.Options), paired);
+
+    protected int Calls(string function) => JSInterop.Invocations.Count(i => i.Identifier == function);
 }

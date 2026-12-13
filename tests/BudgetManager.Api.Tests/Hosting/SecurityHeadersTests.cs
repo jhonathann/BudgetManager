@@ -23,4 +23,26 @@ public class SecurityHeadersTests(PostgresFixture postgres)
         Assert.Equal(SecurityHeaders.CrossOriginOpenerPolicy, Assert.Single(response.Headers.GetValues("Cross-Origin-Opener-Policy")));
         Assert.Equal(SecurityHeaders.PermissionsPolicy, Assert.Single(response.Headers.GetValues("Permissions-Policy")));
     }
+
+    [Fact]
+    public void The_offline_worker_serves_cached_pages_with_the_same_headers()
+    {
+        // The published worker re-adds these to pages it serves from its cache; it can't read SecurityHeaders.
+        var worker = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "BudgetManager.Web", "wwwroot", "service-worker.published.js"));
+
+        Assert.Contains($"'Content-Security-Policy': \"{SecurityHeaders.ContentSecurityPolicy}\"", worker, StringComparison.Ordinal);
+        Assert.Contains($"'Cross-Origin-Opener-Policy': '{SecurityHeaders.CrossOriginOpenerPolicy}'", worker, StringComparison.Ordinal);
+        Assert.Contains($"'Permissions-Policy': '{SecurityHeaders.PermissionsPolicy}'", worker, StringComparison.Ordinal);
+    }
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "BudgetManager.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory.FullName;
+    }
 }

@@ -13,8 +13,7 @@ internal static class Program
         var builder = WebAssemblyHostBuilder.CreateDefault(args);
         builder.RootComponents.Add<Routes>("#app");
         builder.RootComponents.Add<HeadOutlet>("head::after");
-        builder.Services.AddBudgetUi();
-        builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+        builder.Services.AddBudgetUi(new Uri(builder.HostEnvironment.BaseAddress));
 
         await builder.Build().RunAsync();
     }

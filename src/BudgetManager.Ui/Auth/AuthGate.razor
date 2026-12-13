@@ -1,5 +1,5 @@
-@* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry while the server
-   can't be reached, and a moment of loading while it signs in at startup. *@
+@* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
+   couldn't be reached at startup, and a moment of loading while it signs in. *@
 @implements IDisposable
 @inject DeviceSession Session
 
@@ -11,7 +11,7 @@
     case SessionState.SignedOut:
         <PairDevice />
         break;
-    case SessionState.Offline:
+    case SessionState.Unavailable:
         <MudContainer MaxWidth="MaxWidth.Small" Class="py-8">
             <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">Sin conexión</MudText>
             <MudText Class="mb-4">No se pudo conectar con el servidor.</MudText>

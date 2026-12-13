@@ -1,5 +1,6 @@
-using System.Net;
-using BudgetManager.Domain.Members;
+using System.Text.Json;
+using BudgetManager.Contracts;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Ui.Auth;
 
 namespace BudgetManager.Ui.Tests.Auth;
@@ -7,42 +8,32 @@ namespace BudgetManager.Ui.Tests.Auth;
 public class DeviceSessionTests : UiTestContext
 {
     [Fact]
-    public async Task A_fresh_access_token_is_reused_and_an_old_one_renewed()
+    public async Task The_access_token_comes_from_auth_js_each_time()
     {
         await Session.StartAsync();
-        var signIns = SignInCount();
-
-        Assert.Equal("access-1", await Session.AccessTokenAsync());
-        Assert.Equal(signIns, SignInCount()); // still fresh: no sign-in
-
-        Clock.Advance(TimeSpan.FromMinutes(14.5)); // under a minute left
-        SignIn.SetResult(SignedIn("access-2"));
+        SignIn.SetResult(SignedIn("access-2")); // auth.js renewed it, or another tab did
 
         Assert.Equal("access-2", await Session.AccessTokenAsync());
-        Assert.Equal(signIns + 1, SignInCount());
     }
 
     [Fact]
     public async Task A_device_that_lost_its_pairing_has_no_access_token()
     {
         await Session.StartAsync();
-        Clock.Advance(TimeSpan.FromMinutes(20));
-        SignIn.SetResult(new SignInResult(401));
+        SignIn.SetResult(new AuthResult(401));
 
         Assert.Null(await Session.AccessTokenAsync());
         Assert.Equal(SessionState.SignedOut, Session.State);
     }
 
     [Fact]
-    public async Task Signing_out_renews_an_expired_access_token_first()
+    public async Task Without_the_server_there_is_no_access_token_but_the_app_stays()
     {
         await Session.StartAsync();
-        Clock.Advance(TimeSpan.FromMinutes(20));
-        SignIn.SetResult(SignedIn("access-2"));
-        Auth.Setup<int>("signOut", i => (string)i.Arguments[0]! == "access-2").SetResult(204);
+        SignIn.SetResult(new AuthResult(0));
 
-        Assert.True(await Session.SignOutAsync());
-        Assert.Equal(SessionState.SignedOut, Session.State);
+        Assert.Null(await Session.AccessTokenAsync());
+        Assert.Equal(SessionState.SignedIn, Session.State); // the screen stays; only its action fails
     }
 
     [Theory]
@@ -50,35 +41,11 @@ public class DeviceSessionTests : UiTestContext
     [InlineData(0, false)]   // offline: it may still be signed in
     public async Task Signing_out_without_an_access_token(int signInStatus, bool done)
     {
-        SignIn.SetResult(new SignInResult(signInStatus));
+        SignIn.SetResult(new AuthResult(signInStatus));
         await Session.StartAsync();
 
         Assert.Equal(done, await Session.SignOutAsync());
-        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "signOut");
-    }
-
-    [Fact]
-    public async Task The_admin_check_counts_nothing_when_the_member_list_cannot_be_read()
-    {
-        Api.Answer("api/me", Member with { Role = MemberRole.Admin });
-        await Session.StartAsync();
-        Api.Unreachable("api/members");
-
-        Assert.False(await Session.IsLastAdminDeviceAsync());
-    }
-
-    [Fact]
-    public async Task Before_signing_in_nobody_is_the_last_admin() =>
-        Assert.False(await Session.IsLastAdminDeviceAsync());
-
-    [Fact]
-    public async Task Signing_in_when_the_server_cannot_be_reached_is_offline()
-    {
-        Api.Unreachable("api/me");
-
-        await Session.StartAsync();
-
-        Assert.Equal(SessionState.Offline, Session.State);
+        Assert.Equal(0, Calls("signOut"));
     }
 
     [Fact]
@@ -91,13 +58,57 @@ public class DeviceSessionTests : UiTestContext
     }
 
     [Fact]
-    public async Task Disposing_releases_the_script()
+    public async Task Signing_in_when_the_server_cannot_be_reached_offers_to_retry()
     {
+        Api.Unreachable("api/me");
+
         await Session.StartAsync();
 
-        await Session.DisposeAsync();
-        await new DeviceSession(JSInterop.JSRuntime, new HttpClient(Api), Clock).DisposeAsync(); // never started
+        Assert.Equal(SessionState.Unavailable, Session.State);
     }
 
-    private int SignInCount() => JSInterop.Invocations.Count(i => i.Identifier == "signIn");
+    [Fact]
+    public async Task Disposing_stops_listening_to_other_tabs()
+    {
+        await Session.StartAsync();
+        await Session.StartAsync(); // a second start doesn't listen twice
+
+        await Session.DisposeAsync();
+
+        Assert.Equal(1, Calls("subscribe"));
+        var unsubscribe = Assert.Single(JSInterop.Invocations, i => i.Identifier == "unsubscribe");
+        Assert.Equal(7, unsubscribe.Arguments[0]);
+    }
+
+    [Fact]
+    public async Task Disposing_a_session_that_never_started_does_nothing()
+    {
+        await using var session = new DeviceSession(JSInterop.JSRuntime, new HttpClient(Api));
+
+        await session.DisposeAsync();
+
+        Assert.Equal(0, Calls("unsubscribe"));
+    }
+
+    [Fact]
+    public void A_result_never_prints_its_body()
+    {
+        var result = SignedIn("secret-access-token");
+
+        Assert.DoesNotContain("secret-access-token", result.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_auth_js_returns_reads_as_a_result()
+    {
+        // The shapes auth.js builds, as Blazor reads them (web JSON: camelCase), and the server's body inside.
+        const string json = """{"paired":true,"status":200,"body":"{\"accessToken\":\"a\",\"expiresAt\":\"2026-12-13T15:15:00.1234567+00:00\",\"deviceToken\":null}"}""";
+
+        var result = JsonSerializer.Deserialize<AuthResult>(json, JsonSerializerOptions.Web)!;
+        var token = JsonSerializer.Deserialize<TokenResponse>(result.Body!, ContractJson.Options)!;
+
+        Assert.Equal((200, true), (result.Status, result.Paired));
+        Assert.Equal(("a", new DateTimeOffset(2026, 12, 13, 15, 15, 0, TimeSpan.Zero).AddTicks(1234567)), (token.AccessToken, token.ExpiresAt));
+        Assert.Equal(new AuthResult(0), JsonSerializer.Deserialize<AuthResult>("""{"status":0,"body":null}""", JsonSerializerOptions.Web));
+    }
 }

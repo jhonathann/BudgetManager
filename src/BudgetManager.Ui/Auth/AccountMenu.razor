@@ -1,5 +1,9 @@
 @* Who is signed in, and signing this device out (D15): it is revoked, so coming back takes a new code. *@
+@using BudgetManager.Contracts.Auth
+@using BudgetManager.Domain.Members
+@using BudgetManager.Ui.Shell
 @inject DeviceSession Session
+@inject ApiClient Api
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
@@ -13,9 +17,14 @@
     private async Task SignOutAsync()
     {
         var message = "Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo.";
-        if (await Session.IsLastAdminDeviceAsync())
+        if (Session.Me!.Role == MemberRole.Admin)
         {
-            message += " Es el último dispositivo de administración activo: para volver a entrar habrá que generar un código desde el servidor.";
+            message += await LastAdminDeviceAsync() switch
+            {
+                true => " Es el último dispositivo de administración activo: para volver a entrar habrá que generar un código desde el servidor.",
+                false => "",
+                null => " No se pudo comprobar si es el último dispositivo de administración activo; si lo es, para volver a entrar habrá que generar un código desde el servidor.",
+            };
         }
 
         var confirmed = await Dialogs.ShowMessageBoxAsync("¿Cerrar sesión?", message, yesText: "Cerrar sesión", cancelText: "Cancelar");
@@ -28,5 +37,21 @@
         {
             Snackbar.Add("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.", Severity.Error);
         }
+    }
+
+    /// <summary>
+    /// Whether signing out would leave no admin with an active device: getting back in would then take
+    /// pair-device on the server (D15). Null if the member list couldn't be read: the dialog says so.
+    /// </summary>
+    private async Task<bool?> LastAdminDeviceAsync()
+    {
+        var members = await Api.GetAsync<List<MemberResponse>>("api/members");
+        if (members is null)
+        {
+            return null;
+        }
+
+        return members.Where(m => m.Role == MemberRole.Admin && m.DeactivatedAt is null)
+            .Sum(m => m.Devices.Count(d => d.RevokedAt is null)) == 1;
     }
 }

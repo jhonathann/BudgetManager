@@ -16,6 +16,7 @@
                           Required="true" MaxLength="20" autocomplete="off" />
             <MudTextField @bind-Value="deviceName" Label="Nombre de este dispositivo" Variant="Variant.Outlined"
                           HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="100" />
+            @* 100: the server's limit (PairingEndpoints.MaxDeviceNameLength), which #20 moves to the Domain (D25). *@
             @if (error is not null)
             {
                 <MudAlert Severity="Severity.Error">@error</MudAlert>
@@ -42,7 +43,15 @@
         }
 
         busy = true;
-        error = await Session.PairAsync(code, deviceName);
+        error = await Session.PairAsync(code, deviceName) switch
+        {
+            PairingOutcome.InvalidCode => "El código no es válido o ya venció. Pide uno nuevo.",
+            PairingOutcome.Rejected => "Revisa el código y el nombre del dispositivo.",
+            PairingOutcome.TooManyAttempts => "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+            PairingOutcome.Unreachable => "No hay conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+            PairingOutcome.Failed => "No se pudo vincular el dispositivo. Inténtalo de nuevo.",
+            _ => null, // paired: the app (or its retry screen) replaces this one
+        };
         busy = false;
     }
 }

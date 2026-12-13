@@ -68,6 +68,17 @@ access token key) are for local use only and never published; production reads `
 Tests don't use this database: they start their own throwaway PostgreSQL with Testcontainers, so Docker
 must be running for `dotnet test`.
 
+### Checking the web app's sign-in
+
+`src/BudgetManager.Ui/wwwroot/auth.js` keeps one tab at a time signing in (D15); bUnit fakes it, so check it by
+hand whenever it changes:
+
+1. Run the API (`dotnet run --project src/BudgetManager.Api`), print a code (`pair-device`), open
+   https://localhost:7050 and pair. The app greets you by name.
+2. Open a second tab: it is signed in too. Reload both: still signed in, and the device list (or
+   `devices` in the database) shows one device, not revoked.
+3. "Cerrar sesión" in one tab: after confirming, both tabs show pairing.
+
 ## Container image
 
 The `Dockerfile` builds one image with the API and the admin tool (D26). The API is the entrypoint
