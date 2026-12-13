@@ -37,6 +37,7 @@ Last reviewed: 2026-12-12.
 | Admin tool | .NET console app | `src/BudgetManager.Admin`: migrations, first admin, members, pairing codes |
 | Database | PostgreSQL 18 | Two limited roles in production: schema owner (admin tool), read/write (API) (D26) |
 | Screens | Razor components, MudBlazor (MIT) | `src/BudgetManager.Ui`, in Spanish, shared with the Android app (D28) |
+| QR codes | QRCoder (MIT), PNG output | Pairing codes on the Familia screen (D28) |
 | Web app | Blazor WebAssembly PWA | `src/BudgetManager.Web`, served by the API; security policy (CSP) set by the API (D28) |
 | Android app | .NET MAUI Blazor Hybrid | Not started: Phase 2 |
 

@@ -19,7 +19,7 @@ public static class SecurityHeaders
     /// <summary>A page that opens the app (or that the app opens) gets no handle to it.</summary>
     public const string CrossOriginOpenerPolicy = "same-origin";
 
-    /// <summary>Device features the app doesn't use stay off. The QR scanner (#19) will allow camera=(self).</summary>
+    /// <summary>Device features the app doesn't use stay off; pairing QR codes are scanned by the phone's own camera app.</summary>
     public const string PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app) =>

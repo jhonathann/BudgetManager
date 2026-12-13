@@ -1,0 +1,80 @@
+@* A new pairing code for a member's device: a QR to scan with the new phone's camera app, the code to type
+   where there's no camera, and when it expires (D15: one use, 10 minutes). When it expires the QR gives way to
+   "venció", and if this device signs out the dialog closes, so a live code isn't left on screen. *@
+@implements IDisposable
+@using BudgetManager.Contracts.Auth
+@using BudgetManager.Ui.Shell
+@inject NavigationManager Navigation
+@inject DeviceSession Session
+@inject Formats Formats
+@inject TimeProvider Time
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Código para @MemberName</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (expired)
+        {
+            <MudText Class="expired">Este código venció. Genera uno nuevo si todavía lo necesitas.</MudText>
+        }
+        else
+        {
+            <div class="d-flex flex-column align-center gap-3">
+                <img src="@PairingLink.QrImage(Link)" alt="Código QR para vincular un dispositivo" width="240" height="240" />
+                <MudText Typo="Typo.h4" Class="pairing-code" Style="letter-spacing: 0.15em">@Code.Code</MudText>
+                <MudText Typo="Typo.body2" Align="Align.Center">
+                    Escanéalo con la cámara del teléfono nuevo, o escribe el código en la pantalla de vinculación.
+                    Sirve una sola vez. Vence: @Formats.Time(Code.ExpiresAt)
+                </MudText>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" OnClick="() => Dialog.Close()">Listo</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool expired;
+    private ITimer? expiry;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PairingCodeResponse Code { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string MemberName { get; set; } = "";
+
+    // The web app's own address. The Android app (Phase 2) will need the site's public address here instead.
+    private string Link => PairingLink.For(Navigation.BaseUri, Code.Code);
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnSessionChanged;
+        var left = Code.ExpiresAt - Time.GetUtcNow();
+        expiry = Time.CreateTimer(_ => InvokeAsync(Expire), null, left > TimeSpan.Zero ? left : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        expiry!.Dispose(); // set in OnInitialized, which always runs first
+    }
+
+    private void Expire()
+    {
+        expired = true;
+        StateHasChanged();
+    }
+
+    private void OnSessionChanged()
+    {
+        if (Session.State != SessionState.SignedIn)
+        {
+            InvokeAsync(() => Dialog.Close());
+        }
+    }
+}

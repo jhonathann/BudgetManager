@@ -1,0 +1,38 @@
+@page "/devices"
+@* The signed-in member's own devices (D15). Only an admin can revoke them, from Familia. *@
+@using BudgetManager.Contracts.Auth
+@using BudgetManager.Ui.Shell
+@inject DeviceSession Session
+@inject ApiClient Api
+
+<PageTitle>Mis dispositivos · Presupuesto</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Mis dispositivos</MudText>
+
+<Loading Loaded="devices is not null" Failed="loadFailed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="LoadAsync">
+    <DeviceList Devices="devices!" ThisDeviceId="Session.Me!.DeviceId" />
+    <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
+        @if (Session.IsAdmin)
+        {
+            <span>¿Perdiste un dispositivo? Revócalo desde <MudLink Href="members">Familia</MudLink>.</span>
+        }
+        else
+        {
+            <span>¿Perdiste un dispositivo? Pide a quien administra el presupuesto que lo revoque.</span>
+        }
+    </MudText>
+</Loading>
+
+@code {
+    private List<DeviceResponse>? devices;
+    private bool loadFailed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<List<DeviceResponse>>("api/me/devices");
+        devices = result.Value;
+        loadFailed = devices is null;
+    }
+}

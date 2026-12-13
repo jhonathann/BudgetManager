@@ -1,5 +1,6 @@
 using BudgetManager.Ui.Auth;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 
 namespace BudgetManager.Ui.Shell;
@@ -14,6 +15,8 @@ public static class UiServices
     public static IServiceCollection AddBudgetUi(this IServiceCollection services, Uri apiBaseAddress)
     {
         services.AddMudServices();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<Formats>();
         services.AddScoped(_ => new HttpClient { BaseAddress = apiBaseAddress });
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();

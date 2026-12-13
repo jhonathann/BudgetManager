@@ -1,0 +1,296 @@
+using System.Net;
+using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Shell;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BudgetManager.Ui.Tests.Auth;
+
+public class FamilyPageTests : UiTestContext
+{
+    private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
+    private static readonly DeviceResponse ThisDevice = Device("Mi portátil", AdminMe.DeviceId);
+    private static readonly DeviceResponse Phone = Device("Teléfono de Luis") with { PairedByDeviceId = AdminMe.DeviceId };
+    private static readonly MemberResponse Me = new(AdminMe.MemberId, "Admin", MemberRole.Admin, null, [ThisDevice]);
+    private static readonly MemberResponse Luis = new(Guid.CreateVersion7(), "Luis", MemberRole.Member, null,
+        [Phone, Device("Tableta vieja") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin, PairedByDeviceId = Guid.CreateVersion7() }]);
+    private static readonly MemberResponse Former = new(Guid.CreateVersion7(), "Ex", MemberRole.Member, Now,
+        [Device("Su teléfono") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin }]);
+    private static readonly PairingCodeResponse Code = new(Luis.Id, "Q3RT-8XMZ", Now.AddMinutes(10));
+
+    public FamilyPageTests()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/members", new List<MemberResponse> { Me, Luis, Former });
+    }
+
+    [Fact]
+    public void Members_and_their_devices_are_listed_with_what_an_admin_can_do()
+    {
+        var page = Open();
+
+        var cards = page.FindAll(".member");
+        Assert.Equal("Familia", page.Find("h1").TextContent);
+        Assert.Equal(["Admin", "Luis", "Ex"], cards.Select(c => c.QuerySelector("h2")!.TextContent));
+        Assert.Contains("Administrador", cards[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Desactivado", cards[2].TextContent, StringComparison.Ordinal);
+        Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves, not their own device
+        Assert.Equal(["Nuevo código", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
+        Assert.Empty(Buttons(cards[2]));                                    // deactivated: nothing to do
+        Assert.Contains("Este dispositivo", cards[0].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_device_says_which_device_issued_its_code()
+    {
+        var cards = Open().FindAll(".member");
+
+        Assert.Contains("con un código del servidor", cards[0].TextContent, StringComparison.Ordinal);    // bootstrap
+        Assert.Contains("desde «Mi portátil»", cards[1].QuerySelectorAll(".device")[0].TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("desde", cards[1].QuerySelectorAll(".device")[1].TextContent, StringComparison.Ordinal); // issuer not listed
+    }
+
+    [Fact]
+    public void While_the_list_loads_it_says_so()
+    {
+        var release = Api.Hold("api/members");
+
+        var page = Navigate();
+
+        page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
+        release.SetResult();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+    }
+
+    [Fact]
+    public void Only_an_admin_sees_the_family()
+    {
+        Api.Answer("api/me", Member);
+
+        var page = Navigate();
+
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(Api.To("api/members"));
+    }
+
+    [Fact]
+    public void A_list_that_cannot_be_loaded_offers_to_retry()
+    {
+        Api.Respond("api/members", HttpStatusCode.InternalServerError);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Contains("No se pudo cargar la familia", page.Markup, StringComparison.Ordinal));
+
+        Api.Answer("api/members", new List<MemberResponse> { Me });
+        page.FindAll("button").Single(b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal)).Click();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".member")));
+    }
+
+    [Fact]
+    public void Adding_a_member_shows_their_code_as_a_qr_and_refreshes_the_list()
+    {
+        Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
+        var page = Open();
+
+        page.Find("form input").Change(" Luis ");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+        var dialog = page.Find(".mud-dialog");
+        Assert.Contains("Código para Luis", dialog.TextContent, StringComparison.Ordinal);
+        Assert.Equal("Q3RT-8XMZ", dialog.QuerySelector(".pairing-code")!.TextContent);
+        Assert.StartsWith("data:image/png;base64,", dialog.QuerySelector("img")!.GetAttribute("src"), StringComparison.Ordinal);
+        Assert.Contains("Vence: 3:10 p. m.", Spaces(dialog.TextContent), StringComparison.Ordinal);
+        Assert.Contains("\"displayName\":\"Luis\"", Api.Bodies[Api.To("api/members", "POST").Single()], StringComparison.Ordinal);
+
+        page.FindAll(".mud-dialog button").Single(b => b.TextContent.Contains("Listo", StringComparison.Ordinal)).Click();
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+    }
+
+    [Fact]
+    public void A_double_tap_adds_once()
+    {
+        var release = Api.Hold("api/members", "POST");
+        Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find("form input").Change("Luis");
+
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.True(page.FindAll("form button").Single().HasAttribute("disabled")));
+        page.Find("form").Submit();
+        release.SetResult();
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        Assert.Single(Api.To("api/members", "POST"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "El nombre debe tener entre 1 y 100 caracteres.")]
+    [InlineData(HttpStatusCode.Conflict, "Ya hay un miembro con ese nombre (activo o desactivado).")]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo agregar el miembro. Inténtalo de nuevo.")]
+    public void A_member_that_cannot_be_added_says_why(HttpStatusCode status, string message)
+    {
+        Api.Respond("api/members", status, "POST");
+        var page = Open();
+
+        page.Find("form input").Change("Luis");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal(message, page.Find(".mud-alert-message").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void A_name_is_needed()
+    {
+        var page = Open();
+
+        page.Find("form").Submit();
+
+        Assert.Equal("Escribe el nombre del nuevo miembro.", page.Find(".mud-alert-message").TextContent.Trim());
+        Assert.Empty(Api.To("api/members", "POST"));
+    }
+
+    [Fact]
+    public void A_new_code_for_a_member_shows_it()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => Assert.Contains("Código para Luis", page.Find(".mud-dialog").TextContent, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo generar el código. Inténtalo de nuevo.", 1)]
+    [InlineData(HttpStatusCode.NotFound, "Ya no existe: la lista se actualizó.", 2)]                      // gone meanwhile
+    [InlineData(HttpStatusCode.Conflict, "Ese miembro ya está desactivado: la lista se actualizó.", 2)] // deactivated elsewhere
+    public void A_code_that_cannot_be_issued_says_so(HttpStatusCode status, string message, int loads)
+    {
+        Api.Respond($"api/members/{Luis.Id}/pairing-codes", status, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal(loads, Api.To("api/members").Count());
+    }
+
+    [Fact]
+    public void Deactivating_a_member_after_confirming_refreshes_the_list()
+    {
+        Api.Respond($"api/members/{Luis.Id}/deactivate", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+
+        Click(page, 1, "Desactivar");
+        Confirm(page, "Desactivar");
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+        Assert.Single(Api.To($"api/members/{Luis.Id}/deactivate", "POST"));
+    }
+
+    [Fact]
+    public void Cancelling_a_deactivation_changes_nothing()
+    {
+        var page = Open();
+
+        Click(page, 1, "Desactivar");
+        Confirm(page, "Cancelar");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Empty(Api.To($"api/members/{Luis.Id}/deactivate", "POST"));
+    }
+
+    [Fact]
+    public void Revoking_a_device_after_confirming_refreshes_the_list()
+    {
+        Api.Respond($"api/devices/{Phone.Id}/revoke", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+
+        Click(page, 1, "Revocar");
+        Confirm(page, "Revocar");
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo revocar el dispositivo. Inténtalo de nuevo.", 1)]
+    [InlineData(HttpStatusCode.Conflict, "No se pudo revocar el dispositivo. La lista se actualizó.", 2)]
+    public void A_device_that_cannot_be_revoked_says_so(HttpStatusCode status, string message, int loads)
+    {
+        Api.Respond($"api/devices/{Phone.Id}/revoke", status, "POST");
+        var page = Open();
+
+        Click(page, 1, "Revocar");
+        Confirm(page, "Revocar");
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal(loads, Api.To("api/members").Count());
+    }
+
+    [Fact]
+    public void An_expired_code_is_no_longer_shown()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        Click(page, 1, "Nuevo código");
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+
+        Clock.Advance(TimeSpan.FromMinutes(10));
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog .expired"));
+        Assert.Empty(page.FindAll(".mud-dialog img"));
+        Assert.DoesNotContain("Q3RT-8XMZ", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_code_already_expired_when_shown_says_so()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code with { ExpiresAt = Now.AddSeconds(-1) }, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog .expired"));
+    }
+
+    [Fact]
+    public void Signing_out_closes_a_code_left_on_screen()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        Click(page, 1, "Nuevo código");
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+
+        page.InvokeAsync(Session.SignedOutElsewhere);
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.DoesNotContain("Q3RT-8XMZ", page.Markup, StringComparison.Ordinal);
+    }
+
+    private IRenderedComponent<Routes> Navigate()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/members");
+        return Render<Routes>();
+    }
+
+    private IRenderedComponent<Routes> Open()
+    {
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        return page;
+    }
+
+    private static IEnumerable<string> Buttons(AngleSharp.Dom.IElement card) =>
+        card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());
+
+    private static void Click(IRenderedComponent<Routes> page, int card, string button) =>
+        page.FindAll(".member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+
+    private static void Confirm(IRenderedComponent<Routes> page, string button)
+    {
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        page.FindAll(".mud-dialog button").Single(b => b.TextContent.Contains(button, StringComparison.Ordinal)).Click();
+    }
+}

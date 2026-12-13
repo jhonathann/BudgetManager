@@ -111,7 +111,7 @@ public class AccountMenuTests : UiTestContext
     public void An_admin_whose_member_list_cannot_be_read_is_told_it_was_not_checked()
     {
         Api.Answer("api/me", Member with { Role = MemberRole.Admin });
-        Api.Fail("api/members", HttpStatusCode.InternalServerError);
+        Api.Respond("api/members", HttpStatusCode.InternalServerError);
         var app = SignedInApp();
 
         Assert.Contains(Unknown, OpenDialog(app), StringComparison.Ordinal);

@@ -15,7 +15,7 @@ public class ApiClientTests : UiTestContext
     {
         var me = await Client.GetAsync<MeResponse>("api/me");
 
-        Assert.Equal(Member, me);
+        Assert.Equal((HttpStatusCode.OK, Member), (me.Status!.Value, me.Value));
         Assert.Equal("Bearer access-1", Api.Requests.Single().Headers.Authorization!.ToString());
     }
 
@@ -24,7 +24,7 @@ public class ApiClientTests : UiTestContext
     {
         Api.FailOnce("api/me", HttpStatusCode.Unauthorized);
 
-        Assert.Equal(Member, await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(Member, (await Client.GetAsync<MeResponse>("api/me")).Value);
         Assert.Equal(1, Calls("forget"));
         Assert.Equal(2, Api.Requests.Count);
     }
@@ -32,21 +32,66 @@ public class ApiClientTests : UiTestContext
     [Fact]
     public async Task Refused_twice_it_gives_up()
     {
-        Api.Fail("api/me", HttpStatusCode.Unauthorized);
+        Api.Respond("api/me", HttpStatusCode.Unauthorized);
 
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync<MeResponse>("api/me")).Status);
         Assert.Equal(2, Api.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_post_sends_its_contract_and_reads_the_answer()
+    {
+        var code = new PairingCodeResponse(Guid.CreateVersion7(), "K7QM-2XPF", Now);
+        Api.Answer("api/members", code, "POST", HttpStatusCode.Created);
+
+        var result = await Client.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest("Luis"));
+
+        Assert.Equal((HttpStatusCode.Created, code, true), (result.Status!.Value, result.Value, result.Succeeded));
+        Assert.Equal("""{"displayName":"Luis"}""", Api.Bodies[Api.Requests.Single()]);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, true)]
+    [InlineData(HttpStatusCode.Conflict, false)]
+    public async Task A_post_without_a_body_reports_its_status(HttpStatusCode status, bool succeeded)
+    {
+        Api.Respond("api/devices/x/revoke", status, "POST");
+
+        var result = await Client.PostAsync<PairingCodeResponse>("api/devices/x/revoke");
+
+        Assert.Equal((status, (PairingCodeResponse?)null, succeeded), (result.Status!.Value, result.Value, result.Succeeded));
+        var plain = await Client.PostAsync("api/devices/x/revoke");
+        Assert.Equal((status, succeeded), (plain.Status!.Value, plain.Succeeded));
+        Assert.Null(Api.Bodies[Api.Requests[0]]);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Continue, false)]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.MultipleChoices, false)]
+    public void Only_a_2xx_status_succeeded(HttpStatusCode status, bool succeeded) =>
+        Assert.Equal(succeeded, new ApiResult<string>(status, null).Succeeded);
+
+    [Fact]
+    public async Task A_post_that_cannot_be_sent_has_no_status()
+    {
+        SignIn.SetResult(new AuthResult(0));
+
+        var result = await Client.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest("Luis"));
+
+        Assert.Equal((null, false), ((HttpStatusCode?)result.Status, result.Succeeded));
+        Assert.Null((await Client.PostAsync("api/devices/x/revoke")).Status);
     }
 
     [Fact]
     public async Task Without_an_access_token_or_a_server_it_reads_nothing()
     {
         SignIn.SetResult(new AuthResult(0));
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(new ApiResult<MeResponse>(null, null), await Client.GetAsync<MeResponse>("api/me"));
         Assert.Empty(Api.Requests);
 
         SignIn.SetResult(SignedIn());
         Api.Unreachable("api/me");
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Null((await Client.GetAsync<MeResponse>("api/me")).Status);
     }
 }

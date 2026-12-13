@@ -5,6 +5,7 @@ using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace BudgetManager.Ui.Tests;
 
@@ -23,6 +24,8 @@ public abstract class UiTestContext : BunitContext
         // MudBlazor calls JavaScript (popovers, scroll, resize); these tests check what is rendered, not those calls.
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddBudgetUi(new Uri("https://localhost/"));
+        Clock.SetLocalTimeZone(TimeZoneInfo.Utc);
+        Services.AddSingleton<TimeProvider>(Clock);
         Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
         Auth = JSInterop.SetupModule(DeviceSession.Module);
@@ -36,6 +39,9 @@ public abstract class UiTestContext : BunitContext
 
     protected FakeApi Api { get; } = new();
 
+    /// <summary>The app's clock, at <see cref="Now"/>, in UTC as the device's time zone.</summary>
+    protected FakeTimeProvider Clock { get; } = new(Now);
+
     protected BunitJSModuleInterop Auth { get; }
 
     protected JSRuntimeInvocationHandler<AuthResult> SignIn { get; }
@@ -47,4 +53,11 @@ public abstract class UiTestContext : BunitContext
         new(200, JsonSerializer.Serialize(new TokenResponse(token, Now.AddMinutes(15), DeviceToken: null), ContractJson.Options), paired);
 
     protected int Calls(string function) => JSInterop.Invocations.Count(i => i.Identifier == function);
+
+    /// <summary>An active Android device paired three days ago and used an hour ago.</summary>
+    protected static DeviceResponse Device(string name, Guid? id = null) =>
+        new(id ?? Guid.CreateVersion7(), name, DevicePlatform.Android, Now.AddDays(-3), Now.AddHours(-1), null, null, null, null);
+
+    /// <summary>Spanish times use non-breaking spaces ("a.\u202Fm."); assertions compare plain ones.</summary>
+    protected static string Spaces(string text) => text.Replace('\u00A0', ' ').Replace('\u202F', ' ');
 }

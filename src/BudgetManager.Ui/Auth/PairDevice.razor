@@ -1,5 +1,7 @@
 @* Pairing this browser with a code from an admin (D15). Shown only while the device isn't signed in. *@
+@implements IDisposable
 @inject DeviceSession Session
+@inject NavigationManager Navigation
 
 <PageTitle>Vincular dispositivo · Presupuesto</PageTitle>
 
@@ -30,6 +32,26 @@
 
 @code {
     private string code = "";
+
+    /// <summary>
+    /// A pairing link (a scanned QR) fills in the code; the person still taps "Vincular". A newer link opened in the
+    /// same tab (only the part after # changes) fills it in again.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        FillFromLink();
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        FillFromLink();
+        StateHasChanged();
+    }
+
+    private void FillFromLink() => code = PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) ?? code;
     private string deviceName = "Navegador";
     private string? error;
     private bool busy;
@@ -53,5 +75,9 @@
             _ => null, // paired: the app (or its retry screen) replaces this one
         };
         busy = false;
+        if (error is null)
+        {
+            Navigation.NavigateTo("", replace: true); // home, and off any pairing link (it would say "ya está vinculado")
+        }
     }
 }

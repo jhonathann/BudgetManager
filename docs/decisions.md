@@ -201,10 +201,11 @@ Test fixtures use made-up amounts and merchants.
   `GET /api/me/devices`. Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
   retired-token history. An admin can't revoke the device they're using (they'd lock themselves out mid-request).
   Audit: each pairing code records the admin device that issued it (`created_by_device_id`) and each device the
-  code that paired it (`pairing_code_id`), so the Devices view shows "paired by"; every admin action is logged
+  code that paired it (`pairing_code_id`), so Familia shows which device each one was paired from ("Mis
+  dispositivos" doesn't have the admins' devices, so it doesn't); every admin action is logged
   with the admin, their device and the target (never a code). Pairing takes a shared lock on the member, so a
   pairing and a deactivation running together can't leave an active device on a deactivated member.
-  The screens come with the web app shell (#19).
+  The screens: D28, "Implemented (#19, part 4)".
 - **Implemented (#14, part 3b): idle devices expire.** A device unused for more than **90 days** is revoked
   (`revoked_reason = idle`), so a lost phone nobody revoked doesn't stay paired forever. "Used" means its last
   sign-in (`last_seen_at`; pairing counts as the first use). A phone in use signs in whenever its 15-minute
@@ -541,9 +542,9 @@ Budget transfers between categories are planned for after the MVP.
 - **Components are tested with bUnit**, under the coverage rule of D19.
 - **The API sets the browser security headers** on every response: a security policy (CSP) allowing only this
   origin's files, no inline scripts, WebAssembly, and inline styles (MudBlazor sets them), with no framing;
-  no handle for pages that open the app; and camera, microphone and location off (the QR scanner will allow
-  the camera for this site). So `index.html` names its files plainly, without the build's placeholders (an
-  inline import map, fingerprinted names).
+  no handle for pages that open the app; and camera, microphone and location off (pairing QR codes are scanned
+  by the phone's own camera app, #19 part 4). So `index.html` names its files plainly, without the build's
+  placeholders (an inline import map, fingerprinted names).
 - **New versions are offered, not forced** (D13): the offline worker serves the app from its cache, so when
   a new version is ready the app shows "Hay una versión nueva · Actualizar", and tapping it switches and
   reloads. It checks for one whenever the app comes back to the screen.
@@ -554,6 +555,16 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
+- **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
+  adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
+  not yourself, not the device you're using), one action at a time. "Mis dispositivos" (everyone): your own
+  devices, read only. A new code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it
+  with its own camera app, which opens `/pair#CODE`; the pairing screen fills in the code and the person still
+  taps "Vincular", then lands on the home page. So the app needs no camera access (camera stays off). When the
+  code expires the dialog says so instead of showing it, and it closes if the device signs out. A link opened
+  on a device already signed in says so and takes the code off the address bar. Accepted: the browser's
+  history (and the camera app's) can keep a code until it is used or expires, 10 minutes at most.
+  Routes stay in English like the code (`/members`, `/devices`, `/pair`); only what the screen shows is Spanish.
 
 ---
 

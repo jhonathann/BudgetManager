@@ -1,0 +1,20 @@
+@attribute [Route(PairingLink.Route)]
+@* A pairing link opened on a device that is already signed in: it doesn't pair again (D15), and the code comes
+   off the address bar. *@
+@inject NavigationManager Navigation
+
+<PageTitle>Vincular dispositivo · Presupuesto</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Este dispositivo ya está vinculado</MudText>
+<MudText Class="mb-4">El código es para otro dispositivo: ábrelo allí, o escanéalo con su cámara.</MudText>
+<MudLink Href="">Volver al inicio</MudLink>
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) is not null)
+        {
+            Navigation.NavigateTo(PairingLink.Path, replace: true);
+        }
+    }
+}
