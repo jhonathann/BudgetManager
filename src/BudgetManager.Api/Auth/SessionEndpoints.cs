@@ -27,12 +27,15 @@ public static class SessionEndpoints
         // The Android app sends its token in the body; a browser sends {} and its cookie carries the token. The
         // next token goes back the same way it came.
         var fromCookie = request.DeviceToken is null;
-        var session = await sessions.RotateAsync(fromCookie ? DeviceCookie.Read(http.Request) : request.DeviceToken, cancellationToken);
+        var cookie = DeviceCookie.Read(http.Request);
+        var session = await sessions.RotateAsync(fromCookie ? cookie : request.DeviceToken, cancellationToken);
         if (session is null)
         {
-            if (fromCookie)
+            // The cookie it sent is no good (unknown, retired, revoked, idle): delete it, so the app shows pairing.
+            // Only that one: a request that sent none mustn't wipe a cookie another tab just received.
+            if (fromCookie && cookie is not null)
             {
-                DeviceCookie.Delete(http.Response); // it's no good: the app shows pairing again
+                DeviceCookie.Delete(http.Response);
             }
 
             return TypedResults.Problem(title: InvalidTokenMessage, statusCode: StatusCodes.Status401Unauthorized);
@@ -52,10 +55,9 @@ public static class SessionEndpoints
     /// Signs this device out for good (D15): it is revoked, so its tokens stop working, and a browser's cookie is
     /// deleted. Coming back takes a new pairing code. Needs the device's access token, which no other site has.
     /// </summary>
-    private static async Task<NoContent> SignOutAsync(
-        ClaimsPrincipal user, DeviceSessions sessions, HttpResponse response, CancellationToken cancellationToken)
+    private static async Task<NoContent> SignOutAsync(ClaimsPrincipal user, DeviceSessions sessions, HttpResponse response)
     {
-        await sessions.SignOutAsync(Guid.Parse(user.FindFirst(AccessTokens.DeviceIdClaim)!.Value), cancellationToken);
+        await sessions.SignOutAsync(AccessTokens.DeviceId(user));
         DeviceCookie.Delete(response);
         return TypedResults.NoContent();
     }
@@ -63,8 +65,8 @@ public static class SessionEndpoints
     private static async Task<Ok<MeResponse>> MeAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
     {
         // The token was validated, and its device and member checked, before this runs.
-        var memberId = Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);
-        var deviceId = Guid.Parse(user.FindFirst(AccessTokens.DeviceIdClaim)!.Value);
+        var memberId = AccessTokens.MemberId(user);
+        var deviceId = AccessTokens.DeviceId(user);
         var member = await members.GetMemberAsync(memberId, cancellationToken);
         return TypedResults.Ok(new MeResponse(member.Id, member.DisplayName, member.Role, deviceId));
     }

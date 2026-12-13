@@ -430,7 +430,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
 
         await using (var db = postgres.CreateContext())
         {
-            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId, Ct);
+            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId);
         }
 
         await using (var db = postgres.CreateContext())
@@ -458,7 +458,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         _time.Advance(TimeSpan.FromHours(1));
         await using (var db = postgres.CreateContext())
         {
-            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId, Ct);
+            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId);
             var revoked = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
             Assert.Equal((Start, RevocationReason.Admin), (revoked.RevokedAt!.Value, revoked.RevokedReason!.Value));
         }

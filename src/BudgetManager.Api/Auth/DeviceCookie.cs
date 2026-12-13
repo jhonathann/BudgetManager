@@ -4,16 +4,14 @@ namespace BudgetManager.Api.Auth;
 
 /// <summary>
 /// Where a browser keeps its device token (D15): an HttpOnly cookie, so the page's scripts can never read it.
-/// Sent only to /api/auth (sign-in), only over HTTPS, and never from another site (SameSite=Strict). It lasts
-/// as long as an unused device does (90 days); each sign-in renews it. Sign-in also needs a JSON body, so a
-/// form on another site can't post to it.
+/// Only over HTTPS, never sent from another site (SameSite=Strict), and set by this host alone: the __Host-
+/// prefix makes browsers refuse a copy set by a sibling subdomain, which could otherwise plant one that wins
+/// over the real cookie. That prefix requires Path=/, so the browser sends it with every request here; only
+/// sign-in reads it. It lasts as long as an unused device does (90 days), and each sign-in renews it.
 /// </summary>
 public static class DeviceCookie
 {
-    /// <summary>The __Secure- prefix makes browsers refuse it unless it is set over HTTPS with Secure.</summary>
-    public const string Name = "__Secure-budget-device";
-
-    public const string Path = "/api/auth";
+    public const string Name = "__Host-budget-device";
 
     public static string? Read(HttpRequest request) => request.Cookies[Name];
 
@@ -29,7 +27,7 @@ public static class DeviceCookie
         HttpOnly = true,
         Secure = true,
         SameSite = SameSiteMode.Strict,
-        Path = Path,
+        Path = "/",
         MaxAge = maxAge,
         IsEssential = true,
     };

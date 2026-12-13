@@ -107,7 +107,7 @@ public static class MemberEndpoints
     private static PairingCodeResponse Code(IssuedPairingCode issued) => new(issued.MemberId, issued.Code, issued.ExpiresAt);
 
     // The access token was validated (and its device and member checked) before any of these run.
-    private static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.MemberIdClaim)!.Value);
+    private static Guid MemberId(ClaimsPrincipal user) => AccessTokens.MemberId(user);
 
-    private static Guid DeviceId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(AccessTokens.DeviceIdClaim)!.Value);
+    private static Guid DeviceId(ClaimsPrincipal user) => AccessTokens.DeviceId(user);
 }

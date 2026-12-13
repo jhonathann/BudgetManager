@@ -35,24 +35,11 @@ public class BrowserSessionTests(PostgresFixture postgres)
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         Assert.StartsWith(DeviceCookie.Name + "=", cookie, StringComparison.Ordinal);
         Assert.Equal(
-            ["httponly", "max-age=7776000", "path=/api/auth", "samesite=strict", "secure"],
+            ["httponly", "max-age=7776000", "path=/", "samesite=strict", "secure"],
             Attributes(cookie));
         await using var db = postgres.CreateContext();
         var device = await db.Devices.SingleAsync(d => d.Id == body.DeviceId, Ct);
         Assert.Equal(DeviceTokens.Hash(CookieValue(cookie)), device.TokenHash);
-    }
-
-    [Fact]
-    public async Task The_android_app_still_gets_its_token_in_the_body_and_no_cookie()
-    {
-        var (_, code) = await IssueCodeAsync();
-        await using var factory = new ApiFactory(postgres.ConnectionString);
-        using var client = Browser(factory);
-
-        using var response = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest(code, "Phone", DevicePlatform.Android), ContractJson.Options, Ct);
-
-        Assert.NotNull((await response.Content.ReadFromJsonAsync<RedeemPairingCodeResponse>(ContractJson.Options, Ct))!.DeviceToken);
-        Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
     [Fact]
@@ -88,9 +75,37 @@ public class BrowserSessionTests(PostgresFixture postgres)
         using var response = await client.SendAsync(request, Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        var deleted = Assert.Single(response.Headers.GetValues("Set-Cookie"));
-        Assert.StartsWith(DeviceCookie.Name + "=;", deleted, StringComparison.Ordinal);
-        Assert.Contains("expires=Thu, 01 Jan 1970", deleted, StringComparison.Ordinal);
+        AssertDeleted(Assert.Single(response.Headers.GetValues("Set-Cookie")));
+    }
+
+    [Fact]
+    public async Task A_401_without_a_cookie_deletes_nothing()
+    {
+        // A tab that isn't paired yet asks "am I signed in?" while another tab finishes pairing: its 401 mustn't
+        // wipe the cookie the other tab just received.
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = Browser(factory);
+
+        using var response = await client.PostAsJsonAsync(Token, new TokenRequest(null), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task A_token_in_the_body_wins_over_the_cookie_and_leaves_it_alone()
+    {
+        var (_, code) = await IssueCodeAsync();
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = Browser(factory);
+        using var paired = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest(code, "Laptop", DevicePlatform.Web), ContractJson.Options, Ct);
+
+        using var bad = await client.PostAsJsonAsync(Token, new TokenRequest("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234"), ContractJson.Options, Ct);
+        using var cookie = await client.PostAsJsonAsync(Token, new TokenRequest(null), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
+        Assert.False(bad.Headers.Contains("Set-Cookie")); // the body's token failed; the cookie wasn't touched
+        Assert.Equal(HttpStatusCode.OK, cookie.StatusCode);
     }
 
     [Fact]
@@ -104,11 +119,16 @@ public class BrowserSessionTests(PostgresFixture postgres)
         using var client = Browser(factory);
         using var paired = await client.PostAsJsonAsync(Redeem, new RedeemPairingCodeRequest(code, "Laptop", DevicePlatform.Web), ContractJson.Options, Ct);
 
-        using var form = await client.PostAsync(Token, new FormUrlEncodedContent([]), Ct);
-        using var signIn = await client.PostAsJsonAsync(Token, new TokenRequest(null), ContractJson.Options, Ct);
+        // The three kinds of body another site can send without the browser asking this server first.
+        HttpContent?[] crossSite = [new FormUrlEncodedContent([]), new StringContent("{}"), null];
+        foreach (var body in crossSite)
+        {
+            using var response = await client.PostAsync(Token, body, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.False(response.Headers.Contains("Set-Cookie")); // nothing rotated
+        }
 
-        Assert.Equal(HttpStatusCode.NotFound, form.StatusCode);
-        Assert.False(form.Headers.Contains("Set-Cookie")); // nothing rotated
+        using var signIn = await client.PostAsJsonAsync(Token, new TokenRequest(null), ContractJson.Options, Ct);
         Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
     }
 
@@ -128,27 +148,23 @@ public class BrowserSessionTests(PostgresFixture postgres)
         using var after = await client.PostAsJsonAsync(Token, new TokenRequest(null), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.NoContent, signOut.StatusCode);
-        Assert.StartsWith(DeviceCookie.Name + "=;", signOut.Headers.GetValues("Set-Cookie").Single(), StringComparison.Ordinal);
+        AssertDeleted(signOut.Headers.GetValues("Set-Cookie").Single());
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);    // its access token stopped working at once
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode); // and it can't sign in again
         await using var db = postgres.CreateContext();
         Assert.Equal(RevocationReason.SignedOut, (await db.Devices.SingleAsync(d => d.Id == deviceId, Ct)).RevokedReason);
     }
 
-    [Fact]
-    public async Task Signing_out_needs_the_device_access_token()
-    {
-        await using var factory = new ApiFactory(postgres.ConnectionString);
-        using var client = Browser(factory);
-
-        using var response = await client.PostAsync(SignOut, null, Ct);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
     /// <summary>A client that keeps cookies, over HTTPS (browsers send a Secure cookie only there).</summary>
     private static HttpClient Browser(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+
+    /// <summary>A browser deletes a cookie only when Path, Secure and the rest match the one it holds.</summary>
+    private static void AssertDeleted(string setCookie)
+    {
+        Assert.StartsWith(DeviceCookie.Name + "=;", setCookie, StringComparison.Ordinal);
+        Assert.Equal(["expires=thu, 01 jan 1970 00:00:00 gmt", "httponly", "path=/", "samesite=strict", "secure"], Attributes(setCookie));
+    }
 
     private static string[] Attributes(string setCookie) =>
         [.. setCookie.Split(';').Skip(1).Select(a => a.Trim().ToLowerInvariant()).Order(StringComparer.Ordinal)];
@@ -169,13 +185,5 @@ public class BrowserSessionTests(PostgresFixture postgres)
         return client.SendAsync(request, Ct);
     }
 
-    private async Task<(Guid MemberId, string Code)> IssueCodeAsync()
-    {
-        await using var db = postgres.CreateContext();
-        var member = new Member { DisplayName = $"Browser member {Guid.NewGuid():N}" };
-        db.Members.Add(member);
-        await db.SaveChangesAsync(Ct);
-        var issued = await new PairingService(db, TestSettings.Hasher, TimeProvider.System).IssueAsync(member.Id, null, Ct);
-        return (member.Id, issued.Code);
-    }
+    private Task<(Guid MemberId, string Code)> IssueCodeAsync() => AuthTestData.IssueCodeAsync(postgres, Ct);
 }

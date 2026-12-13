@@ -9,7 +9,8 @@ namespace BudgetManager.Infrastructure.Auth;
 public sealed record DeviceSession(Guid DeviceId, Guid MemberId, MemberRole Role, string DeviceToken);
 
 /// <summary>
-/// Device token rotation with reuse detection (D15: pending tokens and token families).
+/// A device's session (D15): signing in by device token rotation with reuse detection (pending tokens and
+/// token families), signing out, and whether a device may still be used.
 /// <list type="bullet">
 /// <item>Each sign-in returns a <b>pending</b> token. The current token keeps working until the pending one is
 /// used for the first time, so a lost response (killed app, dropped connection) never locks a device out.</item>
@@ -109,14 +110,13 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
 
     /// <summary>
     /// Signs a device out for good (D15): it is revoked (<c>signed_out</c>), so its tokens stop working at once and
-    /// coming back takes a new pairing code. A device already revoked keeps its original time and reason.
+    /// coming back takes a new pairing code. A device already revoked keeps its original time and reason. It
+    /// doesn't stop when the caller does: "Cerrar sesión" then closing the tab must still sign the device out.
     /// </summary>
-    public async Task SignOutAsync(Guid deviceId, CancellationToken cancellationToken)
+    public async Task SignOutAsync(Guid deviceId)
     {
         var now = time.GetUtcNow();
-        var signedOut = await db.Devices.Where(d => d.Id == deviceId && d.RevokedAt == null).ExecuteUpdateAsync(
-            set => set.SetProperty(d => d.RevokedAt, now).SetProperty(d => d.RevokedReason, RevocationReason.SignedOut),
-            cancellationToken);
+        var signedOut = await db.Devices.Where(d => d.Id == deviceId).RevokeAsync(now, RevocationReason.SignedOut, CancellationToken.None);
         if (signedOut > 0)
         {
             LogSignedOut(logger, deviceId);
