@@ -128,7 +128,7 @@ Test fixtures use made-up amounts and merchants.
   hashed on the server, kept in Android SecureStorage or an HttpOnly cookie in the PWA.
 - **Sessions:** the device token gets short-lived JWT access tokens and rotates on use. Devices stay
   paired while in use; one unused for more than 90 days is revoked (part 3b). Re-pairing is needed only after
-  that, a revocation, an uninstall, or clearing browser data.
+  that, a revocation, signing out, an uninstall, or clearing browser data.
 - **Control:** a Devices page lists every paired device per member; any device can be revoked instantly.
   Optional biometric/PIN app lock.
 - **Later (v2):** "request access" from a new device. It shows a short code, the admin gets a
@@ -173,21 +173,23 @@ Test fixtures use made-up amounts and merchants.
     sign-in, planned with the apps (#33, Phase 2).
   - Once a token is well formed, detecting and recording a reuse doesn't depend on the caller staying connected
     (the lookups, the revocation and its commit ignore cancellation). Revocations for reuse are logged as a
-    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse`, `admin` or `idle`) is set exactly when
+    warning with the device and member (never the token), once. `revoked_reason` (`token_reuse`, `admin`, `idle` or `signed_out`) is set exactly when
     `revoked_at` is (check constraint), for the Devices view (#14 part 3).
   - Sign-in locks the device row (`SELECT … FOR UPDATE`), so concurrent sign-ins for one device run one
     after the other and each sees the other's result. A deactivated member's or revoked device's tokens are
     refused without revoking anything new.
   - **Client requirement** (web app #19, Android app): only **one sign-in request at a time** per device.
     Two parallel sign-ins both succeed, and the earlier response's pending token is retired, so using it
-    later revokes the device. Store the new device token from each sign-in before anything else.
+    later revokes the device. Store the new device token from each sign-in before anything else. In a
+    browser every tab shares the device's cookie, so "per device" means across tabs: the web app signs in
+    under a Web Locks lock held until the response is in, and shares the new access token with its other
+    tabs instead of each signing in.
   - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
     checks, pairing, sign-in, unknown `/api` paths (404), the web app's files; a test lists them). Each request also checks that the device isn't revoked and the member is
     active, so revocation and deactivation take effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
-  - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
-    designed with the pairing and sign-in screens (#19, part 2).
+  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below.
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
@@ -212,6 +214,29 @@ Test fixtures use made-up amounts and merchants.
   - Admins expire too: a lost admin phone is the most valuable one to cut off. An admin whose every device
     expired (say, the only admin after three months away) pairs again from the server, like the bootstrap:
     `BudgetManager.Admin pair-device` prints a new code.
+
+- **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
+  - Pairing with `platform: web` returns the device token in an **HttpOnly cookie** instead of the body
+    (`__Host-budget-device`: `Secure` always, `SameSite=Strict`, lasting 90 days, the idle limit), so the page's
+    scripts can never read it. The Android app still gets it in the body. Pairing has no incoming token, so it
+    picks the way by platform.
+  - The `__Host-` prefix makes browsers refuse a copy set by a sibling subdomain of jhonathann.com, which could
+    otherwise plant one that wins and keeps the browser locked out. It requires `Path=/`, so the browser sends
+    the cookie with every request here; only sign-in reads it.
+  - Sign-in takes the token from the body or, when the body has none (`{}`), from the cookie, and returns the
+    next one the same way. A cookie that doesn't work gets 401 and is deleted, so the app shows pairing again;
+    a request that sent no cookie deletes nothing, so it can't wipe one another tab just received.
+  - Another site can't use the cookie: the browser doesn't send it cross-site (`SameSite=Strict`), and sign-in
+    reads only a JSON body, which no form or no-permission request can send (they get 404). A sibling subdomain
+    is same-site but another origin: its JSON request needs this server's permission (CORS), which it never gets.
+  - **Signing out revokes the device** (`POST /api/auth/sign-out`, with the device's access token): reason
+    `signed_out`, its tokens stop working at once, a browser's cookie is deleted, and coming back takes a new
+    pairing code. The user chose this over only forgetting the token locally, so nothing usable stays behind
+    on a shared computer. It completes even if the caller disconnects (sign out, then close the tab).
+  - **Client rules for the screens (#19, part 3):** before signing out, renew the access token if it has run
+    out, and show "signed out" only after the 204 (a 401 isn't done); don't offer pairing while signed in (a
+    second pairing would leave the first device unused until it expires); warn, without blocking, when the
+    only admin signs out of their last active device (getting back in then takes `pair-device` on the server).
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

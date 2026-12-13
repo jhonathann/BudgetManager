@@ -34,6 +34,7 @@ public class SessionEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
         Assert.Equal("no-store", signIn.Headers.CacheControl?.ToString());
         Assert.NotEqual(device.Token, session.DeviceToken);
+        Assert.False(signIn.Headers.Contains("Set-Cookie")); // a token sent in the body comes back in the body
         Assert.InRange(session.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         var body = await me.Content.ReadFromJsonAsync<MeResponse>(ContractJson.Options, Ct);
@@ -53,6 +54,17 @@ public class SessionEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(SessionEndpoints.InvalidTokenMessage, (await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct))?.Title);
+    }
+
+    [Fact]
+    public async Task Signing_out_needs_the_device_access_token()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+
+        using var response = await client.PostAsync(new Uri("/api/auth/sign-out", UriKind.Relative), null, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

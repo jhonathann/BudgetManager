@@ -61,7 +61,7 @@ erDiagram
         bytea pending_token_hash
         timestamptz last_seen_at
         timestamptz revoked_at
-        text revoked_reason "token_reuse | admin | idle"
+        text revoked_reason "token_reuse | admin | idle | signed_out"
         timestamptz repeated_sign_in_at
     }
     device_retired_tokens {
@@ -175,7 +175,7 @@ erDiagram
 | `repeated_sign_in_at` | timestamptz null | Last sign-in with the current token while a newer token was unused: a lost response, or a copied token (D15). Shown on the Devices view |
 | `created_at` | timestamptz | |
 | `revoked_at` | timestamptz null | A revoked device is rejected immediately |
-| `revoked_reason` | text null | `token_reuse` (a retired token came back), `admin`, or `idle` (unused for more than 90 days). Set exactly when `revoked_at` is (check constraint) |
+| `revoked_reason` | text null | `token_reuse` (a retired token came back), `admin`, `idle` (unused for more than 90 days), or `signed_out` (the device signed itself out). Set exactly when `revoked_at` is (check constraint) |
 
 **`device_retired_tokens`**: every token a device has used and had replaced (token families, D15).
 

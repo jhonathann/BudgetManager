@@ -96,9 +96,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
         // Already revoked devices keep their original time and reason.
         var now = time.GetUtcNow();
-        await db.Devices.Where(d => d.Id == deviceId && d.RevokedAt == null).ExecuteUpdateAsync(
-            set => set.SetProperty(d => d.RevokedAt, now).SetProperty(d => d.RevokedReason, RevocationReason.Admin),
-            cancellationToken);
+        await db.Devices.Where(d => d.Id == deviceId).RevokeAsync(now, RevocationReason.Admin, cancellationToken);
     }
 
     /// <summary>
@@ -121,9 +119,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Members.Where(m => m.Id == memberId && m.DeactivatedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeactivatedAt, now), cancellationToken);
-        await db.Devices.Where(d => d.MemberId == memberId && d.RevokedAt == null).ExecuteUpdateAsync(
-            set => set.SetProperty(d => d.RevokedAt, now).SetProperty(d => d.RevokedReason, RevocationReason.Admin),
-            cancellationToken);
+        await db.Devices.Where(d => d.MemberId == memberId).RevokeAsync(now, RevocationReason.Admin, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

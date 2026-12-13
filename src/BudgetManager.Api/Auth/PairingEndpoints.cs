@@ -1,4 +1,5 @@
 using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -17,7 +18,7 @@ public static class PairingEndpoints
     }
 
     private static async Task<Results<Ok<RedeemPairingCodeResponse>, ValidationProblem, ProblemHttpResult>> RedeemAsync(
-        RedeemPairingCodeRequest request, PairingService pairing, CancellationToken cancellationToken)
+        RedeemPairingCodeRequest request, PairingService pairing, HttpResponse response, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
         var deviceName = request.DeviceName?.Trim();
@@ -42,6 +43,13 @@ public static class PairingEndpoints
         {
             // The same answer for unknown, used, expired and deactivated: nothing to learn by guessing.
             return TypedResults.Problem(title: InvalidCodeMessage, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // A browser keeps its token in a cookie its scripts can't read (D15); the Android app gets it in the body.
+        if (request.Platform == DevicePlatform.Web)
+        {
+            DeviceCookie.Write(response, paired.DeviceToken);
+            return TypedResults.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, DeviceToken: null));
         }
 
         return TypedResults.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, paired.DeviceToken));

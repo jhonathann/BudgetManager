@@ -59,6 +59,9 @@ public enum RevocationReason
 
     /// <summary>The device wasn't used for longer than <see cref="Device.IdleLimit"/>.</summary>
     Idle,
+
+    /// <summary>The device signed itself out: coming back takes a new pairing code (D15).</summary>
+    SignedOut,
 }
 
 public enum DevicePlatform

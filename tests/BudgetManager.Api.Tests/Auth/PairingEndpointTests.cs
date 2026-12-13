@@ -31,8 +31,9 @@ public class PairingEndpointTests(PostgresFixture postgres)
         Assert.Equal(memberId, body.MemberId);
         await using var db = postgres.CreateContext();
         var device = await db.Devices.SingleAsync(d => d.Id == body.DeviceId, Ct);
-        Assert.Equal(DeviceTokens.Hash(body.DeviceToken), device.TokenHash);
+        Assert.Equal(DeviceTokens.Hash(body.DeviceToken!), device.TokenHash);
         Assert.Equal(DevicePlatform.Android, device.Platform);
+        Assert.False(response.Headers.Contains("Set-Cookie")); // the Android app's token is in the body only
     }
 
     [Fact]
@@ -122,13 +123,5 @@ public class PairingEndpointTests(PostgresFixture postgres)
         Assert.Contains("Auth:PairingCodeKey", error.Message, StringComparison.Ordinal);
     }
 
-    private async Task<(Guid MemberId, string Code)> IssueCodeAsync()
-    {
-        await using var db = postgres.CreateContext();
-        var member = new Member { DisplayName = $"Endpoint member {Guid.NewGuid():N}" };
-        db.Members.Add(member);
-        await db.SaveChangesAsync(Ct);
-        var issued = await new PairingService(db, TestSettings.Hasher, TimeProvider.System).IssueAsync(member.Id, null, Ct);
-        return (member.Id, issued.Code);
-    }
+    private Task<(Guid MemberId, string Code)> IssueCodeAsync() => AuthTestData.IssueCodeAsync(postgres, Ct);
 }

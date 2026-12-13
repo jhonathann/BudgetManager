@@ -419,6 +419,53 @@ public class DeviceSessionsTests(PostgresFixture postgres)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Start).SetProperty(d => d.RevokedReason, RevocationReason.Admin), Ct);
     }
 
+    // ---- Signing out
+
+    [Fact]
+    public async Task Signing_out_revokes_the_device_so_its_token_no_longer_works()
+    {
+        var device = await PairDeviceAsync();
+        var logger = new CapturingLogger<DeviceSessions>();
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        await using (var db = postgres.CreateContext())
+        {
+            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId);
+        }
+
+        await using (var db = postgres.CreateContext())
+        {
+            var revoked = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
+            Assert.Equal((Start.AddMinutes(5), RevocationReason.SignedOut), (revoked.RevokedAt!.Value, revoked.RevokedReason!.Value));
+            Assert.False(await new DeviceSessions(db, _time, logger).IsActiveAsync(device.DeviceId, Ct));
+            Assert.Null(await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct));
+        }
+
+        Assert.Contains(logger.Entries, e => e.Message.Contains("signed out", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Signing_out_a_revoked_device_keeps_its_original_time_and_reason()
+    {
+        var device = await PairDeviceAsync();
+        await using (var db = postgres.CreateContext())
+        {
+            await db.Devices.Where(d => d.Id == device.DeviceId).ExecuteUpdateAsync(
+                set => set.SetProperty(d => d.RevokedAt, Start).SetProperty(d => d.RevokedReason, RevocationReason.Admin), Ct);
+        }
+
+        var logger = new CapturingLogger<DeviceSessions>();
+        _time.Advance(TimeSpan.FromHours(1));
+        await using (var db = postgres.CreateContext())
+        {
+            await new DeviceSessions(db, _time, logger).SignOutAsync(device.DeviceId);
+            var revoked = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
+            Assert.Equal((Start, RevocationReason.Admin), (revoked.RevokedAt!.Value, revoked.RevokedReason!.Value));
+        }
+
+        Assert.Empty(logger.Entries);
+    }
+
     private async Task<(Guid DeviceId, Guid MemberId, string Token)> PairDeviceAsync(MemberRole role = MemberRole.Member)
     {
         await using var db = postgres.CreateContext();

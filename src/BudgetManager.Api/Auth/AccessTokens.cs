@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -13,6 +14,12 @@ public sealed class AccessTokens(SymmetricSecurityKey key, TimeProvider time)
     public const string MemberIdClaim = "sub";
     public const string DeviceIdClaim = "did";
     public const string RoleClaim = "role";
+
+    /// <summary>The signed-in member, from a validated access token.</summary>
+    public static Guid MemberId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(MemberIdClaim)!.Value);
+
+    /// <summary>The device the request comes from, from a validated access token.</summary>
+    public static Guid DeviceId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(DeviceIdClaim)!.Value);
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 

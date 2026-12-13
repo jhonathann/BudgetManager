@@ -9,7 +9,8 @@ namespace BudgetManager.Infrastructure.Auth;
 public sealed record DeviceSession(Guid DeviceId, Guid MemberId, MemberRole Role, string DeviceToken);
 
 /// <summary>
-/// Device token rotation with reuse detection (D15: pending tokens and token families).
+/// A device's session (D15): signing in by device token rotation with reuse detection (pending tokens and
+/// token families), signing out, and whether a device may still be used.
 /// <list type="bullet">
 /// <item>Each sign-in returns a <b>pending</b> token. The current token keeps working until the pending one is
 /// used for the first time, so a lost response (killed app, dropped connection) never locks a device out.</item>
@@ -108,6 +109,21 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
     }
 
     /// <summary>
+    /// Signs a device out for good (D15): it is revoked (<c>signed_out</c>), so its tokens stop working at once and
+    /// coming back takes a new pairing code. A device already revoked keeps its original time and reason. It
+    /// doesn't stop when the caller does: "Cerrar sesión" then closing the tab must still sign the device out.
+    /// </summary>
+    public async Task SignOutAsync(Guid deviceId)
+    {
+        var now = time.GetUtcNow();
+        var signedOut = await db.Devices.Where(d => d.Id == deviceId).RevokeAsync(now, RevocationReason.SignedOut, CancellationToken.None);
+        if (signedOut > 0)
+        {
+            LogSignedOut(logger, deviceId);
+        }
+    }
+
+    /// <summary>
     /// Whether a device may still be used: not revoked, and its member not deactivated. Checked on every
     /// request, so revocation and deactivation take effect immediately (D15).
     /// </summary>
@@ -155,6 +171,9 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Device {DeviceId} of member {MemberId} was revoked: a replaced device token was presented again, {SinceRetired} after it was replaced. It was copied, or two sign-ins ran at once.")]
     private static partial void LogRevokedForReuse(ILogger logger, Guid deviceId, Guid memberId, TimeSpan sinceRetired);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Device {DeviceId} signed out and was revoked.")]
+    private static partial void LogSignedOut(ILogger logger, Guid deviceId);
 
     private static async Task<T?> SingleAsync<T>(IQueryable<T> query, CancellationToken cancellationToken)
         where T : class =>
