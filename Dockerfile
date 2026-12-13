@@ -1,4 +1,4 @@
-# The API and the admin tool in one image (D26): the API is the entrypoint (port 8080), and the admin tool is
+# The API (serving the web app, D28) and the admin tool in one image (D26): the API is the entrypoint (port 8080), and the admin tool is
 # /app/admin/BudgetManager.Admin (how to run it: docs/development.md, "Container image").
 #
 # Built for the server's CPU (Arm64 on Oracle) from any machine: the SDK runs natively and cross-compiles
@@ -16,6 +16,8 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/BudgetManager.Domain/BudgetManager.Domain.csproj src/BudgetManager.Domain/
 COPY src/BudgetManager.Contracts/BudgetManager.Contracts.csproj src/BudgetManager.Contracts/
 COPY src/BudgetManager.Infrastructure/BudgetManager.Infrastructure.csproj src/BudgetManager.Infrastructure/
+COPY src/BudgetManager.Ui/BudgetManager.Ui.csproj src/BudgetManager.Ui/
+COPY src/BudgetManager.Web/BudgetManager.Web.csproj src/BudgetManager.Web/
 COPY src/BudgetManager.Api/BudgetManager.Api.csproj src/BudgetManager.Api/
 COPY src/BudgetManager.Admin/BudgetManager.Admin.csproj src/BudgetManager.Admin/
 RUN dotnet restore src/BudgetManager.Api -a $TARGETARCH \

@@ -13,6 +13,8 @@
     <ProjectReference Include="..\BudgetManager.Contracts\BudgetManager.Contracts.csproj" />
     <ProjectReference Include="..\BudgetManager.Domain\BudgetManager.Domain.csproj" />
     <ProjectReference Include="..\BudgetManager.Infrastructure\BudgetManager.Infrastructure.csproj" />
+    <!-- Only for its files: the API serves the web app (D28). -->
+    <ProjectReference Include="..\BudgetManager.Web\BudgetManager.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

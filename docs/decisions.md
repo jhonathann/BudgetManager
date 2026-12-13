@@ -99,7 +99,8 @@ Test fixtures use made-up amounts and merchants.
 
 ## D13 — Updates reach the family automatically · Leaning (2026-12-11)
 
-- **PWA:** updates itself. The service worker picks up the new version on next launch.
+- **PWA:** updates itself. When a new version is ready, the app shows "Hay una versión nueva · Actualizar";
+  tapping it switches and reloads (D28).
 - **Android (sideloaded APK):** the app checks GitHub Releases for a newer version, downloads the
   APK and opens Android's installer. Android requires one tap to confirm for apps not installed
   from a store. A zero-code alternative is the open-source Obtainium app, which watches GitHub
@@ -181,12 +182,12 @@ Test fixtures use made-up amounts and merchants.
     Two parallel sign-ins both succeed, and the earlier response's pending token is retired, so using it
     later revokes the device. Store the new device token from each sign-in before anything else.
   - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
-    checks, pairing, sign-in). Each request also checks that the device isn't revoked and the member is
+    checks, pairing, sign-in, unknown `/api` paths (404), the web app's files; a test lists them). Each request also checks that the device isn't revoked and the member is
     active, so revocation and deactivation take effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
   - Browser (PWA) clients: keeping the device token in an HttpOnly cookie instead of the response body is
-    designed with the web app shell (#19).
+    designed with the pairing and sign-in screens (#19, part 2).
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
@@ -330,15 +331,17 @@ Budget transfers between categories are planned for after the MVP.
 - **Layers, dependencies point inward:** `Domain` (entities and rules) ← `Contracts` (the HTTP requests and
   responses) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
   (HTTP and the server tool). Domain and Contracts use nothing but
-  .NET itself, so the apps (D4, D5) can share them; the apps reference Contracts and Domain, never
-  Infrastructure or Api (a row in the architecture tests when the first app lands, #19).
+  .NET itself, so the apps (D4, D5) can share them; the apps (`Ui`, the shared screens, and `Web`, the
+  browser app, D28) reference Contracts and Domain, never Infrastructure or Api; the architecture tests check it.
 - **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
   `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
   configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors;
-  `Api/Hosting` holds the API's host setup and middleware (forwarded headers, and #20's refusal handler). Namespaces follow folders (IDE0130).
+  `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
+  app, and #20's refusal handler); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
+  screens need. Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -479,7 +482,8 @@ Budget transfers between categories are planned for after the MVP.
   and one deploy updates both; the app and the API share one origin (D26).
 - **API endpoints live under `/api`** (`/api/auth/token`, `/api/members`, …). Outside it there are only the
   health checks (`/health`, `/health/ready`, D20) and the web app, which answers every other path and shows
-  its own "page not found". An unknown `/api` path gets the API's 404 problem, never the app. The app's files
+  its own "page not found"; a file that doesn't exist (`/favicon.ico`) gets 404. An unknown `/api` path, or a
+  known one with the wrong method, gets the API's 404 problem, never the app. The app's files
   are public; everything under `/api` needs a signed-in device unless it is marked anonymous (D15). An
   architecture test fails on any API endpoint outside `/api`.
 - **Every `/api` response is marked `Cache-Control: no-store`**, errors included: they carry secrets (device
@@ -489,6 +493,18 @@ Budget transfers between categories are planned for after the MVP.
 - **The screens are in Spanish only**, written directly in the components. Code, docs and commits stay in
   English. Adding another language later means moving the texts into resource files then.
 - **Components are tested with bUnit**, under the coverage rule of D19.
+- **The API sets the browser security headers** on every response: a security policy (CSP) allowing only this
+  origin's files, no inline scripts, WebAssembly, and inline styles (MudBlazor sets them), with no framing;
+  no handle for pages that open the app; and camera, microphone and location off (the QR scanner will allow
+  the camera for this site). So `index.html` names its files plainly, without the build's placeholders (an
+  inline import map, fingerprinted names).
+- **New versions are offered, not forced** (D13): the offline worker serves the app from its cache, so when
+  a new version is ready the app shows "Hay una versión nueva · Actualizar", and tapping it switches and
+  reloads. It checks for one whenever the app comes back to the screen.
+- **Implemented (#19, part 1): the shell.** `BudgetManager.Ui` (layout, menu, home and "page not found",
+  the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
+  `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
+  the offline worker caches only the Spanish (Western) globalization data and never `/api`.
 
 ---
 

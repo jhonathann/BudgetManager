@@ -11,7 +11,7 @@
 dotnet build                 # build everything (warnings fail the build)
 dotnet test                  # run all tests
 dotnet format                # fix formatting and style
-dotnet run --project src/BudgetManager.Api   # start the API: /health (alive), /health/ready (database)
+dotnet run --project src/BudgetManager.Api   # the API and the web app: open http://localhost:5117
 ```
 
 ## Local database
@@ -96,12 +96,15 @@ src/
   BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
   BudgetManager.Contracts/        HTTP requests and responses, shared with the apps (D25)
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
-  BudgetManager.Api/              ASP.NET Core API: endpoints only
+  BudgetManager.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
+  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later
+  BudgetManager.Web/              the web app (Blazor WebAssembly PWA) that shows them
 tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
+  BudgetManager.Ui.Tests/               the screens, rendered by bUnit without a browser
   BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
 deploy/                   the production server's files: Compose, Caddyfile, deploy script (deployment.md)
 scripts/                  coverage gate and PR title check
@@ -109,7 +112,7 @@ docs/                     vision, decisions, architecture, deployment
 Dockerfile                the production image: API + admin tool (see "Container image")
 ```
 
-More projects (shared UI, web PWA, Android app) are added when the roadmap reaches them.
+The Android app is added in Phase 2.
 
 ## Shared configuration
 

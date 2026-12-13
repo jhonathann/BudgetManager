@@ -8,7 +8,7 @@ public class ApiResponsesTests(PostgresFixture postgres)
 
     [Theory]
     [InlineData("/api/me", HttpStatusCode.Unauthorized)]
-    [InlineData("/api/no-such-endpoint", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/no-such-endpoint", HttpStatusCode.NotFound)]
     [InlineData("/API/me", HttpStatusCode.Unauthorized)]
     public async Task Every_api_response_is_never_stored(string path, HttpStatusCode status)
     {
@@ -22,14 +22,15 @@ public class ApiResponsesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Paths_outside_the_api_are_not_marked()
+    public async Task The_web_app_is_not_marked_no_store()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
         using var client = factory.CreateClient();
 
-        // The web app's paths (D28); the health checks set their own caching.
+        // A path outside /api is the web app's (D28): its page may be cached, then revalidated.
         using var response = await client.GetAsync(new Uri("/apiary", UriKind.Relative), Ct);
 
-        Assert.Null(response.Headers.CacheControl);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.CacheControl?.NoStore);
     }
 }
