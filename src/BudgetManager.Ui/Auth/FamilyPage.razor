@@ -1,9 +1,8 @@
 @page "/members"
 @* The family (admins only, D15): members and their devices; adding a member, a new pairing code, deactivating
-   a member, revoking a device. *@
+   a member (confirmed first), revoking a device (confirmed first). *@
 @using System.Net
 @using BudgetManager.Contracts.Auth
-@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -14,75 +13,70 @@
 
 <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Familia</MudText>
 
-@if (Session.Me!.Role != MemberRole.Admin)
+@if (!Session.IsAdmin)
 {
     <MudText>Solo quien administra el presupuesto puede ver esta página.</MudText>
 }
-else if (members is null)
-{
-    @if (loadFailed)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">No se pudo cargar la familia.</MudAlert>
-        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Reintentar</MudButton>
-    }
-    else
-    {
-        <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
-    }
-}
 else
 {
-    <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
-        <div class="d-flex gap-2 align-start">
-            <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="100"
-                          HelperText="Su nombre, como aparecerá en la app." />
-            @* 100: the server's limit (MemberAdministration.MaxNameLength), which #20 moves to the Domain (D25). *@
-            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2">Agregar</MudButton>
-        </div>
-        @if (addError is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-2">@addError</MudAlert>
-        }
-    </EditForm>
-
-    @foreach (var member in members)
-    {
-        <MudPaper Class="pa-4 mb-4 member" Outlined="true">
-            <div class="d-flex align-center gap-2 flex-wrap mb-2">
-                <MudText Typo="Typo.h6" HtmlTag="h2">@member.DisplayName</MudText>
-                <MudChip T="string" Size="Size.Small">@Labels.Role(member.Role)</MudChip>
-                @if (member.DeactivatedAt is not null)
-                {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Error">Desactivado</MudChip>
-                }
-                <MudSpacer />
-                @if (member.DeactivatedAt is null)
-                {
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
-                    @if (member.Id != Session.Me!.MemberId)
-                    {
-                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
-                    }
-                }
+    <Loading Loaded="members is not null" Failed="loadFailed" FailedText="No se pudo cargar la familia." OnRetry="LoadAsync">
+        <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
+            <div class="d-flex gap-2 align-start">
+                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="MaxNameLength"
+                              HelperText="Su nombre, como aparecerá en la app." />
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="busy">Agregar</MudButton>
             </div>
-            <DeviceList Devices="member.Devices" ThisDeviceId="Session.Me!.DeviceId" OnRevoke="RevokeAsync" />
-        </MudPaper>
-    }
+            @if (addError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-2">@addError</MudAlert>
+            }
+        </EditForm>
+
+        @foreach (var member in members!)
+        {
+            <MudPaper Class="pa-4 mb-4 member" Outlined="true">
+                <div class="d-flex align-center gap-2 flex-wrap mb-2">
+                    <MudText Typo="Typo.h6" HtmlTag="h2">@member.DisplayName</MudText>
+                    <MudChip T="string" Size="Size.Small">@Labels.Role(member.Role)</MudChip>
+                    @if (member.DeactivatedAt is not null)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">Desactivado</MudChip>
+                    }
+                    <MudSpacer />
+                    @if (member.DeactivatedAt is null)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
+                        @if (member.Id != Session.Me!.MemberId)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
+                        }
+                    }
+                </div>
+                <DeviceList Devices="member.Devices" ThisDeviceId="Session.Me!.DeviceId" DeviceNames="deviceNames" OnRevoke="RevokeAsync" />
+            </MudPaper>
+        }
+    </Loading>
 }
 
 @code {
+    // The server's limit (MemberAdministration.MaxNameLength); #20 moves it to the Domain, which this can use (D25).
+    private const int MaxNameLength = 100;
+
     private List<MemberResponse>? members;
+    private Dictionary<Guid, string> deviceNames = [];
     private bool loadFailed;
+    private bool busy; // one action at a time: a double tap mustn't add twice or issue two codes
     private string newName = "";
     private string? addError;
 
-    protected override Task OnInitializedAsync() => Session.Me!.Role == MemberRole.Admin ? LoadAsync() : Task.CompletedTask;
+    protected override Task OnInitializedAsync() => Session.IsAdmin ? LoadAsync() : Task.CompletedTask;
 
     private async Task LoadAsync()
     {
-        loadFailed = false;
-        members = await Api.GetAsync<List<MemberResponse>>("api/members");
-        loadFailed = members is null;
+        var result = await Api.GetAsync<List<MemberResponse>>("api/members");
+        members = result.Value ?? members;
+        loadFailed = result.Value is null;
+        deviceNames = (members ?? []).SelectMany(m => m.Devices).ToDictionary(d => d.Id, d => d.Name);
     }
 
     private async Task AddAsync()
@@ -94,23 +88,26 @@ else
             return;
         }
 
-        var result = await Api.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest(name));
-        addError = result.Status switch
+        await BusyAsync(async () =>
         {
-            HttpStatusCode.Created => null,
-            HttpStatusCode.BadRequest => "El nombre debe tener entre 1 y 100 caracteres.",
-            HttpStatusCode.Conflict => "Ya hay un miembro con ese nombre (activo o desactivado).",
-            _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
-        };
-        if (addError is null)
-        {
-            newName = "";
-            await ShowCodeAsync(result.Value!, name);
-            await LoadAsync();
-        }
+            var result = await Api.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest(name));
+            addError = result.Status switch
+            {
+                HttpStatusCode.Created => null,
+                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {MaxNameLength} caracteres.",
+                HttpStatusCode.Conflict => "Ya hay un miembro con ese nombre (activo o desactivado).",
+                _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
+            };
+            if (addError is null)
+            {
+                newName = "";
+                await ShowCodeAsync(result.Value!, name);
+                await LoadAsync();
+            }
+        });
     }
 
-    private async Task IssueCodeAsync(MemberResponse member)
+    private Task IssueCodeAsync(MemberResponse member) => BusyAsync(async () =>
     {
         var result = await Api.PostAsync<PairingCodeResponse>($"api/members/{member.Id}/pairing-codes");
         if (result.Succeeded)
@@ -119,9 +116,9 @@ else
         }
         else
         {
-            await FailedAsync(result.Status, "No se pudo generar el código.");
+            await FailedAsync(result, "No se pudo generar el código.", "Ese miembro ya está desactivado: la lista se actualizó.");
         }
-    }
+    });
 
     private async Task DeactivateAsync(MemberResponse member)
     {
@@ -131,7 +128,7 @@ else
             yesText: "Desactivar", cancelText: "Cancelar");
         if (confirmed == true)
         {
-            await DoneOrFailedAsync(await Api.PostAsync($"api/members/{member.Id}/deactivate"), "No se pudo desactivar al miembro.");
+            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync($"api/members/{member.Id}/deactivate"), "No se pudo desactivar al miembro."));
         }
     }
 
@@ -143,7 +140,25 @@ else
             yesText: "Revocar", cancelText: "Cancelar");
         if (confirmed == true)
         {
-            await DoneOrFailedAsync(await Api.PostAsync($"api/devices/{device.Id}/revoke"), "No se pudo revocar el dispositivo.");
+            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync($"api/devices/{device.Id}/revoke"), "No se pudo revocar el dispositivo."));
+        }
+    }
+
+    private async Task BusyAsync(Func<Task> action)
+    {
+        if (busy)
+        {
+            return; // a second tap (or Enter) while the first is still running
+        }
+
+        busy = true;
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            busy = false;
         }
     }
 
@@ -157,23 +172,32 @@ else
         await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters)).Result;
     }
 
-    private async Task DoneOrFailedAsync(HttpStatusCode? status, string failure)
+    private async Task DoneOrFailedAsync(ApiResult result, string failure)
     {
-        if (status == HttpStatusCode.NoContent)
+        if (result.Succeeded)
         {
             await LoadAsync();
         }
         else
         {
-            await FailedAsync(status, failure);
+            await FailedAsync(result, failure, $"{failure} La lista se actualizó.");
         }
     }
 
-    /// <summary>Says what failed; a member or device gone meanwhile (404) reloads the list.</summary>
-    private async Task FailedAsync(HttpStatusCode? status, string failure)
+    /// <summary>
+    /// Says what failed. Gone (404) or refused by the current state (409: changed meanwhile, say in another
+    /// window) reloads the list: trying again as it was can't work.
+    /// </summary>
+    private async Task FailedAsync(ApiResult result, string failure, string conflict)
     {
-        Snackbar.Add(status == HttpStatusCode.NotFound ? "Ya no existe: la lista se actualizó." : $"{failure} Inténtalo de nuevo.", Severity.Error);
-        if (status == HttpStatusCode.NotFound)
+        var (message, reload) = result.Status switch
+        {
+            HttpStatusCode.NotFound => ("Ya no existe: la lista se actualizó.", true),
+            HttpStatusCode.Conflict => (conflict, true),
+            _ => ($"{failure} Inténtalo de nuevo.", false),
+        };
+        Snackbar.Add(message, Severity.Error);
+        if (reload)
         {
             await LoadAsync();
         }

@@ -11,12 +11,13 @@ public class FamilyPageTests : UiTestContext
 {
     private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
     private static readonly DeviceResponse ThisDevice = Device("Mi portátil", AdminMe.DeviceId);
-    private static readonly DeviceResponse Phone = Device("Teléfono de Luis");
+    private static readonly DeviceResponse Phone = Device("Teléfono de Luis") with { PairedByDeviceId = AdminMe.DeviceId };
     private static readonly MemberResponse Me = new(AdminMe.MemberId, "Admin", MemberRole.Admin, null, [ThisDevice]);
     private static readonly MemberResponse Luis = new(Guid.CreateVersion7(), "Luis", MemberRole.Member, null,
-        [Phone, Device("Tableta vieja") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin }]);
-    private static readonly MemberResponse Former = new(Guid.CreateVersion7(), "Ex", MemberRole.Member, Now, []);
-    private static readonly PairingCodeResponse Code = new(Luis.Id, "K7QM-2XPF", Now.AddMinutes(10));
+        [Phone, Device("Tableta vieja") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin, PairedByDeviceId = Guid.CreateVersion7() }]);
+    private static readonly MemberResponse Former = new(Guid.CreateVersion7(), "Ex", MemberRole.Member, Now,
+        [Device("Su teléfono") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin }]);
+    private static readonly PairingCodeResponse Code = new(Luis.Id, "Q3RT-8XMZ", Now.AddMinutes(10));
 
     public FamilyPageTests()
     {
@@ -30,13 +31,24 @@ public class FamilyPageTests : UiTestContext
         var page = Open();
 
         var cards = page.FindAll(".member");
+        Assert.Equal("Familia", page.Find("h1").TextContent);
         Assert.Equal(["Admin", "Luis", "Ex"], cards.Select(c => c.QuerySelector("h2")!.TextContent));
         Assert.Contains("Administrador", cards[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Desactivado", cards[2].TextContent, StringComparison.Ordinal);
         Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves, not their own device
-        Assert.Equal(["Nuevo código", "Desactivar", "Revocar"], Buttons(cards[1]));
+        Assert.Equal(["Nuevo código", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
         Assert.Empty(Buttons(cards[2]));                                    // deactivated: nothing to do
         Assert.Contains("Este dispositivo", cards[0].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_device_says_which_device_issued_its_code()
+    {
+        var cards = Open().FindAll(".member");
+
+        Assert.Contains("con un código del servidor", cards[0].TextContent, StringComparison.Ordinal);    // bootstrap
+        Assert.Contains("desde «Mi portátil»", cards[1].QuerySelectorAll(".device")[0].TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("desde", cards[1].QuerySelectorAll(".device")[1].TextContent, StringComparison.Ordinal); // issuer not listed
     }
 
     [Fact]
@@ -44,7 +56,7 @@ public class FamilyPageTests : UiTestContext
     {
         var release = Api.Hold("api/members");
 
-        var page = Render<FamilyPageHost>();
+        var page = Navigate();
 
         page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
         release.SetResult();
@@ -56,7 +68,7 @@ public class FamilyPageTests : UiTestContext
     {
         Api.Answer("api/me", Member);
 
-        var page = Render<FamilyPageHost>();
+        var page = Navigate();
 
         page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
         Assert.Empty(Api.To("api/members"));
@@ -65,8 +77,8 @@ public class FamilyPageTests : UiTestContext
     [Fact]
     public void A_list_that_cannot_be_loaded_offers_to_retry()
     {
-        Api.Fail("api/members", HttpStatusCode.InternalServerError);
-        var page = Render<FamilyPageHost>();
+        Api.Respond("api/members", HttpStatusCode.InternalServerError);
+        var page = Navigate();
         page.WaitForAssertion(() => Assert.Contains("No se pudo cargar la familia", page.Markup, StringComparison.Ordinal));
 
         Api.Answer("api/members", new List<MemberResponse> { Me });
@@ -87,13 +99,30 @@ public class FamilyPageTests : UiTestContext
         page.WaitForAssertion(() => page.Find(".mud-dialog img"));
         var dialog = page.Find(".mud-dialog");
         Assert.Contains("Código para Luis", dialog.TextContent, StringComparison.Ordinal);
-        Assert.Equal("K7QM-2XPF", dialog.QuerySelector(".pairing-code")!.TextContent);
+        Assert.Equal("Q3RT-8XMZ", dialog.QuerySelector(".pairing-code")!.TextContent);
         Assert.StartsWith("data:image/png;base64,", dialog.QuerySelector("img")!.GetAttribute("src"), StringComparison.Ordinal);
-        var sent = Assert.Single(Api.To("api/members", "POST"));
-        Assert.Contains("\"displayName\":\"Luis\"", Api.Bodies[sent], StringComparison.Ordinal);
+        Assert.Contains("Vence: 3:10 p. m.", Spaces(dialog.TextContent), StringComparison.Ordinal);
+        Assert.Contains("\"displayName\":\"Luis\"", Api.Bodies[Api.To("api/members", "POST").Single()], StringComparison.Ordinal);
 
         page.FindAll(".mud-dialog button").Single(b => b.TextContent.Contains("Listo", StringComparison.Ordinal)).Click();
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+    }
+
+    [Fact]
+    public void A_double_tap_adds_once()
+    {
+        var release = Api.Hold("api/members", "POST");
+        Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find("form input").Change("Luis");
+
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.True(page.FindAll("form button").Single().HasAttribute("disabled")));
+        page.Find("form").Submit();
+        release.SetResult();
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        Assert.Single(Api.To("api/members", "POST"));
     }
 
     [Theory]
@@ -102,7 +131,7 @@ public class FamilyPageTests : UiTestContext
     [InlineData(HttpStatusCode.InternalServerError, "No se pudo agregar el miembro. Inténtalo de nuevo.")]
     public void A_member_that_cannot_be_added_says_why(HttpStatusCode status, string message)
     {
-        Api.Fail("api/members", status, "POST");
+        Api.Respond("api/members", status, "POST");
         var page = Open();
 
         page.Find("form input").Change("Luis");
@@ -135,10 +164,11 @@ public class FamilyPageTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError, "No se pudo generar el código. Inténtalo de nuevo.", 1)]
-    [InlineData(HttpStatusCode.NotFound, "Ya no existe: la lista se actualizó.", 2)] // gone meanwhile: reload
+    [InlineData(HttpStatusCode.NotFound, "Ya no existe: la lista se actualizó.", 2)]                      // gone meanwhile
+    [InlineData(HttpStatusCode.Conflict, "Ese miembro ya está desactivado: la lista se actualizó.", 2)] // deactivated elsewhere
     public void A_code_that_cannot_be_issued_says_so(HttpStatusCode status, string message, int loads)
     {
-        Api.Fail($"api/members/{Luis.Id}/pairing-codes", status, "POST");
+        Api.Respond($"api/members/{Luis.Id}/pairing-codes", status, "POST");
         var page = Open();
 
         Click(page, 1, "Nuevo código");
@@ -150,7 +180,7 @@ public class FamilyPageTests : UiTestContext
     [Fact]
     public void Deactivating_a_member_after_confirming_refreshes_the_list()
     {
-        Api.Fail($"api/members/{Luis.Id}/deactivate", HttpStatusCode.NoContent, "POST");
+        Api.Respond($"api/members/{Luis.Id}/deactivate", HttpStatusCode.NoContent, "POST");
         var page = Open();
 
         Click(page, 1, "Desactivar");
@@ -175,7 +205,7 @@ public class FamilyPageTests : UiTestContext
     [Fact]
     public void Revoking_a_device_after_confirming_refreshes_the_list()
     {
-        Api.Fail($"api/devices/{Phone.Id}/revoke", HttpStatusCode.NoContent, "POST");
+        Api.Respond($"api/devices/{Phone.Id}/revoke", HttpStatusCode.NoContent, "POST");
         var page = Open();
 
         Click(page, 1, "Revocar");
@@ -184,21 +214,70 @@ public class FamilyPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
     }
 
-    [Fact]
-    public void A_device_that_cannot_be_revoked_says_so()
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo revocar el dispositivo. Inténtalo de nuevo.", 1)]
+    [InlineData(HttpStatusCode.Conflict, "No se pudo revocar el dispositivo. La lista se actualizó.", 2)]
+    public void A_device_that_cannot_be_revoked_says_so(HttpStatusCode status, string message, int loads)
     {
-        Api.Fail($"api/devices/{Phone.Id}/revoke", HttpStatusCode.Conflict, "POST");
+        Api.Respond($"api/devices/{Phone.Id}/revoke", status, "POST");
         var page = Open();
 
         Click(page, 1, "Revocar");
         Confirm(page, "Revocar");
 
-        page.WaitForAssertion(() => Assert.Contains("No se pudo revocar el dispositivo. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal(loads, Api.To("api/members").Count());
     }
 
-    private IRenderedComponent<FamilyPageHost> Open()
+    [Fact]
+    public void An_expired_code_is_no_longer_shown()
     {
-        var page = Render<FamilyPageHost>();
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        Click(page, 1, "Nuevo código");
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+
+        Clock.Advance(TimeSpan.FromMinutes(10));
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog .expired"));
+        Assert.Empty(page.FindAll(".mud-dialog img"));
+        Assert.DoesNotContain("Q3RT-8XMZ", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_code_already_expired_when_shown_says_so()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code with { ExpiresAt = Now.AddSeconds(-1) }, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog .expired"));
+    }
+
+    [Fact]
+    public void Signing_out_closes_a_code_left_on_screen()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        Click(page, 1, "Nuevo código");
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+
+        page.InvokeAsync(Session.SignedOutElsewhere);
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.DoesNotContain("Q3RT-8XMZ", page.Markup, StringComparison.Ordinal);
+    }
+
+    private IRenderedComponent<Routes> Navigate()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/members");
+        return Render<Routes>();
+    }
+
+    private IRenderedComponent<Routes> Open()
+    {
+        var page = Navigate();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
         return page;
     }
@@ -206,39 +285,12 @@ public class FamilyPageTests : UiTestContext
     private static IEnumerable<string> Buttons(AngleSharp.Dom.IElement card) =>
         card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());
 
-    private static void Click(IRenderedComponent<FamilyPageHost> page, int card, string button) =>
+    private static void Click(IRenderedComponent<Routes> page, int card, string button) =>
         page.FindAll(".member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
 
-    private static void Confirm(IRenderedComponent<FamilyPageHost> page, string button)
+    private static void Confirm(IRenderedComponent<Routes> page, string button)
     {
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
         page.FindAll(".mud-dialog button").Single(b => b.TextContent.Contains(button, StringComparison.Ordinal)).Click();
-    }
-
-    private static DeviceResponse Device(string name, Guid? id = null) =>
-        new(id ?? Guid.CreateVersion7(), name, DevicePlatform.Android, Now.AddDays(-3), Now.AddHours(-1), null, null, null, null);
-}
-
-/// <summary>The family page inside a signed-in session, with the dialog provider it needs.</summary>
-public sealed class FamilyPageHost : ComponentBase
-{
-    [Inject]
-    private BudgetManager.Ui.Auth.DeviceSession Session { get; set; } = null!;
-
-    protected override Task OnInitializedAsync() => Session.StartAsync();
-
-    protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
-    {
-        builder.OpenComponent<MudBlazor.MudPopoverProvider>(0);
-        builder.CloseComponent();
-        builder.OpenComponent<MudBlazor.MudDialogProvider>(1);
-        builder.CloseComponent();
-        builder.OpenComponent<MudBlazor.MudSnackbarProvider>(2);
-        builder.CloseComponent();
-        if (Session.State == BudgetManager.Ui.Auth.SessionState.SignedIn)
-        {
-            builder.OpenComponent<BudgetManager.Ui.Auth.FamilyPage>(3);
-            builder.CloseComponent();
-        }
     }
 }

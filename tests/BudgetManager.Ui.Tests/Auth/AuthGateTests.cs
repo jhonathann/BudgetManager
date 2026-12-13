@@ -44,7 +44,7 @@ public class AuthGateTests : UiTestContext
     [Fact]
     public void A_sign_in_whose_profile_cannot_be_loaded_offers_to_retry()
     {
-        Api.Fail("api/me", HttpStatusCode.InternalServerError);
+        Api.Respond("api/me", HttpStatusCode.InternalServerError);
 
         var app = Render<Routes>();
 
@@ -80,7 +80,7 @@ public class AuthGateTests : UiTestContext
     [Fact]
     public void A_token_refused_twice_offers_to_retry()
     {
-        Api.Fail("api/me", HttpStatusCode.Unauthorized);
+        Api.Respond("api/me", HttpStatusCode.Unauthorized);
 
         var app = Render<Routes>();
 

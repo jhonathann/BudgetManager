@@ -29,6 +29,9 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDispos
     /// <summary>Who is signed in; set when <see cref="State"/> is <see cref="SessionState.SignedIn"/>.</summary>
     public MeResponse? Me { get; private set; }
 
+    /// <summary>Whether the signed-in member is an admin (the API decides what they may do; this only shapes the screens).</summary>
+    public bool IsAdmin => Me?.Role == MemberRole.Admin;
+
     /// <summary>Raised whenever <see cref="State"/> changes.</summary>
     public event Action? Changed;
 

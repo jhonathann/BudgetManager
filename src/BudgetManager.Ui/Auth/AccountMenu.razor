@@ -17,7 +17,7 @@
     private async Task SignOutAsync()
     {
         var message = "Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo.";
-        if (Session.Me!.Role == MemberRole.Admin)
+        if (Session.IsAdmin)
         {
             message += await LastAdminDeviceAsync() switch
             {
@@ -45,7 +45,7 @@
     /// </summary>
     private async Task<bool?> LastAdminDeviceAsync()
     {
-        var members = await Api.GetAsync<List<MemberResponse>>("api/members");
+        var members = (await Api.GetAsync<List<MemberResponse>>("api/members")).Value;
         if (members is null)
         {
             return null;

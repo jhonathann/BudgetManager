@@ -30,6 +30,8 @@
     <PackageVersion Include="MudBlazor" Version="9.15.0" />
     <!-- Pairing codes as QR images (PNG, no graphics library): D28. -->
     <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <!-- Pinned: QRCoder brings 6.0.0 (from 2021, no longer patched) into the server image, unused. -->
+    <PackageVersion Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">

@@ -15,7 +15,7 @@ public class ApiClientTests : UiTestContext
     {
         var me = await Client.GetAsync<MeResponse>("api/me");
 
-        Assert.Equal(Member, me);
+        Assert.Equal((HttpStatusCode.OK, Member), (me.Status!.Value, me.Value));
         Assert.Equal("Bearer access-1", Api.Requests.Single().Headers.Authorization!.ToString());
     }
 
@@ -24,7 +24,7 @@ public class ApiClientTests : UiTestContext
     {
         Api.FailOnce("api/me", HttpStatusCode.Unauthorized);
 
-        Assert.Equal(Member, await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(Member, (await Client.GetAsync<MeResponse>("api/me")).Value);
         Assert.Equal(1, Calls("forget"));
         Assert.Equal(2, Api.Requests.Count);
     }
@@ -32,9 +32,9 @@ public class ApiClientTests : UiTestContext
     [Fact]
     public async Task Refused_twice_it_gives_up()
     {
-        Api.Fail("api/me", HttpStatusCode.Unauthorized);
+        Api.Respond("api/me", HttpStatusCode.Unauthorized);
 
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync<MeResponse>("api/me")).Status);
         Assert.Equal(2, Api.Requests.Count);
     }
 
@@ -55,12 +55,13 @@ public class ApiClientTests : UiTestContext
     [InlineData(HttpStatusCode.Conflict, false)]
     public async Task A_post_without_a_body_reports_its_status(HttpStatusCode status, bool succeeded)
     {
-        Api.Fail("api/devices/x/revoke", status, "POST");
+        Api.Respond("api/devices/x/revoke", status, "POST");
 
         var result = await Client.PostAsync<PairingCodeResponse>("api/devices/x/revoke");
 
         Assert.Equal((status, (PairingCodeResponse?)null, succeeded), (result.Status!.Value, result.Value, result.Succeeded));
-        Assert.Equal(status, await Client.PostAsync("api/devices/x/revoke"));
+        var plain = await Client.PostAsync("api/devices/x/revoke");
+        Assert.Equal((status, succeeded), (plain.Status!.Value, plain.Succeeded));
         Assert.Null(Api.Bodies[Api.Requests[0]]);
     }
 
@@ -79,18 +80,18 @@ public class ApiClientTests : UiTestContext
         var result = await Client.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest("Luis"));
 
         Assert.Equal((null, false), ((HttpStatusCode?)result.Status, result.Succeeded));
-        Assert.Null(await Client.PostAsync("api/devices/x/revoke"));
+        Assert.Null((await Client.PostAsync("api/devices/x/revoke")).Status);
     }
 
     [Fact]
     public async Task Without_an_access_token_or_a_server_it_reads_nothing()
     {
         SignIn.SetResult(new AuthResult(0));
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Equal(new ApiResult<MeResponse>(null, null), await Client.GetAsync<MeResponse>("api/me"));
         Assert.Empty(Api.Requests);
 
         SignIn.SetResult(SignedIn());
         Api.Unreachable("api/me");
-        Assert.Null(await Client.GetAsync<MeResponse>("api/me"));
+        Assert.Null((await Client.GetAsync<MeResponse>("api/me")).Status);
     }
 }

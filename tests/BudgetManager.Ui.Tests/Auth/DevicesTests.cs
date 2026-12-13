@@ -47,7 +47,7 @@ public class DevicesTests : UiTestContext
     [Fact]
     public void My_devices_that_cannot_be_loaded_offer_to_retry()
     {
-        Api.Fail("api/me/devices", HttpStatusCode.InternalServerError);
+        Api.Respond("api/me/devices", HttpStatusCode.InternalServerError);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
@@ -67,8 +67,7 @@ public class DevicesTests : UiTestContext
     {
         var list = Render<DeviceList>(p => p
             .Add(l => l.Devices, [Device("Teléfono") with { RevokedAt = Now, RevokedReason = reason }])
-            .Add(l => l.ThisDeviceId, Guid.Empty)
-            .Add(l => l.Zone, TimeZoneInfo.Utc));
+            .Add(l => l.ThisDeviceId, Guid.Empty));
 
         Assert.Contains(text, list.Markup, StringComparison.Ordinal);
         Assert.Contains("(13 dic 2026, 3:00 p. m.)", Spaces(list.Markup), StringComparison.Ordinal);
@@ -79,8 +78,7 @@ public class DevicesTests : UiTestContext
     {
         var list = Render<DeviceList>(p => p
             .Add(l => l.Devices, [Device("Teléfono") with { LastSeenAt = null, RepeatedSignInAt = Now, Platform = DevicePlatform.Web }])
-            .Add(l => l.ThisDeviceId, Guid.Empty)
-            .Add(l => l.Zone, TimeZoneInfo.Utc));
+            .Add(l => l.ThisDeviceId, Guid.Empty));
 
         Assert.Contains("Inició sesión dos veces con el mismo acceso", list.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("usado por última vez", list.Markup, StringComparison.Ordinal);
@@ -92,7 +90,30 @@ public class DevicesTests : UiTestContext
     {
         Assert.Equal(("Administrador", "Miembro"), (Labels.Role(MemberRole.Admin), Labels.Role(MemberRole.Member)));
         Assert.Equal(("Android", "Navegador"), (Labels.Platform(DevicePlatform.Android), Labels.Platform(DevicePlatform.Web)));
-        Assert.Equal("10:00 a. m.", Spaces(Labels.Time(Now, TimeZoneInfo.CreateCustomTimeZone("Bogota", TimeSpan.FromHours(-5), "Bogota", "Bogota"))));
+        Clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("Bogota", TimeSpan.FromHours(-5), "Bogota", "Bogota"));
+        Assert.Equal("10:00 a. m.", Spaces(Services.GetRequiredService<Formats>().Time(Now)));
+    }
+
+    [Fact]
+    public void A_value_without_a_spanish_label_fails_loudly()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Role((MemberRole)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Platform((DevicePlatform)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Revocation((RevocationReason)99));
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Member, "Pide a quien administra el presupuesto que lo revoque")]
+    [InlineData(MemberRole.Admin, "Revócalo desde")]
+    public void My_devices_says_who_can_revoke_a_lost_one(MemberRole role, string text)
+    {
+        Api.Answer("api/me", Member with { Role = role });
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Contains(text, app.Markup, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -112,10 +133,4 @@ public class DevicesTests : UiTestContext
 
         admin.WaitForAssertion(() => Assert.Contains("Familia", admin.Markup, StringComparison.Ordinal));
     }
-
-    /// <summary>Spanish times use non-breaking spaces ("a.\u202Fm."); these assertions compare plain ones.</summary>
-    private static string Spaces(string text) => text.Replace('\u00A0', ' ').Replace('\u202F', ' ');
-
-    private static DeviceResponse Device(string name, Guid? id = null) =>
-        new(id ?? Guid.CreateVersion7(), name, DevicePlatform.Android, Now.AddDays(-3), Now.AddHours(-1), null, null, null, null);
 }

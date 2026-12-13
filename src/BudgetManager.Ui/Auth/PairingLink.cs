@@ -11,6 +11,9 @@ public static class PairingLink
 {
     public const string Path = "pair";
 
+    /// <summary>The route of the page a pairing link opens on a device already signed in.</summary>
+    public const string Route = "/" + Path;
+
     /// <summary>The link for a code, on the app's own address (e.g. https://budget.jhonathann.com/pair#K7QM-2XPF).</summary>
     public static string For(string appBaseUri, string code) => $"{appBaseUri}{Path}#{Uri.EscapeDataString(code)}";
 

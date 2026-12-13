@@ -9,22 +9,19 @@
 
 <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Mis dispositivos</MudText>
 
-@if (devices is not null)
-{
-    <DeviceList Devices="devices" ThisDeviceId="Session.Me!.DeviceId" />
+<Loading Loaded="devices is not null" Failed="loadFailed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="LoadAsync">
+    <DeviceList Devices="devices!" ThisDeviceId="Session.Me!.DeviceId" />
     <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
-        ¿Perdiste un dispositivo? Pide a quien administra el presupuesto que lo revoque.
+        @if (Session.IsAdmin)
+        {
+            <span>¿Perdiste un dispositivo? Revócalo desde <MudLink Href="members">Familia</MudLink>.</span>
+        }
+        else
+        {
+            <span>¿Perdiste un dispositivo? Pide a quien administra el presupuesto que lo revoque.</span>
+        }
     </MudText>
-}
-else if (loadFailed)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4">No se pudieron cargar tus dispositivos.</MudAlert>
-    <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Reintentar</MudButton>
-}
-else
-{
-    <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
-}
+</Loading>
 
 @code {
     private List<DeviceResponse>? devices;
@@ -34,8 +31,8 @@ else
 
     private async Task LoadAsync()
     {
-        loadFailed = false;
-        devices = await Api.GetAsync<List<DeviceResponse>>("api/me/devices");
+        var result = await Api.GetAsync<List<DeviceResponse>>("api/me/devices");
+        devices = result.Value;
         loadFailed = devices is null;
     }
 }

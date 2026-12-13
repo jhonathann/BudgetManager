@@ -22,7 +22,7 @@ public sealed class FakeApi : HttpMessageHandler
     public void Answer<T>(string path, T body, string method = "GET", HttpStatusCode status = HttpStatusCode.OK) =>
         _answers[Key(method, path)] = () => new HttpResponseMessage(status) { Content = JsonContent.Create(body, options: ContractJson.Options) };
 
-    public void Fail(string path, HttpStatusCode status, string method = "GET") =>
+    public void Respond(string path, HttpStatusCode status, string method = "GET") =>
         _answers[Key(method, path)] = () => new HttpResponseMessage(status);
 
     public void Unreachable(string path, string method = "GET") =>

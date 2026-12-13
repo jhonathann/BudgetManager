@@ -1,6 +1,9 @@
-@* A member's devices: name, kind, when it was paired and last used, and whether it still has access. An admin
-   can revoke any active device but the one they're using (the API refuses that, D15). *@
+@* A member's devices: name, kind, when it was paired (and, on Familia, from which device) and last used, and
+   whether it still has access. An admin can revoke any active device but the one they're using (the API refuses
+   that too, D15). *@
 @using BudgetManager.Contracts.Auth
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
 
 @if (Devices.Count == 0)
 {
@@ -26,17 +29,17 @@
                 }
             </div>
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                Vinculado el @Labels.When(device.CreatedAt, Zone)@(device.LastSeenAt is { } seen ? $" · usado por última vez el {Labels.When(seen, Zone)}" : "")
+                Vinculado el @Formats.When(device.CreatedAt)@PairedFrom(device)@(device.LastSeenAt is { } seen ? $" · usado por última vez el {Formats.When(seen)}" : "")
             </MudText>
             @if (device.RevokedAt is { } revoked)
             {
-                <MudText Typo="Typo.body2" Color="Color.Error">@Labels.Revocation(device.RevokedReason!.Value) (@Labels.When(revoked, Zone))</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Error">@Labels.Revocation(device.RevokedReason!.Value) (@Formats.When(revoked))</MudText>
             }
             else if (device.RepeatedSignInAt is { } repeated)
             {
                 @* Normal after a lost answer, but also what a copied access looks like (D15). *@
                 <MudText Typo="Typo.body2" Color="Color.Warning">
-                    Inició sesión dos veces con el mismo acceso el @Labels.When(repeated, Zone). Si no reconoces esto, revócalo.
+                    Inició sesión dos veces con el mismo acceso el @Formats.When(repeated). Si no reconoces esto, revócalo.
                 </MudText>
             }
         </MudListItem>
@@ -55,6 +58,18 @@
     [Parameter]
     public EventCallback<DeviceResponse> OnRevoke { get; set; }
 
+    /// <summary>
+    /// On Familia, every device's name by id, to say which device issued each one's pairing code (D15). Not set on
+    /// Mis dispositivos, which doesn't have the admins' devices.
+    /// </summary>
     [Parameter]
-    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
+    public IReadOnlyDictionary<Guid, string>? DeviceNames { get; set; }
+
+    private string PairedFrom(DeviceResponse device) => (DeviceNames, device.PairedByDeviceId) switch
+    {
+        (null, _) => "",
+        (_, null) => " con un código del servidor",
+        var (names, by) when names.TryGetValue(by.Value, out var name) => $" desde «{name}»",
+        _ => "",
+    };
 }

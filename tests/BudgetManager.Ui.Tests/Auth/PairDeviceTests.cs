@@ -76,7 +76,7 @@ public class PairDeviceTests : UiTestContext
     public void Paired_but_who_is_signed_in_unknown_offers_to_retry()
     {
         Auth.Setup<AuthResult>("pair", _ => true).SetResult(SignedIn(paired: true));
-        Api.Fail("api/me", System.Net.HttpStatusCode.InternalServerError);
+        Api.Respond("api/me", System.Net.HttpStatusCode.InternalServerError);
         var app = Ready();
 
         Submit(app, "K7QM-2XPF", "Portátil");

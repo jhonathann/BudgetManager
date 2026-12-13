@@ -9,6 +9,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="QRCoder" />
+    <!-- Only to keep QRCoder's (unused) dependency on a supported version; trimmed out of the browser. -->
+    <PackageReference Include="System.Drawing.Common" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,11 +1,10 @@
-@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Auth
 @inject DeviceSession Session
 
 <MudNavMenu>
     <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Inicio</MudNavLink>
     <MudNavLink Href="devices" Icon="@Icons.Material.Filled.Devices">Mis dispositivos</MudNavLink>
-    @if (Session.Me?.Role == MemberRole.Admin)
+    @if (Session.IsAdmin)
     {
         <MudNavLink Href="members" Icon="@Icons.Material.Filled.People">Familia</MudNavLink>
     }
