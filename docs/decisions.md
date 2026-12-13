@@ -554,6 +554,12 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
+- **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
+  adding a member, a new pairing code, deactivating a member, revoking a device (each confirmed first; not
+  yourself, not the device you're using). "Mis dispositivos" (everyone): your own devices, read only. A new
+  code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it with its own camera app,
+  which opens `/pair#CODE`; the pairing screen fills in the code and the person still taps "Vincular". So the
+  app needs no camera access (camera stays off). A link opened on a device already signed in says so.
 
 ---
 

@@ -19,6 +19,31 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
         return response is { IsSuccessStatusCode: true } ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options) : default;
     }
 
+    /// <summary>Posts a contract (or nothing) and reads the response's contract, if it has one.</summary>
+    public async Task<ApiResult<T>> PostAsync<T>(string path, object? body = null)
+    {
+        using var response = await SendAsync(() => Post(path, body));
+        if (response is null)
+        {
+            return new ApiResult<T>(null, default);
+        }
+
+        var value = response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NoContent
+            ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options)
+            : default;
+        return new ApiResult<T>(response.StatusCode, value);
+    }
+
+    /// <summary>Posts to an endpoint that answers with no body (204 when it worked).</summary>
+    public async Task<HttpStatusCode?> PostAsync(string path)
+    {
+        using var response = await SendAsync(() => Post(path, null));
+        return response?.StatusCode;
+    }
+
+    private static HttpRequestMessage Post(string path, object? body) =>
+        new(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: ContractJson.Options) };
+
     private async Task<HttpResponseMessage?> SendAsync(Func<HttpRequestMessage> create)
     {
         var response = await SendOnceAsync(create);
@@ -51,4 +76,10 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
             return null;
         }
     }
+}
+
+/// <summary>An API call's outcome: the status (null if it couldn't be sent or answered) and the contract read.</summary>
+public sealed record ApiResult<T>(HttpStatusCode? Status, T? Value)
+{
+    public bool Succeeded => Status is { } status && (int)status is >= 200 and < 300;
 }

@@ -1,0 +1,60 @@
+@* A member's devices: name, kind, when it was paired and last used, and whether it still has access. An admin
+   can revoke any active device but the one they're using (the API refuses that, D15). *@
+@using BudgetManager.Contracts.Auth
+
+@if (Devices.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">Sin dispositivos vinculados.</MudText>
+}
+<MudList T="string" Dense="true" Class="pa-0">
+    @foreach (var device in Devices)
+    {
+        <MudListItem T="string" Class="device">
+            <div class="d-flex align-center gap-2 flex-wrap">
+                <MudText Typo="Typo.subtitle2">@device.Name</MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@Labels.Platform(device.Platform)</MudChip>
+                @if (device.Id == ThisDeviceId)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">Este dispositivo</MudChip>
+                }
+                <MudSpacer />
+                @if (OnRevoke.HasDelegate && device.RevokedAt is null && device.Id != ThisDeviceId)
+                {
+                    <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="() => OnRevoke.InvokeAsync(device)">
+                        Revocar
+                    </MudButton>
+                }
+            </div>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Vinculado el @Labels.When(device.CreatedAt, Zone)@(device.LastSeenAt is { } seen ? $" · usado por última vez el {Labels.When(seen, Zone)}" : "")
+            </MudText>
+            @if (device.RevokedAt is { } revoked)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Error">@Labels.Revocation(device.RevokedReason!.Value) (@Labels.When(revoked, Zone))</MudText>
+            }
+            else if (device.RepeatedSignInAt is { } repeated)
+            {
+                @* Normal after a lost answer, but also what a copied access looks like (D15). *@
+                <MudText Typo="Typo.body2" Color="Color.Warning">
+                    Inició sesión dos veces con el mismo acceso el @Labels.When(repeated, Zone). Si no reconoces esto, revócalo.
+                </MudText>
+            }
+        </MudListItem>
+    }
+</MudList>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DeviceResponse> Devices { get; set; } = [];
+
+    /// <summary>The device the screen is shown on.</summary>
+    [Parameter, EditorRequired]
+    public Guid ThisDeviceId { get; set; }
+
+    /// <summary>Set for admins: shows "Revocar" on the devices that can be revoked.</summary>
+    [Parameter]
+    public EventCallback<DeviceResponse> OnRevoke { get; set; }
+
+    [Parameter]
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Local;
+}
