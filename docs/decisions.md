@@ -350,12 +350,15 @@ Budget transfers between categories are planned for after the MVP.
 - The server (Caddy, API, PostgreSQL in Docker Compose) runs on an **Oracle Cloud Always Free** Arm VM
   (Ampere A1, up to 2 OCPU / 12 GB under the mid-2026 limits): $0, with room for a small AI model later.
 - **Home region: Bogotá** (`sa-bogota-1`), closest to the family. It's fixed at signup, and Always Free
-  resources only exist there. If Arm capacity isn't available, retry or use the free AMD micro VM
-  temporarily.
+  resources only exist there. A free-tier account rarely gets Arm capacity in Bogotá ("Out of capacity");
+  after the Pay As You Go upgrade it was available at once. Not the AMD micro VM: 1 GB is too small, and the
+  image is built for Arm.
+- **Implemented (2026-12-15):** a VM.Standard.A1.Flex with 2 OCPU and 12 GB, Ubuntu 24.04, in a VCN from
+  Oracle's "VCN with Internet Connectivity" wizard; setup in docs/deployment.md.
 - **Safeguards:**
   - The account is upgraded to **Pay As You Go** so idle Always Free VMs aren't reclaimed; usage stays
     within the free limits ($0), with a **$1 budget alert** to catch any charge.
-  - **Backups are stored outside Oracle** (D27, #16; B2 itself in #48). If Oracle reclaims the VM or closes the
+  - **Backups are stored outside Oracle** (D27: Backblaze B2). If Oracle reclaims the VM or closes the
     account, the same Compose setup is restored on **Hetzner** (the fallback), and the domain (#13) makes
     the move invisible to the apps.
 - Alternatives considered (see architecture.md): Google Cloud e2-micro (1 GB, too tight), Hetzner
@@ -513,15 +516,18 @@ Budget transfers between categories are planned for after the MVP.
   state first, and restores in one transaction into an emptied schema as the schema owner (never the
   superuser, whose rights the dump's content must not get), then deploys the snapshot's image.
 - **Pruning** uses a delete-capable key created for that session only, deleted afterwards.
-- **Deferred by the user:** the alert when no backup lands in 48 hours (#47, a later phase), and B2 itself
-  (#48: the account couldn't be created yet). Until then a repository on the VM's disk covers mistakes but
-  not losing the VM, so the family's real data waits for B2.
+- **Deferred by the user:** the alert when no backup lands in 48 hours (#47, a later phase).
+- **Implemented (#48, 2026-12-15):** a private bucket in B2 (US East), Object Lock off, prior versions kept
+  30 days, daily caps of $0. The server's key (`listBuckets,listFiles,readFiles,writeFiles`, that bucket
+  only) was made with Backblaze's tool signed in with the master key, which was cleared afterwards. Checked
+  on the server: a backup to B2, no locks left behind (restic hides them without delete rights), the dump
+  read back from B2, `restic check` clean. The interim repository on the VM's disk was removed.
 - **The restic password** is on the server (a root-only file: the nightly job needs it) with a copy in the
   user's password manager, so the backups can be restored when the server is gone. It protects the
   backups if Backblaze or the B2 account leaks; someone who controls the server can read the live database
   anyway.
 - The restore procedure is written down (docs/deployment.md) and was tested end to end on a local repository
-  (#16); it's tested against B2 before real data goes in (#48).
+  (#16); against B2, reading a snapshot back was checked (#48).
 
 ## D28 — Web app: Blazor WebAssembly served by the API, MudBlazor, Spanish · Decided (2026-12-12)
 

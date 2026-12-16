@@ -23,7 +23,7 @@ Last reviewed: 2026-12-12.
 | Server | Oracle Cloud Always Free Arm VM, Ubuntu 24.04, Docker Compose | D23, D26 |
 | HTTPS and proxy | Caddy, with Let's Encrypt certificates | D26 |
 | Name | `budget.jhonathann.com`, Cloudflare (registrar and DNS only) | D24, D26 |
-| Backups | restic, to Backblaze B2 (B2 pending, #48) | D27 |
+| Backups | restic, to Backblaze B2 | D27 |
 | Code, CI and images | GitHub: repository, Actions, Container Registry, Dependabot, CodeQL | D11, D18, D22 |
 
 ## Application
@@ -76,10 +76,10 @@ Last reviewed: 2026-12-12.
 | Service | Used for | Plan and cost | Status | Notes |
 | --- | --- | --- | --- | --- |
 | GitHub | Repository, Actions (CI and deploys), Container Registry (the API image, public), Dependabot, CodeQL | Free (public repository) | Active | Ruleset "Protect main": PR, `build-and-test`, CodeQL and `pr-title` required; `production` environment (main only) holds the deploy key |
-| Oracle Cloud | The server (Arm VM in Bogotá) | Always Free; Pay As You Go upgrade so idle VMs aren't reclaimed, with a $1 budget alert | Account ready; VM not created yet | Fallback host: Hetzner (D23) |
+| Oracle Cloud | The server (Arm VM in Bogotá, 2 OCPU / 12 GB) | Always Free; Pay As You Go upgrade so idle VMs aren't reclaimed, with a $1 budget alert | Running since 2026-12-15 | Fallback host: Hetzner (D23) |
 | Cloudflare | Domain registration and DNS for `jhonathann.com` | About $11/year, at cost; DNS free | Active, auto-renew on | DNS only, no proxy (D26); 2FA on |
 | Let's Encrypt | HTTPS certificates | Free | Through Caddy, automatic | Needs port 80 open and DNS pointing at the server |
-| Backblaze B2 | Off-site backups | First 10 GB free; set a $0 daily cap | Pending (#48): sign-up didn't work yet | Server key without delete rights; pruning from the PC (D27) |
+| Backblaze B2 | Off-site backups | First 10 GB free; daily caps of $0 | Active since 2026-12-15 (US East) | Server key without delete rights; pruning from the PC (D27) |
 | Microsoft Container Registry | .NET base images | Free | In use | Pinned by digest |
 | Docker Hub | Caddy and PostgreSQL images | Free | In use | Pinned by digest |
 | nuget.org | .NET packages | Free | In use | Vulnerable packages fail the build (NuGet audit) |
@@ -99,7 +99,7 @@ Last reviewed: 2026-12-12.
 | --- | --- |
 | Database passwords, API keys | On the server, in `/etc/budget/*.env` (root only, generated there, D26) |
 | Backup password | On the server (`/etc/budget/restic-password`) and in the user's password manager (D27) |
-| Backblaze keys | Server key in `/etc/budget/backup.env`; the delete-capable key only in the password manager (#48) |
+| Backblaze keys | Server key in `/etc/budget/backup.env`; the master key isn't kept (generate one when needed); pruning keys exist only during a prune |
 | Deploy SSH key | In GitHub's `production` environment (deployment.md, step 10); the server only accepts it for `deploy-budget` |
 | Local development settings | `appsettings.Development.json` (development-only keys, never published) and `compose.yaml` |
 

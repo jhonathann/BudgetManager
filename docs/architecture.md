@@ -78,7 +78,7 @@ DNS record at the new IP.
 | Home server | Hardware + power | Whatever you own | Your uptime and backups; expose with Cloudflare Tunnel (free, needs a domain on Cloudflare DNS) or keep private with Tailscale |
 
 **Decision (D23):** Oracle Cloud Always Free (Arm VM, home region Bogotá), upgraded to Pay As You Go
-with a $1 budget alert, and **nightly off-site backups** (D27; B2 pending, #48), so losing the free VM is a short
+with a $1 budget alert, and **nightly off-site backups** (D27, to Backblaze B2), so losing the free VM is a short
 restore rather than a disaster. Hetzner is the fallback.
 
 ## DNS and domain
