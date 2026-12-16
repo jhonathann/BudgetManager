@@ -1,8 +1,10 @@
 @page "/members"
-@* The family (admins only, D15): members and their devices; adding a member, a new pairing code, deactivating
-   a member (confirmed first), revoking a device (confirmed first). *@
+@* The family (admins only, D15): members and their devices; adding a member, a new pairing code, making a member
+   an admin or an ordinary member again, deactivating a member and revoking a device (those three confirmed
+   first). *@
 @using System.Net
 @using BudgetManager.Contracts.Auth
+@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -48,6 +50,9 @@ else
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
                         @if (member.Id != Session.Me!.MemberId)
                         {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="busy" OnClick="() => ChangeRoleAsync(member)">
+                                @(member.Role == MemberRole.Admin ? "Quitar administrador" : "Hacer administrador")
+                            </MudButton>
                             <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
                         }
                     }
@@ -129,6 +134,23 @@ else
         if (confirmed == true)
         {
             await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync($"api/members/{member.Id}/deactivate"), "No se pudo desactivar al miembro."));
+        }
+    }
+
+    private async Task ChangeRoleAsync(MemberResponse member)
+    {
+        var promote = member.Role != MemberRole.Admin;
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            promote ? $"¿Hacer administrador a {member.DisplayName}?" : $"¿Quitar administrador a {member.DisplayName}?",
+            promote
+                ? "Podrá agregar miembros, generar códigos, revocar dispositivos y cambiar las categorías del presupuesto."
+                : "Seguirá usando la app como miembro, sin poder administrar la familia ni las categorías.",
+            yesText: promote ? "Hacer administrador" : "Quitar administrador", cancelText: "Cancelar");
+        if (confirmed == true)
+        {
+            var role = promote ? MemberRole.Admin : MemberRole.Member;
+            await BusyAsync(async () => await DoneOrFailedAsync(
+                await Api.PostAsync($"api/members/{member.Id}/role", new ChangeRoleRequest(role)), "No se pudo cambiar el rol."));
         }
     }
 

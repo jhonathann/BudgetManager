@@ -101,8 +101,27 @@ public class AdminCliTests(PostgresFixture postgres)
         Assert.Contains("No member", error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Set_role_makes_a_member_an_admin_and_never_removes_the_last_one()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await RunAsync(database, "bootstrap-admin", "Ana");
+        await RunAsync(database, "add-member", "Luis");
+
+        var promoted = await RunAsync(database, "set-role", "Luis", "admin");
+        var demoted = await RunAsync(database, "set-role", "Luis", "member");
+        var last = await RunAsync(database, "set-role", "Ana", "member");
+
+        Assert.Equal((AdminCli.Success, "Luis is now an admin."), (promoted.ExitCode, promoted.Output.Trim()));
+        Assert.Equal((AdminCli.Success, "Luis is now an ordinary member."), (demoted.ExitCode, demoted.Output.Trim()));
+        Assert.Equal(AdminCli.Refused, last.ExitCode);
+        Assert.Contains("only admin", last.Error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData]
+    [InlineData("set-role", "Ana")]
+    [InlineData("set-role", "Ana", "owner")]
     [InlineData("bootstrap-admin")]
     [InlineData("delete-everything", "Ana")]
     [InlineData("add-member", "Ana", "extra")]

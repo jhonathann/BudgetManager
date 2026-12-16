@@ -188,6 +188,26 @@ public class SessionEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
     }
 
+    [Theory]
+    [InlineData("owner")] // a role this API doesn't know
+    [InlineData(null)]    // no role at all
+    public async Task A_correctly_signed_token_without_a_known_role_is_rejected(string? role)
+    {
+        var device = await PairDeviceAsync();
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateClient();
+        var claims = ValidClaims(device);
+        claims.Remove(AccessTokens.RoleClaim);
+        if (role is not null)
+        {
+            claims[AccessTokens.RoleClaim] = role;
+        }
+
+        using var rejected = await GetMeAsync(client, SignedToken(claims, TestKey()));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+    }
+
     [Fact]
     public async Task Too_many_sign_ins_from_one_client_are_throttled()
     {

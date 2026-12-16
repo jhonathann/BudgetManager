@@ -21,6 +21,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
     [InlineData("POST", "/api/members")]
     [InlineData("POST", "/api/members/{member}/pairing-codes")]
     [InlineData("POST", "/api/members/{member}/deactivate")]
+    [InlineData("POST", "/api/members/{member}/role")]
     [InlineData("POST", "/api/devices/{device}/revoke")]
     public async Task Only_admins_manage_members(string method, string route)
     {
@@ -182,6 +183,44 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_role_change_takes_effect_on_the_next_request()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+
+        using var promoted = await ChangeRoleAsync(admin.Client, member.MemberId, MemberRole.Admin);
+        using var oldToken = await member.Client.GetAsync(Uri("/api/me/devices"), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, promoted.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldToken.StatusCode); // its token says member: it signs in again
+        await using var db = postgres.CreateContext();
+        Assert.Equal(MemberRole.Admin, (await db.Members.SingleAsync(m => m.Id == member.MemberId, Ct)).Role);
+
+        using var demoted = await ChangeRoleAsync(admin.Client, member.MemberId, MemberRole.Member);
+        Assert.Equal(HttpStatusCode.NoContent, demoted.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_role_change_is_refused_for_yourself_unknown_or_deactivated_members_and_without_a_role()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var deactivate = await admin.Client.PostAsync(Uri($"/api/members/{member.MemberId}/deactivate"), null, Ct);
+
+        using var self = await ChangeRoleAsync(admin.Client, admin.MemberId, MemberRole.Member);
+        using var unknown = await ChangeRoleAsync(admin.Client, Guid.CreateVersion7(), MemberRole.Admin);
+        using var deactivated = await ChangeRoleAsync(admin.Client, member.MemberId, MemberRole.Admin);
+        using var missing = await admin.Client.PostAsJsonAsync(Uri($"/api/members/{member.MemberId}/role"), new ChangeRoleRequest(null), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, self.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, deactivated.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -194,6 +233,9 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     private static Uri Uri(string path) => new(path, UriKind.Relative);
+
+    private static Task<HttpResponseMessage> ChangeRoleAsync(HttpClient client, Guid memberId, MemberRole role) =>
+        client.PostAsJsonAsync(Uri($"/api/members/{memberId}/role"), new ChangeRoleRequest(role), ContractJson.Options, Ct);
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
         method == "GET"

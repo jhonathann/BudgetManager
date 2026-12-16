@@ -36,7 +36,7 @@ public class FamilyPageTests : UiTestContext
         Assert.Contains("Administrador", cards[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Desactivado", cards[2].TextContent, StringComparison.Ordinal);
         Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves, not their own device
-        Assert.Equal(["Nuevo código", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
+        Assert.Equal(["Nuevo código", "Hacer administrador", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
         Assert.Empty(Buttons(cards[2]));                                    // deactivated: nothing to do
         Assert.Contains("Este dispositivo", cards[0].TextContent, StringComparison.Ordinal);
     }
@@ -188,6 +188,36 @@ public class FamilyPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
         Assert.Single(Api.To($"api/members/{Luis.Id}/deactivate", "POST"));
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Member, "Hacer administrador", "admin")]
+    [InlineData(MemberRole.Admin, "Quitar administrador", "member")]
+    public void Changing_a_role_after_confirming_refreshes_the_list(MemberRole current, string button, string sent)
+    {
+        Api.Answer("api/members", new List<MemberResponse> { Me, Luis with { Role = current } });
+        Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+
+        Click(page, 1, button);
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        Assert.Contains(button, page.Find(".mud-dialog").TextContent, StringComparison.Ordinal);
+        Confirm(page, button);
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+        Assert.Equal($"{{\"role\":\"{sent}\"}}", Api.Bodies[Api.To($"api/members/{Luis.Id}/role", "POST").Single()]);
+    }
+
+    [Fact]
+    public void A_role_that_cannot_be_changed_says_so()
+    {
+        Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.InternalServerError, "POST");
+        var page = Open();
+
+        Click(page, 1, "Hacer administrador");
+        Confirm(page, "Hacer administrador");
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo cambiar el rol. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
     }
 
     [Fact]

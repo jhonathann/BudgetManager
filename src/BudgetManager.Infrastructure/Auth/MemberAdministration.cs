@@ -117,10 +117,78 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAdminsAsync(actingAdminId, cancellationToken);
         await db.Members.Where(m => m.Id == memberId && m.DeactivatedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeactivatedAt, now), cancellationToken);
         await db.Devices.Where(d => d.MemberId == memberId).RevokeAsync(now, RevocationReason.Admin, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Makes a member an admin, or an ordinary member again (D15). An admin can't change their own role, so at
+    /// least one admin always remains; a deactivated member's role can't change.
+    /// </summary>
+    public async Task SetRoleAsync(Guid memberId, MemberRole role, Guid actingAdminId, CancellationToken cancellationToken)
+    {
+        if (memberId == actingAdminId)
+        {
+            throw new MemberAdministrationException("You can't change your own role.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAdminsAsync(actingAdminId, cancellationToken);
+        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.Id == memberId, cancellationToken)
+            ?? throw new MemberNotFoundException("No such member.");
+        await ChangeRoleAsync(member, role, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The server tool's way to change a role, by name (for example after the only admin lost their devices). It
+    /// refuses to leave no active admin.
+    /// </summary>
+    public async Task SetRoleAsync(string name, MemberRole role, CancellationToken cancellationToken)
+    {
+        var displayName = ValidName(name);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAdminsAsync(actingAdminId: null, cancellationToken);
+        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.DisplayName == displayName, cancellationToken)
+            ?? throw new MemberAdministrationException($"No member is named '{displayName}'.");
+        if (role == MemberRole.Member && member.Role == MemberRole.Admin
+            && !await db.Members.AnyAsync(m => m.Id != member.Id && m.Role == MemberRole.Admin && m.DeactivatedAt == null, cancellationToken))
+        {
+            throw new MemberAdministrationException($"'{displayName}' is the only admin: make someone else an admin first.");
+        }
+
+        await ChangeRoleAsync(member, role, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>The member as read just now (not a tracked copy, which may predate a deactivation), then updated.</summary>
+    private async Task ChangeRoleAsync(Member member, MemberRole role, CancellationToken cancellationToken)
+    {
+        if (member.DeactivatedAt is not null)
+        {
+            throw new MemberAdministrationException($"'{member.DisplayName}' is deactivated.");
+        }
+
+        await db.Members.Where(m => m.Id == member.Id).ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, role), cancellationToken);
+    }
+
+    /// <summary>
+    /// Locks the active admins until the transaction ends, so two admins changing each other's role or
+    /// deactivating each other at once take turns, and the second sees the first's change: an admin who is no
+    /// longer one is refused. Together with "not yourself", at least one active admin always remains.
+    /// </summary>
+    private async Task LockAdminsAsync(Guid? actingAdminId, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT id FROM members WHERE role = 'admin' AND deactivated_at IS NULL FOR UPDATE", cancellationToken);
+        if (actingAdminId is { } admin
+            && !await db.Members.AnyAsync(m => m.Id == admin && m.Role == MemberRole.Admin && m.DeactivatedAt == null, cancellationToken))
+        {
+            throw new MemberAdministrationException("You're no longer an admin.");
+        }
     }
 
     /// <summary>

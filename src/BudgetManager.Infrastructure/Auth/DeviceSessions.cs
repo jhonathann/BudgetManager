@@ -124,12 +124,14 @@ public sealed partial class DeviceSessions(BudgetDbContext db, TimeProvider time
     }
 
     /// <summary>
-    /// Whether a device may still be used: not revoked, and its member not deactivated. Checked on every
-    /// request, so revocation and deactivation take effect immediately (D15).
+    /// Whether a device may still be used: not revoked, its member not deactivated, and the member's role still
+    /// the one its access token says. Checked on every request, so revocation, deactivation and a role change
+    /// take effect immediately (D15); a client whose token is refused signs in again and gets the new role.
     /// </summary>
-    public Task<bool> IsActiveAsync(Guid deviceId, CancellationToken cancellationToken) =>
+    public Task<bool> IsActiveAsync(Guid deviceId, MemberRole role, CancellationToken cancellationToken) =>
         db.Devices.AnyAsync(
-            d => d.Id == deviceId && d.RevokedAt == null && db.Members.Any(m => m.Id == d.MemberId && m.DeactivatedAt == null),
+            d => d.Id == deviceId && d.RevokedAt == null
+                && db.Members.Any(m => m.Id == d.MemberId && m.DeactivatedAt == null && m.Role == role),
             cancellationToken);
 
     private async Task<DeviceSession?> HandleUnknownOrRetiredAsync(

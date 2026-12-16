@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -20,6 +21,11 @@ public sealed class AccessTokens(SymmetricSecurityKey key, TimeProvider time)
 
     /// <summary>The device the request comes from, from a validated access token.</summary>
     public static Guid DeviceId(ClaimsPrincipal user) => Guid.Parse(user.FindFirst(DeviceIdClaim)!.Value);
+
+    /// <summary>The role an access token was issued with, or null if it names none this API knows.</summary>
+    public static MemberRole? Role(ClaimsPrincipal user) =>
+        Enum.GetValues<MemberRole>().Cast<MemberRole?>()
+            .FirstOrDefault(r => EnumColumns.ToSnakeCase(r!.Value.ToString()) == user.FindFirst(RoleClaim)?.Value);
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 

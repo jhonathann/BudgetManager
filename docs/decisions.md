@@ -216,6 +216,14 @@ Test fixtures use made-up amounts and merchants.
     expired (say, the only admin after three months away) pairs again from the server, like the bootstrap:
     `BudgetManager.Admin pair-device` prints a new code.
 
+- **Implemented (#62): promoting and demoting admins.** An admin makes a member an admin, or an ordinary member
+  again (`POST /api/members/{id}/role`; Familia: "Hacer administrador" / "Quitar administrador", confirmed first).
+  Never their own role, so at least one admin always remains; never a deactivated member's. Changing a role and
+  deactivating a member lock the active admins first, so two admins acting on each other at once take turns and
+  the second, no longer an admin, is refused. **The role is checked on every request**: a token with the old
+  role is refused (401) and the client signs in again with the new one, so a demotion takes effect at once.
+  The server tool has `set-role "<name>" admin|member`, which refuses to demote the last active admin.
+
 - **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
   - Pairing with `platform: web` returns the device token in an **HttpOnly cookie** instead of the body
     (`__Host-budget-device`: `Secure` always, `SameSite=Strict`, lasting 90 days, the idle limit), so the page's

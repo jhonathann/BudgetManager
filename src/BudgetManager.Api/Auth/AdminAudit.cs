@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Members;
 namespace BudgetManager.Api.Auth;
 
 /// <summary>
@@ -15,6 +16,8 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     public void MemberDeactivated(Guid admin, Guid device, Guid member) => LogMemberDeactivated(logger, admin, device, member);
 
+    public void RoleChanged(Guid admin, Guid device, Guid member, MemberRole role) => LogRoleChanged(logger, admin, device, member, role);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) added member {MemberId} and issued a pairing code.")]
     private static partial void LogMemberAdded(ILogger logger, Guid adminId, Guid deviceId, Guid memberId);
 
@@ -26,4 +29,7 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin {AdminId} (device {DeviceId}) deactivated member {MemberId} and revoked their devices.")]
     private static partial void LogMemberDeactivated(ILogger logger, Guid adminId, Guid deviceId, Guid memberId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin {AdminId} (device {DeviceId}) made member {MemberId} {Role}.")]
+    private static partial void LogRoleChanged(ILogger logger, Guid adminId, Guid deviceId, Guid memberId, MemberRole role);
 }

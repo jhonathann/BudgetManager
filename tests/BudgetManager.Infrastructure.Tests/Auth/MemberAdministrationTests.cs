@@ -444,6 +444,133 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         Assert.Equal((luis.MemberId, "Luis", MemberRole.Member), (member.Id, member.DisplayName, member.Role));
     }
 
+    // ---- Roles
+
+    [Fact]
+    public async Task An_admin_makes_a_member_an_admin_and_back()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+
+        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, Ct);
+        Assert.Equal(MemberRole.Admin, await RoleAsync(db, luis.MemberId));
+
+        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Member, admin, Ct);
+        Assert.Equal(MemberRole.Member, await RoleAsync(db, luis.MemberId));
+    }
+
+    [Fact]
+    public async Task An_admin_cannot_change_their_own_role_nor_a_deactivated_or_unknown_member()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin, Ct);
+
+        var self = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(admin, MemberRole.Member, admin, Ct));
+        var deactivated = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).SetRoleAsync(Guid.CreateVersion7(), MemberRole.Admin, admin, Ct));
+
+        Assert.Equal("You can't change your own role.", self.Message);
+        Assert.Equal("'Luis' is deactivated.", deactivated.Message);
+        Assert.Equal(MemberRole.Admin, await RoleAsync(db, admin));
+    }
+
+    [Fact]
+    public async Task An_admin_who_was_demoted_meanwhile_is_refused()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, Ct);
+        await Administration(db).SetRoleAsync(bea, MemberRole.Member, ana, Ct);
+
+        var role = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(ana, MemberRole.Member, bea, Ct));
+        var deactivate = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(luis, bea, Ct));
+
+        Assert.Equal("You're no longer an admin.", role.Message);
+        Assert.Equal("You're no longer an admin.", deactivate.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_admins_acting_on_each_other_at_once_leave_one_admin(bool deactivating)
+    {
+        // Ana demotes (or deactivates) Bea while Bea does the same to Ana: the second waits for the first's lock
+        // on the admins, then sees she's no longer an admin and is refused.
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var ana = await BootstrapAsync(db);
+        var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
+        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, Ct);
+        await using var anas = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var anasTransaction = await anas.Database.BeginTransactionAsync(Ct);
+        await anas.Database.ExecuteSqlAsync($"SELECT id FROM members WHERE role = 'admin' AND deactivated_at IS NULL FOR UPDATE", Ct);
+        if (deactivating)
+        {
+            await anas.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {bea}", Ct);
+        }
+        else
+        {
+            await anas.Database.ExecuteSqlAsync($"UPDATE members SET role = 'member' WHERE id = {bea}", Ct);
+        }
+
+        await using var beas = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var beasAction = deactivating
+            ? Administration(beas).DeactivateMemberAsync(ana, bea, Ct)
+            : Administration(beas).SetRoleAsync(ana, MemberRole.Member, bea, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR UPDATE", Ct);
+        await anasTransaction.CommitAsync(Ct);
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => beasAction);
+        Assert.Equal("You're no longer an admin.", refusal.Message);
+        var anaNow = await db.Members.AsNoTracking().SingleAsync(m => m.Id == ana, Ct);
+        Assert.Equal((MemberRole.Admin, (DateTimeOffset?)null), (anaNow.Role, anaNow.DeactivatedAt));
+    }
+
+    [Fact]
+    public async Task The_server_tool_changes_roles_by_name_but_never_removes_the_last_admin()
+    {
+        await using var db = await FreshDatabaseAsync();
+        await BootstrapAsync(db);
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+
+        var last = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync("Ana", MemberRole.Member, Ct));
+        await Administration(db).SetRoleAsync(" Luis ", MemberRole.Admin, Ct);
+        await Administration(db).SetRoleAsync("Ana", MemberRole.Member, Ct); // Luis is an admin now
+        await Administration(db).SetRoleAsync("Ana", MemberRole.Admin, Ct);
+        var unknown = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync("Nadie", MemberRole.Admin, Ct));
+
+        Assert.Equal("'Ana' is the only admin: make someone else an admin first.", last.Message);
+        Assert.Equal("No member is named 'Nadie'.", unknown.Message);
+        Assert.Equal(MemberRole.Admin, await RoleAsync(db, luis));
+    }
+
+    [Fact]
+    public async Task The_server_tool_cannot_change_a_deactivated_members_role()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+        await Administration(db).DeactivateMemberAsync(luis, admin, Ct);
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync("Luis", MemberRole.Admin, Ct));
+
+        Assert.Equal("'Luis' is deactivated.", refusal.Message);
+    }
+
+    private async Task<Guid> BootstrapAsync(BudgetDbContext db)
+    {
+        await Administration(db).BootstrapAdminAsync("Ana", Ct);
+        return (await db.Members.SingleAsync(m => m.DisplayName == "Ana", Ct)).Id;
+    }
+
+    private static async Task<MemberRole> RoleAsync(BudgetDbContext db, Guid memberId) =>
+        (await db.Members.AsNoTracking().SingleAsync(m => m.Id == memberId, Ct)).Role;
+
     private async Task<Guid> PairAsync(BudgetDbContext db, string code, string deviceName) =>
         (await new PairingService(db, TestSettings.Hasher, _time).RedeemAsync(code, deviceName, DevicePlatform.Android, Ct))!.DeviceId;
 

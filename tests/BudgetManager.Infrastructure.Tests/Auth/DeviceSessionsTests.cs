@@ -388,10 +388,21 @@ public class DeviceSessionsTests(PostgresFixture postgres)
     public async Task An_unknown_device_is_not_active() =>
         Assert.False(await IsActiveAsync(Guid.CreateVersion7()));
 
+    [Fact]
+    public async Task A_device_whose_members_role_changed_is_not_active_with_the_old_role()
+    {
+        var device = await PairDeviceAsync(MemberRole.Admin);
+
+        await using var db = postgres.CreateContext();
+        var sessions = new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance);
+        Assert.True(await sessions.IsActiveAsync(device.DeviceId, MemberRole.Admin, Ct));
+        Assert.False(await sessions.IsActiveAsync(device.DeviceId, MemberRole.Member, Ct)); // its token says member: re-sign-in
+    }
+
     private async Task<bool> IsActiveAsync(Guid deviceId)
     {
         await using var db = postgres.CreateContext();
-        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).IsActiveAsync(deviceId, Ct);
+        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).IsActiveAsync(deviceId, MemberRole.Member, Ct);
     }
 
     private async Task<DeviceSession?> RotateAsync(string? token)
@@ -437,7 +448,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         {
             var revoked = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
             Assert.Equal((Start.AddMinutes(5), RevocationReason.SignedOut), (revoked.RevokedAt!.Value, revoked.RevokedReason!.Value));
-            Assert.False(await new DeviceSessions(db, _time, logger).IsActiveAsync(device.DeviceId, Ct));
+            Assert.False(await new DeviceSessions(db, _time, logger).IsActiveAsync(device.DeviceId, MemberRole.Member, Ct));
             Assert.Null(await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct));
         }
 
