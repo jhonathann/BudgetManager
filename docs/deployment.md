@@ -22,19 +22,50 @@ Oracle VM to a running, backed-up app that deploys itself on every merge to `mai
 Never paste a secret into a chat, an issue or a commit. `docker compose config` and `docker inspect`
 print the secrets; don't share their output. Values like `<this>` in commands are placeholders.
 
-## 1. Before you start
+## 1. Before you start: the VM
 
-- **The VM:** Oracle Cloud, home region Bogotá. Shape VM.Standard.A1.Flex (Arm), 2 OCPU and 12 GB, with
-  Ubuntu 24.04. Note its public IP.
-- **DNS:** in Cloudflare, an `A` record `budget` → the VM's public IP, **DNS only** (grey cloud, D26). No
-  `AAAA` record (D26).
-- **On your PC:** the SSH key you gave Oracle when creating the VM, and Git Bash (or PowerShell 7) for the
-  commands in step 7.
+**An SSH key for you.** On your PC (Git Bash), with a passphrase kept in your password manager:
+
+```sh
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+ssh-keygen -t ed25519 -f ~/.ssh/budget-admin -C "budget admin"
+```
+
+**The account.** Upgrade it to **Pay As You Go** first (D23). A free-tier account usually can't get an Arm
+machine ("Out of capacity for shape VM.Standard.A1.Flex in AD-1"), and the upgrade can take a day or two to
+go through. It still costs $0 within the Always Free limits; set the $1 budget alert (D23).
+
+**The network**, before the instance: **Networking → Virtual cloud networks → Start VCN Wizard → Create VCN
+with Internet Connectivity**, defaults (e.g. name `home-vcn`). The instance form's own "create new network"
+leaves the public IP switch disabled.
+
+**The instance:** **Compute → Instances → Create instance**:
+
+- A generic name, if the VM may host other projects later (it can be renamed any time).
+- **Image** Canonical Ubuntu 24.04. **Shape** Ampere → **VM.Standard.A1.Flex**, marked "Always
+  Free-eligible": **2 OCPU and 12 GB** (the free limit is 4 OCPU / 24 GB across all Arm machines; the
+  "80 max" shown is the paid maximum). Burstable performance off. Not AMD or Intel: they aren't free, and the
+  image is built for Arm. 1 OCPU / 6 GB also works and is easier to place; resize later (stop, **Edit →
+  Shape**, start: the disk, the data and the public IP stay).
+- **Security:** Shielded instance **off** (once on, only the name can change, so no resizing). Advanced
+  options and the Oracle Cloud Agent: the defaults.
+- **Networking:** the existing VCN, its **public subnet**, **Automatically assign public IPv4 address** on,
+  IPv6 off. **SSH keys:** paste or upload `~/.ssh/budget-admin.pub` (not Oracle's generated pair).
+- **Storage:** the defaults (about 47 GB; Always Free covers 200 GB in total). The cost estimate shows the
+  boot volume at about $2/month because it ignores the free allowance; the compute line is absent (free).
+
+When it's **Running**, note its public IP, and keep the **ED25519** line from the instance's **Console
+history** (Capture console history; search for `BEGIN SSH HOST KEY FINGERPRINTS`): step 10 pins the
+server's identity against it, and your first `ssh` should show the same fingerprint.
+
+**DNS:** in Cloudflare, an `A` record `budget` → the VM's public IP, **DNS only** (grey cloud, D26). No
+`AAAA` record (D26).
 
 ## 2. Open the ports in Oracle's network
 
-In the Oracle console, open the VM's subnet → **Security List** → **Add Ingress Rules**, source
-`0.0.0.0/0`:
+In the Oracle console: **Networking → Virtual cloud networks → `home-vcn` → Security Lists → Default Security
+List** (the one the public subnet uses) → **Security rules → Add Ingress Rules**, source CIDR `0.0.0.0/0`,
+stateful, source port empty:
 
 | Protocol | Port | Why |
 | --- | --- | --- |
@@ -43,6 +74,8 @@ In the Oracle console, open the VM's subnet → **Security List** → **Add Ingr
 | UDP | 443 | HTTP/3 (optional, faster on phones) |
 
 Port 22 (SSH) is already open. Nothing else is needed: the API and the database are never published.
+**Easy to miss:** without 80 and 443 the server works from inside but Caddy can't get its certificate, and
+the first deploy fails its health check (see Troubleshooting).
 Don't edit the VM's own firewall (`iptables`, `netfilter-persistent`): Docker manages the rules for its
 published ports, and reloading the saved rules would drop Docker's until it restarts.
 
@@ -53,8 +86,12 @@ ssh ubuntu@<vm-ip>
 sudo timedatectl set-timezone America/Bogota
 echo '$nrconf{restart} = "a";' | sudo tee /etc/needrestart/conf.d/50-budget.conf > /dev/null
 sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y unattended-upgrades
+sudo apt install -y unattended-upgrades bzip2
 ```
+
+The first upgrade usually installs a new kernel ("Pending kernel upgrade": press Enter). Finish the block
+below, then `sudo reboot` and log in again. (`bzip2` unpacks restic's download in step 9; this image
+lacks it.)
 
 Security updates install themselves, restart the services they touch (including SSH), and reboot at 4 a.m.
 when the kernel needs it. Step 5 adds Docker's own updates.
@@ -244,10 +281,11 @@ ssh -i ~/.ssh/budget-deploy deploy@<vm-ip> 'ls /'   # → Usage: deploy-budget s
 Every merge to `main` publishes the image (`ghcr.io/jhonathann/budgetmanager`) once CI passes; step 10
 makes GitHub deploy it too. For this first deploy, by hand:
 
-1. **Make the image public** (D26: the server pulls it without a login). On GitHub: your profile →
-   **Packages** → `budgetmanager` → **Package settings** → **Change visibility** → **Public**. (A public
-   package can't be made private again, which is fine: the code is public too.) While there, check under
-   **Manage Actions access** that only `BudgetManager` can write to it.
+1. **Make the image public** (D26: the server pulls it without a login), if it isn't already. Its settings
+   page is https://github.com/users/jhonathann/packages/container/budgetmanager/settings (not the
+   repository's settings) → **Danger Zone → Change visibility → Public**. (A public package can't be made
+   private again, which is fine: the code is public too.) While there, check under **Manage Actions
+   access** that only `BudgetManager` can write to it.
 2. **Find the digest** of the latest image: Actions → **Deploy** → the latest run → its summary says
    "Published `ghcr.io/jhonathann/budgetmanager@sha256:…`".
 3. **Deploy it:**
@@ -261,6 +299,9 @@ and reaches the database. The first deploy also gets the HTTPS certificate, whic
 the pull or the migrations fail, nothing running is replaced. If the new version fails after replacing the
 old one, the output says how to roll back. Don't interrupt a deploy that's running (Ctrl-C, or cancelling
 it in GitHub): let it finish, then roll back if needed.
+
+The deploy after this one stops at its backup until step 9 is done ("failed during backup; nothing running
+was replaced"): that's the rule, not a fault.
 
 Then create the first admin and pair your phone (D15). The command prints a pairing code valid for
 10 minutes:
@@ -281,9 +322,8 @@ Each snapshot is tagged with the app version that was running. Once a version is
 stops if its backup fails**, including when backups aren't set up yet: do this step before the second
 deploy.
 
-**Where the backups go.** D27's destination is Backblaze B2, off the server. Until that account exists
-(#48), use a repository on the VM's own disk: it protects against mistakes (a bad migration, deleted data)
-but not against losing the VM, so don't put the family's real data in before B2 is set up.
+**Where the backups go.** Backblaze B2, off the server (D27). Its setup is below. A repository on the VM's
+own disk works for a test, but it doesn't survive losing the VM: real data goes in only once B2 is set up.
 
 Install restic from its official release (Ubuntu's package is too old). The checksum is pinned here, so the
 install stops if the download isn't exactly the reviewed release:
@@ -315,27 +355,43 @@ Later, `sudo restic self-update` updates it (it checks the release's signature).
   touches the shell's history: `sudo install -m 0600 /dev/null /etc/budget/restic-password && sudoedit
   /etc/budget/restic-password`.
 
-**Where the repository is.** For now, the local folder:
+**The bucket** (Backblaze web console, B2 Cloud Storage):
 
-```sh
-sudo install -d -m 0700 /var/backups/budget-restic
-sudo install -m 0600 /dev/null /etc/budget/backup.env
-sudo tee /etc/budget/backup.env > /dev/null <<'EOF'
-RESTIC_REPOSITORY=/var/backups/budget-restic
-RESTIC_PASSWORD_FILE=/etc/budget/restic-password
-EOF
+- **Create a bucket:** a unique name (e.g. `jhonathann-budget-backups`), **Private**, default encryption
+  on, **Object Lock off** (the no-delete key and 30 days of kept versions protect almost as well, and Object
+  Lock would complicate pruning; it can't be changed later). Note its **Endpoint**
+  (e.g. `s3.us-east-005.backblazeb2.com`).
+- **Lifecycle Settings → keep prior versions for 30 days.** **Caps & Alerts:** daily caps of $0.
+
+**The server's key, without delete rights** (`listBuckets,listFiles,readFiles,writeFiles`): a compromised
+server can't destroy the backups; what it "deletes" (hides) stays recoverable for 30 days (D27). The website
+can't create a key that limited, so it takes Backblaze's tool, signed in with the master key once. On your
+PC, in your own PowerShell window (the keys are typed at prompts, never pasted anywhere else):
+
+```powershell
+python -m venv "$HOME\b2-cli"; & "$HOME\b2-cli\Scripts\python.exe" -m pip install b2   # once
+$b2 = "$HOME\b2-cli\Scripts\b2.exe"
+& $b2 account authorize        # the master keyID and applicationKey (Application Keys → Generate New Master Application Key)
+& $b2 key create --bucket <bucket> budget-server listBuckets,listFiles,readFiles,writeFiles   # prints the new key's ID and secret
+& $b2 account clear            # the master key leaves this PC
 ```
 
-Later, with Backblaze B2 (#48), edit it with `sudoedit /etc/budget/backup.env` (never typed into the shell:
-it would hold the key):
+Close the page that showed the master key; generate a new one if it's ever needed again.
 
-- In Backblaze: a private bucket; **Lifecycle Settings → keep prior versions for 30 days**; a daily
-  spending cap of $0 under **Caps & Alerts**.
-- An application key for that bucket only, **without delete rights** (`listBuckets`, `listFiles`,
-  `readFiles`, `writeFiles`): a compromised server can't destroy the backups; what it "deletes" stays
-  recoverable for 30 days (D27). Pruning uses a separate, temporary key (see Pruning).
-- In `backup.env`: `RESTIC_REPOSITORY=s3:https://<the bucket's S3 endpoint>/<bucket>/budget`,
-  `AWS_ACCESS_KEY_ID=<keyID>`, `AWS_SECRET_ACCESS_KEY=<applicationKey>`, and the same password line.
+**Where the repository is.** Put the server's key in `backup.env` with an editor (`sudoedit`, never typed
+into the shell, where it would stay in the history):
+
+```sh
+sudo install -m 0600 /dev/null /etc/budget/backup.env
+sudoedit /etc/budget/backup.env
+```
+
+```text
+RESTIC_REPOSITORY=s3:https://<the bucket's endpoint>/<bucket>/budget
+AWS_ACCESS_KEY_ID=<the key's ID>
+AWS_SECRET_ACCESS_KEY=<the key's secret>
+RESTIC_PASSWORD_FILE=/etc/budget/restic-password
+```
 
 **Create the repository** (only for a new one, not when restoring an existing one), and turn on the
 timers installed in step 6a:
@@ -346,11 +402,15 @@ sudo systemctl enable --now budget-backup.timer budget-backup-check.timer
 systemctl list-timers 'budget-*'
 ```
 
-After the first deploy, take a backup by hand and look at it:
+After the first deploy, take a backup by hand and check it reads back from B2:
 
 ```sh
-sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 20
-sudo sh -c 'set -a; . /etc/budget/backup.env; RESTIC_CACHE_DIR=/var/cache/restic restic snapshots'
+sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 12 --no-pager
+R='set -a; . /etc/budget/backup.env; export RESTIC_CACHE_DIR=/var/cache/restic;'
+sudo sh -c "$R restic snapshots"                  # the new snapshot
+sudo sh -c "$R restic list locks"                 # nothing: restic hides its locks without delete rights
+sudo sh -c "$R restic dump latest /budget.sql" | tail -3   # the dump's end, read back from B2
+sudo sh -c "$R restic check"                      # no errors were found
 ```
 
 ## 10. Automatic deploys from GitHub
@@ -419,10 +479,11 @@ the schema owner, has to be revisited.
 
 ## Pruning old backups (from your PC)
 
-Applies from #48 (the interim local repository isn't pruned). The server's key can't delete, so every few
-months you remove old snapshots from your PC: keep 7 daily, 4 weekly and 12 monthly (D27).
+The server's key can't delete, so every few months (the database is small: even yearly is fine) you remove
+old snapshots from your PC: keep 7 daily, 4 weekly and 12 monthly (D27).
 
-1. In Backblaze, create an application key **with** delete rights for the bucket, just for this session.
+1. In Backblaze, create an application key **with** delete rights for the bucket, just for this session
+   (Application Keys → Add a New Application Key, that bucket, Read and Write).
 2. Install restic on the PC once, the same checked way: from the GitHub release
    (`restic_<version>_windows_amd64.zip`), comparing its SHA256 with the release's `SHA256SUMS`.
 3. In PowerShell, type the secrets at prompts (they don't go into the command history):
@@ -481,9 +542,15 @@ After editing `api.env`, apply it (holding the deploy lock):
 
 ## Troubleshooting
 
-- **The site doesn't load.** Check the DNS record (`nslookup budget.jhonathann.com`), the Security List
-  (step 2) and `sudo docker compose logs caddy`. Caddy logs why a certificate failed, usually DNS not
-  pointing here yet, or port 80 closed.
+- **The site doesn't load, or the deploy's health check fails with `tlsv1 alert internal error`.** Caddy has
+  no certificate yet. Check the DNS record (`nslookup budget.jhonathann.com`), the Security List (step 2:
+  80 and 443) and `sudo docker compose logs caddy`: "Timeout during connect (likely firewall problem)" means
+  Let's Encrypt can't reach port 80/443. After a failure Caddy waits before retrying (5 minutes, then
+  longer): once the ports are open, `sudo docker compose restart caddy` retries at once. Then run the
+  deploy again so it records the version as good.
+- **"Is the image public?"** An anonymous check must ask for both manifest formats, or GitHub answers 404 as
+  if it were private: `docker pull ghcr.io/jhonathann/budgetmanager@<digest>` on a machine that isn't
+  signed in is the simplest test.
 - **`deploy-budget` stops at migrate.** Its output shows the one-line reason, and the running version
   keeps serving.
   - **Exit code 3:** a database problem. Is `db` healthy (`sudo docker compose ps`)? Do the passwords in
