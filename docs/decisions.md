@@ -150,7 +150,8 @@ Test fixtures use made-up amounts and merchants.
     Pairing is rare and admin-initiated, so this is acceptable.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
-  - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`.
+  - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`,
+    `set-role` (#62).
 - **Implemented (#14, part 2): sessions, with pending tokens and token families.**
   - `POST /api/auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
     `Auth:AccessTokenKey`) and the **device token to use next**. Malformed tokens (not 43 URL-safe
@@ -185,8 +186,9 @@ Test fixtures use made-up amounts and merchants.
     under a Web Locks lock held until the response is in, and shares the new access token with its other
     tabs instead of each signing in.
   - **Every endpoint requires a valid access token by default**; public ones opt out explicitly (health
-    checks, pairing, sign-in, unknown `/api` paths (404), the web app's files; a test lists them). Each request also checks that the device isn't revoked and the member is
-    active, so revocation and deactivation take effect immediately.
+    checks, pairing, sign-in, unknown `/api` paths (404), the web app's files; a test lists them). Each request also checks that the device isn't revoked, the member is
+    active, and the member's role is still the token's, so revocation, deactivation and a role change take
+    effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
   - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below.
@@ -218,11 +220,23 @@ Test fixtures use made-up amounts and merchants.
 
 - **Implemented (#62): promoting and demoting admins.** An admin makes a member an admin, or an ordinary member
   again (`POST /api/members/{id}/role`; Familia: "Hacer administrador" / "Quitar administrador", confirmed first).
-  Never their own role, so at least one admin always remains; never a deactivated member's. Changing a role and
-  deactivating a member lock the active admins first, so two admins acting on each other at once take turns and
-  the second, no longer an admin, is refused. **The role is checked on every request**: a token with the old
-  role is refused (401) and the client signs in again with the new one, so a demotion takes effect at once.
-  The server tool has `set-role "<name>" admin|member`, which refuses to demote the last active admin.
+  Never their own role; never a deactivated member's; never the last active admin's (or deactivating them), so
+  at least one active admin always remains. Setting the role a member already has changes nothing and isn't
+  logged.
+  - **Admin actions take turns.** Every admin action from the app (adding a member, issuing a code, revoking a
+    device, deactivating a member, changing a role) locks the active admins first, then checks again that the
+    acting admin is still one and their device still paired. Two admins acting on each other at once (demoting,
+    deactivating, revoking each other's devices) can't leave the family without a usable admin: the second is
+    refused. The lock is `FOR NO KEY UPDATE`, in id order, so it doesn't hold up inserts that only reference an
+    admin (their expenses, codes) and two actions never deadlock.
+  - **A code works only while the admin who issued it is still an active admin.** Codes from a demoted or
+    deactivated admin stop working (up to 10 minutes were left), so one issued from a stolen admin session can't
+    outlive the demotion. Pairing checks the issuer, under a shared lock, when the code is used; the codes
+    themselves aren't changed.
+  - **The role is checked on every request**: a token with the old role is refused (401) and the client signs
+    in again with the new one, so a demotion takes effect at once. A sign-out refused this way signs in again
+    and signs out with the fresh token.
+  - The server tool has `set-role "<name>" admin|member`, for example after the only admin lost their devices.
 
 - **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
   - Pairing with `platform: web` returns the device token in an **HttpOnly cookie** instead of the body
@@ -258,7 +272,8 @@ Test fixtures use made-up amounts and merchants.
   - **A token the server refuses is forgotten, and the server asked once more** (the shared `ApiClient` does
     this for every screen): refused again means the device is no longer paired, so the app shows pairing in
     every tab. A sign-out whose token is refused counts as done once the server confirms the device is no
-    longer paired (revoked meanwhile, or an earlier sign-out whose answer was lost).
+    longer paired (revoked meanwhile, or an earlier sign-out whose answer was lost); if the device is still
+    paired (the token was stale after a role change), it signs out once more with the fresh token (#62).
   - Pairing whose sign-in failed afterwards shows the retry screen, not pairing: the cookie is set, and
     retrying signs in without a code. A browser already signed in doesn't pair again.
   - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).
@@ -571,7 +586,8 @@ Budget transfers between categories are planned for after the MVP.
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
 - **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
   adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
-  not yourself, not the device you're using), one action at a time. "Mis dispositivos" (everyone): your own
+  not yourself, not the device you're using), one action at a time; making a member an admin or not came with
+  #62 (D15), also confirmed first. "Mis dispositivos" (everyone): your own
   devices, read only. A new code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it
   with its own camera app, which opens `/pair#CODE`; the pairing screen fills in the code and the person still
   taps "Vincular", then lands on the home page. So the app needs no camera access (camera stays off). When the

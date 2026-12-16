@@ -24,8 +24,7 @@ public sealed class AccessTokens(SymmetricSecurityKey key, TimeProvider time)
 
     /// <summary>The role an access token was issued with, or null if it names none this API knows.</summary>
     public static MemberRole? Role(ClaimsPrincipal user) =>
-        Enum.GetValues<MemberRole>().Cast<MemberRole?>()
-            .FirstOrDefault(r => EnumColumns.ToSnakeCase(r!.Value.ToString()) == user.FindFirst(RoleClaim)?.Value);
+        EnumColumns.TryParse(user.FindFirst(RoleClaim)?.Value, out MemberRole role) ? role : null;
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 

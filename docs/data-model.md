@@ -155,7 +155,7 @@ erDiagram
 | --- | --- | --- |
 | `id` | uuid | PK |
 | `display_name` | text | Unique |
-| `role` | text | `admin` or `member`. Admins issue pairing codes and revoke devices |
+| `role` | text | `admin` or `member`. Admins add members, issue pairing codes, revoke devices and change roles |
 | `created_at` | timestamptz | |
 | `deactivated_at` | timestamptz null | Deactivating a member revokes all their devices |
 

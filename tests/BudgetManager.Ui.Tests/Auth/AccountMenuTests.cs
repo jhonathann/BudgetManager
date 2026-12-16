@@ -68,6 +68,25 @@ public class AccountMenuTests : UiTestContext
     }
 
     [Fact]
+    public void A_sign_out_refused_for_a_stale_token_signs_in_again_and_signs_out()
+    {
+        // The member's role changed since the token was issued: the server refuses it, a fresh one works.
+        Auth.Setup<int>("signOut", i => (string)i.Arguments[0]! == "access-1").SetResult(401);
+        Auth.Setup<int>("signOut", i => (string)i.Arguments[0]! == "access-2").SetResult(204);
+        Auth.SetupVoid("forget", _ =>
+        {
+            SignIn.SetResult(SignedIn("access-2"));
+            return true;
+        }).SetVoidResult();
+        var app = SignedInApp();
+
+        ConfirmSignOut(app);
+
+        app.WaitForAssertion(() => Assert.Equal("Vincular este dispositivo", app.Find("h1").TextContent));
+        Assert.Equal(2, Calls("signOut"));
+    }
+
+    [Fact]
     public void A_refused_sign_out_on_a_device_still_paired_is_not_done()
     {
         Auth.Setup<int>("signOut", _ => true).SetResult(401);

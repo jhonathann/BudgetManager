@@ -117,6 +117,27 @@ public class PairingServiceTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task A_code_works_only_while_the_admin_who_issued_it_is_still_an_active_admin(bool demoted, bool deactivated, bool works)
+    {
+        await using var db = postgres.CreateContext();
+        var issuer = await AddMemberAsync(db, MemberRole.Admin);
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, issuer.Id, Ct);
+        issuer.Role = demoted ? MemberRole.Member : MemberRole.Admin;
+        issuer.DeactivatedAt = deactivated ? Start : null;
+        await db.SaveChangesAsync(Ct);
+
+        var paired = await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
+
+        Assert.Equal(works, paired is not null);
+        Assert.Equal(works, await db.Devices.AnyAsync(d => d.MemberId == member.Id, Ct)); // refused: no device, the code unused
+        Assert.Equal(works, (await db.PairingCodes.AsNoTracking().SingleAsync(p => p.MemberId == member.Id, Ct)).UsedAt is not null);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("ZZZZ-ZZZZ")] // well-formed, never issued
     [InlineData("K7QM_2XPF")]  // underscore is not a separator
@@ -263,9 +284,9 @@ public class PairingServiceTests(PostgresFixture postgres)
 
     private PairingService Service(BudgetDbContext db, Func<string> generate) => new(db, TestSettings.Hasher, _time, generate);
 
-    private static async Task<Member> AddMemberAsync(BudgetDbContext db)
+    private static async Task<Member> AddMemberAsync(BudgetDbContext db, MemberRole role = MemberRole.Member)
     {
-        var member = new Member { DisplayName = TestData.Unique("Pairing member") };
+        var member = new Member { DisplayName = TestData.Unique("Pairing member"), Role = role };
         db.Members.Add(member);
         await db.SaveChangesAsync(Ct);
         return member;

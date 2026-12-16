@@ -32,7 +32,7 @@ public static class Authentication
                 NameClaimType = AccessTokens.MemberIdClaim,
                 RoleClaimType = AccessTokens.RoleClaim,
             };
-            options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveDevicesAsync };
+            options.Events = new JwtBearerEvents { OnTokenValidated = RejectStaleTokensAsync };
         });
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
@@ -45,7 +45,7 @@ public static class Authentication
     /// still the token's. This makes revoking a device, deactivating a member or changing a role take effect
     /// immediately, not when the token expires.
     /// </summary>
-    internal static async Task RejectInactiveDevicesAsync(TokenValidatedContext context)
+    internal static async Task RejectStaleTokensAsync(TokenValidatedContext context)
     {
         // Principal is always set once a token has been validated (this event runs only then).
         if (!Guid.TryParse(context.Principal!.FindFirst(AccessTokens.DeviceIdClaim)?.Value, out var deviceId)
@@ -56,7 +56,7 @@ public static class Authentication
         }
 
         var sessions = context.HttpContext.RequestServices.GetRequiredService<DeviceSessions>();
-        if (!await sessions.IsActiveAsync(deviceId, role, context.HttpContext.RequestAborted))
+        if (await sessions.ActiveRoleAsync(deviceId, context.HttpContext.RequestAborted) != role)
         {
             context.Fail("The device or its member is no longer active, or the member's role changed.");
         }

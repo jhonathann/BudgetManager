@@ -118,21 +118,34 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDispos
             return State == SessionState.SignedOut;
         }
 
+        var status = await SignOutWithAsync(token);
+        if (status != (int)HttpStatusCode.Unauthorized)
+        {
+            return status == (int)HttpStatusCode.NoContent;
+        }
+
+        // Its token was refused: the device is no longer paired (then it is signed out already), or the token was
+        // stale because the member's role changed (then signing in again gives a fresh one, to sign out with).
+        await TokenRefusedAsync();
+        var fresh = await AccessTokenAsync();
+        if (fresh is null)
+        {
+            return State == SessionState.SignedOut;
+        }
+
+        return await SignOutWithAsync(fresh) == (int)HttpStatusCode.NoContent;
+    }
+
+    /// <summary>Asks the server to sign this device out; on success the session is signed out. Returns the status.</summary>
+    private async Task<int> SignOutWithAsync(string token)
+    {
         var status = await CallAsync<int>("signOut", token);
         if (status == (int)HttpStatusCode.NoContent)
         {
             SetSignedOut();
-            return true;
         }
 
-        if (status != (int)HttpStatusCode.Unauthorized)
-        {
-            return false;
-        }
-
-        // Its token was refused: ask the server whether the device is still paired at all.
-        await TokenRefusedAsync();
-        return await AccessTokenAsync() is null && State == SessionState.SignedOut;
+        return status;
     }
 
     /// <summary>Another tab signed this device out.</summary>

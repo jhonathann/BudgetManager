@@ -75,7 +75,7 @@ public static class MemberEndpoints
     {
         try
         {
-            await members.DeactivateMemberAsync(memberId, MemberId(user), cancellationToken);
+            await members.DeactivateMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
             audit.MemberDeactivated(MemberId(user), DeviceId(user), memberId);
             return TypedResults.NoContent();
         }
@@ -96,8 +96,11 @@ public static class MemberEndpoints
 
         try
         {
-            await members.SetRoleAsync(memberId, role, MemberId(user), cancellationToken);
-            audit.RoleChanged(MemberId(user), DeviceId(user), memberId, role);
+            if (await members.SetRoleAsync(memberId, role, MemberId(user), DeviceId(user), cancellationToken))
+            {
+                audit.RoleChanged(MemberId(user), DeviceId(user), memberId, role);
+            }
+
             return TypedResults.NoContent();
         }
         catch (MemberAdministrationException refusal)
@@ -111,7 +114,7 @@ public static class MemberEndpoints
     {
         try
         {
-            await members.RevokeDeviceAsync(deviceId, DeviceId(user), cancellationToken);
+            await members.RevokeDeviceAsync(deviceId, MemberId(user), DeviceId(user), cancellationToken);
             audit.DeviceRevoked(MemberId(user), DeviceId(user), deviceId);
             return TypedResults.NoContent();
         }

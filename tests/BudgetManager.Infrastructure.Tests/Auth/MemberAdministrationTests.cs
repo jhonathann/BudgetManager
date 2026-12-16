@@ -99,7 +99,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     {
         await using var db = await FreshDatabaseAsync();
 
-        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForAsync("Nobody", Ct));
+        var refusal = await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForAsync("Nobody", Ct));
 
         Assert.Contains("No member", refusal.Message, StringComparison.Ordinal);
     }
@@ -223,11 +223,12 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     public async Task A_code_for_an_unknown_or_deactivated_member_id_is_refused()
     {
         await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         await db.Members.Where(m => m.Id == luis.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Now), Ct);
 
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForMemberAsync(Guid.CreateVersion7(), luis.MemberId, null, Ct));
-        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForMemberAsync(luis.MemberId, luis.MemberId, null, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).IssueCodeForMemberAsync(Guid.CreateVersion7(), admin, null, Ct));
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).IssueCodeForMemberAsync(luis.MemberId, admin, null, Ct));
         Assert.Contains("deactivated", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -255,10 +256,11 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     public async Task Revoking_a_device_records_when_and_that_a_person_did_it()
     {
         await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         var phone = await PairAsync(db, luis.Code, "Phone");
 
-        await Administration(db).RevokeDeviceAsync(phone, null, Ct);
+        await Administration(db).RevokeDeviceAsync(phone, admin, null, Ct);
 
         var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
         Assert.Equal((Now, RevocationReason.Admin), (device.RevokedAt, device.RevokedReason));
@@ -268,12 +270,13 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     public async Task Revoking_an_already_revoked_device_keeps_its_original_reason()
     {
         await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         var phone = await PairAsync(db, luis.Code, "Phone");
         var earlier = Now.AddDays(-1);
         await db.Devices.Where(d => d.Id == phone).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, earlier).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
 
-        await Administration(db).RevokeDeviceAsync(phone, null, Ct);
+        await Administration(db).RevokeDeviceAsync(phone, admin, null, Ct);
 
         var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct);
         Assert.Equal((earlier, RevocationReason.TokenReuse), (device.RevokedAt, device.RevokedReason));
@@ -283,8 +286,9 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     public async Task Revoking_an_unknown_device_is_refused()
     {
         await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
 
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).RevokeDeviceAsync(Guid.CreateVersion7(), null, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).RevokeDeviceAsync(Guid.CreateVersion7(), admin, null, Ct));
     }
 
     [Fact]
@@ -298,9 +302,9 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var laptop = await PairAsync(db, (await Administration(db).IssueCodeForAsync("Luis", Ct)).Code, "Laptop");
         await db.Devices.Where(d => d.Id == laptop).ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Now.AddDays(-1)).SetProperty(d => d.RevokedReason, RevocationReason.TokenReuse), Ct);
 
-        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct);
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, null, Ct);
         _time.Advance(TimeSpan.FromMinutes(1));
-        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct); // again, later: nothing changes
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin.Id, null, Ct); // again, later: nothing changes
 
         Assert.Equal(Now, (await db.Members.AsNoTracking().SingleAsync(m => m.Id == luis.MemberId, Ct)).DeactivatedAt);
         var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Id, Ct);
@@ -316,9 +320,9 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await Administration(db).BootstrapAdminAsync("Ana", Ct);
         var admin = await db.Members.SingleAsync(Ct);
 
-        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(admin.Id, admin.Id, Ct));
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(admin.Id, admin.Id, null, Ct));
         Assert.Contains("yourself", refusal.Message, StringComparison.Ordinal);
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).DeactivateMemberAsync(Guid.CreateVersion7(), admin.Id, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).DeactivateMemberAsync(Guid.CreateVersion7(), admin.Id, null, Ct));
     }
 
     [Fact]
@@ -334,7 +338,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         options.AddInterceptors(new FailDeviceRevocation());
         await using var failing = new BudgetDbContext(options.Options);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Administration(failing).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Administration(failing).DeactivateMemberAsync(luis.MemberId, admin.Id, null, Ct));
 
         Assert.Null((await db.Members.AsNoTracking().SingleAsync(m => m.Id == luis.MemberId, Ct)).DeactivatedAt);
     }
@@ -343,10 +347,11 @@ public class MemberAdministrationTests(PostgresFixture postgres)
     public async Task An_admin_cannot_revoke_the_device_they_are_using()
     {
         await using var db = await FreshDatabaseAsync();
+        var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
         var phone = await PairAsync(db, luis.Code, "Phone");
 
-        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).RevokeDeviceAsync(phone, phone, Ct));
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).RevokeDeviceAsync(phone, admin, phone, Ct));
 
         Assert.Contains("you're using", refusal.Message, StringComparison.Ordinal);
         Assert.Null((await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct)).RevokedAt);
@@ -411,7 +416,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await other.Database.ExecuteSqlAsync($"INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at) VALUES ({newDevice}, {luis.MemberId}, 'Phone', 'android', {new byte[] { 8, 8 }}, now())", Ct);
 
         await using var deactivationDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var deactivate = Administration(deactivationDb).DeactivateMemberAsync(luis.MemberId, admin.Id, Ct);
+        var deactivate = Administration(deactivationDb).DeactivateMemberAsync(luis.MemberId, admin.Id, null, Ct);
         await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE members", Ct);
         await otherTransaction.CommitAsync(Ct);
         await deactivate;
@@ -453,10 +458,10 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
 
-        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, Ct);
+        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, null, Ct);
         Assert.Equal(MemberRole.Admin, await RoleAsync(db, luis.MemberId));
 
-        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Member, admin, Ct);
+        await Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Member, admin, null, Ct);
         Assert.Equal(MemberRole.Member, await RoleAsync(db, luis.MemberId));
     }
 
@@ -466,11 +471,11 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await using var db = await FreshDatabaseAsync();
         var admin = await BootstrapAsync(db);
         var luis = await Administration(db).AddMemberAsync("Luis", Ct);
-        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin, Ct);
+        await Administration(db).DeactivateMemberAsync(luis.MemberId, admin, null, Ct);
 
-        var self = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(admin, MemberRole.Member, admin, Ct));
-        var deactivated = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, Ct));
-        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).SetRoleAsync(Guid.CreateVersion7(), MemberRole.Admin, admin, Ct));
+        var self = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(admin, MemberRole.Member, admin, null, Ct));
+        var deactivated = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(luis.MemberId, MemberRole.Admin, admin, null, Ct));
+        await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).SetRoleAsync(Guid.CreateVersion7(), MemberRole.Admin, admin, null, Ct));
 
         Assert.Equal("You can't change your own role.", self.Message);
         Assert.Equal("'Luis' is deactivated.", deactivated.Message);
@@ -484,14 +489,72 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var ana = await BootstrapAsync(db);
         var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
         var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
-        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, Ct);
-        await Administration(db).SetRoleAsync(bea, MemberRole.Member, ana, Ct);
+        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, null, Ct);
+        await Administration(db).SetRoleAsync(bea, MemberRole.Member, ana, null, Ct);
 
-        var role = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(ana, MemberRole.Member, bea, Ct));
-        var deactivate = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(luis, bea, Ct));
+        var role = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync(ana, MemberRole.Member, bea, null, Ct));
+        var deactivate = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).DeactivateMemberAsync(luis, bea, null, Ct));
 
         Assert.Equal("You're no longer an admin.", role.Message);
         Assert.Equal("You're no longer an admin.", deactivate.Message);
+    }
+
+    [Fact]
+    public async Task Every_admin_action_from_the_app_refuses_an_admin_who_was_demoted_meanwhile()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
+        var luis = await Administration(db).AddMemberAsync("Luis", Ct);
+        var phone = await PairAsync(db, luis.Code, "Phone");
+        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, null, Ct);
+        await Administration(db).SetRoleAsync(bea, MemberRole.Member, ana, null, Ct);
+
+        Func<Task>[] actions =
+        [
+            () => Administration(db).AddMemberAsync("Marta", bea, null, Ct),
+            () => Administration(db).IssueCodeForMemberAsync(luis.MemberId, bea, null, Ct),
+            () => Administration(db).RevokeDeviceAsync(phone, bea, null, Ct),
+        ];
+        foreach (var action in actions)
+        {
+            Assert.Equal("You're no longer an admin.", (await Assert.ThrowsAsync<MemberAdministrationException>(action)).Message);
+        }
+
+        Assert.False(await db.Members.AnyAsync(m => m.DisplayName == "Marta", Ct));
+        Assert.Null((await db.Devices.AsNoTracking().SingleAsync(d => d.Id == phone, Ct)).RevokedAt);
+    }
+
+    [Fact]
+    public async Task An_admin_whose_device_was_revoked_meanwhile_is_refused()
+    {
+        // Ana revokes Bea's only device while Bea demotes Ana: whichever goes second is refused, so the family
+        // never ends up with an admin who has no device.
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var bea = await Administration(db).AddMemberAsync("Bea", Ct);
+        var beasPhone = await PairAsync(db, bea.Code, "Phone");
+        await Administration(db).SetRoleAsync(bea.MemberId, MemberRole.Admin, ana, null, Ct);
+        await Administration(db).RevokeDeviceAsync(beasPhone, ana, null, Ct);
+
+        var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(
+            () => Administration(db).SetRoleAsync(ana, MemberRole.Member, bea.MemberId, beasPhone, Ct));
+
+        Assert.Equal("The device you're using was revoked.", refusal.Message);
+        Assert.Equal(MemberRole.Admin, await RoleAsync(db, ana));
+    }
+
+    [Fact]
+    public async Task Setting_the_role_a_member_already_has_changes_nothing()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+
+        Assert.False(await Administration(db).SetRoleAsync(luis, MemberRole.Member, ana, null, Ct));
+        Assert.True(await Administration(db).SetRoleAsync(luis, MemberRole.Admin, ana, null, Ct));
+        Assert.False(await Administration(db).SetRoleAsync("Luis", MemberRole.Admin, Ct));
+        Assert.False(await Administration(db).SetRoleAsync("Ana", MemberRole.Admin, Ct)); // the only admin before Luis, kept
     }
 
     [Theory]
@@ -505,10 +568,10 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var ana = await BootstrapAsync(db);
         var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
-        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, Ct);
+        await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, null, Ct);
         await using var anas = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         await using var anasTransaction = await anas.Database.BeginTransactionAsync(Ct);
-        await anas.Database.ExecuteSqlAsync($"SELECT id FROM members WHERE role = 'admin' AND deactivated_at IS NULL FOR UPDATE", Ct);
+        await anas.Database.ExecuteSqlRawAsync(MemberAdministration.LockAdminsSql, Ct);
         if (deactivating)
         {
             await anas.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {bea}", Ct);
@@ -520,9 +583,9 @@ public class MemberAdministrationTests(PostgresFixture postgres)
 
         await using var beas = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var beasAction = deactivating
-            ? Administration(beas).DeactivateMemberAsync(ana, bea, Ct)
-            : Administration(beas).SetRoleAsync(ana, MemberRole.Member, bea, Ct);
-        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR UPDATE", Ct);
+            ? Administration(beas).DeactivateMemberAsync(ana, bea, null, Ct)
+            : Administration(beas).SetRoleAsync(ana, MemberRole.Member, bea, null, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR NO KEY UPDATE", Ct);
         await anasTransaction.CommitAsync(Ct);
 
         var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => beasAction);
@@ -542,7 +605,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await Administration(db).SetRoleAsync(" Luis ", MemberRole.Admin, Ct);
         await Administration(db).SetRoleAsync("Ana", MemberRole.Member, Ct); // Luis is an admin now
         await Administration(db).SetRoleAsync("Ana", MemberRole.Admin, Ct);
-        var unknown = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync("Nadie", MemberRole.Admin, Ct));
+        var unknown = await Assert.ThrowsAsync<MemberNotFoundException>(() => Administration(db).SetRoleAsync("Nadie", MemberRole.Admin, Ct));
 
         Assert.Equal("'Ana' is the only admin: make someone else an admin first.", last.Message);
         Assert.Equal("No member is named 'Nadie'.", unknown.Message);
@@ -555,7 +618,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await using var db = await FreshDatabaseAsync();
         var admin = await BootstrapAsync(db);
         var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
-        await Administration(db).DeactivateMemberAsync(luis, admin, Ct);
+        await Administration(db).DeactivateMemberAsync(luis, admin, null, Ct);
 
         var refusal = await Assert.ThrowsAsync<MemberAdministrationException>(() => Administration(db).SetRoleAsync("Luis", MemberRole.Admin, Ct));
 
