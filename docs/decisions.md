@@ -236,6 +236,10 @@ Test fixtures use made-up amounts and merchants.
   - **The role is checked on every request**: a token with the old role is refused (401) and the client signs
     in again with the new one, so a demotion takes effect at once. A sign-out refused this way signs in again
     and signs out with the fresh token.
+  - **The screens follow a role change** without polling: the web app reads the role from each new access token
+    (every 15 minutes while in use, or right after the old one is refused), and when it differs from the one
+    shown it reloads `/api/me` and rebuilds the screens, in every tab. So a promoted member gets "Familia" and a
+    demoted admin loses it on their next action. How the rest of the data stays fresh is #63.
   - The server tool has `set-role "<name>" admin|member`, for example after the only admin lost their devices.
 
 - **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**

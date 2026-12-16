@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
 
 namespace BudgetManager.Ui.Tests.Auth;
@@ -14,6 +15,79 @@ public class DeviceSessionTests : UiTestContext
         SignIn.SetResult(SignedIn("access-2")); // auth.js renewed it, or another tab did
 
         Assert.Equal("access-2", await Session.AccessTokenAsync());
+    }
+
+    [Fact]
+    public async Task A_token_with_another_role_reloads_who_is_signed_in()
+    {
+        await Session.StartAsync();
+        var changes = 0;
+        Session.Changed += () => changes++;
+        Api.Answer("api/me", Member with { Role = MemberRole.Admin });
+        var token = Jwt("""{"sub":"x","role":"admin"}""");
+        SignIn.SetResult(SignedIn(token)); // the member was made an admin: the old token was refused, this is the new one
+
+        Assert.Equal(token, await Session.AccessTokenAsync());
+
+        Assert.True(Session.IsAdmin);
+        Assert.Equal(1, changes);
+        Assert.Equal($"Bearer {token}", Api.To("api/me").Last().Headers.Authorization!.ToString());
+    }
+
+    [Theory]
+    [InlineData("""{"role":"member"}""")] // the role shown already
+    [InlineData("""{"role":"owner"}""")]  // a role this app doesn't know
+    [InlineData("""{"sub":"x"}""")]
+    [InlineData("null")]
+    public async Task A_token_without_another_role_reloads_nothing(string payload)
+    {
+        await Session.StartAsync();
+        SignIn.SetResult(SignedIn(Jwt(payload)));
+
+        await Session.AccessTokenAsync();
+
+        Assert.Single(Api.To("api/me"));
+        Assert.False(Session.IsAdmin);
+    }
+
+    [Fact]
+    public async Task A_token_that_is_not_readable_reloads_nothing()
+    {
+        await Session.StartAsync();
+        SignIn.SetResult(SignedIn("header.not*base64.signature"));
+
+        await Session.AccessTokenAsync();
+
+        Assert.Single(Api.To("api/me"));
+    }
+
+    [Fact]
+    public async Task A_role_reload_that_fails_keeps_what_was_shown()
+    {
+        await Session.StartAsync();
+        Api.Unreachable("api/me");
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
+
+        await Session.AccessTokenAsync();
+
+        Assert.Equal((SessionState.SignedIn, false), (Session.State, Session.IsAdmin)); // the next new token tries again
+    }
+
+    [Fact]
+    public async Task A_role_reload_does_not_undo_a_sign_out_meanwhile()
+    {
+        await Session.StartAsync();
+        Api.Answer("api/me", Member with { Role = MemberRole.Admin });
+        var release = Api.Hold("api/me");
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
+
+        var pending = Session.AccessTokenAsync();
+        Session.SignedOutElsewhere();
+        release.SetResult();
+        await pending;
+
+        Assert.Equal(SessionState.SignedOut, Session.State);
+        Assert.Null(Session.Me);
     }
 
     [Fact]

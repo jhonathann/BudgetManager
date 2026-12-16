@@ -93,7 +93,9 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDispos
         switch (result.Status)
         {
             case (int)HttpStatusCode.OK:
-                return Token(result.Body);
+                var token = Token(result.Body);
+                await FollowRoleChangeAsync(token);
+                return token;
             case (int)HttpStatusCode.Unauthorized:
                 SetSignedOut();
                 return null;
@@ -101,6 +103,52 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDispos
                 return null;
         }
     }
+
+    /// <summary>
+    /// A token issued with another role than the one shown means the member's role changed (#62): learn who is
+    /// signed in again, so the menus and admin screens follow, in every tab (they all get the new token). The role
+    /// is read from the token itself, so this costs no request otherwise; it only shapes the screens, the API
+    /// decides. If the reload fails, the next new token tries again.
+    /// </summary>
+    private async Task FollowRoleChangeAsync(string token)
+    {
+        if (State != SessionState.SignedIn || TokenRole(token) is not { } role || role == Me!.Role)
+        {
+            return;
+        }
+
+        var version = _version;
+        var me = await LoadMeAsync(token);
+        if (me.Value is not null && version == _version)
+        {
+            Me = me.Value;
+            SetState(SessionState.SignedIn);
+        }
+    }
+
+    /// <summary>The role an access token (a JWT) was issued with, or null if it can't be read.</summary>
+    private static MemberRole? TokenRole(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 3)
+        {
+            return null;
+        }
+
+        var payload = parts[1].Replace('-', '+').Replace('_', '/');
+        try
+        {
+            return JsonSerializer.Deserialize<TokenClaims>(
+                Convert.FromBase64String(payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=')), ContractJson.Options)?.Role;
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The one claim the screens read from an access token.</summary>
+    private sealed record TokenClaims(MemberRole? Role);
 
     /// <summary>The server refused an access token: forget it, so the next one comes from the server.</summary>
     public async Task TokenRefusedAsync() => await (await ModuleAsync()).InvokeVoidAsync("forget");

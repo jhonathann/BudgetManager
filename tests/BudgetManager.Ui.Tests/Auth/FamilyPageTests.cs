@@ -75,6 +75,36 @@ public class FamilyPageTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_member_made_an_admin_sees_the_family_once_a_new_token_arrives()
+    {
+        Api.Answer("api/me", Member);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Familia", Menu(page));
+
+        Api.Answer("api/me", AdminMe);
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
+        await page.InvokeAsync(Session.AccessTokenAsync); // the next request from any screen gets the new token
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        Assert.Contains("Familia", Menu(page));
+    }
+
+    [Fact]
+    public async Task An_admin_made_a_member_no_longer_sees_the_family()
+    {
+        var page = Open();
+
+        Api.Answer("api/me", Member);
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"member"}""")));
+        await page.InvokeAsync(Session.AccessTokenAsync);
+
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".member"));
+        Assert.DoesNotContain("Familia", Menu(page));
+    }
+
+    [Fact]
     public void A_list_that_cannot_be_loaded_offers_to_retry()
     {
         Api.Respond("api/members", HttpStatusCode.InternalServerError);
@@ -311,6 +341,9 @@ public class FamilyPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
         return page;
     }
+
+    private static IEnumerable<string> Menu(IRenderedComponent<Routes> page) =>
+        page.FindAll("nav a, .mud-nav-link").Select(a => a.TextContent.Trim());
 
     private static IEnumerable<string> Buttons(AngleSharp.Dom.IElement card) =>
         card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());

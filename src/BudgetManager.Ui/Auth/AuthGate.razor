@@ -6,7 +6,11 @@
 @switch (Session.State)
 {
     case SessionState.SignedIn:
-        @ChildContent
+        @* Keyed by the role: when it changes (#62), the screens are built again, so menus and admin pages follow
+           it and an admin page that had nothing to show loads. *@
+        <CascadingValue Value="Session.Me" IsFixed="true" @key="Session.Me!.Role">
+            @ChildContent
+        </CascadingValue>
         break;
     case SessionState.SignedOut:
         <PairDevice />
