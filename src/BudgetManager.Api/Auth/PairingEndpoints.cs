@@ -7,7 +7,6 @@ namespace BudgetManager.Api.Auth;
 
 public static class PairingEndpoints
 {
-    public const int MaxDeviceNameLength = 100;
     public const string InvalidCodeMessage = PairingProblems.InvalidCode;
 
     public static IEndpointRouteBuilder MapPairingEndpoints(this IEndpointRouteBuilder app)
@@ -20,25 +19,14 @@ public static class PairingEndpoints
     private static async Task<Results<Ok<RedeemPairingCodeResponse>, ValidationProblem, ProblemHttpResult>> RedeemAsync(
         RedeemPairingCodeRequest request, PairingService pairing, HttpResponse response, CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, string[]>();
-        var deviceName = request.DeviceName?.Trim();
-        if (string.IsNullOrEmpty(deviceName) || deviceName.Length > MaxDeviceNameLength)
+        // An unknown platform never gets here: reading the body refuses it (400). Missing is checked here; the device
+        // name's rule is the service's (a refusal, 400 under deviceName).
+        if (request.Platform is not { } platform)
         {
-            errors["deviceName"] = [$"A device name needs 1 to {MaxDeviceNameLength} characters."];
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["platform"] = ["The platform must be 'android' or 'web'."] });
         }
 
-        // An unknown platform never gets here: reading the body refuses it (400). Missing is checked here.
-        if (request.Platform is null)
-        {
-            errors["platform"] = ["The platform must be 'android' or 'web'."];
-        }
-
-        if (errors.Count > 0)
-        {
-            return TypedResults.ValidationProblem(errors);
-        }
-
-        var paired = await pairing.RedeemAsync(request.Code, deviceName!, request.Platform!.Value, cancellationToken);
+        var paired = await pairing.RedeemAsync(request.Code, request.DeviceName, platform, cancellationToken);
         if (paired is null)
         {
             // The same answer for unknown, used, expired and deactivated: nothing to learn by guessing.
@@ -46,7 +34,7 @@ public static class PairingEndpoints
         }
 
         // A browser keeps its token in a cookie its scripts can't read (D15); the Android app gets it in the body.
-        if (request.Platform == DevicePlatform.Web)
+        if (platform == DevicePlatform.Web)
         {
             DeviceCookie.Write(response, paired.DeviceToken);
             return TypedResults.Ok(new RedeemPairingCodeResponse(paired.DeviceId, paired.MemberId, DeviceToken: null));

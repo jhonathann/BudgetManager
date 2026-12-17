@@ -418,9 +418,9 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors;
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors and `Names`, the rule for typed names;
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
-  app, and #20's refusal handler); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
+  app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
@@ -430,11 +430,21 @@ Budget transfers between categories are planned for after the MVP.
   Infrastructure service, and maps the result. Business rules (lengths, uniqueness among active rows, an
   archived parent, percentages) live in Domain or the service, once. Services refuse with a small shared
   set of errors (not found, conflict, invalid with a field name) kept in one shared Domain folder
-  (`Domain/Refusals`), and the API maps them to problem responses once, in an exception handler, so
-  handlers have no try/catch and their typed results list only successes plus `ValidationProblem`. That set
-  is built with the category tree (#20); it replaces `MemberAdministrationException` and takes over the
-  member- and device-name length checks that the member and pairing endpoints still make (known debt until
-  then).
+  (`Domain/Refusals`), and the API maps them to problem responses once, in one middleware
+  (`Api/Hosting/ErrorResponses`), so handlers have no try/catch and their typed results list only successes
+  plus `ValidationProblem` (an architecture test lists the two that answer with a problem on purpose:
+  pairing's one answer for every bad code, and sign-in's refused token). A request gets one refusal: the
+  first rule it breaks (screens check their forms before sending). **Implemented (#20, part 1):** `Domain/Refusals` has `NotFoundException` (404), `ConflictException`
+  (409) and `InvalidValueException` (400, with the request field, shown like a validation problem), and
+  `Names`, the one rule for typed names (trimmed, 1 to 100 characters), which the screens use for their limit
+  too. A conflict can name the request field that caused it (a name already taken), and then
+  carries the message under that field like a 400, so a form shows it there; other conflicts are a plain 409.
+  `ErrorResponses` is a small middleware, not ASP.NET's exception handler, which would clear the security and
+  no-store headers from the response. It also turns any other failure into a 500 problem with no details,
+  logged (in Development it is passed on to the developer error page), and writes these problems as JSON whatever
+  the request accepts. (Errors without a body, such as 401, 403 and 429, still get theirs from
+  `UseStatusCodePages`.) The member and pairing endpoints have no try/catch left, and the server tool prints any
+  refusal's message.
 - **Every error is a problem document,** including ones without a body (a request body that can't be read,
   401, 403, 429), with no exception details outside Development.
 - **The API and the admin tool never use EF Core directly:** queries live in Infrastructure services, in one
@@ -446,7 +456,7 @@ Budget transfers between categories are planned for after the MVP.
   ids, numbers, dates), Domain enums and other contracts. Never an entity, which would allow over-posting
   and leak fields like token hashes (D15). Enums travel as snake_case strings (`ContractJson`), produced by
   the same rule as the database's names (`EnumColumns`); numbers and combinations are refused. Handlers return typed results
-  (`Results<Ok<XResponse>, ProblemHttpResult>`), so every response type is known and checked.
+  (`Results<Ok<XResponse>, ValidationProblem>`), so every response type is known and checked.
 - **No abstraction without a second use.** No interfaces with one implementation: tests use the real
   thing (Postgres in a container, `FakeTimeProvider`). SOLID is a goal for the reviewers, not a checklist:
   one job per class, rules in one place, no speculative layers.

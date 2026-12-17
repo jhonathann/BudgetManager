@@ -25,6 +25,7 @@ var app = builder.Build();
 app.UseStatusCodePages();
 app.UseNoStoreForApi();
 app.UseSecurityHeaders();
+app.UseErrorResponses(app.Environment); // after the headers above, so error responses keep them
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 // The client's real address, from Caddy's header, before anything keys on it (rate limits).

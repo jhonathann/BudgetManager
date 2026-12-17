@@ -24,7 +24,7 @@ else
     <Loading Loaded="members is not null" Failed="loadFailed" FailedText="No se pudo cargar la familia." OnRetry="LoadAsync">
         <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
             <div class="d-flex gap-2 align-start">
-                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="MaxNameLength"
+                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="Names.MaxLength"
                               HelperText="Su nombre, como aparecerá en la app." />
                 <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="busy">Agregar</MudButton>
             </div>
@@ -64,8 +64,9 @@ else
 }
 
 @code {
-    // The server's limit (MemberAdministration.MaxNameLength); #20 moves it to the Domain, which this can use (D25).
-    private const int MaxNameLength = 100;
+
+    /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
+    private static readonly string NameField = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(AddMemberRequest.DisplayName));
 
     private List<MemberResponse>? members;
     private Dictionary<Guid, string> deviceNames = [];
@@ -99,8 +100,8 @@ else
             addError = result.Status switch
             {
                 HttpStatusCode.Created => null,
-                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {MaxNameLength} caracteres.",
-                HttpStatusCode.Conflict => "Ya hay un miembro con ese nombre (activo o desactivado).",
+                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
+                HttpStatusCode.Conflict when result.Field == NameField => "Ya hay un miembro con ese nombre (activo o desactivado).",
                 _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
             };
             if (addError is null)

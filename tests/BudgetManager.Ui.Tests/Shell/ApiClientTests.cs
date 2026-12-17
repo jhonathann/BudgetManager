@@ -72,6 +72,21 @@ public class ApiClientTests : UiTestContext
     public void Only_a_2xx_status_succeeded(HttpStatusCode status, bool succeeded) =>
         Assert.Equal(succeeded, new ApiResult<string>(status, null).Succeeded);
 
+    [Theory]
+    [InlineData("""{"title":"Taken.","errors":{"displayName":["Taken."]}}""", "displayName")]
+    [InlineData("""{"title":"You can't change your own role."}""", null)] // a conflict about no field
+    [InlineData("""{"errors":["not an object"]}""", null)]
+    [InlineData("""["not a problem"]""", null)]
+    [InlineData("not json", null)]
+    public async Task A_refusal_says_which_field_it_is_about_if_any(string body, string? field)
+    {
+        Api.Raw("api/members", HttpStatusCode.Conflict, body, "POST");
+
+        var result = await Client.PostAsync("api/members", new AddMemberRequest("Luis"));
+
+        Assert.Equal((HttpStatusCode.Conflict, field), (result.Status, result.Field));
+    }
+
     [Fact]
     public async Task A_post_that_cannot_be_sent_has_no_status()
     {

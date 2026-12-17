@@ -120,7 +120,7 @@ public class ArchitectureTests(PostgresFixture postgres)
     [Fact]
     public async Task Every_response_is_a_contract_or_a_problem()
     {
-        // Every handler is a method returning typed results (Results<Ok<XResponse>, ProblemHttpResult>). Its
+        // Every handler is a method returning typed results (Results<Ok<XResponse>, ValidationProblem>). Its
         // declared return type is checked, not its metadata, which some results (Json, Content) don't add.
         // Only the health checks and the web app's files (D28) may have no handler method.
         var endpoints = ApiEndpoints(await EndpointsAsync());
@@ -146,6 +146,24 @@ public class ArchitectureTests(PostgresFixture postgres)
         }
 
         Assert.Empty(problems);
+    }
+
+    [Fact]
+    public async Task Only_the_listed_endpoints_answer_with_a_problem_themselves()
+    {
+        // Refusals become problem responses in one place (ErrorResponses, D25), so handlers list only successes
+        // and ValidationProblem for the request's shape. These answer with an error on purpose: pairing's one answer
+        // for every bad code, sign-in's refused token, and the 404 for unknown /api paths. A new one fails here until
+        // it's added on purpose.
+        string[] expected = ["/api/pairing/redeem", "/api/auth/token", "/api/{**path}"];
+        Type[] answeringThemselves = [typeof(ProblemHttpResult), typeof(UnauthorizedHttpResult), typeof(NotFound)];
+
+        var answering = ApiEndpoints(await EndpointsAsync())
+            .Where(e => e.Metadata.GetMetadata<MethodInfo>() is { } handler
+                && ResultTypes(handler.ReturnType).Any(answeringThemselves.Contains))
+            .Select(e => e.RoutePattern.RawText!);
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), answering.Order(StringComparer.Ordinal));
     }
 
     [Fact]

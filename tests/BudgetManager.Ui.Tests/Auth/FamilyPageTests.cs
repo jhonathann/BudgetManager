@@ -157,7 +157,7 @@ public class FamilyPageTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "El nombre debe tener entre 1 y 100 caracteres.")]
-    [InlineData(HttpStatusCode.Conflict, "Ya hay un miembro con ese nombre (activo o desactivado).")]
+    [InlineData(HttpStatusCode.Conflict, "No se pudo agregar el miembro. Inténtalo de nuevo.")] // not about the name (e.g. no longer an admin)
     [InlineData(HttpStatusCode.InternalServerError, "No se pudo agregar el miembro. Inténtalo de nuevo.")]
     public void A_member_that_cannot_be_added_says_why(HttpStatusCode status, string message)
     {
@@ -168,6 +168,18 @@ public class FamilyPageTests : UiTestContext
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal(message, page.Find(".mud-alert-message").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void A_name_already_taken_says_so()
+    {
+        Api.Raw("api/members", HttpStatusCode.Conflict, """{"title":"Taken.","errors":{"displayName":["Taken."]}}""", "POST");
+        var page = Open();
+
+        page.Find("form input").Change("Luis");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal("Ya hay un miembro con ese nombre (activo o desactivado).", page.Find(".mud-alert-message").TextContent.Trim()));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -83,12 +84,13 @@ public sealed class PairingService
 
     /// <summary>
     /// Pairs a device if the code is valid, unused, unexpired and belongs to an active member, and the admin who
-    /// issued it (if any) is still an active admin on an unrevoked device; otherwise returns null without saying why. The code is claimed atomically, so it works exactly once even
-    /// when two devices try it at the same moment.
+    /// issued it (if any) is still an active admin on an unrevoked device; otherwise returns null without saying
+    /// why. The code is claimed atomically, so it works exactly once even when two devices try it at the same
+    /// moment. A device name that breaks the name rule is refused (<see cref="Names"/>) before the code is looked at.
     /// </summary>
-    public async Task<PairedDevice?> RedeemAsync(string? typedCode, string deviceName, DevicePlatform platform, CancellationToken cancellationToken)
+    public async Task<PairedDevice?> RedeemAsync(string? typedCode, string? deviceName, DevicePlatform platform, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(deviceName);
+        var name = Names.Valid(deviceName, field: "deviceName", what: "device name");
 
         var code = PairingCodes.Normalize(typedCode);
         if (code is null)
@@ -144,7 +146,7 @@ public sealed class PairingService
         {
             MemberId = memberId,
             PairingCodeId = claimed.Id,
-            Name = deviceName.Trim(),
+            Name = name,
             Platform = platform,
             TokenHash = DeviceTokens.Hash(token),
             TokenRotatedAt = now,

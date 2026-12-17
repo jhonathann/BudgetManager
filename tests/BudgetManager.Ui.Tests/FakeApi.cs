@@ -22,6 +22,10 @@ public sealed class FakeApi : HttpMessageHandler
     public void Answer<T>(string path, T body, string method = "GET", HttpStatusCode status = HttpStatusCode.OK) =>
         _answers[Key(method, path)] = () => new HttpResponseMessage(status) { Content = JsonContent.Create(body, options: ContractJson.Options) };
 
+    /// <summary>Answers with this status and body text as it is (a problem, or anything else).</summary>
+    public void Raw(string path, HttpStatusCode status, string body, string method = "GET") =>
+        _answers[Key(method, path)] = () => new HttpResponseMessage(status) { Content = new StringContent(body) };
+
     public void Respond(string path, HttpStatusCode status, string method = "GET") =>
         _answers[Key(method, path)] = () => new HttpResponseMessage(status);
 

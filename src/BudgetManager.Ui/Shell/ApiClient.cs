@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Ui.Auth;
 
@@ -32,10 +33,30 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
             return new ApiResult<T>(null, default);
         }
 
-        var value = response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NoContent
-            ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options)
-            : default;
+        if (!response.IsSuccessStatusCode)
+        {
+            return new ApiResult<T>(response.StatusCode, default, await ProblemFieldAsync(response));
+        }
+
+        var value = response.StatusCode != HttpStatusCode.NoContent ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options) : default;
         return new ApiResult<T>(response.StatusCode, value);
+    }
+
+    /// <summary>The request field a problem is about (the first under <c>errors</c>), if it names one (D25).</summary>
+    private static async Task<string?> ProblemFieldAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return problem.RootElement.ValueKind == JsonValueKind.Object
+                && problem.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object
+                ? errors.EnumerateObject().Select(e => e.Name).FirstOrDefault()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null; // no body, or not JSON
+        }
     }
 
     private async Task<HttpResponseMessage?> SendWithRetryAsync(Func<HttpRequestMessage> create)
@@ -72,11 +93,14 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
     }
 }
 
-/// <summary>An API call's outcome: its status, or null if it couldn't be sent or answered.</summary>
-public record ApiResult(HttpStatusCode? Status)
+/// <summary>
+/// An API call's outcome: its status, or null if it couldn't be sent or answered; for a refusal about one request
+/// field (an invalid value, a name already taken), that field, so a form can show its message there.
+/// </summary>
+public record ApiResult(HttpStatusCode? Status, string? Field = null)
 {
     public bool Succeeded => Status is { } status && (int)status is >= 200 and < 300;
 }
 
 /// <summary>An API call's outcome and the contract it answered with (when it succeeded with a body).</summary>
-public sealed record ApiResult<T>(HttpStatusCode? Status, T? Value) : ApiResult(Status);
+public sealed record ApiResult<T>(HttpStatusCode? Status, T? Value, string? Field = null) : ApiResult(Status, Field);
