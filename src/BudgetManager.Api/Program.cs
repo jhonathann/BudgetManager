@@ -1,4 +1,5 @@
 using BudgetManager.Api.Auth;
+using BudgetManager.Api.Categories;
 using BudgetManager.Api.Hosting;
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Persistence;
@@ -46,6 +47,7 @@ var api = app.MapGroup("/api");
 api.MapPairingEndpoints();
 api.MapSessionEndpoints();
 api.MapMemberEndpoints();
+api.MapCategoryEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();

@@ -38,6 +38,7 @@ public static class ServiceRegistration
         services.AddScoped<MemberAdministration>();
         services.AddScoped<DeviceSessions>();
         services.AddScoped<IdleDevices>();
+        services.AddScoped<Categories.CategoryTree>();
         services.AddScoped<DatabaseMigrations>();
         return services;
     }

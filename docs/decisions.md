@@ -305,6 +305,13 @@ The schema in [data-model.md](data-model.md): store facts, calculate everything 
 income counted in the month received; movements tied to rubros; accounts optional in the MVP.
 Budget transfers between categories are planned for after the MVP.
 
+- **Implemented (#20): the category tree API.** Everyone signed in reads the tree (`GET /api/categories`,
+  `?archived=true` to include archived items). Admins add, rename, move (renaming and moving are one edit:
+  name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's opening
+  balance. Names are unique among active siblings, ignoring case. Archiving cascades and restoring brings back
+  what was archived together. A category with a balance can be archived and keeps its balance. The rules are
+  in data-model.md, "Category tree".
+
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
 - Three project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity),

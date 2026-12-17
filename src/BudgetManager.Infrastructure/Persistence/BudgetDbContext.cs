@@ -45,6 +45,9 @@ public class BudgetDbContext(DbContextOptions<BudgetDbContext> options) : DbCont
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
+        // Compares text ignoring upper and lower case but not accents (ICU "level 2"), for names that must be
+        // unique among active items (D17). Nondeterministic, so equality and unique indexes follow it.
+        modelBuilder.HasCollation(Collations.CaseInsensitive, locale: "und-u-ks-level2", provider: "icu", deterministic: false);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BudgetDbContext).Assembly);
 
         // Nothing is ever cascade-deleted: the tree is archived, not deleted (D17).
