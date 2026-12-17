@@ -12,9 +12,14 @@ public sealed class NotFoundException(string message) : RefusalException(message
 
 /// <summary>
 /// The request clashes with the current state (409): a name already taken, a parent that is archived, the
-/// last admin.
+/// last admin. When one request field is the cause (a name already taken), <see cref="Field"/> names it, so a
+/// form can show the message there; otherwise the screen says it couldn't be done.
 /// </summary>
-public sealed class ConflictException(string message) : RefusalException(message);
+public sealed class ConflictException(string message, string? field = null) : RefusalException(message)
+{
+    /// <summary>The request field that caused it, as spelled on the wire (camelCase), or null.</summary>
+    public string? Field { get; } = field;
+}
 
 /// <summary>A value breaks a rule (400), named by the request field it came from, so a form can show it there.</summary>
 public sealed class InvalidValueException(string field, string message) : RefusalException(message)

@@ -5,7 +5,6 @@
 @using System.Net
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Domain.Members
-@using BudgetManager.Domain.Refusals
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -25,7 +24,7 @@ else
     <Loading Loaded="members is not null" Failed="loadFailed" FailedText="No se pudo cargar la familia." OnRetry="LoadAsync">
         <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
             <div class="d-flex gap-2 align-start">
-                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="MaxNameLength"
+                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="Names.MaxLength"
                               HelperText="Su nombre, como aparecerá en la app." />
                 <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="busy">Agregar</MudButton>
             </div>
@@ -65,7 +64,6 @@ else
 }
 
 @code {
-    private const int MaxNameLength = Names.MaxLength; // the server's rule, shared through the Domain (D25)
 
     private List<MemberResponse>? members;
     private Dictionary<Guid, string> deviceNames = [];
@@ -99,8 +97,8 @@ else
             addError = result.Status switch
             {
                 HttpStatusCode.Created => null,
-                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {MaxNameLength} caracteres.",
-                HttpStatusCode.Conflict => "Ya hay un miembro con ese nombre (activo o desactivado).",
+                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
+                HttpStatusCode.Conflict when result.Field == "displayName" => "Ya hay un miembro con ese nombre (activo o desactivado).",
                 _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
             };
             if (addError is null)

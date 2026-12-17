@@ -17,7 +17,7 @@
             <MudTextField @bind-Value="code" Label="Código" Placeholder="K7QM-2XPF" Variant="Variant.Outlined"
                           Required="true" MaxLength="20" autocomplete="off" />
             <MudTextField @bind-Value="deviceName" Label="Nombre de este dispositivo" Variant="Variant.Outlined"
-                          HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="Domain.Refusals.Names.MaxLength" />
+                          HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="Names.MaxLength" />
             @if (error is not null)
             {
                 <MudAlert Severity="Severity.Error">@error</MudAlert>

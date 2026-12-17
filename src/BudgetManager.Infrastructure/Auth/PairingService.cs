@@ -90,7 +90,7 @@ public sealed class PairingService
     /// </summary>
     public async Task<PairedDevice?> RedeemAsync(string? typedCode, string? deviceName, DevicePlatform platform, CancellationToken cancellationToken)
     {
-        var name = Names.Valid(deviceName, "deviceName", "device name");
+        var name = Names.Valid(deviceName, field: "deviceName", what: "device name");
 
         var code = PairingCodes.Normalize(typedCode);
         if (code is null)

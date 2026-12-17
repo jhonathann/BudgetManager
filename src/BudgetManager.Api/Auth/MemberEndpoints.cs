@@ -8,7 +8,7 @@ namespace BudgetManager.Api.Auth;
 
 /// <summary>
 /// Member and device management (D15, #14 part 3). Everything here needs a signed-in device; the service's refusals
-/// become problem responses in <see cref="Hosting.Refusals"/>.
+/// become problem responses in <see cref="Hosting.ErrorResponses"/>.
 /// </summary>
 public static class MemberEndpoints
 {

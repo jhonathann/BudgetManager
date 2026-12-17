@@ -220,7 +220,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
     private async Task<Member> MemberByNameAsync(string? name, CancellationToken cancellationToken)
     {
-        var displayName = Names.Valid(name, NameField, "member name");
+        var displayName = Names.Valid(name, field: NameField, what: "member name");
         return await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.DisplayName == displayName, cancellationToken)
             ?? throw new NotFoundException($"No member is named '{displayName}'.");
     }
@@ -262,7 +262,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
     private async Task<IssuedPairingCode> CreateMemberAsync(string? name, MemberRole role, Func<Task>? checkFirst, Guid? createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken)
     {
-        var displayName = Names.Valid(name, NameField, "member name");
+        var displayName = Names.Valid(name, field: NameField, what: "member name");
 
         // Member and code are created together, or not at all.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -273,7 +273,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
         if (await db.Members.AnyAsync(m => m.DisplayName == displayName, cancellationToken))
         {
-            throw new ConflictException($"A member named '{displayName}' already exists.");
+            throw new ConflictException($"A member named '{displayName}' already exists.", NameField);
         }
 
         var member = new Member { DisplayName = displayName, Role = role, CreatedAt = time.GetUtcNow() };
@@ -288,7 +288,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         catch (DbUpdateException error) when (IsDuplicateName(error))
         {
             db.Entry(member).State = EntityState.Detached;
-            throw new ConflictException($"A member named '{displayName}' already exists.");
+            throw new ConflictException($"A member named '{displayName}' already exists.", NameField);
         }
         catch
         {
