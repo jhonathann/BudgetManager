@@ -1,5 +1,6 @@
 using System.Data.Common;
 using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,7 +78,7 @@ public static class AdminCli
             await output.WriteLineAsync($"Valid until {issued.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Enter it on the device to pair it.");
             return Success;
         }
-        catch (MemberAdministrationException refusal)
+        catch (RefusalException refusal)
         {
             await error.WriteLineAsync(refusal.Message);
             return Refused;
@@ -94,7 +95,7 @@ public static class AdminCli
             await output.WriteLineAsync($"{name.Trim()} is {(changed ? "now" : "already")} {what}.");
             return Success;
         }
-        catch (MemberAdministrationException refusal)
+        catch (RefusalException refusal)
         {
             await error.WriteLineAsync(refusal.Message);
             return Refused;

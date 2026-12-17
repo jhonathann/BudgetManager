@@ -1,16 +1,11 @@
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace BudgetManager.Infrastructure.Auth;
-
-/// <summary>An administration request that can't be carried out; the message is safe to show the operator.</summary>
-public class MemberAdministrationException(string message) : Exception(message);
-
-/// <summary>The member or device doesn't exist.</summary>
-public sealed class MemberNotFoundException(string message) : MemberAdministrationException(message);
 
 /// <summary>
 /// Member administration (D15), used by the API and the admin tool. Reads for a screen return its response
@@ -18,32 +13,33 @@ public sealed class MemberNotFoundException(string message) : MemberAdministrati
 /// </summary>
 public sealed class MemberAdministration(BudgetDbContext db, PairingService pairing, TimeProvider time)
 {
-    public const int MaxNameLength = 100;
+    /// <summary>The request field a member's name comes from, for refusals.</summary>
+    private const string NameField = "displayName";
 
     /// <summary>Arbitrary constant identifying the bootstrap lock (PostgreSQL advisory lock).</summary>
     private const long BootstrapLockKey = 0x4275_6467_6574_4D67;
 
     /// <summary>Creates the first admin and a pairing code for their device. Refuses once an admin exists.</summary>
-    public Task<IssuedPairingCode> BootstrapAdminAsync(string name, CancellationToken cancellationToken) =>
+    public Task<IssuedPairingCode> BootstrapAdminAsync(string? name, CancellationToken cancellationToken) =>
         CreateMemberAsync(name, MemberRole.Admin, async () =>
         {
             // Two bootstraps at once: the second waits here until the first commits, then sees its admin.
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({BootstrapLockKey})", cancellationToken);
             if (await db.Members.AnyAsync(m => m.Role == MemberRole.Admin, cancellationToken))
             {
-                throw new MemberAdministrationException("An admin already exists. Use add-member or pair-device instead.");
+                throw new ConflictException("An admin already exists. Use add-member or pair-device instead.");
             }
         }, createdBy: null, createdByDeviceId: null, cancellationToken);
 
     /// <summary>Creates a family member and a pairing code for their device (server tool).</summary>
-    public Task<IssuedPairingCode> AddMemberAsync(string name, CancellationToken cancellationToken) =>
+    public Task<IssuedPairingCode> AddMemberAsync(string? name, CancellationToken cancellationToken) =>
         CreateMemberAsync(name, MemberRole.Member, checkFirst: null, createdBy: null, createdByDeviceId: null, cancellationToken);
 
     /// <summary>
     /// Creates a family member and a pairing code for their device, from the app: the admin and device that
     /// issued it are recorded, and must still be an active admin and an unrevoked device.
     /// </summary>
-    public Task<IssuedPairingCode> AddMemberAsync(string name, Guid createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken) =>
+    public Task<IssuedPairingCode> AddMemberAsync(string? name, Guid createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken) =>
         CreateMemberAsync(name, MemberRole.Member, () => LockAdminsAsync(createdBy, createdByDeviceId, target: null, cancellationToken),
             createdBy, createdByDeviceId, cancellationToken);
 
@@ -88,14 +84,14 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     {
         if (deviceId == actingDeviceId)
         {
-            throw new MemberAdministrationException("You can't revoke the device you're using.");
+            throw new ConflictException("You can't revoke the device you're using.");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAdminsAsync(actingAdminId, actingDeviceId, target: null, cancellationToken);
         if (!await db.Devices.AnyAsync(d => d.Id == deviceId, cancellationToken))
         {
-            throw new MemberNotFoundException("No such device.");
+            throw new NotFoundException("No such device.");
         }
 
         // Already revoked devices keep their original time and reason.
@@ -108,7 +104,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     {
         if (memberId == actingAdminId)
         {
-            throw new MemberAdministrationException("You can't deactivate yourself.");
+            throw new ConflictException("You can't deactivate yourself.");
         }
 
         var now = time.GetUtcNow();
@@ -129,7 +125,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     {
         if (memberId == actingAdminId)
         {
-            throw new MemberAdministrationException("You can't change your own role.");
+            throw new ConflictException("You can't change your own role.");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -143,7 +139,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     /// The server tool's way to change a role, by name (for example after the only admin lost their devices).
     /// Returns whether the role changed.
     /// </summary>
-    public async Task<bool> SetRoleAsync(string name, MemberRole role, CancellationToken cancellationToken)
+    public async Task<bool> SetRoleAsync(string? name, MemberRole role, CancellationToken cancellationToken)
     {
         var memberId = (await MemberByNameAsync(name, cancellationToken)).Id;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -180,7 +176,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         if (member.Role == MemberRole.Admin && member.DeactivatedAt is null
             && !await db.Members.AnyAsync(m => m.Id != member.Id && m.Role == MemberRole.Admin && m.DeactivatedAt == null, cancellationToken))
         {
-            throw new MemberAdministrationException($"'{member.DisplayName}' is the only admin: make someone else an admin first.");
+            throw new ConflictException($"'{member.DisplayName}' is the only admin: make someone else an admin first.");
         }
     }
 
@@ -209,31 +205,31 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         await LockAdminsAsync(target, cancellationToken);
         if (!await db.Members.AnyAsync(m => m.Id == actingAdminId && m.Role == MemberRole.Admin && m.DeactivatedAt == null, cancellationToken))
         {
-            throw new MemberAdministrationException("You're no longer an admin.");
+            throw new ConflictException("You're no longer an admin.");
         }
 
         if (actingDeviceId is { } device && !await db.Devices.AnyAsync(d => d.Id == device && d.RevokedAt == null, cancellationToken))
         {
-            throw new MemberAdministrationException("The device you're using was revoked.");
+            throw new ConflictException("The device you're using was revoked.");
         }
     }
 
     private async Task<Member> MemberByIdAsync(Guid memberId, CancellationToken cancellationToken) =>
         await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.Id == memberId, cancellationToken)
-            ?? throw new MemberNotFoundException("No such member.");
+            ?? throw new NotFoundException("No such member.");
 
-    private async Task<Member> MemberByNameAsync(string name, CancellationToken cancellationToken)
+    private async Task<Member> MemberByNameAsync(string? name, CancellationToken cancellationToken)
     {
-        var displayName = ValidName(name);
+        var displayName = Names.Valid(name, NameField, "member name");
         return await db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.DisplayName == displayName, cancellationToken)
-            ?? throw new MemberNotFoundException($"No member is named '{displayName}'.");
+            ?? throw new NotFoundException($"No member is named '{displayName}'.");
     }
 
     private static void RefuseIfDeactivated(Member member)
     {
         if (member.DeactivatedAt is not null)
         {
-            throw new MemberAdministrationException($"'{member.DisplayName}' is deactivated.");
+            throw new ConflictException($"'{member.DisplayName}' is deactivated.");
         }
     }
 
@@ -253,7 +249,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             d.PairingCodeId is { } code ? issuers[code] : null); // null: paired before codes were linked
 
     /// <summary>Issues a new pairing code for an existing, active member (e.g. a second device), from the server tool.</summary>
-    public async Task<IssuedPairingCode> IssueCodeForAsync(string name, CancellationToken cancellationToken)
+    public async Task<IssuedPairingCode> IssueCodeForAsync(string? name, CancellationToken cancellationToken)
     {
         var member = await MemberByNameAsync(name, cancellationToken);
         RefuseIfDeactivated(member);
@@ -264,9 +260,9 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     internal static bool IsDuplicateName(DbUpdateException error) =>
         error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_members_display_name" };
 
-    private async Task<IssuedPairingCode> CreateMemberAsync(string name, MemberRole role, Func<Task>? checkFirst, Guid? createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken)
+    private async Task<IssuedPairingCode> CreateMemberAsync(string? name, MemberRole role, Func<Task>? checkFirst, Guid? createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken)
     {
-        var displayName = ValidName(name);
+        var displayName = Names.Valid(name, NameField, "member name");
 
         // Member and code are created together, or not at all.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -277,7 +273,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
         if (await db.Members.AnyAsync(m => m.DisplayName == displayName, cancellationToken))
         {
-            throw new MemberAdministrationException($"A member named '{displayName}' already exists.");
+            throw new ConflictException($"A member named '{displayName}' already exists.");
         }
 
         var member = new Member { DisplayName = displayName, Role = role, CreatedAt = time.GetUtcNow() };
@@ -292,7 +288,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         catch (DbUpdateException error) when (IsDuplicateName(error))
         {
             db.Entry(member).State = EntityState.Detached;
-            throw new MemberAdministrationException($"A member named '{displayName}' already exists.");
+            throw new ConflictException($"A member named '{displayName}' already exists.");
         }
         catch
         {
@@ -300,16 +296,5 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             db.Entry(member).State = EntityState.Detached;
             throw;
         }
-    }
-
-    private static string ValidName(string name)
-    {
-        var trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxNameLength)
-        {
-            throw new MemberAdministrationException($"A member name needs 1 to {MaxNameLength} characters.");
-        }
-
-        return trimmed;
     }
 }

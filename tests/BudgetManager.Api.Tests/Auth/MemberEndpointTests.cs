@@ -235,6 +235,25 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_refusal_is_a_problem_response_with_the_usual_headers()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+
+        using var conflict = await ChangeRoleAsync(admin.Client, admin.MemberId, MemberRole.Member);
+        using var missing = await admin.Client.PostAsync(Uri($"/api/members/{Guid.CreateVersion7()}/deactivate"), null, Ct);
+
+        foreach (var (response, status, title) in new[] { (conflict, HttpStatusCode.Conflict, "You can't change your own role."), (missing, HttpStatusCode.NotFound, "No such member.") })
+        {
+            Assert.Equal(status, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+            Assert.Equal(title, (await response.Content.ReadFromJsonAsync<ProblemDetails>(ContractJson.Options, Ct))!.Title);
+            Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+            Assert.True(response.Headers.Contains("Content-Security-Policy"));
+        }
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);

@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -214,7 +215,7 @@ public class PairingServiceTests(PostgresFixture postgres)
     {
         await using var db = postgres.CreateContext();
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => Service(db).RedeemAsync("K7QM-2XPF", deviceName, DevicePlatform.Android, Ct));
+        await Assert.ThrowsAsync<InvalidValueException>(() => Service(db).RedeemAsync("K7QM-2XPF", deviceName, DevicePlatform.Android, Ct));
     }
 
     [Fact]

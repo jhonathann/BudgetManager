@@ -431,10 +431,12 @@ Budget transfers between categories are planned for after the MVP.
   archived parent, percentages) live in Domain or the service, once. Services refuse with a small shared
   set of errors (not found, conflict, invalid with a field name) kept in one shared Domain folder
   (`Domain/Refusals`), and the API maps them to problem responses once, in an exception handler, so
-  handlers have no try/catch and their typed results list only successes plus `ValidationProblem`. That set
-  is built with the category tree (#20); it replaces `MemberAdministrationException` and takes over the
-  member- and device-name length checks that the member and pairing endpoints still make (known debt until
-  then).
+  handlers have no try/catch and their typed results list only successes plus `ValidationProblem`. **Implemented (#20, part 1):** `Domain/Refusals` has `NotFoundException` (404), `ConflictException`
+  (409) and `InvalidValueException` (400, with the request field, shown like a validation problem), and
+  `Names`, the one rule for typed names (trimmed, 1 to 100 characters), which the screens use for their limit
+  too. `Api/Hosting/Refusals` is a small middleware, not ASP.NET's exception handler, which would clear the
+  security headers from the response. The member and pairing endpoints have no try/catch left, and the
+  server tool prints any refusal's message.
 - **Every error is a problem document,** including ones without a body (a request body that can't be read,
   401, 403, 429), with no exception details outside Development.
 - **The API and the admin tool never use EF Core directly:** queries live in Infrastructure services, in one

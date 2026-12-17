@@ -5,6 +5,7 @@
 @using System.Net
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Domain.Members
+@using BudgetManager.Domain.Refusals
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -64,8 +65,7 @@ else
 }
 
 @code {
-    // The server's limit (MemberAdministration.MaxNameLength); #20 moves it to the Domain, which this can use (D25).
-    private const int MaxNameLength = 100;
+    private const int MaxNameLength = Names.MaxLength; // the server's rule, shared through the Domain (D25)
 
     private List<MemberResponse>? members;
     private Dictionary<Guid, string> deviceNames = [];
