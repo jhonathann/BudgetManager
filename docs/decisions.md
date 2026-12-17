@@ -441,8 +441,9 @@ Budget transfers between categories are planned for after the MVP.
   carries the message under that field like a 400, so a form shows it there; other conflicts are a plain 409.
   `ErrorResponses` is a small middleware, not ASP.NET's exception handler, which would clear the security and
   no-store headers from the response. It also turns any other failure into a 500 problem with no details,
-  logged (in Development it is passed on to the developer error page), and writes problems as JSON whatever the
-  request accepts. The member and pairing endpoints have no try/catch left, and the server tool prints any
+  logged (in Development it is passed on to the developer error page), and writes these problems as JSON whatever
+  the request accepts. (Errors without a body, such as 401, 403 and 429, still get theirs from
+  `UseStatusCodePages`.) The member and pairing endpoints have no try/catch left, and the server tool prints any
   refusal's message.
 - **Every error is a problem document,** including ones without a body (a request body that can't be read,
   401, 403, 429), with no exception details outside Development.

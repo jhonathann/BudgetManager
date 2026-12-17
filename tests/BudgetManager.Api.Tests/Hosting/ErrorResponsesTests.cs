@@ -6,10 +6,14 @@ using BudgetManager.Api.Tests.Auth;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BudgetManager.Api.Tests.Hosting;
 
@@ -43,16 +47,48 @@ public class ErrorResponsesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_unexpected_failure_is_a_500_problem_without_details()
+    public async Task An_unexpected_failure_is_a_500_problem_without_details_and_logged()
     {
         // The database is down: pairing (anonymous, so no sign-in check runs first) fails deep in the service.
-        await using var factory = Production(UnreachableDatabase);
+        var logs = new CapturingLoggerProvider();
+        await using var factory = Production(UnreachableDatabase, logs);
         using var client = factory.CreateClient();
 
         using var response = await client.PostAsJsonAsync(Uri("/api/pairing/redeem"), new RedeemPairingCodeRequest("ZZZZ-ZZZZ", "Phone", DevicePlatform.Web), ContractJson.Options, Ct);
 
         await AssertProblemAsync(response, HttpStatusCode.InternalServerError, "An error occurred while processing your request.", field: null);
         Assert.DoesNotContain("Npgsql", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        var entry = Assert.Single(logs.Logger.Entries);
+        Assert.Equal((LogLevel.Error, "POST /api/pairing/redeem failed."), (entry.Level, entry.Message));
+        Assert.NotNull(entry.Exception);
+    }
+
+    [Fact]
+    public async Task A_failure_after_the_response_started_is_left_as_it_is()
+    {
+        // Too late for a problem: setting a status now would throw and hide the real failure.
+        await using var app = await PipelineAsync(async http =>
+        {
+            await http.Response.WriteAsync("partial", Ct);
+            throw new InvalidOperationException("The real failure.");
+        });
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => app.GetTestClient().GetAsync(Uri("/"), Ct));
+
+        Assert.Contains("The real failure.", failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failure_of_a_request_the_client_gave_up_on_is_left_as_it_is()
+    {
+        // Nobody is listening for the answer, so there is no problem to write and no error to log.
+        await using var app = await PipelineAsync(_ => throw new OperationCanceledException("The client left."));
+
+        // The failure passes through untouched (the test server hands it to the caller), with no 500 problem.
+        var failure = await Assert.ThrowsAsync<OperationCanceledException>(
+            () => app.GetTestServer().SendAsync(http => http.RequestAborted = new CancellationToken(canceled: true), Ct));
+
+        Assert.Equal("The client left.", failure.Message);
     }
 
     [Fact]
@@ -89,12 +125,39 @@ public class ErrorResponsesTests(PostgresFixture postgres)
         }
     }
 
-    private static WebApplicationFactory<Program> Production(string connectionString) =>
+    private static WebApplicationFactory<Program> Production(string connectionString, CapturingLoggerProvider logs) =>
         new ApiFactory(connectionString).WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
             builder.UseSetting(ReverseProxy.NetworkSetting, "172.30.0.0/24");
+            builder.ConfigureLogging(logging => logging.AddProvider(logs));
         });
+
+    /// <summary>Just the error middleware, in Production, in front of one handler.</summary>
+    private static async Task<WebApplication> PipelineAsync(RequestDelegate handler)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddProblemDetails();
+        var app = builder.Build();
+        app.UseErrorResponses(app.Environment);
+        app.Run(handler);
+        await app.StartAsync(Ct);
+        return app;
+    }
+
+    /// <summary>Captures what the error middleware logs (its own category only).</summary>
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public CapturingLogger<CapturingLoggerProvider> Logger { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(ErrorResponses).FullName ? Logger : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose()
+        {
+        }
+    }
 
     private static Uri Uri(string path) => new(path, UriKind.Relative);
 }

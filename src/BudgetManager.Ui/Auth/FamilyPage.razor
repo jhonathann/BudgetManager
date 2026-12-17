@@ -65,6 +65,9 @@ else
 
 @code {
 
+    /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
+    private static readonly string NameField = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(AddMemberRequest.DisplayName));
+
     private List<MemberResponse>? members;
     private Dictionary<Guid, string> deviceNames = [];
     private bool loadFailed;
@@ -98,7 +101,7 @@ else
             {
                 HttpStatusCode.Created => null,
                 HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
-                HttpStatusCode.Conflict when result.Field == "displayName" => "Ya hay un miembro con ese nombre (activo o desactivado).",
+                HttpStatusCode.Conflict when result.Field == NameField => "Ya hay un miembro con ese nombre (activo o desactivado).",
                 _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
             };
             if (addError is null)
