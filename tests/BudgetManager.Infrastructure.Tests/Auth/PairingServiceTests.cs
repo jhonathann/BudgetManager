@@ -138,6 +138,64 @@ public class PairingServiceTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_code_stops_working_once_the_device_that_issued_it_is_revoked(bool revoked)
+    {
+        await using var db = postgres.CreateContext();
+        var issuer = await AddMemberAsync(db, MemberRole.Admin);
+        var issuersPhone = (await Service(db).RedeemAsync((await Service(db).IssueAsync(issuer.Id, null, Ct)).Code, "Phone", DevicePlatform.Android, Ct))!.DeviceId;
+        var member = await AddMemberAsync(db);
+        var issued = await Service(db).IssueAsync(member.Id, issuer.Id, issuersPhone, Ct);
+        if (revoked)
+        {
+            // A stolen phone, revoked by another admin: the codes it made die with it.
+            await db.Devices.Where(d => d.Id == issuersPhone)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, Start).SetProperty(d => d.RevokedReason, RevocationReason.Admin), Ct);
+        }
+
+        var paired = await Service(db).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
+
+        Assert.Equal(!revoked, paired is not null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_redeem_takes_turns_with_an_admin_action_on_its_member_or_issuer(bool deactivatingTheMember)
+    {
+        // The member was added before the admin who issued the code, so has the lower id. The admin action locks
+        // both in id order, as the redeem does, so the redeem waits for it (and then sees it) instead of the two
+        // deadlocking. The change is made only once the redeem is waiting, as a slow admin request would.
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var member = await AddMemberAsync(db);
+        var issuer = await AddMemberAsync(db, MemberRole.Admin);
+        var issued = await Service(db).IssueAsync(member.Id, issuer.Id, Ct);
+        await using var admins = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var action = await admins.Database.BeginTransactionAsync(Ct);
+        await admins.Database.ExecuteSqlAsync(MemberAdministration.LockAdminsSql(deactivatingTheMember ? member.Id : issuer.Id), Ct);
+
+        await using var pairing = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var redeem = Service(pairing).RedeemAsync(issued.Code, "Phone", DevicePlatform.Android, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
+        if (deactivatingTheMember)
+        {
+            await admins.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {member.Id}", Ct);
+        }
+        else
+        {
+            await admins.Database.ExecuteSqlAsync($"UPDATE members SET role = 'member' WHERE id = {issuer.Id}", Ct);
+        }
+
+        await action.CommitAsync(Ct);
+
+        Assert.Null(await redeem);
+        Assert.Null((await db.PairingCodes.AsNoTracking().SingleAsync(p => p.MemberId == member.Id, Ct)).UsedAt);
+        Assert.False(await db.Devices.AnyAsync(d => d.MemberId == member.Id, Ct));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("ZZZZ-ZZZZ")] // well-formed, never issued
     [InlineData("K7QM_2XPF")]  // underscore is not a separator

@@ -108,7 +108,7 @@ public sealed class DeviceSession(IJSRuntime js, HttpClient http) : IAsyncDispos
     /// A token issued with another role than the one shown means the member's role changed (#62): learn who is
     /// signed in again, so the menus and admin screens follow, in every tab (they all get the new token). The role
     /// is read from the token itself, so this costs no request otherwise; it only shapes the screens, the API
-    /// decides. If the reload fails, the next new token tries again.
+    /// decides. If the reload fails, the next token request tries again.
     /// </summary>
     private async Task FollowRoleChangeAsync(string token)
     {

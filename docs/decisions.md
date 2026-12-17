@@ -227,12 +227,15 @@ Test fixtures use made-up amounts and merchants.
     device, deactivating a member, changing a role) locks the active admins first, then checks again that the
     acting admin is still one and their device still paired. Two admins acting on each other at once (demoting,
     deactivating, revoking each other's devices) can't leave the family without a usable admin: the second is
-    refused. The lock is `FOR NO KEY UPDATE`, in id order, so it doesn't hold up inserts that only reference an
-    admin (their expenses, codes) and two actions never deadlock.
-  - **A code works only while the admin who issued it is still an active admin.** Codes from a demoted or
-    deactivated admin stop working (up to 10 minutes were left), so one issued from a stolen admin session can't
-    outlive the demotion. Pairing checks the issuer, under a shared lock, when the code is used; the codes
-    themselves aren't changed.
+    refused. The lock is `FOR NO KEY UPDATE` on the active admins and the member the action changes, taken in one
+    statement in id order, like pairing's shared locks (and device rows only after member rows), so admin actions
+    and pairings wait for each other instead of deadlocking, and inserts that only reference a member (their
+    expenses, codes) aren't held up.
+  - **A code works only while the admin who issued it is still an active admin, on an unrevoked device.** Codes
+    from a demoted or deactivated admin, or from a revoked device, stop working (up to 10 minutes were left), so
+    revoking a stolen admin phone also kills the codes made on it. Pairing checks the issuer and their device,
+    under shared locks, when the code is used; the codes themselves aren't changed. Codes from the server tool
+    have no issuer and are unaffected.
   - **The role is checked on every request**: a token with the old role is refused (401) and the client signs
     in again with the new one, so a demotion takes effect at once. A sign-out refused this way signs in again
     and signs out with the fresh token.

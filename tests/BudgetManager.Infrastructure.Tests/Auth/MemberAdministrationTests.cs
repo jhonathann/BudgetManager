@@ -417,7 +417,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
 
         await using var deactivationDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var deactivate = Administration(deactivationDb).DeactivateMemberAsync(luis.MemberId, admin.Id, null, Ct);
-        await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE members", Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR NO KEY UPDATE", Ct); // at the admin lock, which takes Luis too
         await otherTransaction.CommitAsync(Ct);
         await deactivate;
 
@@ -571,7 +571,7 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         await Administration(db).SetRoleAsync(bea, MemberRole.Admin, ana, null, Ct);
         await using var anas = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         await using var anasTransaction = await anas.Database.BeginTransactionAsync(Ct);
-        await anas.Database.ExecuteSqlRawAsync(MemberAdministration.LockAdminsSql, Ct);
+        await anas.Database.ExecuteSqlAsync(MemberAdministration.LockAdminsSql(target: bea), Ct);
         if (deactivating)
         {
             await anas.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {bea}", Ct);

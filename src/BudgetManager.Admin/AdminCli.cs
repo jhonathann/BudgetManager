@@ -89,10 +89,9 @@ public static class AdminCli
     {
         try
         {
-            await services.GetRequiredService<MemberAdministration>().SetRoleAsync(name, role, cancellationToken);
-            await output.WriteLineAsync(role == MemberRole.Admin
-                ? $"{name.Trim()} is now an admin."
-                : $"{name.Trim()} is now an ordinary member.");
+            var changed = await services.GetRequiredService<MemberAdministration>().SetRoleAsync(name, role, cancellationToken);
+            var what = role == MemberRole.Admin ? "an admin" : "an ordinary member";
+            await output.WriteLineAsync($"{name.Trim()} is {(changed ? "now" : "already")} {what}.");
             return Success;
         }
         catch (MemberAdministrationException refusal)

@@ -83,7 +83,7 @@ public sealed class PairingService
 
     /// <summary>
     /// Pairs a device if the code is valid, unused, unexpired and belongs to an active member, and the admin who
-    /// issued it (if any) is still an active admin; otherwise returns null without saying why. The code is claimed atomically, so it works exactly once even
+    /// issued it (if any) is still an active admin on an unrevoked device; otherwise returns null without saying why. The code is claimed atomically, so it works exactly once even
     /// when two devices try it at the same moment.
     /// </summary>
     public async Task<PairedDevice?> RedeemAsync(string? typedCode, string deviceName, DevicePlatform platform, CancellationToken cancellationToken)
@@ -109,7 +109,7 @@ public sealed class PairingService
             WHERE code_hash = {hash} AND used_at IS NULL AND expires_at > {now}
               AND EXISTS (SELECT 1 FROM members
                           WHERE members.id = pairing_codes.member_id AND members.deactivated_at IS NULL)
-            RETURNING id, member_id, created_by
+            RETURNING id, member_id, created_by, created_by_device_id
             """).ToListAsync(cancellationToken)).SingleOrDefault();
         if (claimed is null)
         {
@@ -118,15 +118,23 @@ public sealed class PairingService
 
         var memberId = claimed.MemberId;
 
-        // Hold the member and the code's issuer (shared locks, in id order like the admin lock) until the device is
-        // saved: a concurrent deactivation, or a demotion of the issuer, then waits for this pairing (and revokes
-        // the new device too), or, if it got there first, this pairing sees it below and stops. A demoted or
-        // deactivated admin's unused codes stop working this way, without touching the codes (D15).
+        // Hold the member and the code's issuer (shared locks, in id order like the admin lock), then the device that
+        // issued it, until the device is saved. A concurrent deactivation, demotion of the issuer or revocation of
+        // their device takes turns with this pairing: if it got there first, this pairing sees it below and stops;
+        // if not, it waits, and a deactivation then revokes the new device too. A demoted or deactivated admin's, or
+        // a revoked device's, unused codes stop working this way, without touching the codes (D15).
         var issuer = claimed.CreatedBy ?? memberId;
         var held = await _db.Database.SqlQuery<HeldMember>(
             $"SELECT id, role, deactivated_at FROM members WHERE id = {memberId} OR id = {issuer} ORDER BY id FOR SHARE").ToListAsync(cancellationToken);
         if (!held.Any(m => m.Id == memberId && m.DeactivatedAt is null)
             || (claimed.CreatedBy is not null && !held.Any(m => m.Id == issuer && m.Role == AdminRole && m.DeactivatedAt is null)))
+        {
+            return null;
+        }
+
+        if (claimed.CreatedByDeviceId is { } issuingDevice
+            && (await _db.Database.SqlQuery<int>(
+                $"SELECT 1 AS \"Value\" FROM devices WHERE id = {issuingDevice} AND revoked_at IS NULL FOR SHARE").ToListAsync(cancellationToken)).Count == 0)
         {
             return null;
         }
@@ -158,6 +166,8 @@ public sealed class PairingService
         public Guid MemberId { get; set; }
 
         public Guid? CreatedBy { get; set; }
+
+        public Guid? CreatedByDeviceId { get; set; }
     }
 
     /// <summary>A member row as locked by a redeem, read after any wait for a concurrent change.</summary>

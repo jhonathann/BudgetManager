@@ -7,7 +7,10 @@ using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BudgetManager.Api.Tests.Auth;
@@ -185,7 +188,9 @@ public class MemberEndpointTests(PostgresFixture postgres)
     [Fact]
     public async Task A_role_change_takes_effect_on_the_next_request_both_ways()
     {
-        await using var factory = new ApiFactory(postgres.ConnectionString);
+        var audit = new CapturingLogger<AdminAudit>();
+        await using var api = new ApiFactory(postgres.ConnectionString);
+        await using var factory = api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(audit)));
         using var ana = await SignedInAsync(factory, MemberRole.Admin);
         using var bea = await SignedInAsync(factory, MemberRole.Admin);
         using var luis = await SignedInAsync(factory, MemberRole.Member);
@@ -203,6 +208,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, luisOldToken.StatusCode); // its token says member: it signs in again
         Assert.Equal(HttpStatusCode.Unauthorized, beaOldToken.StatusCode); // its token says admin: refused at once
         Assert.Equal(HttpStatusCode.Forbidden, beaSignedInAgain.StatusCode); // a new token carries the new role
+        Assert.Equal(2, audit.Entries.Count(e => e.Message.Contains(" made member ", StringComparison.Ordinal))); // not the unchanged one
         await using var db = postgres.CreateContext();
         Assert.Equal(MemberRole.Admin, (await db.Members.SingleAsync(m => m.Id == luis.MemberId, Ct)).Role);
     }
@@ -251,7 +257,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
             : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), ContractJson.Options, Ct);
 
     /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
-    private async Task<SignedIn> SignedInAsync(ApiFactory factory, MemberRole role)
+    private async Task<SignedIn> SignedInAsync(WebApplicationFactory<Program> factory, MemberRole role)
     {
         await using var db = postgres.CreateContext();
         var member = new Member { DisplayName = $"Endpoint {role} {Guid.NewGuid():N}", Role = role };

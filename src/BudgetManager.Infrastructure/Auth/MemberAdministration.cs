@@ -44,14 +44,14 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     /// issued it are recorded, and must still be an active admin and an unrevoked device.
     /// </summary>
     public Task<IssuedPairingCode> AddMemberAsync(string name, Guid createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken) =>
-        CreateMemberAsync(name, MemberRole.Member, () => LockAdminsAsync(createdBy, createdByDeviceId, cancellationToken),
+        CreateMemberAsync(name, MemberRole.Member, () => LockAdminsAsync(createdBy, createdByDeviceId, target: null, cancellationToken),
             createdBy, createdByDeviceId, cancellationToken);
 
     /// <summary>Issues a pairing code for another device of an active member (from the app, by an admin).</summary>
     public async Task<IssuedPairingCode> IssueCodeForMemberAsync(Guid memberId, Guid createdBy, Guid? createdByDeviceId, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockAdminsAsync(createdBy, createdByDeviceId, cancellationToken);
+        await LockAdminsAsync(createdBy, createdByDeviceId, target: null, cancellationToken);
         RefuseIfDeactivated(await MemberByIdAsync(memberId, cancellationToken));
         var issued = await pairing.IssueAsync(memberId, createdBy, createdByDeviceId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -92,7 +92,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockAdminsAsync(actingAdminId, actingDeviceId, cancellationToken);
+        await LockAdminsAsync(actingAdminId, actingDeviceId, target: null, cancellationToken);
         if (!await db.Devices.AnyAsync(d => d.Id == deviceId, cancellationToken))
         {
             throw new MemberNotFoundException("No such device.");
@@ -113,7 +113,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockAdminsAsync(actingAdminId, actingDeviceId, cancellationToken);
+        await LockAdminsAsync(actingAdminId, actingDeviceId, target: memberId, cancellationToken);
         await RefuseRemovingLastAdminAsync(await MemberByIdAsync(memberId, cancellationToken), cancellationToken);
         await db.Members.Where(m => m.Id == memberId && m.DeactivatedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeactivatedAt, now), cancellationToken);
@@ -133,7 +133,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockAdminsAsync(actingAdminId, actingDeviceId, cancellationToken);
+        await LockAdminsAsync(actingAdminId, actingDeviceId, target: memberId, cancellationToken);
         var changed = await ApplyRoleChangeAsync(await MemberByIdAsync(memberId, cancellationToken), role, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return changed;
@@ -145,16 +145,17 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     /// </summary>
     public async Task<bool> SetRoleAsync(string name, MemberRole role, CancellationToken cancellationToken)
     {
+        var memberId = (await MemberByNameAsync(name, cancellationToken)).Id;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockAdminsAsync(cancellationToken);
-        var changed = await ApplyRoleChangeAsync(await MemberByNameAsync(name, cancellationToken), role, cancellationToken);
+        await LockAdminsAsync(target: memberId, cancellationToken);
+        var changed = await ApplyRoleChangeAsync(await MemberByIdAsync(memberId, cancellationToken), role, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return changed;
     }
 
     /// <summary>
     /// The rules of a role change, then the change: a deactivated member's role can't change, and the last active
-    /// admin can't stop being one. Pass a member read after <see cref="LockAdminsAsync(CancellationToken)"/>.
+    /// admin can't stop being one. Pass a member read after <see cref="LockAdminsAsync(Guid?, CancellationToken)"/> locked it.
     /// Returns whether the role changed.
     /// </summary>
     private async Task<bool> ApplyRoleChangeAsync(Member member, MemberRole role, CancellationToken cancellationToken)
@@ -172,7 +173,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
     /// <summary>
     /// At least one active admin always remains (D15): refuses when this member, about to be demoted or
-    /// deactivated, is the only one. Run after <see cref="LockAdminsAsync(CancellationToken)"/>.
+    /// deactivated, is the only one. Run after <see cref="LockAdminsAsync(Guid?, CancellationToken)"/>.
     /// </summary>
     private async Task RefuseRemovingLastAdminAsync(Member member, CancellationToken cancellationToken)
     {
@@ -184,26 +185,28 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     }
 
     /// <summary>
-    /// Locks the active admins until the transaction ends, so admin actions that could leave no usable admin take
-    /// turns (two admins demoting, deactivating or revoking each other at once), and each sees the one before.
-    /// <c>NO KEY UPDATE</c> leaves inserts that only reference an admin (their expenses, codes) unblocked; the
-    /// order is fixed, so two of these never deadlock.
+    /// Locks the active admins, and the member the action will change (<paramref name="target"/>), until the
+    /// transaction ends. Admin actions that could leave no usable admin then take turns (two admins demoting,
+    /// deactivating or revoking each other at once), and each sees the one before. Every member row is locked in
+    /// one statement, in id order, like pairing's shared locks, so these never deadlock with each other or with a
+    /// pairing; device rows are only locked after member rows, everywhere. <c>NO KEY UPDATE</c> leaves inserts
+    /// that only reference a member (their expenses, codes) unblocked.
     /// </summary>
-    internal const string LockAdminsSql =
-        "SELECT id FROM members WHERE role = 'admin' AND deactivated_at IS NULL ORDER BY id FOR NO KEY UPDATE";
+    internal static FormattableString LockAdminsSql(Guid? target) =>
+        $"SELECT id FROM members WHERE (role = 'admin' AND deactivated_at IS NULL) OR id = {target ?? Guid.Empty} ORDER BY id FOR NO KEY UPDATE";
 
     /// <inheritdoc cref="LockAdminsSql"/>
-    private async Task LockAdminsAsync(CancellationToken cancellationToken) =>
-        await db.Database.ExecuteSqlRawAsync(LockAdminsSql, cancellationToken);
+    private async Task LockAdminsAsync(Guid? target, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlAsync(LockAdminsSql(target), cancellationToken);
 
     /// <summary>
     /// Locks the active admins (see <see cref="LockAdminsSql"/>), then checks again that the acting admin is still
     /// one, and their device still paired: an action that waited behind one that demoted, deactivated or revoked
     /// them is refused.
     /// </summary>
-    private async Task LockAdminsAsync(Guid actingAdminId, Guid? actingDeviceId, CancellationToken cancellationToken)
+    private async Task LockAdminsAsync(Guid actingAdminId, Guid? actingDeviceId, Guid? target, CancellationToken cancellationToken)
     {
-        await LockAdminsAsync(cancellationToken);
+        await LockAdminsAsync(target, cancellationToken);
         if (!await db.Members.AnyAsync(m => m.Id == actingAdminId && m.Role == MemberRole.Admin && m.DeactivatedAt == null, cancellationToken))
         {
             throw new MemberAdministrationException("You're no longer an admin.");

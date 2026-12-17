@@ -111,9 +111,11 @@ public class AdminCliTests(PostgresFixture postgres)
         var promoted = await RunAsync(database, "set-role", "Luis", "admin");
         var demoted = await RunAsync(database, "set-role", "Luis", "member");
         var last = await RunAsync(database, "set-role", "Ana", "member");
+        var already = await RunAsync(database, "set-role", "Ana", "admin");
 
         Assert.Equal((AdminCli.Success, "Luis is now an admin."), (promoted.ExitCode, promoted.Output.Trim()));
         Assert.Equal((AdminCli.Success, "Luis is now an ordinary member."), (demoted.ExitCode, demoted.Output.Trim()));
+        Assert.Equal((AdminCli.Success, "Ana is already an admin."), (already.ExitCode, already.Output.Trim()));
         Assert.Equal(AdminCli.Refused, last.ExitCode);
         Assert.Contains("only admin", last.Error, StringComparison.Ordinal);
     }
