@@ -18,8 +18,8 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
     /// <summary>Posts a contract (or nothing) and reads the response's contract.</summary>
     public Task<ApiResult<T>> PostAsync<T>(string path, object? body = null) => SendAsync<T>(HttpMethod.Post, path, body);
 
-    /// <summary>Posts to an endpoint that answers with no body (204 when it worked).</summary>
-    public async Task<ApiResult> PostAsync(string path) => await SendAsync<object>(HttpMethod.Post, path, body: null);
+    /// <summary>Posts a contract (or nothing) to an endpoint that answers with no body (204 when it worked).</summary>
+    public async Task<ApiResult> PostAsync(string path, object? body = null) => await SendAsync<object>(HttpMethod.Post, path, body);
 
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body)
     {

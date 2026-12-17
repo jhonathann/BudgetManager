@@ -7,7 +7,10 @@ using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BudgetManager.Api.Tests.Auth;
@@ -21,6 +24,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
     [InlineData("POST", "/api/members")]
     [InlineData("POST", "/api/members/{member}/pairing-codes")]
     [InlineData("POST", "/api/members/{member}/deactivate")]
+    [InlineData("POST", "/api/members/{member}/role")]
     [InlineData("POST", "/api/devices/{device}/revoke")]
     public async Task Only_admins_manage_members(string method, string route)
     {
@@ -182,6 +186,55 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_role_change_takes_effect_on_the_next_request_both_ways()
+    {
+        var audit = new CapturingLogger<AdminAudit>();
+        await using var api = new ApiFactory(postgres.ConnectionString);
+        await using var factory = api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(audit)));
+        using var ana = await SignedInAsync(factory, MemberRole.Admin);
+        using var bea = await SignedInAsync(factory, MemberRole.Admin);
+        using var luis = await SignedInAsync(factory, MemberRole.Member);
+
+        using var promoted = await ChangeRoleAsync(ana.Client, luis.MemberId, MemberRole.Admin);
+        using var luisOldToken = await luis.Client.GetAsync(Uri("/api/me/devices"), Ct);
+        using var demoted = await ChangeRoleAsync(ana.Client, bea.MemberId, MemberRole.Member);
+        using var beaOldToken = await bea.Client.GetAsync(Uri("/api/members"), Ct);
+        using var beaAsMember = factory.CreateClient();
+        beaAsMember.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(bea.DeviceId, bea.MemberId, MemberRole.Member));
+        using var beaSignedInAgain = await beaAsMember.GetAsync(Uri("/api/members"), Ct);
+        using var unchanged = await ChangeRoleAsync(ana.Client, luis.MemberId, MemberRole.Admin); // already: 204, nothing logged
+
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.NoContent], new[] { promoted, demoted, unchanged }.Select(r => r.StatusCode));
+        Assert.Equal(HttpStatusCode.Unauthorized, luisOldToken.StatusCode); // its token says member: it signs in again
+        Assert.Equal(HttpStatusCode.Unauthorized, beaOldToken.StatusCode); // its token says admin: refused at once
+        Assert.Equal(HttpStatusCode.Forbidden, beaSignedInAgain.StatusCode); // a new token carries the new role
+        Assert.Equal(2, audit.Entries.Count(e => e.Message.Contains(" made member ", StringComparison.Ordinal))); // not the unchanged one
+        await using var db = postgres.CreateContext();
+        Assert.Equal(MemberRole.Admin, (await db.Members.SingleAsync(m => m.Id == luis.MemberId, Ct)).Role);
+    }
+
+    [Fact]
+    public async Task A_role_change_is_refused_for_yourself_unknown_or_deactivated_members_and_without_a_role()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var deactivate = await admin.Client.PostAsync(Uri($"/api/members/{member.MemberId}/deactivate"), null, Ct);
+
+        using var self = await ChangeRoleAsync(admin.Client, admin.MemberId, MemberRole.Member);
+        using var unknown = await ChangeRoleAsync(admin.Client, Guid.CreateVersion7(), MemberRole.Admin);
+        using var deactivated = await ChangeRoleAsync(admin.Client, member.MemberId, MemberRole.Admin);
+        using var missing = await admin.Client.PostAsJsonAsync(Uri($"/api/members/{member.MemberId}/role"), new ChangeRoleRequest(null), ContractJson.Options, Ct);
+        using var unknownRole = await admin.Client.PostAsync(
+            Uri($"/api/members/{member.MemberId}/role"), new StringContent("""{"role":"owner"}""", System.Text.Encoding.UTF8, "application/json"), Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, self.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, deactivated.StatusCode);
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (missing.StatusCode, unknownRole.StatusCode));
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -195,13 +248,16 @@ public class MemberEndpointTests(PostgresFixture postgres)
 
     private static Uri Uri(string path) => new(path, UriKind.Relative);
 
+    private static Task<HttpResponseMessage> ChangeRoleAsync(HttpClient client, Guid memberId, MemberRole role) =>
+        client.PostAsJsonAsync(Uri($"/api/members/{memberId}/role"), new ChangeRoleRequest(role), ContractJson.Options, Ct);
+
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
         method == "GET"
             ? client.GetAsync(Uri(path), Ct)
             : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), ContractJson.Options, Ct);
 
     /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
-    private async Task<SignedIn> SignedInAsync(ApiFactory factory, MemberRole role)
+    private async Task<SignedIn> SignedInAsync(WebApplicationFactory<Program> factory, MemberRole role)
     {
         await using var db = postgres.CreateContext();
         var member = new Member { DisplayName = $"Endpoint {role} {Guid.NewGuid():N}", Role = role };
@@ -209,12 +265,15 @@ public class MemberEndpointTests(PostgresFixture postgres)
         await db.SaveChangesAsync(Ct);
         var pairing = new PairingService(db, TestSettings.Hasher, TimeProvider.System);
         var paired = await pairing.RedeemAsync((await pairing.IssueAsync(member.Id, null, Ct)).Code, "Phone", DevicePlatform.Android, Ct);
-        var token = new AccessTokens(new SymmetricSecurityKey(Convert.FromBase64String(TestSettings.AccessTokenKey)), TimeProvider.System)
-            .Issue(new DeviceSession(paired!.DeviceId, member.Id, role, paired.DeviceToken)).Token;
         var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(paired!.DeviceId, member.Id, role));
         return new SignedIn(member.Id, member.DisplayName, paired.DeviceId, client);
     }
+
+    /// <summary>An access token as signing in would issue it (the device token isn't part of it).</summary>
+    private static string Token(Guid deviceId, Guid memberId, MemberRole role) =>
+        new AccessTokens(new SymmetricSecurityKey(Convert.FromBase64String(TestSettings.AccessTokenKey)), TimeProvider.System)
+            .Issue(new DeviceSession(deviceId, memberId, role, DeviceToken: "")).Token;
 
     private sealed record SignedIn(Guid MemberId, string Name, Guid DeviceId, HttpClient Client) : IDisposable
     {

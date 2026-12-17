@@ -36,7 +36,7 @@ public class FamilyPageTests : UiTestContext
         Assert.Contains("Administrador", cards[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Desactivado", cards[2].TextContent, StringComparison.Ordinal);
         Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves, not their own device
-        Assert.Equal(["Nuevo código", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
+        Assert.Equal(["Nuevo código", "Hacer administrador", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
         Assert.Empty(Buttons(cards[2]));                                    // deactivated: nothing to do
         Assert.Contains("Este dispositivo", cards[0].TextContent, StringComparison.Ordinal);
     }
@@ -72,6 +72,36 @@ public class FamilyPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
         Assert.Empty(Api.To("api/members"));
+    }
+
+    [Fact]
+    public async Task A_member_made_an_admin_sees_the_family_once_a_new_token_arrives()
+    {
+        Api.Answer("api/me", Member);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Familia", Menu(page));
+
+        Api.Answer("api/me", AdminMe);
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
+        await page.InvokeAsync(Session.AccessTokenAsync); // the next request from any screen gets the new token
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        Assert.Contains("Familia", Menu(page));
+    }
+
+    [Fact]
+    public async Task An_admin_made_a_member_no_longer_sees_the_family()
+    {
+        var page = Open();
+
+        Api.Answer("api/me", Member);
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"member"}""")));
+        await page.InvokeAsync(Session.AccessTokenAsync);
+
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".member"));
+        Assert.DoesNotContain("Familia", Menu(page));
     }
 
     [Fact]
@@ -190,6 +220,36 @@ public class FamilyPageTests : UiTestContext
         Assert.Single(Api.To($"api/members/{Luis.Id}/deactivate", "POST"));
     }
 
+    [Theory]
+    [InlineData(MemberRole.Member, "Hacer administrador", "admin")]
+    [InlineData(MemberRole.Admin, "Quitar administrador", "member")]
+    public void Changing_a_role_after_confirming_refreshes_the_list(MemberRole current, string button, string sent)
+    {
+        Api.Answer("api/members", new List<MemberResponse> { Me, Luis with { Role = current } });
+        Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+
+        Click(page, 1, button);
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        Assert.Contains(button, page.Find(".mud-dialog").TextContent, StringComparison.Ordinal);
+        Confirm(page, button);
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+        Assert.Equal($"{{\"role\":\"{sent}\"}}", Api.Bodies[Api.To($"api/members/{Luis.Id}/role", "POST").Single()]);
+    }
+
+    [Fact]
+    public void A_role_that_cannot_be_changed_says_so()
+    {
+        Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.InternalServerError, "POST");
+        var page = Open();
+
+        Click(page, 1, "Hacer administrador");
+        Confirm(page, "Hacer administrador");
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo cambiar el rol. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Cancelling_a_deactivation_changes_nothing()
     {
@@ -281,6 +341,9 @@ public class FamilyPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
         return page;
     }
+
+    private static IEnumerable<string> Menu(IRenderedComponent<Routes> page) =>
+        page.FindAll("nav a, .mud-nav-link").Select(a => a.TextContent.Trim());
 
     private static IEnumerable<string> Buttons(AngleSharp.Dom.IElement card) =>
         card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());

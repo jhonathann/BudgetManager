@@ -52,6 +52,10 @@ public abstract class UiTestContext : BunitContext
     protected static AuthResult SignedIn(string token = "access-1", bool paired = false) =>
         new(200, JsonSerializer.Serialize(new TokenResponse(token, Now.AddMinutes(15), DeviceToken: null), ContractJson.Options), paired);
 
+    /// <summary>An access token shaped like the API's (a JWT) with this payload; only the screens read it, unsigned.</summary>
+    protected static string Jwt(string payload) =>
+        "header." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".signature";
+
     protected int Calls(string function) => JSInterop.Invocations.Count(i => i.Identifier == function);
 
     /// <summary>An active Android device paired three days ago and used an hour ago.</summary>

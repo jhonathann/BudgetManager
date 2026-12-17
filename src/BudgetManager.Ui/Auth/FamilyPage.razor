@@ -1,8 +1,10 @@
 @page "/members"
-@* The family (admins only, D15): members and their devices; adding a member, a new pairing code, deactivating
-   a member (confirmed first), revoking a device (confirmed first). *@
+@* The family (admins only, D15): members and their devices; adding a member, a new pairing code, making a member
+   an admin or an ordinary member again, deactivating a member and revoking a device (those three confirmed
+   first). *@
 @using System.Net
 @using BudgetManager.Contracts.Auth
+@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -48,6 +50,9 @@ else
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
                         @if (member.Id != Session.Me!.MemberId)
                         {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="busy" OnClick="() => ChangeRoleAsync(member)">
+                                @RoleChange(member).Action
+                            </MudButton>
                             <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
                         }
                     }
@@ -120,27 +125,37 @@ else
         }
     });
 
-    private async Task DeactivateAsync(MemberResponse member)
+    private Task DeactivateAsync(MemberResponse member) => ConfirmThenPostAsync(
+        $"¿Desactivar a {member.DisplayName}?",
+        "Todos sus dispositivos dejarán de tener acceso. Su historial se conserva.",
+        "Desactivar", $"api/members/{member.Id}/deactivate", body: null, "No se pudo desactivar al miembro.");
+
+    private Task ChangeRoleAsync(MemberResponse member)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            $"¿Desactivar a {member.DisplayName}?",
-            "Todos sus dispositivos dejarán de tener acceso. Su historial se conserva.",
-            yesText: "Desactivar", cancelText: "Cancelar");
-        if (confirmed == true)
-        {
-            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync($"api/members/{member.Id}/deactivate"), "No se pudo desactivar al miembro."));
-        }
+        var change = RoleChange(member);
+        return ConfirmThenPostAsync(
+            $"¿{change.Action} a {member.DisplayName}?", change.Explanation, change.Action,
+            $"api/members/{member.Id}/role", new ChangeRoleRequest(change.Role), "No se pudo cambiar el rol.");
     }
 
-    private async Task RevokeAsync(DeviceResponse device)
+    private Task RevokeAsync(DeviceResponse device) => ConfirmThenPostAsync(
+        $"¿Revocar «{device.Name}»?",
+        "Ese dispositivo dejará de tener acceso de inmediato. Para volver a usarlo necesitará un código nuevo.",
+        "Revocar", $"api/devices/{device.Id}/revoke", body: null, "No se pudo revocar el dispositivo.");
+
+    /// <summary>What the role button does for this member: its wording (button and dialog) and the role it sets.</summary>
+    private static (string Action, string Explanation, MemberRole Role) RoleChange(MemberResponse member) =>
+        member.Role == MemberRole.Admin
+            ? ("Quitar administrador", "Seguirá usando la app como miembro, sin poder administrar la familia ni las categorías.", MemberRole.Member)
+            : ("Hacer administrador", "Podrá agregar miembros, generar códigos, revocar dispositivos y cambiar las categorías del presupuesto.", MemberRole.Admin);
+
+    /// <summary>Asks first; if confirmed, sends the request (one action at a time) and reloads, or says it failed.</summary>
+    private async Task ConfirmThenPostAsync(string title, string text, string yes, string path, object? body, string failure)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            $"¿Revocar «{device.Name}»?",
-            "Ese dispositivo dejará de tener acceso de inmediato. Para volver a usarlo necesitará un código nuevo.",
-            yesText: "Revocar", cancelText: "Cancelar");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(title, text, yesText: yes, cancelText: "Cancelar");
         if (confirmed == true)
         {
-            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync($"api/devices/{device.Id}/revoke"), "No se pudo revocar el dispositivo."));
+            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync(path, body), failure));
         }
     }
 

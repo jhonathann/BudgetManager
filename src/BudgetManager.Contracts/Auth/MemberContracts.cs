@@ -5,6 +5,9 @@ namespace BudgetManager.Contracts.Auth;
 /// <summary>Adding a member: their name.</summary>
 public sealed record AddMemberRequest(string? DisplayName);
 
+/// <summary>Making a member an admin, or an ordinary member again.</summary>
+public sealed record ChangeRoleRequest(MemberRole? Role);
+
 /// <summary>A one-time pairing code for a member's device (the app can also show it as a QR code).</summary>
 public sealed record PairingCodeResponse(Guid MemberId, string Code, DateTimeOffset ExpiresAt);
 

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,13 +16,15 @@ public static class AdminCli
     public const int DatabaseAhead = 4;
 
     public const string Usage = """
-        Usage: BudgetManager.Admin <command> ["<member name>"]
+        Usage: BudgetManager.Admin <command> ["<member name>"] [admin|member]
 
         Commands:
           migrate                    Bring the database schema up to date (a deploy step, before the API starts).
           bootstrap-admin "<name>"   Create the first admin and print a pairing code for their device.
           add-member "<name>"        Create a family member and print a pairing code for their device.
           pair-device "<name>"       Print a new pairing code for an existing member (e.g. a second device).
+          set-role "<name>" admin|member
+                                     Make a member an admin, or an ordinary member again (never the last admin).
 
         Each code works once and expires after 10 minutes.
 
@@ -43,6 +46,8 @@ public static class AdminCli
                 ["migrate"] => await MigrateAsync(services, output, error, cancellationToken),
                 [("bootstrap-admin" or "add-member" or "pair-device") and var command, var name] =>
                     await IssueCodeAsync(command, name, services, output, error, cancellationToken),
+                ["set-role", var name, "admin"] => await SetRoleAsync(name, MemberRole.Admin, services, output, error, cancellationToken),
+                ["set-role", var name, "member"] => await SetRoleAsync(name, MemberRole.Member, services, output, error, cancellationToken),
                 _ => await UsageAsync(error),
             };
         }
@@ -70,6 +75,23 @@ public static class AdminCli
 
             await output.WriteLineAsync($"Pairing code for {name.Trim()}: {issued.Code}");
             await output.WriteLineAsync($"Valid until {issued.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Enter it on the device to pair it.");
+            return Success;
+        }
+        catch (MemberAdministrationException refusal)
+        {
+            await error.WriteLineAsync(refusal.Message);
+            return Refused;
+        }
+    }
+
+    private static async Task<int> SetRoleAsync(
+        string name, MemberRole role, IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var changed = await services.GetRequiredService<MemberAdministration>().SetRoleAsync(name, role, cancellationToken);
+            var what = role == MemberRole.Admin ? "an admin" : "an ordinary member";
+            await output.WriteLineAsync($"{name.Trim()} is {(changed ? "now" : "already")} {what}.");
             return Success;
         }
         catch (MemberAdministrationException refusal)

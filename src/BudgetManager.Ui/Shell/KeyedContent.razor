@@ -1,0 +1,7 @@
+@* Renders its content unchanged; give it a @key, and the content is built again whenever the key changes. *@
+@ChildContent
+
+@code {
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+}

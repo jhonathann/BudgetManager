@@ -23,17 +23,26 @@ public static class EnumColumns
     }
 
     public static TEnum Parse<TEnum>(string snakeCase)
+        where TEnum : struct, Enum =>
+        TryParse(snakeCase, out TEnum value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(snakeCase), snakeCase, $"Not a valid {typeof(TEnum).Name}.");
+
+    /// <summary>The enum value with this snake_case name (exact match), if there is one.</summary>
+    public static bool TryParse<TEnum>(string? snakeCase, out TEnum value)
         where TEnum : struct, Enum
     {
-        foreach (var value in Enum.GetValues<TEnum>())
+        foreach (var candidate in Enum.GetValues<TEnum>())
         {
-            if (ToSnakeCase(value.ToString()) == snakeCase)
+            if (ToSnakeCase(candidate.ToString()) == snakeCase)
             {
-                return value;
+                value = candidate;
+                return true;
             }
         }
 
-        throw new ArgumentOutOfRangeException(nameof(snakeCase), snakeCase, $"Not a valid {typeof(TEnum).Name}.");
+        value = default;
+        return false;
     }
 
     /// <summary>Maps an optional enum property the same way; NULL stays allowed.</summary>

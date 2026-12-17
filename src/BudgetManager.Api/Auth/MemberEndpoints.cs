@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -19,6 +20,7 @@ public static class MemberEndpoints
         admin.MapPost("/members", AddMemberAsync);
         admin.MapPost("/members/{memberId:guid}/pairing-codes", IssueCodeAsync);
         admin.MapPost("/members/{memberId:guid}/deactivate", DeactivateAsync);
+        admin.MapPost("/members/{memberId:guid}/role", ChangeRoleAsync);
         admin.MapPost("/devices/{deviceId:guid}/revoke", RevokeAsync);
         return app;
     }
@@ -73,8 +75,32 @@ public static class MemberEndpoints
     {
         try
         {
-            await members.DeactivateMemberAsync(memberId, MemberId(user), cancellationToken);
+            await members.DeactivateMemberAsync(memberId, MemberId(user), DeviceId(user), cancellationToken);
             audit.MemberDeactivated(MemberId(user), DeviceId(user), memberId);
+            return TypedResults.NoContent();
+        }
+        catch (MemberAdministrationException refusal)
+        {
+            return Refused(refusal);
+        }
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> ChangeRoleAsync(
+        Guid memberId, ChangeRoleRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
+    {
+        // An unknown role never gets here: reading the body refuses it (400). Missing is checked here.
+        if (request.Role is not { } role)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["role"] = ["The role must be 'admin' or 'member'."] });
+        }
+
+        try
+        {
+            if (await members.SetRoleAsync(memberId, role, MemberId(user), DeviceId(user), cancellationToken))
+            {
+                audit.RoleChanged(MemberId(user), DeviceId(user), memberId, role);
+            }
+
             return TypedResults.NoContent();
         }
         catch (MemberAdministrationException refusal)
@@ -88,7 +114,7 @@ public static class MemberEndpoints
     {
         try
         {
-            await members.RevokeDeviceAsync(deviceId, DeviceId(user), cancellationToken);
+            await members.RevokeDeviceAsync(deviceId, MemberId(user), DeviceId(user), cancellationToken);
             audit.DeviceRevoked(MemberId(user), DeviceId(user), deviceId);
             return TypedResults.NoContent();
         }

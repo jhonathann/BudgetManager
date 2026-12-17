@@ -1,12 +1,15 @@
 @* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
    couldn't be reached at startup, and a moment of loading while it signs in. *@
 @implements IDisposable
+@using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 
 @switch (Session.State)
 {
     case SessionState.SignedIn:
-        @ChildContent
+        @* Keyed by the role: when it changes (#62), the screens are built again, so menus and admin pages follow
+           it and an admin page that had nothing to show loads. *@
+        <KeyedContent @key="Session.Me!.Role">@ChildContent</KeyedContent>
         break;
     case SessionState.SignedOut:
         <PairDevice />

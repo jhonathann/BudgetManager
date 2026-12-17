@@ -51,7 +51,8 @@ curl http://localhost:5117/api/me -H "Authorization: Bearer <accessToken>"
 
 Each sign-in returns a **new** device token; the one you sent stops working (D15). Use the newest one next time.
 
-`add-member "<name>"` and `pair-device "<name>"` issue codes for other members and devices. The development
+`add-member "<name>"` and `pair-device "<name>"` issue codes for other members and devices; `set-role "<name>"
+admin|member` makes a member an admin or not (never leaving no admin). The development
 keys in `appsettings.Development.json` (the pairing code key, in both the API and the admin tool, and the API's
 access token key) are for local use only and never published; production reads `Auth__PairingCodeKey` and
 `Auth__AccessTokenKey` from the environment.

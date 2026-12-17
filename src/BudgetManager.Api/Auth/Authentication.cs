@@ -32,7 +32,7 @@ public static class Authentication
                 NameClaimType = AccessTokens.MemberIdClaim,
                 RoleClaimType = AccessTokens.RoleClaim,
             };
-            options.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveDevicesAsync };
+            options.Events = new JwtBearerEvents { OnTokenValidated = RejectStaleTokensAsync };
         });
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
@@ -41,22 +41,24 @@ public static class Authentication
     }
 
     /// <summary>
-    /// A valid signature isn't enough: the device must still be paired and its member active. This makes
-    /// revoking a device or deactivating a member take effect immediately, not when the token expires.
+    /// A valid signature isn't enough: the device must still be paired, its member active, and the member's role
+    /// still the token's. This makes revoking a device, deactivating a member or changing a role take effect
+    /// immediately, not when the token expires.
     /// </summary>
-    internal static async Task RejectInactiveDevicesAsync(TokenValidatedContext context)
+    internal static async Task RejectStaleTokensAsync(TokenValidatedContext context)
     {
         // Principal is always set once a token has been validated (this event runs only then).
-        if (!Guid.TryParse(context.Principal!.FindFirst(AccessTokens.DeviceIdClaim)?.Value, out var deviceId))
+        if (!Guid.TryParse(context.Principal!.FindFirst(AccessTokens.DeviceIdClaim)?.Value, out var deviceId)
+            || AccessTokens.Role(context.Principal) is not { } role)
         {
-            context.Fail("The access token has no device.");
+            context.Fail("The access token has no device or role.");
             return;
         }
 
         var sessions = context.HttpContext.RequestServices.GetRequiredService<DeviceSessions>();
-        if (!await sessions.IsActiveAsync(deviceId, context.HttpContext.RequestAborted))
+        if (await sessions.ActiveRoleAsync(deviceId, context.HttpContext.RequestAborted) != role)
         {
-            context.Fail("The device or its member is no longer active.");
+            context.Fail("The device or its member is no longer active, or the member's role changed.");
         }
     }
 }

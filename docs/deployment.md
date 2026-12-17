@@ -311,7 +311,8 @@ cd /opt/budget
 sudo docker compose run --rm admin bootstrap-admin "<your name>"
 ```
 
-`add-member "<name>"` and `pair-device "<name>"` work the same way.
+`add-member "<name>"` and `pair-device "<name>"` work the same way. `set-role "<name>" admin|member` makes a
+member an admin (or not); it never demotes the last admin. Admins can also do this from Familia.
 
 ## 9. Backups
 

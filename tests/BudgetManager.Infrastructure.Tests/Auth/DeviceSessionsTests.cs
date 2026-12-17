@@ -360,7 +360,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
     {
         var device = await PairDeviceAsync();
 
-        Assert.True(await IsActiveAsync(device.DeviceId));
+        Assert.Equal(MemberRole.Member, await ActiveRoleAsync(device.DeviceId));
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         var device = await PairDeviceAsync();
         await RevokeByAdminAsync(device.DeviceId);
 
-        Assert.False(await IsActiveAsync(device.DeviceId));
+        Assert.Null(await ActiveRoleAsync(device.DeviceId));
     }
 
     [Fact]
@@ -381,17 +381,21 @@ public class DeviceSessionsTests(PostgresFixture postgres)
             await db.Members.Where(m => m.Id == device.MemberId).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Start), Ct);
         }
 
-        Assert.False(await IsActiveAsync(device.DeviceId));
+        Assert.Null(await ActiveRoleAsync(device.DeviceId));
     }
 
     [Fact]
     public async Task An_unknown_device_is_not_active() =>
-        Assert.False(await IsActiveAsync(Guid.CreateVersion7()));
+        Assert.Null(await ActiveRoleAsync(Guid.CreateVersion7()));
 
-    private async Task<bool> IsActiveAsync(Guid deviceId)
+    [Fact]
+    public async Task An_active_device_reports_its_members_current_role() =>
+        Assert.Equal(MemberRole.Admin, await ActiveRoleAsync((await PairDeviceAsync(MemberRole.Admin)).DeviceId));
+
+    private async Task<MemberRole?> ActiveRoleAsync(Guid deviceId)
     {
         await using var db = postgres.CreateContext();
-        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).IsActiveAsync(deviceId, Ct);
+        return await new DeviceSessions(db, _time, NullLogger<DeviceSessions>.Instance).ActiveRoleAsync(deviceId, Ct);
     }
 
     private async Task<DeviceSession?> RotateAsync(string? token)
@@ -437,7 +441,7 @@ public class DeviceSessionsTests(PostgresFixture postgres)
         {
             var revoked = await db.Devices.SingleAsync(d => d.Id == device.DeviceId, Ct);
             Assert.Equal((Start.AddMinutes(5), RevocationReason.SignedOut), (revoked.RevokedAt!.Value, revoked.RevokedReason!.Value));
-            Assert.False(await new DeviceSessions(db, _time, logger).IsActiveAsync(device.DeviceId, Ct));
+            Assert.Null(await new DeviceSessions(db, _time, logger).ActiveRoleAsync(device.DeviceId, Ct));
             Assert.Null(await new DeviceSessions(db, _time, logger).RotateAsync(device.Token, Ct));
         }
 
