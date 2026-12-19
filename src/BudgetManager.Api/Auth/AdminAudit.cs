@@ -18,6 +18,15 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     public void RoleChanged(Guid admin, Guid device, Guid member, MemberRole role) => LogRoleChanged(logger, admin, device, member, role);
 
+    /// <summary>A category, concept or rubro was archived, with everything under it.</summary>
+    public void Archived(Guid admin, Guid device, string kind, Guid item) => LogArchived(logger, admin, device, kind, item);
+
+    /// <summary>A category, concept or rubro was restored, with what was archived with it.</summary>
+    public void Restored(Guid admin, Guid device, string kind, Guid item) => LogRestored(logger, admin, device, kind, item);
+
+    /// <summary>A category's opening balance changed. The amount isn't logged (the family's numbers stay in the database).</summary>
+    public void OpeningBalanceSet(Guid admin, Guid device, Guid category) => LogOpeningBalanceSet(logger, admin, device, category);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) added member {MemberId} and issued a pairing code.")]
     private static partial void LogMemberAdded(ILogger logger, Guid adminId, Guid deviceId, Guid memberId);
 
@@ -32,4 +41,13 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin {AdminId} (device {DeviceId}) made member {MemberId} {Role}.")]
     private static partial void LogRoleChanged(ILogger logger, Guid adminId, Guid deviceId, Guid memberId, MemberRole role);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) archived {Kind} {ItemId} and what was under it.")]
+    private static partial void LogArchived(ILogger logger, Guid adminId, Guid deviceId, string kind, Guid itemId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) restored {Kind} {ItemId} and what was archived with it.")]
+    private static partial void LogRestored(ILogger logger, Guid adminId, Guid deviceId, string kind, Guid itemId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) changed the opening balance of category {CategoryId}.")]
+    private static partial void LogOpeningBalanceSet(ILogger logger, Guid adminId, Guid deviceId, Guid categoryId);
 }

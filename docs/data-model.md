@@ -18,7 +18,8 @@ design doesn't block them).
    (`occurred_on`); `timestamptz` in UTC for audit fields (`created_at`). Timestamps with another offset
    are converted to UTC when saved. `created_at` defaults to `now()` when the app doesn't set it.
 5. **Archive, don't delete** the category tree, so past movements keep their rubro (`archived_at`).
-   Names only have to be unique among active items.
+   Names only have to be unique among active items, ignoring upper and lower case (the name columns use the
+   `case_insensitive` collation: "Comida" = "comida", while accents still count).
 6. **snake_case** table and column names in Postgres (C# stays PascalCase; EF Core maps between them).
 7. **Enums are text** holding snake_case values (`credit_card`), each with a check constraint listing the
    allowed values, so the database rejects anything else, even from raw SQL.
@@ -216,6 +217,13 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 - Moving a rubro to another concept or category just changes its parent. Reports for past months follow
   the current tree, like moving a row in the spreadsheet would.
 - Archiving a node hides it from pickers and new entries. Its history stays.
+- **How the tree changes (#20):** only active items are edited; archived ones can only be restored.
+  - Archiving an item archives everything active under it, at the same moment. Restoring it brings back what
+    was archived with it (same `archived_at`). Anything archived on its own earlier stays archived.
+  - An item is restored only under an active parent, and only if its name is free among its active siblings.
+  - New, moved and restored items go last among their siblings (`sort_order`). A new order lists every active
+    sibling exactly once.
+  - Only admins change the tree; everyone signed in reads it.
 
 ### Budget
 
@@ -319,8 +327,9 @@ it ever isn't, a cache can be added without changing the tables.
 6. **A month's shares should add up to 100%.** The app warns; the database doesn't block it.
 7. **Income counts in the month it's received.** The rare payment split across two months (e.g. a bonus
    split 80/20) is entered as two entries, the second dated the 1st of the next month.
-8. **Rule for archiving a category that still has a remaining balance:** decided when implementing
-   archiving (likely: move the balance to another category first).
+8. **Archiving a category that still has a remaining balance is allowed (#20).** Nothing is lost: the category
+   keeps its balance, and the monthly view keeps showing it, under "Archivadas", while that balance isn't zero.
+   Moving the balance to another category comes with budget transfers (after the MVP).
 
 ## Flexibility and limits
 

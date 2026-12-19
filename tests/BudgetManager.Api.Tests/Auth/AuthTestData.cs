@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using BudgetManager.Api.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Auth;
+using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.IdentityModel.Tokens;
 
@@ -20,11 +21,14 @@ internal static class AuthTestData
         return (member.Id, issued.Code);
     }
 
-    /// <summary>A member with a paired device and an HTTP client signed in as that device.</summary>
+    /// <summary>
+    /// A member with a paired device and an HTTP client signed in as that device, in the shared test database or in
+    /// the one at <paramref name="connectionString"/> (the API's, when a test gives it its own).
+    /// </summary>
     internal static async Task<SignedIn> SignedInAsync(
-        PostgresFixture postgres, WebApplicationFactory<Program> factory, MemberRole role, CancellationToken cancellationToken)
+        PostgresFixture postgres, WebApplicationFactory<Program> factory, MemberRole role, CancellationToken cancellationToken, string? connectionString = null)
     {
-        await using var db = postgres.CreateContext();
+        await using var db = connectionString is null ? postgres.CreateContext() : new BudgetDbContext(BudgetDatabase.CreateOptions(connectionString));
         var member = new Member { DisplayName = $"Endpoint {role} {Guid.NewGuid():N}", Role = role };
         db.Members.Add(member);
         await db.SaveChangesAsync(cancellationToken);

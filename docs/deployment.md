@@ -513,13 +513,35 @@ All from `/opt/budget`:
 | Backup history | `journalctl -t backup-budget` and `systemctl list-timers 'budget-*'` |
 | Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
-| New `deploy/` files | Step 6a with the new SHA, then Actions → **Deploy** → **Run workflow** (or `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)`), and `sudo docker compose exec -w /etc/caddy caddy caddy reload` |
+| New `deploy/` files | Step 6a with the new SHA, then Actions → **Deploy** → **Run workflow** (or `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)`), and `sudo docker compose exec -w /etc/caddy caddy caddy reload`. If the `db` image changed, then see *After a PostgreSQL image update* below |
 
 `.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
 last deploy failed after replacing the running version, the one that was running. A rollback is an
 ordinary deploy. If the newer version changed the database, it stops at the migrations (exit code 4, see
 Troubleshooting) and the newer version keeps running: fix forward, or restore the backup the deploy took
 before migrating (see Restore).
+
+### After a PostgreSQL image update
+
+The category tree's unique names use an ICU collation (`case_insensitive`, #20). A new image can bring a new ICU
+version, which may compare some names differently; until the indexes are rebuilt they can miss a duplicate. After
+a `db` image update, check it, as `budget_owner` (it owns the tables and the collation, so nothing runs as the
+superuser inside `budget`):
+
+```sh
+sudo docker compose exec db psql -U budget_owner -d budget -c \
+  "SELECT collname FROM pg_collation WHERE collname = 'case_insensitive' AND collversion <> pg_collation_actual_version(oid)"
+```
+
+If it returns `case_insensitive`, rebuild the three indexes and record the new version (all or nothing):
+
+```sh
+sudo docker compose exec db psql -U budget_owner -d budget -c \
+  "REINDEX TABLE public.categories; REINDEX TABLE public.concepts; REINDEX TABLE public.rubros; ALTER COLLATION public.case_insensitive REFRESH VERSION"
+```
+
+If `REINDEX` says a key "is duplicated", the new rules see two active names as the same: rename one of them in
+the app, then run the command again. Until then nothing changed.
 
 ### Changing a secret
 

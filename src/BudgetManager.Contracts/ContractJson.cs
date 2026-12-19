@@ -12,6 +12,12 @@ public static class ContractJson
 {
     public static JsonSerializerOptions Options { get; } = CreateOptions();
 
+    /// <summary>
+    /// A contract property's name as it is spelled on the wire, e.g. <c>FieldName(nameof(CategoryRequest.OpeningBalance))</c>
+    /// → <c>openingBalance</c>: what refusals put under a field must match what forms send (D25).
+    /// </summary>
+    public static string FieldName(string property) => JsonNamingPolicy.CamelCase.ConvertName(property);
+
     public static JsonSerializerOptions Configure(JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
