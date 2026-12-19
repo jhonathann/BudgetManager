@@ -164,7 +164,7 @@ public class FamilyPageTests : UiTestContext
         page.Find("form input").Change("Luis");
         page.Find("form").Submit();
 
-        page.WaitForAssertion(() => Assert.Equal("El nombre debe tener entre 1 y 100 caracteres.", page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal("El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", page.Find(".mud-alert-message").TextContent.Trim()));
         Assert.Single(Api.To("api/members")); // a value to correct: nothing changed, no reload
     }
 

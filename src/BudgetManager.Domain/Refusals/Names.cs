@@ -2,7 +2,8 @@ namespace BudgetManager.Domain.Refusals;
 
 /// <summary>
 /// The one rule for names people type (members, devices, the category tree): surrounding spaces are dropped, and
-/// what is left has 1 to <see cref="MaxLength"/> characters. The screens use the same limit.
+/// what is left has 1 to <see cref="MaxLength"/> characters, none of them hidden (<see cref="HiddenCharacters"/>). The
+/// screens use the same limit.
 /// </summary>
 public static class Names
 {
@@ -15,9 +16,9 @@ public static class Names
     public static string Valid(string? name, string field, string what)
     {
         var trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxLength)
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxLength || HiddenCharacters.In(trimmed, allowLineBreaks: false))
         {
-            throw new InvalidValueException(field, $"A {what} needs 1 to {MaxLength} characters.");
+            throw new InvalidValueException(field, $"A {what} needs 1 to {MaxLength} characters, none of them hidden (control or zero-width characters).");
         }
 
         return trimmed;

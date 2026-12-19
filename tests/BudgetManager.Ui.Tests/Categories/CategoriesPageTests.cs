@@ -314,7 +314,7 @@ public class CategoriesPageTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "name", ".item-name", "Ya hay uno activo con ese nombre en el mismo lugar.", true)]
-    [InlineData(HttpStatusCode.BadRequest, "name", ".item-name", "El nombre debe tener entre 1 y 100 caracteres.", false)]
+    [InlineData(HttpStatusCode.BadRequest, "name", ".item-name", "El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", false)]
     [InlineData(HttpStatusCode.BadRequest, "openingBalance", ".item-balance", "Hasta 2 decimales y 12 cifras.", false)]
     [InlineData(HttpStatusCode.InternalServerError, null, ".general-error", "No se pudo guardar. Inténtalo de nuevo.", false)]
     public void A_refusal_about_what_was_typed_keeps_the_dialog_open_with_the_text(

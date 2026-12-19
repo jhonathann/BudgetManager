@@ -4,7 +4,6 @@ using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace BudgetManager.Infrastructure.Budgeting;
 
@@ -36,46 +35,35 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     }
 
     /// <summary>
-    /// Records an entry under the id the app made for it. Sending the same entry again (a retry after no answer)
-    /// saves nothing new and answers with the entry saved before (<c>Created</c> false); the id with different values
-    /// is refused at the id (the app can tell the entry is already saved). Accepted edges (#22): a retry after the
-    /// entry was deleted saves it again, and one after its earner was deactivated is refused at the earner.
+    /// Records an entry under the id the app made for it (<see cref="AppMadeIds"/>). Sending the same entry again (a
+    /// retry after no answer) saves nothing new and answers with the entry saved before (<c>Created</c> false), even if
+    /// its earner was deactivated since; the id with different values is refused at the id (the app can tell the entry
+    /// is already saved). Accepted edge (#22): a retry after the entry was deleted saves it again.
     /// </summary>
     public async Task<(IncomeEntryResponse Entry, bool Created)> AddAsync(Guid id, IncomeEntryValues values, Guid createdBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (id.Version != 7)
-        {
-            throw new InvalidValueException(IdField, "A new entry's id is a UUID v7 made by the app.");
-        }
-
-        var now = time.GetUtcNow();
-        var entry = new IncomeEntry { Id = id, CreatedBy = createdBy, CreatedAt = now.AddTicks(-(now.Ticks % 10)) }; // as PostgreSQL keeps it (µs), so a retry answers the same values
+        AppMadeIds.RequireVersion7(id, IdField, "entry");
+        var entry = new IncomeEntry { Id = id, CreatedBy = createdBy, CreatedAt = AppMadeIds.Now(time) };
         Apply(Checked(values), entry);
-        if (entry.MemberId is { } earner && !await db.Members.AnyAsync(m => m.Id == earner && m.DeactivatedAt == null, cancellationToken))
+        var (saved, created) = await AppMadeIds.InsertOnceAsync(
+            db, entry,
+            () => db.IncomeEntries.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, cancellationToken),
+            async () =>
+            {
+                if (entry.MemberId is { } earner && !await db.Members.AnyAsync(m => m.Id == earner && m.DeactivatedAt == null, cancellationToken))
+                {
+                    throw NotAnActiveEarner();
+                }
+            },
+            cancellationToken);
+        return saved switch
         {
-            throw NotAnActiveEarner();
-        }
-
-        db.IncomeEntries.Add(entry);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return (Response(entry), true);
-        }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "pk_income_entries" })
-        {
-            db.Entry(entry).State = EntityState.Detached;
-            var saved = await db.IncomeEntries.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, cancellationToken)
-                ?? throw new ConflictException("The entry was deleted while this one was being saved; try again.");
-            return SameValues(saved, entry)
-                ? (Response(saved), false)
-                : throw new ConflictException("An entry with this id is already saved, with other values.", IdField);
-        }
-        finally
-        {
-            db.Entry(entry).State = EntityState.Detached; // nothing tracked outlives the call
-        }
+            null => throw new ConflictException("The entry was deleted while this one was being saved; try again."),
+            _ when created => (Response(saved), true),
+            _ when Values(saved) == Values(entry) => (Response(saved), false),
+            _ => throw new ConflictException("An entry with this id is already saved, with other values.", IdField),
+        };
     }
 
     /// <summary>
@@ -85,17 +73,16 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     public async Task UpdateAsync(Guid id, IncomeEntryValues values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var entry = new IncomeEntry();
-        Apply(Checked(values), entry);
-        var earner = entry.MemberId;
+        var v = Checked(values);
+        var earner = v.MemberId;
         var updated = await db.IncomeEntries
             .Where(i => i.Id == id && (earner == null || i.MemberId == earner || db.Members.Any(m => m.Id == earner && m.DeactivatedAt == null)))
             .ExecuteUpdateAsync(
                 set => set.SetProperty(i => i.MemberId, earner)
-                    .SetProperty(i => i.Kind, entry.Kind)
-                    .SetProperty(i => i.ReceivedOn, entry.ReceivedOn)
-                    .SetProperty(i => i.Amount, entry.Amount)
-                    .SetProperty(i => i.Description, entry.Description),
+                    .SetProperty(i => i.Kind, v.Kind)
+                    .SetProperty(i => i.ReceivedOn, v.ReceivedOn)
+                    .SetProperty(i => i.Amount, v.Amount)
+                    .SetProperty(i => i.Description, v.Description),
                 cancellationToken);
         if (updated == 0)
         {
@@ -129,8 +116,6 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     private static void Apply(IncomeEntryValues values, IncomeEntry entry) =>
         (entry.MemberId, entry.Kind, entry.ReceivedOn, entry.Amount, entry.Description) =
             (values.MemberId, values.Kind, values.ReceivedOn, values.Amount, values.Description);
-
-    private static bool SameValues(IncomeEntry a, IncomeEntry b) => Values(a) == Values(b);
 
     private static IncomeEntryValues Values(IncomeEntry e) => new(e.MemberId, e.Kind, e.ReceivedOn, e.Amount, e.Description);
 

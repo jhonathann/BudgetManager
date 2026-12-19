@@ -1,8 +1,10 @@
 namespace BudgetManager.Domain.Refusals;
 
 /// <summary>
-/// The rule for optional notes people type (an income's description, later a movement's note): surrounding spaces
-/// are dropped, nothing left means no note, and a note has at most <see cref="MaxLength"/> characters.
+/// The rule for optional notes people type (an income's description, a movement's merchant and note): surrounding
+/// spaces are dropped, nothing left means no note, and a note has at most <see cref="MaxLength"/> characters. Line
+/// breaks and tabs are fine; other hidden characters aren't (<see cref="HiddenCharacters"/>: some would make a save
+/// fail for good).
 /// </summary>
 public static class Notes
 {
@@ -17,9 +19,9 @@ public static class Notes
             return null;
         }
 
-        if (trimmed.Length > MaxLength)
+        if (trimmed.Length > MaxLength || HiddenCharacters.In(trimmed, allowLineBreaks: true))
         {
-            throw new InvalidValueException(field, $"A note has at most {MaxLength} characters.");
+            throw new InvalidValueException(field, $"A note has at most {MaxLength} characters, and no hidden characters (control or zero-width) other than line breaks and tabs.");
         }
 
         return trimmed;

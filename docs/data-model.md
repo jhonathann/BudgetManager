@@ -255,10 +255,10 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 Index: (`received_on`), for monthly income totals.
 
 Everyone signed in records, edits and deletes any entry (#22); `created_by` keeps who recorded it. The app makes a
-new entry's id (principle 2), so a retry saves nothing new (unless the entry was deleted meanwhile: then it is saved
-again). A mistaken entry is deleted for good, since nothing
-points at it. A new earner must be an active member; an entry may keep naming a member deactivated since.
-`received_on` is from 2000 to a year from today; `description` is an optional note of at most 200 characters.
+new entry's id (principle 2), so a retry saves nothing new, even if its earner was deactivated since (unless the
+entry was deleted meanwhile: then it is saved again). A mistaken entry is deleted for good, since nothing points at it. A new earner must be an active member; an entry may keep naming a member deactivated since.
+`received_on` is from 2000 to a year from today; `description` is an optional note of at most 200 characters, with
+no control characters other than line breaks and tabs.
 
 ### Movements
 
@@ -280,6 +280,14 @@ points at it. A new earner must be an active member; an entry may keep naming a 
 
 Indexes: (`occurred_on`), (`rubro_id`, `occurred_on`). Monthly reports are range queries on
 `occurred_on` joined up the tree to the category.
+
+Everyone signed in logs, edits and deletes any movement (#24); `created_by` keeps who logged it. The app makes a new
+movement's id (principle 2), so a retry, or the outbox replaying it, saves nothing new, even if its rubro was archived
+since (unless the movement was deleted meanwhile: then it is saved again). A new movement, or an edit moving one,
+needs an active rubro; a movement may keep a rubro archived since. `occurred_on` is from 2000 to a
+year from today; `merchant` and `note` are optional, at most 200 characters each (no
+control characters other than line breaks and tabs). A mistaken movement is deleted for
+good, since nothing points at it yet.
 
 A savings contribution is a normal movement in a rubro under the savings category (D14). In phase 4,
 it also gets an `investment_cash_flows` row pointing back to it, so one entry feeds both the budget

@@ -23,7 +23,7 @@ public class NamesTests
     {
         var refusal = Assert.Throws<InvalidValueException>(() => Names.Valid(typed, "displayName", "member name"));
 
-        Assert.Equal(("displayName", "A member name needs 1 to 100 characters."), (refusal.Field, refusal.Message));
+        Assert.Equal(("displayName", "A member name needs 1 to 100 characters, none of them hidden (control or zero-width characters)."), (refusal.Field, refusal.Message));
     }
 
     [Fact]
@@ -37,4 +37,18 @@ public class NamesTests
 
         Assert.Equal(["No such member.", "Taken.", "Bad."], refusals.Select(r => r.Message));
     }
+
+    [Theory]
+    [InlineData("Ana\u0000")]
+    [InlineData("Ana\nLuis")]
+    [InlineData("Co\u0007mida")]
+    [InlineData("Mercado\u200B")]   // looks the same as "Mercado"
+    [InlineData("Mer\u2060cado")]
+    [InlineData("\uFEFFMercado")]
+    [InlineData("Merca\u00ADdo")]
+    public void A_name_with_a_control_character_is_refused(string typed) =>
+        Assert.Equal("name", Assert.Throws<InvalidValueException>(() => Names.Valid(typed, "name", "category name")).Field);
+
+    [Fact]
+    public void An_emoji_sequence_is_a_fine_name() => Assert.Equal("Perro 🐕‍🦺", Names.Valid("Perro 🐕‍🦺", "name", "rubro name"));
 }
