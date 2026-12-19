@@ -188,6 +188,81 @@ public class BudgetPageTests : UiTestContext
         Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
     }
 
+    [Theory]
+    [InlineData("2.5", "0.025")]   // a phone keyboard with only "."
+    [InlineData("2,5", "0.025")]
+    [InlineData(" 7 ", "0.07")]
+    public void A_percentage_takes_a_comma_or_a_dot_as_its_decimal_mark(string typed, string share)
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 3, typed);
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.Equal(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture), Api.Body<AllocationMonthRequest>(Api.To("api/allocations/2026-12", "PUT").Single()).Shares![3].Share);
+    }
+
+    [Fact]
+    public void What_was_typed_is_kept_as_it_is_even_after_leaving_the_field()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, "12,345");
+        page.FindAll(".mud-dialog .budget-percent input")[0].Blur();
+
+        page.WaitForAssertion(() => Assert.Contains(BudgetDialog.PercentRule, page.FindAll(".mud-dialog .budget-percent")[0].TextContent, StringComparison.Ordinal));
+        Assert.Equal("12,345", page.FindAll(".mud-dialog .budget-percent input")[0].GetAttribute("value")); // not rounded
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void The_dialog_says_later_months_without_their_own_budget_follow_it()
+    {
+        var page = Open();
+
+        page.Find(".edit-budget").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Los meses siguientes sin presupuesto propio seguirán este.", page.Find(".mud-dialog .budget-later").TextContent));
+    }
+
+    [Fact]
+    public void After_saving_the_month_edited_is_shown_even_if_the_arrows_had_moved_on()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        var november = Api.Hold("api/allocations/2026-11");
+        page.Find("button[aria-label='Mes anterior']").Click(); // November is loading; December still shown
+        page.Find(".edit-budget").Click();
+        november.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent)); // landed behind the dialog
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Assert.Equal("Presupuesto de este mes.", page.Find(".source").TextContent);
+    }
+
+    [Fact]
+    public void A_reload_behind_an_open_dialog_keeps_what_was_typed()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        Percent(page, 0, "30");
+
+        page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned()); // back from another app
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
+
+        Assert.Equal("30", page.FindAll(".mud-dialog .budget-percent input")[0].GetAttribute("value"));
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.Equal(0.3m, Api.Body<AllocationMonthRequest>(Api.To("api/allocations/2026-12", "PUT").Single()).Shares![0].Share);
+    }
+
     [Fact]
     public void A_huge_number_shows_its_own_error_and_counts_as_0_in_the_total()
     {

@@ -116,6 +116,8 @@
             { d => d.Send, shares => Api.PutAsync($"api/allocations/{Months.Format(shown.Month)}", new AllocationMonthRequest(shares)) },
             { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },
         };
-        await changes.AfterDialogAsync(await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result);
+        var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
+        month.GoTo(shown.Month); // the month edited, even if the arrows had moved on while it loaded
+        await changes.AfterDialogAsync(result);
     }
 }
