@@ -97,5 +97,7 @@ restore rather than a disaster. Hetzner is the fallback.
 4. Real authentication, every endpoint authorized, only the 3 family accounts allowed.
 5. Secrets only on the server (env file), never in client builds.
 6. Automatic OS security updates; images rebuilt periodically.
-7. Encrypted nightly backups stored off the VM (restic to Backblaze B2, D27), with a tested restore.
-8. ~~Retire the prototype's Cosmos DB account~~. Done: the account was deleted (#17), so the key in old builds is dead.
+7. Request bodies are limited to 64 KB (`RequestLimits`, #20): the API takes small JSON contracts, and pairing
+   is anonymous. An endpoint that takes uploads one day raises its own limit.
+8. Encrypted nightly backups stored off the VM (restic to Backblaze B2, D27), with a tested restore.
+9. ~~Retire the prototype's Cosmos DB account~~. Done: the account was deleted (#17), so the key in old builds is dead.

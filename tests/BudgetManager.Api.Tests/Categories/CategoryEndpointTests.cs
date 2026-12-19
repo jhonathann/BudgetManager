@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using BudgetManager.Api.Auth;
 using BudgetManager.Api.Tests.Auth;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Categories;
 using BudgetManager.Domain.Members;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BudgetManager.Api.Tests.Categories;
 
@@ -13,7 +16,9 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private ApiFactory _factory = null!;
+    private readonly CapturingLogger<AdminAudit> _audit = new();
+    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> _factory = null!;
+    private ApiFactory _api = null!;
     private AuthTestData.SignedIn _admin = null!;
     private AuthTestData.SignedIn _member = null!;
 
@@ -21,7 +26,8 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
     {
         // Each test gets its own database: the tree is one list for everyone.
         var database = await postgres.CreateDatabaseAsync();
-        _factory = new ApiFactory(database);
+        _api = new ApiFactory(database);
+        _factory = _api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(_audit)));
         _admin = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Admin, Ct, database);
         _member = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Member, Ct, database);
     }
@@ -31,6 +37,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         _admin.Dispose();
         _member.Dispose();
         await _factory.DisposeAsync();
+        await _api.DisposeAsync();
     }
 
     [Fact]
@@ -59,8 +66,8 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         (HttpMethod Method, string Path, object? Body)[] changes =
         [
             (HttpMethod.Put, $"/api/categories/{food.Id}", new CategoryRequest("Alimentación", 10_000m)),
-            (HttpMethod.Put, $"/api/concepts/{market.Id}", new ConceptRequest("Supermercado", home.Id)),
-            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new RubroRequest("Frutas y verduras", market.Id)),
+            (HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Supermercado", home.Id)),
+            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas y verduras", market.Id)),
             (HttpMethod.Put, "/api/categories/order", new TreeOrderRequest([home.Id, food.Id])),
             (HttpMethod.Put, $"/api/categories/{home.Id}/concepts/order", new TreeOrderRequest([market.Id])),
             (HttpMethod.Put, $"/api/concepts/{market.Id}/rubros/order", new TreeOrderRequest([fruit.Id])),
@@ -77,7 +84,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         }
 
         var active = (await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories"), ContractJson.Options, Ct))!;
-        var all = (await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories?archived=true"), ContractJson.Options, Ct))!;
+        var all = (await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories?includeArchived=true"), ContractJson.Options, Ct))!;
         Assert.Equal(["Hogar"], active.Select(c => c.Name));
         Assert.Equal(["Supermercado"], active[0].Concepts.Select(c => c.Name));
         Assert.Equal(["Frutas y verduras"], active[0].Concepts[0].Rubros.Select(r => r.Name));
@@ -86,7 +93,20 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.NotNull(all[1].ArchivedAt);
 
         using var restored = await SendAsync(_admin.Client, HttpMethod.Post, $"/api/categories/{food.Id}/restore", null);
-        Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+        using var restoredAgain = await SendAsync(_admin.Client, HttpMethod.Post, $"/api/categories/{food.Id}/restore", null);
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (restored.StatusCode, restoredAgain.StatusCode));
+
+        // Archives, restores and the balance change are audited (once each: the repeat changed nothing); renames,
+        // moves and reorders aren't.
+        Assert.Equal(
+            [
+                $"changed the opening balance of category {food.Id}.",
+                $"archived rubro {fruit.Id} and what was under it.", $"restored rubro {fruit.Id} and what was archived with it.",
+                $"archived concept {market.Id} and what was under it.", $"restored concept {market.Id} and what was archived with it.",
+                $"archived category {food.Id} and what was under it.", $"restored category {food.Id} and what was archived with it.",
+            ],
+            _audit.Entries.Select(e => e.Message[(e.Message.IndexOf(") ", StringComparison.Ordinal) + 2)..]));
+        Assert.All(_audit.Entries, e => Assert.StartsWith($"Admin {_admin.MemberId} (device {_admin.DeviceId})", e.Message, StringComparison.Ordinal));
     }
 
     public static TheoryData<string, string> Changes => new()
@@ -134,6 +154,21 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(field, (await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task Moving_to_a_parent_that_isnt_there_is_a_conflict_at_the_parent_field()
+    {
+        var food = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Comida", 0m));
+        var market = await CreatedAsync<ConceptResponse>($"/api/categories/{food.Id}/concepts", new AddTreeItemRequest("Mercado"));
+        var fruit = await CreatedAsync<RubroResponse>($"/api/concepts/{market.Id}/rubros", new AddTreeItemRequest("Frutas"));
+
+        using var concept = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Mercado", Guid.CreateVersion7()));
+        using var rubro = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas", Guid.CreateVersion7()));
+
+        Assert.Equal(HttpStatusCode.Conflict, concept.StatusCode);
+        Assert.Equal(["categoryId"], (await concept.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+        Assert.Equal(["conceptId"], (await rubro.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
     }
 
     [Fact]

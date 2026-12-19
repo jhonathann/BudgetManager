@@ -20,11 +20,13 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     /// <summary>
     /// A new, empty, migrated database in the same container, for tests that need a clean slate
-    /// (e.g. "no admin exists yet") without disturbing tests running in parallel.
+    /// (e.g. "no admin exists yet") without disturbing tests running in parallel. Its connections aren't pooled:
+    /// each database would otherwise keep its own pool of idle connections after its test, and hundreds of them
+    /// run out PostgreSQL's connection limit.
     /// </summary>
     public async Task<string> CreateDatabaseAsync()
     {
-        var connection = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = $"test_{Guid.NewGuid():N}" };
+        var connection = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = $"test_{Guid.NewGuid():N}", Pooling = false };
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
         await db.Database.MigrateAsync();
         return connection.ConnectionString;

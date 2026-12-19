@@ -66,7 +66,7 @@ else
 @code {
 
     /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
-    private static readonly string NameField = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(nameof(AddMemberRequest.DisplayName));
+    private static readonly string NameField = BudgetManager.Contracts.ContractJson.FieldName(nameof(AddMemberRequest.DisplayName));
 
     private List<MemberResponse>? members;
     private Dictionary<Guid, string> deviceNames = [];

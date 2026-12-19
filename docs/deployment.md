@@ -521,6 +521,24 @@ ordinary deploy. If the newer version changed the database, it stops at the migr
 Troubleshooting) and the newer version keeps running: fix forward, or restore the backup the deploy took
 before migrating (see Restore).
 
+### After a PostgreSQL image update
+
+The category tree's unique names use an ICU collation (`case_insensitive`, #20). A new image can bring a new ICU
+version, which may compare some names differently; until the indexes are rebuilt they can miss a duplicate. After
+a `db` image update, check it:
+
+```sh
+sudo docker compose exec db psql -U postgres -d budget -c \
+  "SELECT collname FROM pg_collation WHERE collversion <> pg_collation_actual_version(oid)"
+```
+
+If it lists `case_insensitive`, rebuild the three indexes and record the new version:
+
+```sh
+sudo docker compose exec db psql -U postgres -d budget -c \
+  "REINDEX TABLE categories; REINDEX TABLE concepts; REINDEX TABLE rubros; ALTER COLLATION case_insensitive REFRESH VERSION"
+```
+
 ### Changing a secret
 
 - **`Auth__AccessTokenKey`** (in `api.env`): everyone is signed out for up to 15 minutes, then signs in

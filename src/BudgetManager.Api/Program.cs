@@ -6,6 +6,7 @@ using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseBodyLimit();
 
 // Fails fast if the connection string or the pairing code key is missing (see ServiceRegistration).
 builder.Services.AddBudgetInfrastructure(builder.Configuration);
@@ -27,6 +28,7 @@ app.UseStatusCodePages();
 app.UseNoStoreForApi();
 app.UseSecurityHeaders();
 app.UseErrorResponses(app.Environment); // after the headers above, so error responses keep them
+app.UseBodyLimit();
 
 // HTTPS is terminated by the reverse proxy (Caddy) in front of the API, so no redirection here.
 // The client's real address, from Caddy's header, before anything keys on it (rate limits).

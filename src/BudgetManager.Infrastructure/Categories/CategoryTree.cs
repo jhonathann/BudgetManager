@@ -1,3 +1,5 @@
+using System.Data;
+using BudgetManager.Contracts;
 using BudgetManager.Contracts.Categories;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Refusals;
@@ -17,19 +19,28 @@ namespace BudgetManager.Infrastructure.Categories;
 /// restoring it brings back what was archived with it (anything archived on its own earlier stays archived), and
 /// needs an active parent and a free name. A category keeps its balance when archived (the monthly view shows it
 /// while it isn't zero).</item>
-/// <item>New, moved and restored items go last among their siblings; an order lists every active sibling once.</item>
+/// <item>New, moved and restored items go last among their siblings; an order lists every active sibling once.
+/// Two of them placed under one parent at the same moment can share a position; the list then orders them by
+/// name, and the next reorder numbers them apart.</item>
 /// <item>A change that needs an active parent holds the parent (a shared lock) until it is saved, so archiving the
-/// parent at the same moment waits for it and archives the new item too, or goes first and the change is refused.</item>
+/// parent at the same moment waits for it and archives the item too, or goes first and the change is refused.
+/// Member rows are always locked before their children's, so these never deadlock.</item>
 /// </list>
 /// </summary>
 public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 {
-    private const string NameField = "name";
-    private const string OpeningBalanceField = "openingBalance";
+    private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
+    private static readonly string OpeningBalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
+    private static readonly string CategoryIdField = ContractJson.FieldName(nameof(EditConceptRequest.CategoryId));
+    private static readonly string ConceptIdField = ContractJson.FieldName(nameof(EditRubroRequest.ConceptId));
 
-    /// <summary>The whole tree in the family's order: active items only, or archived ones too.</summary>
+    /// <summary>The unique indexes that keep names apart (data-model.md); no other unique index is a name taken.</summary>
+    private static readonly string[] NameIndexes = ["ix_categories_name", "ix_concepts_category_id_name", "ix_rubros_concept_id_name"];
+
+    /// <summary>The whole tree in the family's order, read as one snapshot: active items only, or archived ones too.</summary>
     public async Task<IReadOnlyList<CategoryResponse>> ListAsync(bool includeArchived, CancellationToken cancellationToken)
     {
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var categories = await db.Categories.AsNoTracking().Where(c => includeArchived || c.ArchivedAt == null)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(cancellationToken);
         var concepts = (await db.Concepts.AsNoTracking().Where(c => includeArchived || c.ArchivedAt == null)
@@ -37,9 +48,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         var rubros = (await db.Rubros.AsNoTracking().Where(r => includeArchived || r.ArchivedAt == null)
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ThenBy(r => r.Id).ToListAsync(cancellationToken)).ToLookup(r => r.ConceptId);
 
-        return [.. categories.Select(c => new CategoryResponse(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt,
-            [.. concepts[c.Id].Select(k => new ConceptResponse(k.Id, k.CategoryId, k.Name, k.ArchivedAt,
-                [.. rubros[k.Id].Select(r => new RubroResponse(r.Id, r.ConceptId, r.Name, r.ArchivedAt))]))]))];
+        return [.. categories.Select(c => Response(c, concepts[c.Id].Select(k => Response(k, rubros[k.Id].Select(Response)))))];
     }
 
     // ---- Categories
@@ -49,60 +58,65 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         var category = new Category
         {
             Name = Names.Valid(name, field: NameField, what: "category name"),
-            OpeningBalance = Amounts.Valid(openingBalance, field: OpeningBalanceField, what: "opening balance"),
-            SortOrder = await NextAsync(db.Categories.Where(c => c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken),
+            OpeningBalance = Amounts.Valid(openingBalance, field: OpeningBalanceField),
+            SortOrder = await NextCategoryOrderAsync(cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
         await AddAsync(category, $"There's already a category named '{category.Name}'.", cancellationToken);
-        return new CategoryResponse(category.Id, category.Name, category.OpeningBalance, null, []);
+        return Response(category, []);
     }
 
-    /// <summary>Renames an active category and sets its opening balance.</summary>
-    public async Task UpdateCategoryAsync(Guid id, string? name, decimal openingBalance, CancellationToken cancellationToken)
+    /// <summary>Renames an active category and sets its opening balance. Returns whether the balance changed.</summary>
+    public async Task<bool> UpdateCategoryAsync(Guid id, string? name, decimal openingBalance, CancellationToken cancellationToken)
     {
         var newName = Names.Valid(name, field: NameField, what: "category name");
-        var balance = Amounts.Valid(openingBalance, field: OpeningBalanceField, what: "opening balance");
+        var balance = Amounts.Valid(openingBalance, field: OpeningBalanceField);
+        var before = await db.Categories.Where(c => c.Id == id).Select(c => (decimal?)c.OpeningBalance).SingleOrDefaultAsync(cancellationToken);
         var updated = await NamedAsync(
             () => db.Categories.Where(c => c.Id == id && c.ArchivedAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.Name, newName).SetProperty(c => c.OpeningBalance, balance), cancellationToken),
             $"There's already a category named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category");
+        return before != balance;
     }
 
     public Task ReorderCategoriesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
         ReorderAsync(
-            $"SELECT id AS \"Value\" FROM categories WHERE archived_at IS NULL ORDER BY id FOR UPDATE",
+            $"SELECT id AS \"Value\" FROM categories WHERE archived_at IS NULL ORDER BY id FOR NO KEY UPDATE",
             ids, (id, order) => db.Categories.Where(c => c.Id == id).ExecuteUpdateAsync(set => set.SetProperty(c => c.SortOrder, order), cancellationToken),
             hold: null, cancellationToken);
 
-    /// <summary>Archives a category and everything active under it. Archiving an archived one changes nothing.</summary>
-    public async Task ArchiveCategoryAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>Archives a category and everything active under it. Returns false if it was archived already.</summary>
+    public async Task<bool> ArchiveCategoryAsync(Guid id, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await db.Categories.Where(c => c.Id == id && c.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, now), cancellationToken) == 0)
         {
             await RefuseUnlessExistsAsync(db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category");
-            return;
+            return false;
         }
 
         await db.Concepts.Where(c => c.CategoryId == id && c.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, now), cancellationToken);
         await db.Rubros.Where(r => r.Concept.CategoryId == id && r.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, now), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
-    /// <summary>Restores a category, last in the list, with what was archived with it. Restoring an active one changes nothing.</summary>
-    public async Task RestoreCategoryAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>
+    /// Restores a category, last in the list, with what was archived with it. Returns false if it was active already.
+    /// </summary>
+    public async Task<bool> RestoreCategoryAsync(Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var category = await db.Categories.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new NotFoundException("No such category.");
         if (category.ArchivedAt is not { } archivedAt)
         {
-            return;
+            return false;
         }
 
-        var order = await NextAsync(db.Categories.Where(c => c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken);
+        var order = await NextCategoryOrderAsync(cancellationToken);
         await NamedAsync(
             () => db.Categories.Where(c => c.Id == id && c.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, (DateTimeOffset?)null).SetProperty(c => c.SortOrder, order), cancellationToken),
@@ -112,6 +126,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         await db.Rubros.Where(r => r.Concept.CategoryId == id && r.ArchivedAt == archivedAt)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, (DateTimeOffset?)null), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     // ---- Concepts
@@ -120,38 +135,34 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     {
         var conceptName = Names.Valid(name, field: NameField, what: "concept name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await HoldCategoryAsync(categoryId, cancellationToken);
+        await HoldCategoryAsync(categoryId, targetField: null, cancellationToken);
         var concept = new Concept
         {
             CategoryId = categoryId,
             Name = conceptName,
-            SortOrder = await NextAsync(db.Concepts.Where(c => c.CategoryId == categoryId && c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken),
+            SortOrder = await NextConceptOrderAsync(categoryId, cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
         await AddAsync(concept, $"This category already has a concept named '{concept.Name}'.", cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new ConceptResponse(concept.Id, concept.CategoryId, concept.Name, null, []);
+        return Response(concept, []);
     }
 
-    /// <summary>Renames an active concept and moves it under another active category (last there), in one edit.</summary>
+    /// <summary>
+    /// Renames an active concept and moves it under another active category (last there), in one edit. The target
+    /// category is held even when it's the concept's own, so a rename can't land under a category archived meanwhile.
+    /// </summary>
     public async Task UpdateConceptAsync(Guid id, string? name, Guid categoryId, CancellationToken cancellationToken)
     {
         var newName = Names.Valid(name, field: NameField, what: "concept name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var current = await db.Concepts.AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.CategoryId).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("No such concept.");
-        var moving = current != categoryId;
-        if (moving)
-        {
-            await HoldCategoryAsync(categoryId, cancellationToken);
-        }
-
-        var order = moving
-            ? await NextAsync(db.Concepts.Where(c => c.CategoryId == categoryId && c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken)
-            : (int?)null;
+        await HoldCategoryAsync(categoryId, targetField: CategoryIdField, cancellationToken);
+        var last = await NextConceptOrderAsync(categoryId, cancellationToken);
         var updated = await NamedAsync(
             () => db.Concepts.Where(c => c.Id == id && c.ArchivedAt == null).ExecuteUpdateAsync(
-                set => set.SetProperty(c => c.Name, newName).SetProperty(c => c.CategoryId, categoryId).SetProperty(c => c.SortOrder, c => order ?? c.SortOrder),
+                set => set.SetProperty(c => c.Name, newName)
+                    .SetProperty(c => c.SortOrder, c => c.CategoryId == categoryId ? c.SortOrder : last) // moved: last there
+                    .SetProperty(c => c.CategoryId, categoryId),
                 cancellationToken),
             $"That category already has a concept named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Concepts.AnyAsync(c => c.Id == id, cancellationToken), "concept");
@@ -160,38 +171,42 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
     public Task ReorderConceptsAsync(Guid categoryId, IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
         ReorderAsync(
-            $"SELECT id AS \"Value\" FROM concepts WHERE category_id = {categoryId} AND archived_at IS NULL ORDER BY id FOR UPDATE",
+            $"SELECT id AS \"Value\" FROM concepts WHERE category_id = {categoryId} AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE",
             ids, (id, order) => db.Concepts.Where(c => c.Id == id).ExecuteUpdateAsync(set => set.SetProperty(c => c.SortOrder, order), cancellationToken),
-            hold: () => HoldCategoryAsync(categoryId, cancellationToken), cancellationToken);
+            hold: () => HoldCategoryAsync(categoryId, targetField: null, cancellationToken), cancellationToken);
 
-    /// <summary>Archives a concept and its active rubros. Archiving an archived one changes nothing.</summary>
-    public async Task ArchiveConceptAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>Archives a concept and its active rubros. Returns false if it was archived already.</summary>
+    public async Task<bool> ArchiveConceptAsync(Guid id, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await db.Concepts.Where(c => c.Id == id && c.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, now), cancellationToken) == 0)
         {
             await RefuseUnlessExistsAsync(db.Concepts.AnyAsync(c => c.Id == id, cancellationToken), "concept");
-            return;
+            return false;
         }
 
         await db.Rubros.Where(r => r.ConceptId == id && r.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, now), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
-    /// <summary>Restores a concept, last in its category, with the rubros archived with it. Its category must be active.</summary>
-    public async Task RestoreConceptAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>
+    /// Restores a concept, last in its category, with the rubros archived with it. Its category must be active.
+    /// Returns false if it was active already.
+    /// </summary>
+    public async Task<bool> RestoreConceptAsync(Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var concept = await db.Concepts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new NotFoundException("No such concept.");
         if (concept.ArchivedAt is not { } archivedAt)
         {
-            return;
+            return false;
         }
 
-        await HoldCategoryAsync(concept.CategoryId, cancellationToken);
-        var order = await NextAsync(db.Concepts.Where(c => c.CategoryId == concept.CategoryId && c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken);
+        await HoldCategoryAsync(concept.CategoryId, targetField: null, cancellationToken);
+        var order = await NextConceptOrderAsync(concept.CategoryId, cancellationToken);
         await NamedAsync(
             () => db.Concepts.Where(c => c.Id == id && c.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, (DateTimeOffset?)null).SetProperty(c => c.SortOrder, order), cancellationToken),
@@ -199,6 +214,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         await db.Rubros.Where(r => r.ConceptId == id && r.ArchivedAt == archivedAt)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, (DateTimeOffset?)null), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     // ---- Rubros
@@ -207,38 +223,34 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     {
         var rubroName = Names.Valid(name, field: NameField, what: "rubro name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await HoldConceptAsync(conceptId, cancellationToken);
+        await HoldConceptAsync(conceptId, targetField: null, cancellationToken);
         var rubro = new Rubro
         {
             ConceptId = conceptId,
             Name = rubroName,
-            SortOrder = await NextAsync(db.Rubros.Where(r => r.ConceptId == conceptId && r.ArchivedAt == null).Select(r => (int?)r.SortOrder), cancellationToken),
+            SortOrder = await NextRubroOrderAsync(conceptId, cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
         await AddAsync(rubro, $"This concept already has a rubro named '{rubro.Name}'.", cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new RubroResponse(rubro.Id, rubro.ConceptId, rubro.Name, null);
+        return Response(rubro);
     }
 
-    /// <summary>Renames an active rubro and moves it under another active concept (last there), in one edit.</summary>
+    /// <summary>
+    /// Renames an active rubro and moves it under another active concept (last there), in one edit. The target
+    /// concept is held even when it's the rubro's own, so a rename can't land under a concept archived meanwhile.
+    /// </summary>
     public async Task UpdateRubroAsync(Guid id, string? name, Guid conceptId, CancellationToken cancellationToken)
     {
         var newName = Names.Valid(name, field: NameField, what: "rubro name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var current = await db.Rubros.AsNoTracking().Where(r => r.Id == id).Select(r => (Guid?)r.ConceptId).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("No such rubro.");
-        var moving = current != conceptId;
-        if (moving)
-        {
-            await HoldConceptAsync(conceptId, cancellationToken);
-        }
-
-        var order = moving
-            ? await NextAsync(db.Rubros.Where(r => r.ConceptId == conceptId && r.ArchivedAt == null).Select(r => (int?)r.SortOrder), cancellationToken)
-            : (int?)null;
+        await HoldConceptAsync(conceptId, targetField: ConceptIdField, cancellationToken);
+        var last = await NextRubroOrderAsync(conceptId, cancellationToken);
         var updated = await NamedAsync(
             () => db.Rubros.Where(r => r.Id == id && r.ArchivedAt == null).ExecuteUpdateAsync(
-                set => set.SetProperty(r => r.Name, newName).SetProperty(r => r.ConceptId, conceptId).SetProperty(r => r.SortOrder, r => order ?? r.SortOrder),
+                set => set.SetProperty(r => r.Name, newName)
+                    .SetProperty(r => r.SortOrder, r => r.ConceptId == conceptId ? r.SortOrder : last) // moved: last there
+                    .SetProperty(r => r.ConceptId, conceptId),
                 cancellationToken),
             $"That concept already has a rubro named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Rubros.AnyAsync(r => r.Id == id, cancellationToken), "rubro");
@@ -247,67 +259,80 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
     public Task ReorderRubrosAsync(Guid conceptId, IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
         ReorderAsync(
-            $"SELECT id AS \"Value\" FROM rubros WHERE concept_id = {conceptId} AND archived_at IS NULL ORDER BY id FOR UPDATE",
+            $"SELECT id AS \"Value\" FROM rubros WHERE concept_id = {conceptId} AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE",
             ids, (id, order) => db.Rubros.Where(r => r.Id == id).ExecuteUpdateAsync(set => set.SetProperty(r => r.SortOrder, order), cancellationToken),
-            hold: () => HoldConceptAsync(conceptId, cancellationToken), cancellationToken);
+            hold: () => HoldConceptAsync(conceptId, targetField: null, cancellationToken), cancellationToken);
 
-    /// <summary>Archives a rubro. Archiving an archived one changes nothing.</summary>
-    public async Task ArchiveRubroAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>Archives a rubro. Returns false if it was archived already.</summary>
+    public async Task<bool> ArchiveRubroAsync(Guid id, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         if (await db.Rubros.Where(r => r.Id == id && r.ArchivedAt == null).ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, now), cancellationToken) == 0)
         {
             await RefuseUnlessExistsAsync(db.Rubros.AnyAsync(r => r.Id == id, cancellationToken), "rubro");
+            return false;
         }
+
+        return true;
     }
 
-    /// <summary>Restores a rubro, last in its concept. Its concept must be active.</summary>
-    public async Task RestoreRubroAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>Restores a rubro, last in its concept. Its concept must be active. Returns false if it was active already.</summary>
+    public async Task<bool> RestoreRubroAsync(Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var rubro = await db.Rubros.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken)
             ?? throw new NotFoundException("No such rubro.");
         if (rubro.ArchivedAt is not { } archivedAt)
         {
-            return;
+            return false;
         }
 
-        await HoldConceptAsync(rubro.ConceptId, cancellationToken);
-        var order = await NextAsync(db.Rubros.Where(r => r.ConceptId == rubro.ConceptId && r.ArchivedAt == null).Select(r => (int?)r.SortOrder), cancellationToken);
+        await HoldConceptAsync(rubro.ConceptId, targetField: null, cancellationToken);
+        var order = await NextRubroOrderAsync(rubro.ConceptId, cancellationToken);
         await NamedAsync(
             () => db.Rubros.Where(r => r.Id == id && r.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, (DateTimeOffset?)null).SetProperty(r => r.SortOrder, order), cancellationToken),
             $"Its concept already has an active rubro named '{rubro.Name}': rename one of them first.", field: null);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     // ---- Shared steps
 
-    /// <summary>Holds an active category (a shared lock) until the transaction ends, or refuses: unknown, or archived.</summary>
-    private async Task HoldCategoryAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var held = await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM categories WHERE id = {id} AND archived_at IS NULL FOR SHARE").ToListAsync(cancellationToken);
-        if (held.Count == 0)
-        {
-            await RefuseUnlessExistsAsync(db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category");
-            throw new ConflictException("That category is archived: restore it first.");
-        }
-    }
+    /// <summary>
+    /// Holds an active category (a shared lock) until the transaction ends. Otherwise refuses: as the item in the
+    /// path (unknown 404, archived 409), or as the target of a move (409 under <paramref name="targetField"/>).
+    /// </summary>
+    private Task HoldCategoryAsync(Guid id, string? targetField, CancellationToken cancellationToken) =>
+        HoldAsync(
+            db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM categories WHERE id = {id} AND archived_at IS NULL FOR SHARE"),
+            () => db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category", targetField, cancellationToken);
 
-    /// <summary>Holds an active concept (a shared lock) until the transaction ends, or refuses: unknown, or archived.</summary>
-    private async Task HoldConceptAsync(Guid id, CancellationToken cancellationToken)
+    /// <inheritdoc cref="HoldCategoryAsync"/>
+    private Task HoldConceptAsync(Guid id, string? targetField, CancellationToken cancellationToken) =>
+        HoldAsync(
+            db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM concepts WHERE id = {id} AND archived_at IS NULL FOR SHARE"),
+            () => db.Concepts.AnyAsync(c => c.Id == id, cancellationToken), "concept", targetField, cancellationToken);
+
+    private static async Task HoldAsync(IQueryable<int> hold, Func<Task<bool>> exists, string what, string? targetField, CancellationToken cancellationToken)
     {
-        var held = await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM concepts WHERE id = {id} AND archived_at IS NULL FOR SHARE").ToListAsync(cancellationToken);
-        if (held.Count == 0)
+        if ((await hold.ToListAsync(cancellationToken)).Count > 0)
         {
-            await RefuseUnlessExistsAsync(db.Concepts.AnyAsync(c => c.Id == id, cancellationToken), "concept");
-            throw new ConflictException("That concept is archived: restore it first.");
+            return;
         }
+
+        if (targetField is null)
+        {
+            await RefuseUnlessChangedAsync(0, exists, what);
+        }
+
+        throw new ConflictException(
+            await exists() ? $"That {what} is archived: restore it first." : $"There's no such {what} to move it to.", targetField);
     }
 
     /// <summary>
     /// Sets a new order: locks the active siblings (and holds their parent), checks the order lists each once, then
-    /// numbers them.
+    /// numbers them. The siblings' lock is the weaker NO KEY UPDATE, so new children of them aren't held up.
     /// </summary>
     private async Task ReorderAsync(FormattableString lockSiblings, IReadOnlyList<Guid> ids, Func<Guid, int, Task<int>> setOrder, Func<Task>? hold, CancellationToken cancellationToken)
     {
@@ -326,7 +351,16 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>The order after the last of these siblings (0 for the first).</summary>
+    private Task<int> NextCategoryOrderAsync(CancellationToken cancellationToken) =>
+        NextAsync(db.Categories.Where(c => c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken);
+
+    private Task<int> NextConceptOrderAsync(Guid categoryId, CancellationToken cancellationToken) =>
+        NextAsync(db.Concepts.Where(c => c.CategoryId == categoryId && c.ArchivedAt == null).Select(c => (int?)c.SortOrder), cancellationToken);
+
+    private Task<int> NextRubroOrderAsync(Guid conceptId, CancellationToken cancellationToken) =>
+        NextAsync(db.Rubros.Where(r => r.ConceptId == conceptId && r.ArchivedAt == null).Select(r => (int?)r.SortOrder), cancellationToken);
+
+    /// <summary>The position after the last of these active siblings (0 for the first).</summary>
     private static async Task<int> NextAsync(IQueryable<int?> siblingOrders, CancellationToken cancellationToken) =>
         (await siblingOrders.MaxAsync(cancellationToken) ?? -1) + 1;
 
@@ -361,10 +395,10 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    /// <summary>Nothing was updated: the item is unknown (404) or archived (409, only active items change).</summary>
-    private static async Task RefuseUnlessChangedAsync(int updated, Func<Task<bool>> exists, string what)
+    /// <summary>Nothing was changed: the item is unknown (404) or archived (409, only active items change).</summary>
+    private static async Task RefuseUnlessChangedAsync(int changed, Func<Task<bool>> exists, string what)
     {
-        if (updated == 0)
+        if (changed == 0)
         {
             await RefuseUnlessExistsAsync(exists(), what);
             throw new ConflictException($"That {what} is archived: restore it first.");
@@ -379,6 +413,14 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    /// <summary>Only the name indexes are unique here (ids are new UUIDs), so a unique violation is a name taken.</summary>
-    private static bool IsNameTaken(Exception? error) => error is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+    private static bool IsNameTaken(Exception? error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation && NameIndexes.Contains(violation.ConstraintName);
+
+    private static CategoryResponse Response(Category c, IEnumerable<ConceptResponse> concepts) =>
+        new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts]);
+
+    private static ConceptResponse Response(Concept c, IEnumerable<RubroResponse> rubros) =>
+        new(c.Id, c.CategoryId, c.Name, c.ArchivedAt, [.. rubros]);
+
+    private static RubroResponse Response(Rubro r) => new(r.Id, r.ConceptId, r.Name, r.ArchivedAt);
 }

@@ -134,8 +134,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
         await tree.AddCategoryAsync("Hogar", 0m, Ct);
 
-        await tree.UpdateCategoryAsync(food.Id, " Alimentación ", -20_000m, Ct);
-        await tree.UpdateCategoryAsync(food.Id, "alimentación", -20_000m, Ct); // only the case changes: still its own name
+        Assert.True(await tree.UpdateCategoryAsync(food.Id, " Alimentación ", -20_000m, Ct));
+        Assert.False(await tree.UpdateCategoryAsync(food.Id, "alimentación", -20_000m, Ct)); // only the case changes: still its own name, same balance
         var taken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, "HOGAR", 0m, Ct));
 
         var listed = (await tree.ListAsync(false, Ct))[0];
@@ -159,8 +159,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
         Assert.Equal("No such concept.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateConceptAsync(Guid.CreateVersion7(), "X", home.Id, Ct))).Message);
         Assert.Equal("No such rubro.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateRubroAsync(Guid.CreateVersion7(), "X", other.Id, Ct))).Message);
         Assert.Equal("That category is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, "X", 0m, Ct))).Message);
-        Assert.Equal("That concept is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "X", food.Id, Ct))).Message);
-        Assert.Equal("That rubro is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "X", market.Id, Ct))).Message);
+        Assert.Equal("That concept is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "X", home.Id, Ct))).Message);
+        Assert.Equal("That rubro is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "X", other.Id, Ct))).Message);
     }
 
     [Fact]
@@ -237,13 +237,16 @@ public class CategoryTreeTests(PostgresFixture postgres)
 
         var archivedCategory = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", travel.Id, Ct));
         var archivedConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", hotels.Id, Ct));
-        await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", Guid.CreateVersion7(), Ct));
-        await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", Guid.CreateVersion7(), Ct));
+        var unknownCategory = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", Guid.CreateVersion7(), Ct));
+        var unknownConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", Guid.CreateVersion7(), Ct));
         var conceptTaken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", home.Id, Ct));
         var rubroTaken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", cleaning.Id, Ct));
 
-        Assert.Equal("That category is archived: restore it first.", archivedCategory.Message);
-        Assert.Equal("That concept is archived: restore it first.", archivedConcept.Message);
+        // The target the form picked is the problem: a conflict at that field, not "this item is gone" (404).
+        Assert.Equal(("That category is archived: restore it first.", "categoryId"), (archivedCategory.Message, archivedCategory.Field));
+        Assert.Equal(("That concept is archived: restore it first.", "conceptId"), (archivedConcept.Message, archivedConcept.Field));
+        Assert.Equal(("There's no such category to move it to.", "categoryId"), (unknownCategory.Message, unknownCategory.Field));
+        Assert.Equal(("There's no such concept to move it to.", "conceptId"), (unknownConcept.Message, unknownConcept.Field));
         Assert.Equal(("That category already has a concept named 'Mercado'.", "name"), (conceptTaken.Message, conceptTaken.Field));
         Assert.Equal(("That concept already has a rubro named 'Frutas'.", "name"), (rubroTaken.Message, rubroTaken.Field));
         Assert.Equal(food.Id, (await db.Concepts.AsNoTracking().SingleAsync(c => c.Id == market.Id, Ct)).CategoryId); // nothing moved
@@ -306,8 +309,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.AddRubroAsync(market.Id, "Frutas", Ct);
         await tree.AddCategoryAsync("Hogar", 0m, Ct);
 
-        await tree.ArchiveCategoryAsync(food.Id, Ct);
-        await tree.ArchiveCategoryAsync(food.Id, Ct); // again: nothing changes
+        Assert.True(await tree.ArchiveCategoryAsync(food.Id, Ct));
+        Assert.False(await tree.ArchiveCategoryAsync(food.Id, Ct)); // again: nothing changes
 
         Assert.Equal(["Hogar"], (await tree.ListAsync(false, Ct)).Select(c => c.Name));
         var archived = (await tree.ListAsync(includeArchived: true, Ct))[0];
@@ -328,10 +331,12 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var lunch = await tree.AddRubroAsync(outside.Id, "Almuerzos", Ct);
         await tree.AddRubroAsync(outside.Id, "Cenas", Ct);
 
-        await tree.ArchiveConceptAsync(market.Id, Ct);
-        await tree.ArchiveConceptAsync(market.Id, Ct);
-        await tree.ArchiveRubroAsync(lunch.Id, Ct);
-        await tree.ArchiveRubroAsync(lunch.Id, Ct);
+        bool[] changed =
+        [
+            await tree.ArchiveConceptAsync(market.Id, Ct), await tree.ArchiveConceptAsync(market.Id, Ct),
+            await tree.ArchiveRubroAsync(lunch.Id, Ct), await tree.ArchiveRubroAsync(lunch.Id, Ct),
+        ];
+        Assert.Equal([true, false, true, false], changed); // the second time, nothing changes
 
         var concepts = (await tree.ListAsync(false, Ct))[0].Concepts;
         Assert.Equal(["Restaurantes"], concepts.Select(c => c.Name));
@@ -375,8 +380,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
         _time.Advance(TimeSpan.FromMinutes(1));
         await tree.ArchiveCategoryAsync(travel.Id, Ct);
 
-        await tree.RestoreCategoryAsync(travel.Id, Ct);
-        await tree.RestoreCategoryAsync(travel.Id, Ct); // active already: nothing changes
+        Assert.True(await tree.RestoreCategoryAsync(travel.Id, Ct));
+        Assert.False(await tree.RestoreCategoryAsync(travel.Id, Ct)); // active already: nothing changes
 
         var listed = await tree.ListAsync(false, Ct);
         Assert.Equal(["Hogar", "Viajes"], listed.Select(c => c.Name)); // last
@@ -399,10 +404,12 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.ArchiveRubroAsync(lunch.Id, Ct);
 
         var underArchivedConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.RestoreRubroAsync(fruit.Id, Ct));
-        await tree.RestoreConceptAsync(market.Id, Ct);
-        await tree.RestoreConceptAsync(market.Id, Ct);
-        await tree.RestoreRubroAsync(lunch.Id, Ct);
-        await tree.RestoreRubroAsync(lunch.Id, Ct);
+        bool[] changed =
+        [
+            await tree.RestoreConceptAsync(market.Id, Ct), await tree.RestoreConceptAsync(market.Id, Ct),
+            await tree.RestoreRubroAsync(lunch.Id, Ct), await tree.RestoreRubroAsync(lunch.Id, Ct),
+        ];
+        Assert.Equal([true, false, true, false], changed);
         await tree.ArchiveCategoryAsync(food.Id, Ct);
         var underArchivedCategory = await Assert.ThrowsAsync<ConflictException>(() => tree.RestoreConceptAsync(market.Id, Ct));
 
@@ -485,6 +492,75 @@ public class CategoryTreeTests(PostgresFixture postgres)
 
         Assert.Equal("That category is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => add)).Message);
         Assert.False(await db.Concepts.AnyAsync(Ct));
+    }
+
+    public static TheoryData<string> RacingChanges => ["restore a concept", "move a concept in", "rename a rubro"];
+
+    [Theory]
+    [MemberData(nameof(RacingChanges))]
+    public async Task A_change_that_needs_a_parent_being_archived_waits_and_is_refused(string change)
+    {
+        // The archive holds the parent (its row update); the change waits on its shared hold of that parent, then
+        // sees it archived. Without the hold, a rename could leave an active rubro under an archived concept.
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var setup = Tree(db);
+        var food = await setup.AddCategoryAsync("Comida", 0m, Ct);
+        var home = await setup.AddCategoryAsync("Hogar", 0m, Ct);
+        var market = await setup.AddConceptAsync(food.Id, "Mercado", Ct);
+        var cleaning = await setup.AddConceptAsync(home.Id, "Aseo", Ct);
+        var fruit = await setup.AddRubroAsync(market.Id, "Frutas", Ct);
+        await setup.ArchiveConceptAsync(market.Id, Ct);
+        await setup.RestoreConceptAsync(market.Id, Ct);
+        var archivedConcept = await setup.AddConceptAsync(food.Id, "Restaurantes", Ct);
+        await setup.ArchiveConceptAsync(archivedConcept.Id, Ct);
+        await using var archiving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var archive = await archiving.Database.BeginTransactionAsync(Ct);
+        if (change == "rename a rubro")
+        {
+            await archiving.Database.ExecuteSqlAsync($"UPDATE concepts SET archived_at = now() WHERE id = {market.Id}", Ct);
+        }
+        else
+        {
+            await archiving.Database.ExecuteSqlAsync($"UPDATE categories SET archived_at = now() WHERE id = {food.Id}", Ct);
+        }
+
+        await using var changingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var changing = Tree(changingDb);
+        Task attempt = change switch
+        {
+            "restore a concept" => changing.RestoreConceptAsync(archivedConcept.Id, Ct),
+            "move a concept in" => changing.UpdateConceptAsync(cleaning.Id, "Aseo", food.Id, Ct),
+            _ => changing.UpdateRubroAsync(fruit.Id, "Frutas y verduras", market.Id, Ct),
+        };
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
+        await archive.CommitAsync(Ct);
+
+        await Assert.ThrowsAsync<ConflictException>(() => attempt);
+        Assert.Equal("Frutas", (await db.Rubros.AsNoTracking().SingleAsync(r => r.Id == fruit.Id, Ct)).Name);
+        Assert.Equal(home.Id, (await db.Concepts.AsNoTracking().SingleAsync(c => c.Id == cleaning.Id, Ct)).CategoryId);
+        Assert.NotNull((await db.Concepts.AsNoTracking().SingleAsync(c => c.Id == archivedConcept.Id, Ct)).ArchivedAt);
+    }
+
+    [Fact]
+    public async Task A_reorder_that_meets_a_sibling_being_archived_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var food = await Tree(db).AddCategoryAsync("Comida", 0m, Ct);
+        var market = await Tree(db).AddConceptAsync(food.Id, "Mercado", Ct);
+        var outside = await Tree(db).AddConceptAsync(food.Id, "Restaurantes", Ct);
+
+        await using var archiving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var archive = await archiving.Database.BeginTransactionAsync(Ct);
+        await archiving.Database.ExecuteSqlAsync($"UPDATE concepts SET archived_at = now() WHERE id = {market.Id}", Ct);
+
+        await using var reorderingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var reorder = Tree(reorderingDb).ReorderConceptsAsync(food.Id, [outside.Id, market.Id], Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR NO KEY UPDATE", Ct);
+        await archive.CommitAsync(Ct);
+
+        await Assert.ThrowsAsync<ConflictException>(() => reorder); // the list changed: the screen reloads
     }
 
     private CategoryTree Tree(BudgetDbContext db) => new(db, _time);

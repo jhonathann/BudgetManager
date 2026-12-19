@@ -1,4 +1,4 @@
-using System.Text.Json;
+using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Domain.Refusals;
@@ -15,7 +15,7 @@ namespace BudgetManager.Infrastructure.Auth;
 public sealed class MemberAdministration(BudgetDbContext db, PairingService pairing, TimeProvider time)
 {
     /// <summary>The request field a member's name comes from, for refusals, as spelled on the wire.</summary>
-    private static readonly string NameField = JsonNamingPolicy.CamelCase.ConvertName(nameof(AddMemberRequest.DisplayName));
+    private static readonly string NameField = ContractJson.FieldName(nameof(AddMemberRequest.DisplayName));
 
     /// <summary>Arbitrary constant identifying the bootstrap lock (PostgreSQL advisory lock).</summary>
     private const long BootstrapLockKey = 0x4275_6467_6574_4D67;

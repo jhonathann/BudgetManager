@@ -218,10 +218,10 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
   the current tree, like moving a row in the spreadsheet would.
 - Archiving a node hides it from pickers and new entries. Its history stays.
 - **How the tree changes (#20):** only active items are edited; archived ones can only be restored.
-  - Archiving a node archives everything active under it, at the same moment. Restoring it brings back what was
-    archived with it (same `archived_at`). Anything archived on its own earlier stays archived.
-  - A node is restored only under an active parent, and only if its name is free among its active siblings.
-  - New, moved and restored nodes go last among their siblings (`sort_order`). A new order lists every active
+  - Archiving an item archives everything active under it, at the same moment. Restoring it brings back what
+    was archived with it (same `archived_at`). Anything archived on its own earlier stays archived.
+  - An item is restored only under an active parent, and only if its name is free among its active siblings.
+  - New, moved and restored items go last among their siblings (`sort_order`). A new order lists every active
     sibling exactly once.
   - Only admins change the tree; everyone signed in reads it.
 

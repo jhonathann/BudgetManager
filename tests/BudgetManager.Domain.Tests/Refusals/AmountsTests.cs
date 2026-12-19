@@ -15,7 +15,7 @@ public class AmountsTests
     {
         var amount = decimal.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
 
-        Assert.Equal(amount, Amounts.Valid(amount, "openingBalance", "opening balance"));
+        Assert.Equal(amount, Amounts.Valid(amount, "openingBalance"));
     }
 
     [Theory]
@@ -27,8 +27,8 @@ public class AmountsTests
     {
         var amount = decimal.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
 
-        var refusal = Assert.Throws<InvalidValueException>(() => Amounts.Valid(amount, "openingBalance", "opening balance"));
+        var refusal = Assert.Throws<InvalidValueException>(() => Amounts.Valid(amount, "openingBalance"));
 
-        Assert.Equal(("openingBalance", "An opening balance has at most 2 decimals and 12 digits before them."), (refusal.Field, refusal.Message));
+        Assert.Equal(("openingBalance", "An amount has at most 2 decimals and 12 digits before them."), (refusal.Field, refusal.Message));
     }
 }

@@ -306,11 +306,13 @@ income counted in the month received; movements tied to rubros; accounts optiona
 Budget transfers between categories are planned for after the MVP.
 
 - **Implemented (#20): the category tree API.** Everyone signed in reads the tree (`GET /api/categories`,
-  `?archived=true` to include archived items). Admins add, rename, move (renaming and moving are one edit:
-  name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's opening
-  balance. Names are unique among active siblings, ignoring case. Archiving cascades and restoring brings back
-  what was archived together. A category with a balance can be archived and keeps its balance. The rules are
-  in data-model.md, "Category tree".
+  `?includeArchived=true` to include archived items). Admins add, rename, move (renaming and moving are one
+  edit: name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's
+  opening balance. Names are unique among active siblings, ignoring case. Archiving cascades and restoring
+  brings back what was archived together. A category with a balance can be archived and keeps its balance. A
+  move to a parent that isn't there (unknown or archived) is a 409 under `categoryId` / `conceptId`, so 404
+  always means the item itself. Archives, restores and opening-balance changes go to the admin audit log
+  (renames, moves and reorders don't). The rules are in data-model.md, "Category tree".
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -425,7 +427,7 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors and `Names`, the rule for typed names;
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
