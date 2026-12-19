@@ -3,6 +3,7 @@
 @implements IDisposable
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
+@inject AppFocus Focus
 
 @switch (Session.State)
 {
@@ -36,6 +37,7 @@
     {
         Session.Changed += OnChanged;
         await Session.StartAsync();
+        await Focus.WatchAsync(); // for the screens' refresh on return (D29)
     }
 
     public void Dispose() => Session.Changed -= OnChanged;

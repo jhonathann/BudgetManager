@@ -1,22 +1,34 @@
-@* Adding or editing a category, concept or rubro: its name, a category's opening balance, and, when editing a
-   concept or rubro, where it lives (renaming and moving are one edit, #20). Returns the values; the page sends them. *@
-@using System.Globalization
+@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, and, when editing
+   a concept or rubro, where it lives (renaming and moving are one edit, #20). The dialog sends the change itself:
+   a refusal about the name or the balance is shown at that field, and a failure worth retrying (no answer, a
+   server error) above the buttons, with what was typed kept; when the tree changed meanwhile, or the person may
+   no longer change it, it closes and the page says why (D29). *@
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Categories
+@using BudgetManager.Ui.Shell
 
 <MudDialog>
     <TitleContent>
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudTextField @bind-Value="name" Label="Nombre" Required="true" MaxLength="Names.MaxLength" AutoFocus="true" Immediate="true" Class="item-name" />
-        @if (ShowBalance)
+        <MudTextField @bind-Value="name" Label="Nombre" Required="true" MaxLength="Names.MaxLength" AutoFocus="true" Immediate="true"
+                      Class="item-name" Error="nameError is not null" ErrorText="@nameError" />
+        @if (Balance is not null)
         {
-            <MudNumericField @bind-Value="balance" Label="Saldo inicial" Culture="Spanish" Class="item-balance"
-                             HelperText="Lo que tenía disponible al empezar a registrar en la app. Puede ser negativo." />
+            <MudNumericField @bind-Value="balance" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="DecimalKeyboard"
+                             Class="item-balance" HideSpinButtons="true"
+                             Error="BalanceError is not null" ErrorText="@BalanceError"
+                             HelperText="@($"Se guardará: {Formats.Money(balance)}. Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
         }
-        @if (Parents is not null)
+        @if (generalError is not null)
         {
-            <MudSelect T="Guid" @bind-Value="parentId" Label="@ParentLabel" Class="item-parent">
-                @foreach (var (id, label) in Parents)
+            <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
+        }
+        @if (Parent is not null)
+        {
+            <MudSelect T="Guid" @bind-Value="parentId" Label="@Parent.Label" Class="item-parent">
+                @foreach (var (id, label) in Parent.Options)
                 {
                     <MudSelectItem T="Guid" Value="id">@label</MudSelectItem>
                 }
@@ -24,17 +36,25 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(name)" OnClick="Save">@SaveText</MudButton>
+        <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="SaveAsync">@SaveText</MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
-    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
+    /// <summary>A phone keyboard with the decimal comma and the minus sign.</summary>
+    private static readonly InputMode DecimalKeyboard = InputMode.@decimal;
+
+    private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
+    private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
 
     private string name = "";
     private decimal balance;
     private Guid parentId;
+    private string? nameError;
+    private string? balanceRefused;
+    private string? generalError;
+    private bool sending;
 
     [CascadingParameter]
     private IMudDialogInstance Dialog { get; set; } = null!;
@@ -48,24 +68,70 @@
     [Parameter]
     public string Name { get; set; } = "";
 
-    /// <summary>Whether to ask for the opening balance (categories only).</summary>
+    /// <summary>A category's opening balance to start from; null to not ask (concepts and rubros).</summary>
     [Parameter]
-    public bool ShowBalance { get; set; }
+    public decimal? Balance { get; set; }
 
+    /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]
-    public decimal Balance { get; set; }
+    public ParentChoice? Parent { get; set; }
 
-    /// <summary>Where it can live (editing a concept or rubro), its current place first chosen; null to not ask.</summary>
-    [Parameter]
-    public IReadOnlyList<(Guid Id, string Label)>? Parents { get; set; }
+    /// <summary>Sends the values; the dialog reads the answer.</summary>
+    [Parameter, EditorRequired]
+    public Func<TreeItemValues, Task<ApiResult>> Send { get; set; } = null!;
 
-    [Parameter]
-    public Guid ParentId { get; set; }
+    [Parameter, EditorRequired]
+    public ChangeTexts Texts { get; set; } = null!;
 
-    [Parameter]
-    public string ParentLabel { get; set; } = "";
+    /// <summary>Reloads the page behind the dialog (a name taken meanwhile: the list may be out of date).</summary>
+    [Parameter, EditorRequired]
+    public Func<Task> Reload { get; set; } = null!;
 
-    protected override void OnInitialized() => (name, balance, parentId) = (Name, Balance, ParentId);
+    private string? BalanceError => !Amounts.IsValid(balance) ? "Hasta 2 decimales y 12 cifras." : balanceRefused;
 
-    private void Save() => Dialog.Close(DialogResult.Ok(new TreeItemValues(name, balance, parentId)));
+    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Balance is null || Amounts.IsValid(balance));
+
+    protected override void OnInitialized() => (name, balance, parentId) = (Name, Balance ?? 0m, Parent?.Current ?? Guid.Empty);
+
+    private async Task SaveAsync()
+    {
+        (sending, nameError, balanceRefused, generalError) = (true, null, null, null);
+        try
+        {
+            var result = await Send(new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId));
+            if (result.Succeeded)
+            {
+                Dialog.Close(DialogResult.Ok<Refused?>(null));
+                return;
+            }
+
+            var refused = Refused.Explain(result, Texts);
+            if (refused.Field == NameField)
+            {
+                nameError = refused.Message;
+            }
+            else if (refused.Field == BalanceField)
+            {
+                balanceRefused = refused.Message;
+            }
+            else if (refused.Reload || result.Status == System.Net.HttpStatusCode.Forbidden)
+            {
+                Dialog.Close(DialogResult.Ok(refused)); // the tree changed, or this can't be done any more: the page says why
+                return;
+            }
+            else
+            {
+                generalError = refused.Message; // worth trying again, as typed
+            }
+
+            if (refused.Reload)
+            {
+                await Reload();
+            }
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
 }

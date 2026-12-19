@@ -242,7 +242,7 @@ Test fixtures use made-up amounts and merchants.
   - **The screens follow a role change** without polling: the web app reads the role from each new access token
     (every 15 minutes while in use, or right after the old one is refused), and when it differs from the one
     shown it reloads `/api/me` and rebuilds the screens, in every tab. So a promoted member gets "Familia" and a
-    demoted admin loses it on their next action. How the rest of the data stays fresh is #63.
+    demoted admin loses it on their next action. How the rest of the data stays fresh is D29.
   - The server tool has `set-role "<name>" admin|member`, for example after the only admin lost their devices.
 
 - **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
@@ -624,11 +624,15 @@ Budget transfers between categories are planned for after the MVP.
 
 
 - **Implemented (#21): Categorías, the category tree screen.** Everyone reads it, in the family's order: an
-  expandable list, each category opening to its concepts and their rubros, with its opening balance in pesos.
-  Admins add items (name, and a category's opening balance), edit them (renaming and moving are one edit: the
-  dialog picks the new category or concept), move them up or down ("Subir" / "Bajar" in each item's menu, which
-  sends the whole new order), archive them (confirmed first, saying what goes with them) and, with "Mostrar
-  archivadas", restore them. Refusals say why, at the name when it is taken; the screen stays fresh as D29 says.
+  expandable list, each category opening to its concepts and their rubros, with its opening balance in pesos
+  ("Saldo inicial"). Admins add items (name, and a category's opening balance), edit them (renaming and moving are
+  one edit: the dialog picks the new category or concept), move them up or down ("Subir" / "Bajar" in each item's
+  menu, which sends the whole new order), archive them (confirmed first, saying what goes with them) and, with
+  "Mostrar archivadas", restore them. The add/edit dialog sends the change itself: a refused name or balance is
+  shown at that field, and a failure worth retrying above the buttons, with what was typed kept. The balance shows
+  the amount as it will be saved ("Se guardará: $ 1.250,50"; Colombian format, so a dot is a thousands
+  separator) and can't be saved when it breaks `Amounts`.
+
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 
 The family's data changes slowly (a few entries a day) and the app has three users, so there is no polling and
@@ -641,7 +645,12 @@ no push (#63):
   **reloads the screen and says so**: trying again as it was can't work.
 - A reload that fails keeps what was shown and says so, rather than emptying the screen.
 - After the offline outbox (D6) sends queued entries, the screens showing them reload (when the outbox exists).
-- **Implemented (#21):** Categorías follows it. Familia and Mis dispositivos load on open only, for now (#67).
+- **Implemented (#21):** in `Ui/Shell`, so every screen does the same: `RefreshButton` ("Actualizar", which also
+  reloads when the app returns; watching starts once, in `AuthGate`), `Changes` (one change at a time, the screen
+  busy meanwhile, reloaded after) and `Refused` (what a refusal means: at the field it names, "gone" or "changed
+  meanwhile" with a reload, "you may no longer" without). Only a screen's newest load is shown, so a late, older
+  answer can't undo a newer one. Categorías uses them; Familia and Mis dispositivos load on open only, for now
+  (#67, which moves them onto these pieces).
 
 ---
 

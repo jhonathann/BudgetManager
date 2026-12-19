@@ -1,11 +1,11 @@
-@* "Archivada" next to an archived item (shown only with "Mostrar archivadas"). *@
+@* "Archivado" next to an archived item (shown only with "Mostrar archivadas"). *@
 
-@if (At is not null)
+@if (Archived)
 {
     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Archivado</MudChip>
 }
 
 @code {
     [Parameter]
-    public DateTimeOffset? At { get; set; }
+    public bool Archived { get; set; }
 }

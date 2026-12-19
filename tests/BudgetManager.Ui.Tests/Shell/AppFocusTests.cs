@@ -21,6 +21,30 @@ public class AppFocusTests : UiTestContext
     }
 
     [Fact]
+    public async Task If_the_script_cant_run_the_app_carries_on_and_tries_again_next_time()
+    {
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetException(new Microsoft.JSInterop.JSException("blocked"));
+
+        await Focus.WatchAsync();
+        await Focus.WatchAsync();
+
+        Assert.Equal(2, Calls("watch")); // not marked as watching after a failure
+    }
+
+    [Fact]
+    public void The_app_starts_watching_once_the_device_is_signed_in()
+    {
+        Api.Answer("api/me", Member);
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetVoidResult();
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Equal(1, Calls("watch")));
+    }
+
+    [Fact]
     public void Returning_tells_every_screen_listening()
     {
         var heard = 0;
