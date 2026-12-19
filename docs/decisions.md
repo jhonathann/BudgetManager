@@ -369,13 +369,13 @@ Budget transfers between categories are planned for after the MVP.
   - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
     `?month=` filters a list of entries that have their own ids.
 - **Implemented (#23, part 2): Presupuesto, the budget screen.** Everyone sees one month at a time ("‹ ›" as in
-  Ingresos, `MonthArrows`): the month's income, each category's share in % and in pesos (income × share, to the
-  cent), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes",
+  Ingresos, `MonthArrows` and `ShownMonth`): the month's income, each category's share in % and its target in pesos
+  (`AllocationShares.Target`: income × share, to the cent, a half cent rounded up; the monthly view, #26, uses the
+  same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes",
   "Sigue el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists
   every category with its % (typed as a percentage, up to 2 decimals), its pesos and the total as they type; an
   archived category can keep its % or go to 0. It saves even when the total isn't 100 % (a warning, not a rule). If
   the categories changed meanwhile it closes and the screen reloads; a save that got no answer stays open to retry.
-
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 

@@ -6,7 +6,7 @@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Budgeting
-@using BudgetManager.Ui.Categories
+@using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -19,17 +19,17 @@
 <div class="d-flex align-center gap-2 mb-4 flex-wrap">
     <MudText Typo="Typo.h4" HtmlTag="h1">Presupuesto</MudText>
     <MudSpacer />
-    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    <RefreshButton OnRefresh="ReloadAsync" />
     @if (Session.IsAdmin)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Class="edit-budget"
-                   Disabled="changes.Busy || budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
+                   Disabled="budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
     }
 </div>
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
     @{ var shown = budget.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
     <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
 
@@ -47,7 +47,7 @@
                 <MudText Class="allocation-percent">@Formats.Percent(category.Share)</MudText>
                 @if (shown.Income > 0)
                 {
-                    <MudText Class="allocation-pesos" Style="min-width: 8em; text-align: end">@Formats.Money(decimal.Round(shown.Income * category.Share, 2))</MudText>
+                    <MudText Class="allocation-pesos" Style="min-width: 8em; text-align: end">@Formats.Money(AllocationShares.Target(shown.Income, category.Share))</MudText>
                 }
             </div>
             <MudDivider />
@@ -57,7 +57,7 @@
             <MudText Class="flex-grow-1"><strong>Total</strong></MudText>
             <MudText Class="total"><strong>@Formats.Percent(total)</strong></MudText>
         </div>
-        @if (total != 1)
+        @if (!AllocationShares.AddUpToWhole(shown.Categories.Select(c => c.Share)))
         {
             <MudAlert Severity="Severity.Warning" Class="mt-2 not-whole">
                 Los porcentajes suman @Formats.Percent(total), no 100 %.@(Session.IsAdmin ? " Corrígelos con «Editar»." : "")
@@ -67,41 +67,34 @@
 </Loading>
 
 @code {
-    /// <summary>What a refusal means here (D29): the categories changed while the dialog was open.</summary>
+    private static readonly string SharesField = ContractJson.FieldName(nameof(AllocationMonthRequest.Shares));
+
+    /// <summary>What a refusal of the shares means here (D29).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
-        [(HttpStatusCode.Conflict, ContractJson.FieldName(nameof(AllocationMonthRequest.Shares)))] =
-            "Las categorías cambiaron mientras tanto: el presupuesto se actualizó. Vuelve a editarlo.",
+        [(HttpStatusCode.Conflict, SharesField)] = "Las categorías cambiaron mientras tanto: el presupuesto se actualizó. Vuelve a editarlo.",
+        // The form checks the same rules, so this means the screen and the server disagree: trying again won't help.
+        [(HttpStatusCode.BadRequest, SharesField)] = "El servidor no aceptó estos porcentajes (de 0 a 100, con hasta 2 decimales). Revísalos.",
     };
 
     private Loads<AllocationMonthResponse> budget = null!;
-    private DateOnly wanted; // the month asked for last (its first day); loads use it
-    private Changes changes = null!;
+    private ShownMonth month = null!;
+    private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
 
     protected override async Task OnInitializedAsync()
     {
         budget = new Loads<AllocationMonthResponse>(Snackbar);
+        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        wanted = Months.Of(Formats.Today());
         await ReloadAsync();
     }
 
-    /// <summary>
-    /// Loads the month asked for (D29's rules: <see cref="Loads{T}"/>). When that fails with a month on screen, what is
-    /// asked for goes back to it, so the arrows move from the month shown.
-    /// </summary>
-    private async Task ReloadAsync()
-    {
-        var asked = wanted;
-        if (!await budget.LoadAsync(() => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}")) && budget.Value is { } current)
-        {
-            wanted = current.Month;
-        }
-    }
+    private Task ReloadAsync() =>
+        month.LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
     private Task GoAsync(int months)
     {
-        wanted = wanted.AddMonths(months);
+        month.Go(months);
         return ReloadAsync();
     }
 
@@ -123,14 +116,6 @@
             { d => d.Send, shares => Api.PutAsync($"api/allocations/{Months.Format(shown.Month)}", new AllocationMonthRequest(shares)) },
             { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },
         };
-        var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
-        if (result is { Data: Refusal refusal })
-        {
-            await changes.ShowRefusalAsync(refusal);
-        }
-        else
-        {
-            await ReloadAsync(); // after any close (Cancelar, or a tap outside once not saving): what was done shows
-        }
+        await changes.AfterDialogAsync(await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result);
     }
 }

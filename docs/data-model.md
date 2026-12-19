@@ -315,7 +315,7 @@ the family's own accounts) and phase 4 (investments, net worth).
 | Number | From |
 | --- | --- |
 | Month income | Σ `income_entries.amount` where `received_on` is in the month |
-| Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`) |
+| Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`), to the cent, a half cent rounded up (`AllocationShares.Target`) |
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month (D14) |
 | XIRR (phase 4) | Cash flows + latest valuation as the final flow, per account and for all accounts together |

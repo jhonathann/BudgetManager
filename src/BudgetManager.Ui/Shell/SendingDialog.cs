@@ -3,7 +3,7 @@ using MudBlazor;
 namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog): it stays open while the
+/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog, BudgetDialog): it stays open while the
 /// change is sent, and shows a refusal where it belongs.
 /// </summary>
 public static class SendingDialog
@@ -29,22 +29,31 @@ public static class SendingDialog
     }
 
     /// <summary>
+    /// Places a refused change, for a form with no field a refusal can name: above the buttons when it is worth trying
+    /// again, with what was typed kept; otherwise the dialog closes with it, for the page to say why.
+    /// </summary>
+    public static Task PlaceRefusalAsync(this IMudDialogInstance dialog, Refusal refusal, Action<string> aboveButtons) =>
+        PlaceRefusalAsync(dialog, refusal, aboveButtons, _ => false, () => Task.CompletedTask);
+
+    /// <summary>
     /// Places a refused change (the page's own refusals go through <see cref="Changes.ShowRefusalAsync"/>): at one of
-    /// the form's fields when it is about one (<paramref name="atField"/> says whether it showed it; a form without
-    /// such fields passes none), reloading the page behind when the data changed meanwhile; above the buttons when it
-    /// is worth trying again, with what was typed kept; otherwise the dialog closes with it, for the page to say why.
+    /// the form's fields when it is about one (<paramref name="atField"/> says whether it showed it), reloading the
+    /// page behind when the data changed meanwhile; above the buttons when it is worth trying again, with what was
+    /// typed kept; otherwise the dialog closes with it, for the page to say why.
     /// </summary>
     public static async Task PlaceRefusalAsync(
-        this IMudDialogInstance dialog, Refusal refusal, Action<string> aboveButtons, Func<Refusal, bool>? atField = null, Func<Task>? reload = null)
+        this IMudDialogInstance dialog, Refusal refusal, Action<string> aboveButtons, Func<Refusal, bool> atField, Func<Task> reload)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(refusal);
         ArgumentNullException.ThrowIfNull(aboveButtons);
-        if (atField is not null && atField(refusal))
+        ArgumentNullException.ThrowIfNull(atField);
+        ArgumentNullException.ThrowIfNull(reload);
+        if (atField(refusal))
         {
             if (refusal.Then == AfterRefusal.Reload)
             {
-                await reload!(); // a clash at a field: the list behind may be out of date
+                await reload(); // a clash at a field: the list behind may be out of date
             }
         }
         else if (refusal.Then == AfterRefusal.TryAgain)

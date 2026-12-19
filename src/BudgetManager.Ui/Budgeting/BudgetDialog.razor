@@ -16,14 +16,15 @@
         {
             var percent = percents[category.CategoryId];
             <div @key="category.CategoryId" class="budget-row d-flex align-start gap-3">
-                <MudText Class="flex-grow-1 mt-4 budget-name">@category.Name@(category.Archived ? " (archivada)" : "")</MudText>
+                <MudText Class="flex-grow-1 mt-4 budget-name">@category.Name</MudText>
+                <ArchivedChip Archived="category.Archived" />
                 <MudNumericField T="decimal?" Value="percent" ValueChanged="value => percents[category.CategoryId] = value" Label="%" Culture="Formats.Spanish" Format="0.##"
                                  Immediate="true" InputMode="AmountInput.Keyboard" HideSpinButtons="true" Class="budget-percent" Style="max-width: 9em"
                                  Error="Problem(category, percent) is not null" ErrorText="@Problem(category, percent)"
-                                 HelperText="@Pesos(percent)" />
+                                 HelperText="@Target(percent)" />
             </div>
         }
-        <MudText Class="mt-3 budget-total" Color="@(TotalIsWhole ? Color.Default : Color.Warning)">@TotalText</MudText>
+        <MudText Class="mt-3 budget-total" Color="@(AllocationShares.AddUpToWhole([Total]) ? Color.Default : Color.Warning)">@TotalText</MudText>
         @if (generalError is not null)
         {
             <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
@@ -76,19 +77,21 @@
         _ => null,
     };
 
-    /// <summary>What a percentage means in pesos this month; nothing when the month has no income yet.</summary>
-    private string Pesos(decimal? percent) =>
-        Budget.Income > 0 && Share(percent) is { } share && AllocationShares.IsValid(share) ? Formats.Money(decimal.Round(Budget.Income * share, 2)) : "";
+    /// <summary>A percentage's target in pesos this month; nothing when the month has no income yet.</summary>
+    private string Target(decimal? percent) =>
+        Budget.Income > 0 && Valid(percent) is { } share ? Formats.Money(AllocationShares.Target(Budget.Income, share)) : "";
 
-    private decimal Total => percents.Values.Sum(p => p ?? 0);
+    /// <summary>The share typed, if it is one (a row that isn't shows its own error, and counts as 0 in the total).</summary>
+    private static decimal? Valid(decimal? percent) => Share(percent) is { } share && AllocationShares.IsValid(share) ? share : null;
 
-    private bool TotalIsWhole => Total == 100;
+    /// <summary>The shares typed, added up (as a share: 1 is 100 %).</summary>
+    private decimal Total => percents.Values.Sum(p => Valid(p) ?? 0);
 
     private string TotalText => Total switch
     {
-        100 => "Total: 100 %",
-        < 100 => $"Total: {Formats.Percent(Total / 100)}. Faltan {Formats.Percent((100 - Total) / 100)} por asignar.",
-        _ => $"Total: {Formats.Percent(Total / 100)}. Sobran {Formats.Percent((Total - 100) / 100)}.",
+        var total when AllocationShares.AddUpToWhole([total]) => $"Total: {Formats.Percent(1)}",
+        < 1 => $"Total: {Formats.Percent(Total)}. Faltan {Formats.Percent(1 - Total)} por asignar.",
+        _ => $"Total: {Formats.Percent(Total)}. Sobran {Formats.Percent(Total - 1)}.",
     };
 
     private bool CanSave => !sending && Budget.Categories.All(c => Problem(c, percents[c.CategoryId]) is null);

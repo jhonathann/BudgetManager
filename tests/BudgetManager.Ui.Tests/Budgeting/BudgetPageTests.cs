@@ -14,7 +14,7 @@ public class BudgetPageTests : UiTestContext
 {
     private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
     private static readonly DateOnly December = new(2026, 12, 1);
-    private static readonly AllocationResponse Home = new(Guid.CreateVersion7(), "Hogar", false, 0.35m);
+    private static readonly AllocationResponse Home = new(Guid.CreateVersion7(), "Vivienda", false, 0.35m);
     private static readonly AllocationResponse Food = new(Guid.CreateVersion7(), "Comida", false, 0.3000m);
     private static readonly AllocationResponse Savings = new(Guid.CreateVersion7(), "Ahorro", false, 0.25m);
     private static readonly AllocationResponse Fun = new(Guid.CreateVersion7(), "Ocio", false, 0.1m);
@@ -22,8 +22,8 @@ public class BudgetPageTests : UiTestContext
     public BudgetPageTests()
     {
         Api.Answer("api/me", AdminMe);
-        Api.Answer("api/allocations/2026-12", Month(December, December, 8_520_000m, Home, Food, Savings, Fun));
-        Api.Answer("api/allocations/2026-11", Month(new(2026, 11, 1), new(2026, 11, 1), 0m, Home with { Share = 0.4m }, Food, Savings, Fun with { Share = 0.05m }));
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 8_520_000m, Home, Food, Savings, Fun));
+        Api.Answer("api/allocations/2026-11", Month(new(2026, 11, 1), from: new(2026, 11, 1), income: 0m, Home with { Share = 0.4m }, Food, Savings, Fun with { Share = 0.05m }));
     }
 
     // ---- Reading
@@ -38,7 +38,7 @@ public class BudgetPageTests : UiTestContext
         Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
         Assert.Equal("$ 8.520.000", Spaces(page.Find(".income").TextContent));
         Assert.Equal("Presupuesto de este mes.", page.Find(".source").TextContent);
-        Assert.Equal(["Hogar", "Comida", "Ahorro", "Ocio"], page.FindAll(".allocation-name").Select(e => e.TextContent));
+        Assert.Equal(["Vivienda", "Comida", "Ahorro", "Ocio"], page.FindAll(".allocation-name").Select(e => e.TextContent));
         Assert.Equal(["35 %", "30 %", "25 %", "10 %"], page.FindAll(".allocation-percent").Select(e => Spaces(e.TextContent)));
         Assert.Equal(["$ 2.982.000", "$ 2.556.000", "$ 2.130.000", "$ 852.000"], page.FindAll(".allocation-pesos").Select(e => Spaces(e.TextContent)));
         Assert.Equal("100 %", Spaces(page.Find(".total").TextContent));
@@ -49,7 +49,7 @@ public class BudgetPageTests : UiTestContext
     [Fact]
     public void A_month_that_follows_an_earlier_one_says_so_and_one_without_income_shows_no_pesos()
     {
-        Api.Answer("api/allocations/2026-12", Month(December, new(2026, 11, 1), 0m, Home, Food, Savings, Fun));
+        Api.Answer("api/allocations/2026-12", Month(December, from: new(2026, 11, 1), income: 0m, Home, Food, Savings, Fun));
 
         var page = Open();
 
@@ -63,7 +63,7 @@ public class BudgetPageTests : UiTestContext
     public void A_month_before_any_budget_says_none_was_saved(bool admin, string text)
     {
         Api.Answer("api/me", admin ? AdminMe : Member);
-        Api.Answer("api/allocations/2026-12", Month(December, null, 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }));
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }));
 
         var page = Open();
 
@@ -76,7 +76,7 @@ public class BudgetPageTests : UiTestContext
     public void Shares_that_dont_add_up_to_100_are_pointed_out(bool admin, string text)
     {
         Api.Answer("api/me", admin ? AdminMe : Member);
-        Api.Answer("api/allocations/2026-12", Month(December, December, 8_520_000m, Home, Food, Savings));
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 8_520_000m, Home, Food, Savings));
 
         var page = Open();
 
@@ -86,7 +86,7 @@ public class BudgetPageTests : UiTestContext
     [Fact]
     public void An_archived_category_with_a_share_is_marked()
     {
-        Api.Answer("api/allocations/2026-12", Month(December, December, 0m, Home with { Share = 0.7m }, new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m)));
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 0m, Home with { Share = 0.7m }, new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m)));
 
         var page = Open();
 
@@ -96,7 +96,7 @@ public class BudgetPageTests : UiTestContext
     [Fact]
     public void Without_categories_there_is_nothing_to_edit_yet()
     {
-        Api.Answer("api/allocations/2026-12", Month(December, null, 0m));
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 0m));
 
         var page = Navigate();
 
@@ -189,14 +189,40 @@ public class BudgetPageTests : UiTestContext
     }
 
     [Fact]
+    public void A_huge_number_shows_its_own_error_and_counts_as_0_in_the_total()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, "50000000000000000000000000000");
+        Percent(page, 1, "50000000000000000000000000000"); // together they would overflow a decimal
+
+        page.WaitForAssertion(() => Assert.Equal("Total: 35 %. Faltan 65 % por asignar.", Spaces(page.Find(".mud-dialog .budget-total").TextContent)));
+        Assert.Contains(BudgetDialog.PercentRule, page.FindAll(".mud-dialog .budget-percent")[1].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shares_the_server_refuses_say_to_check_them_and_keep_the_dialog()
+    {
+        Api.Raw("api/allocations/2026-12", HttpStatusCode.BadRequest, FakeApi.Problem("shares"), "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("El servidor no aceptó estos porcentajes", page.Find(".mud-dialog .general-error").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_archived_category_keeps_its_percentage_or_drops_to_0()
     {
         Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
         var old = new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m);
-        Api.Answer("api/allocations/2026-12", Month(December, December, 0m, Home with { Share = 0.7m }, old));
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 0m, Home with { Share = 0.7m }, old));
         var page = Open();
         page.Find(".edit-budget").Click();
-        page.WaitForAssertion(() => Assert.Equal("Viejo (archivada)", page.FindAll(".mud-dialog .budget-name")[1].TextContent));
+        page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".mud-dialog .budget-row")[1].QuerySelector(".archived-chip")));
+        Assert.Null(page.FindAll(".mud-dialog .budget-row")[0].QuerySelector(".archived-chip"));
         Assert.Empty(page.FindAll(".mud-dialog .budget-percent")[0].QuerySelectorAll(".mud-input-helper-text"));
 
         Percent(page, 1, "20");

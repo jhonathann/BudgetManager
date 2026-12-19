@@ -69,6 +69,12 @@ public sealed class Changes(ISnackbar snackbar, Func<Task> reload, Action render
         }
     }
 
+    /// <summary>
+    /// After a dialog that sends its own change closes (<see cref="SendingDialog"/>): says why it was refused, or else
+    /// reloads (after any other close, even Cancelar, what was done shows).
+    /// </summary>
+    public Task AfterDialogAsync(DialogResult? result) => result is { Data: Refusal refusal } ? ShowRefusalAsync(refusal) : reload();
+
     /// <summary>Tells the person why a change was refused, reloading when the data changed meanwhile.</summary>
     public async Task ShowRefusalAsync(Refusal refusal)
     {

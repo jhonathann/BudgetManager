@@ -243,15 +243,7 @@
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },
         };
-        var result = await (await Dialogs.ShowAsync<TreeItemDialog>(null, parameters)).Result;
-        if (result is { Canceled: false, Data: Refusal refusal })
-        {
-            await changes.ShowRefusalAsync(refusal);
-        }
-        else
-        {
-            await ReloadAsync(); // after any close (Cancelar, or a tap outside once not saving): what was done shows
-        }
+        await changes.AfterDialogAsync(await (await Dialogs.ShowAsync<TreeItemDialog>(null, parameters)).Result);
     }
 
     // ---- Order, archive, restore
