@@ -18,26 +18,21 @@ public sealed class AppFocus(IJSRuntime js) : IAsyncDisposable
     public event Action? Returned;
 
     /// <summary>
-    /// Starts watching, once per app (the shell calls it when the device is signed in). If the script can't run, the
-    /// screens still load when opened and with their refresh button; watching is tried again next time.
+    /// Starts watching. The app's shell calls it once, when the app starts (AuthGate, whatever the device's state, so
+    /// a device paired later is covered too). If the script can't run, the screens still load when they open and
+    /// with their refresh button.
     /// </summary>
     public async Task WatchAsync()
     {
-        if (_self is not null)
-        {
-            return;
-        }
-
-        var self = DotNetObjectReference.Create(this);
+        _self = DotNetObjectReference.Create(this);
         try
         {
-            _module ??= await js.InvokeAsync<IJSObjectReference>("import", Module);
-            await _module.InvokeVoidAsync("watch", self);
-            _self = self;
+            _module = await js.InvokeAsync<IJSObjectReference>("import", Module);
+            await _module.InvokeVoidAsync("watch", _self);
         }
         catch (JSException)
         {
-            self.Dispose();
+            // Refresh on return stays off; nothing else depends on it.
         }
     }
 

@@ -89,9 +89,9 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
         {
             return await http.SendAsync(request);
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            return null;
+            return null; // no answer: unreachable, or timed out on a slow network (the screens say to try again)
         }
     }
 }

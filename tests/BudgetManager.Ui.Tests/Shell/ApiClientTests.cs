@@ -88,6 +88,14 @@ public class ApiClientTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_request_that_times_out_has_no_status()
+    {
+        Api.TimesOut("api/me"); // a slow phone network: HttpClient gives up
+
+        Assert.Null((await Client.GetAsync<MeResponse>("api/me")).Status);
+    }
+
+    [Fact]
     public async Task A_post_that_cannot_be_sent_has_no_status()
     {
         SignIn.SetResult(new AuthResult(0));

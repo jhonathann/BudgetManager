@@ -17,20 +17,20 @@
 <div class="d-flex align-center gap-2 mb-4 flex-wrap">
     <MudText Typo="Typo.h4" HtmlTag="h1">Categorías</MudText>
     <MudSpacer />
-    <RefreshButton OnRefresh="LoadAsync" Disabled="changes.Busy" />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     @if (Session.IsAdmin)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy" OnClick="AddCategoryAsync">Categoría</MudButton>
     }
 </div>
 
-<Loading Loaded="tree is not null" Failed="loadFailed" FailedText="No se pudieron cargar las categorías." OnRetry="LoadAsync">
+<Loading Loaded="tree is not null" Failed="loadFailed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
     @if (tree!.Count == 0)
     {
         <MudText Class="empty mb-4">
-            @(Session.IsAdmin
-                ? "No hay categorías activas. Agrega una con «Categoría», o activa «Mostrar archivadas» para restaurar alguna."
-                : "Todavía no hay categorías. Quien administra el presupuesto las agrega.")
+            @(!Session.IsAdmin ? "Todavía no hay categorías. Quien administra el presupuesto las agrega."
+                : showArchived ? "Todavía no hay categorías. Agrega la primera con «Categoría»."
+                : "No hay categorías activas. Agrega una con «Categoría», o activa «Mostrar archivadas» para restaurar alguna.")
         </MudText>
     }
 
@@ -39,6 +39,7 @@
         @foreach (var category in tree)
         {
             var conceptIds = ActiveIds(category.Concepts, c => c.ArchivedAt, c => c.Id);
+            var editable = Session.IsAdmin && category.ArchivedAt is null;
             <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
                 <TitleContent>
                     <div class="d-flex align-center gap-2">
@@ -65,7 +66,6 @@
                     @foreach (var concept in category.Concepts)
                     {
                         var rubroIds = ActiveIds(concept.Rubros, r => r.ArchivedAt, r => r.Id);
-                        var editable = Session.IsAdmin && category.ArchivedAt is null;
                         <div @key="concept.Id" class="@Classes("concept mb-3", concept.ArchivedAt)">
                             <div class="d-flex align-center gap-2">
                                 <MudText Typo="Typo.subtitle1" HtmlTag="h3">@concept.Name</MudText>
@@ -111,7 +111,7 @@
                             }
                         </div>
                     }
-                    @if (Session.IsAdmin && category.ArchivedAt is null)
+                    @if (editable)
                     {
                         <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Class="add-concept"
                                    Disabled="changes.Busy" OnClick="() => AddConceptAsync(category)">Concepto</MudButton>
@@ -123,7 +123,8 @@
 
     @if (Session.IsAdmin)
     {
-        <MudSwitch T="bool" Value="showArchived" ValueChanged="ShowArchivedAsync" Color="Color.Primary" Disabled="changes.Busy" Label="Mostrar archivadas" Class="show-archived" />
+        <MudSwitch T="bool" @key="switchResets" Value="showArchived" ValueChanged="ShowArchivedAsync" Color="Color.Primary" Disabled="changes.Busy"
+                   Label="Mostrar archivadas" Class="show-archived" />
     }
 </Loading>
 
@@ -145,7 +146,7 @@
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
         [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.Name)))] = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
-        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.OpeningBalance)))] = "Hasta 2 decimales y 12 cifras.",
+        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.OpeningBalance)))] = TreeItemDialog.AmountRule,
         [(HttpStatusCode.Conflict, Field(nameof(CategoryRequest.Name)))] = "Ya hay uno activo con ese nombre en el mismo lugar.",
         [(HttpStatusCode.Conflict, Field(nameof(EditConceptRequest.CategoryId)))] = PlaceGone,
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
@@ -155,30 +156,32 @@
     private bool loadFailed;
     private bool showArchived;
     private int loads; // only the newest load's answer is shown: a late, older one can't undo a newer tree
+    private int switchResets; // the switch keeps the state it was tapped to; a new one shows ours after a failed load
     private Changes changes = null!;
 
     protected override async Task OnInitializedAsync()
     {
-        changes = new Changes(Snackbar, LoadAsync, StateHasChanged);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         await LoadAsync();
     }
 
-    private Task LoadAsync() => LoadAsync(showArchived);
-
-    private async Task LoadAsync(bool includeArchived)
+    /// <summary>Loads the tree (with archived items when the switch is on). False if it failed and was the newest load.</summary>
+    private async Task<bool> LoadAsync()
     {
         var mine = ++loads;
-        var result = await Api.GetAsync<List<CategoryResponse>>(includeArchived ? "api/categories?includeArchived=true" : "api/categories");
+        var result = await Api.GetAsync<List<CategoryResponse>>(showArchived ? "api/categories?includeArchived=true" : "api/categories");
         if (mine != loads)
         {
-            return;
+            return true; // a newer load started meanwhile: its answer wins
         }
 
         if (result.Value is { } loaded)
         {
-            (tree, loadFailed, showArchived) = (loaded, false, includeArchived);
+            (tree, loadFailed) = (loaded, false);
+            return true;
         }
-        else if (tree is null)
+
+        if (tree is null)
         {
             loadFailed = true;
         }
@@ -186,10 +189,22 @@
         {
             Snackbar.Add("No se pudo actualizar la lista. Se muestra la última que se cargó.", Severity.Warning);
         }
+
+        return false;
     }
 
-    /// <summary>"Mostrar archivadas" turns on (or off) once the matching list has loaded.</summary>
-    private Task ShowArchivedAsync(bool show) => LoadAsync(show);
+    private Task ReloadAsync() => LoadAsync();
+
+    /// <summary>"Mostrar archivadas": reloads with or without archived items, and turns back if that load fails.</summary>
+    private async Task ShowArchivedAsync(bool show)
+    {
+        showArchived = show;
+        if (!await LoadAsync())
+        {
+            showArchived = !show;
+            switchResets++;
+        }
+    }
 
     // ---- Adding and editing (the dialog sends; see TreeItemDialog)
 
@@ -237,16 +252,16 @@
             { d => d.Parent, parent },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
-            { d => d.Reload, LoadAsync },
+            { d => d.Reload, ReloadAsync },
         };
         var result = await (await Dialogs.ShowAsync<TreeItemDialog>(null, parameters)).Result;
-        if (result is { Canceled: false, Data: Refused refused })
+        if (result is { Canceled: false, Data: Refusal refusal })
         {
-            await changes.ShowAsync(refused);
+            await changes.ShowRefusalAsync(refusal);
         }
-        else if (result is { Canceled: false })
+        else
         {
-            await LoadAsync();
+            await ReloadAsync(); // after any close, even tapped away while saving: what was done shows
         }
     }
 

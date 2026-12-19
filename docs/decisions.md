@@ -427,7 +427,7 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`);
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too;
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
@@ -647,10 +647,12 @@ no push (#63):
 - After the offline outbox (D6) sends queued entries, the screens showing them reload (when the outbox exists).
 - **Implemented (#21):** in `Ui/Shell`, so every screen does the same: `RefreshButton` ("Actualizar", which also
   reloads when the app returns; watching starts once, in `AuthGate`), `Changes` (one change at a time, the screen
-  busy meanwhile, reloaded after) and `Refused` (what a refusal means: at the field it names, "gone" or "changed
-  meanwhile" with a reload, "you may no longer" without). Only a screen's newest load is shown, so a late, older
-  answer can't undo a newer one. Categorías uses them; Familia and Mis dispositivos load on open only, for now
-  (#67, which moves them onto these pieces).
+  busy meanwhile, reloaded after, its result returned) and `Refusal` (what a refusal means and what follows: try
+  again, reload, or stop; at the field it names). A request that gets no answer, or times out, is "try again".
+  Two load rules are still written in each screen (the example is `CategoriesPage.LoadAsync`): only the newest
+  load's answer is shown, so a late, older one can't undo a newer tree; and a failed reload keeps what was shown,
+  with a warning. Categorías follows all of it; Familia and Mis dispositivos load on open only, for now (#67, which
+  moves them onto these pieces and the load rules into Shell).
 
 ---
 

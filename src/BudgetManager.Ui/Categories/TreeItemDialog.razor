@@ -12,14 +12,14 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudTextField @bind-Value="name" Label="Nombre" Required="true" MaxLength="Names.MaxLength" AutoFocus="true" Immediate="true"
-                      Class="item-name" Error="nameError is not null" ErrorText="@nameError" />
+        <MudTextField @bind-Value="name" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
+                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameError is not null" ErrorText="@nameError" />
         @if (Balance is not null)
         {
-            <MudNumericField @bind-Value="balance" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="DecimalKeyboard"
+            <MudNumericField T="decimal?" @bind-Value="balance" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="DecimalKeyboard"
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
-                             HelperText="@($"Se guardará: {Formats.Money(balance)}. Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
+                             HelperText="@(balance is { } amount ? $"Se guardará: {Formats.Money(amount)}. Lo que tenía disponible al empezar a registrar; puede ser negativo." : "")" />
         }
         @if (generalError is not null)
         {
@@ -49,7 +49,7 @@
     private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
 
     private string name = "";
-    private decimal balance;
+    private decimal? balance; // null: empty, or not readable as a number
     private Guid parentId;
     private string? nameError;
     private string? balanceRefused;
@@ -87,9 +87,19 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    private string? BalanceError => !Amounts.IsValid(balance) ? "Hasta 2 decimales y 12 cifras." : balanceRefused;
+    /// <summary>The rule for an amount, as the screens say it (the server's refusal reads the same, D25).</summary>
+    public const string AmountRule = "Hasta 2 decimales y 12 cifras.";
 
-    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Balance is null || Amounts.IsValid(balance));
+    private const string NotANumber = "Escribe un número, por ejemplo 1.250,50.";
+
+    private string? BalanceError => balance switch
+    {
+        null => NotANumber,
+        { } amount when !Amounts.IsValid(amount) => AmountRule,
+        _ => balanceRefused,
+    };
+
+    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Balance is null || balance is { } amount && Amounts.IsValid(amount));
 
     protected override void OnInitialized() => (name, balance, parentId) = (Name, Balance ?? 0m, Parent?.Current ?? Guid.Empty);
 
@@ -101,32 +111,33 @@
             var result = await Send(new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId));
             if (result.Succeeded)
             {
-                Dialog.Close(DialogResult.Ok<Refused?>(null));
+                Dialog.Close(DialogResult.Ok<Refusal?>(null));
                 return;
             }
 
-            var refused = Refused.Explain(result, Texts);
-            if (refused.Field == NameField)
+            var refusal = Refusal.Explain(result, Texts);
+            if (refusal.Field == NameField)
             {
-                nameError = refused.Message;
+                nameError = refusal.Message;
             }
-            else if (refused.Field == BalanceField)
+            else if (refusal.Field == BalanceField)
             {
-                balanceRefused = refused.Message;
+                balanceRefused = refusal.Message;
             }
-            else if (refused.Reload || result.Status == System.Net.HttpStatusCode.Forbidden)
+            else if (refusal.Then == AfterRefusal.TryAgain)
             {
-                Dialog.Close(DialogResult.Ok(refused)); // the tree changed, or this can't be done any more: the page says why
+                generalError = refusal.Message; // as typed
                 return;
             }
             else
             {
-                generalError = refused.Message; // worth trying again, as typed
+                Dialog.Close(DialogResult.Ok(refusal)); // the tree changed, or this can't be done any more: the page says why
+                return;
             }
 
-            if (refused.Reload)
+            if (refusal.Then == AfterRefusal.Reload)
             {
-                await Reload();
+                await Reload(); // a clash at a field: the tree behind may be out of date
             }
         }
         finally

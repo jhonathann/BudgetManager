@@ -509,6 +509,91 @@ public class CategoriesPageTests : UiTestContext
         Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Agregar").HasAttribute("disabled"));
     }
 
+    [Theory]
+    [InlineData("-")]
+    [InlineData("abc")]
+    [InlineData("1,250.50")] // the US way: not a number here
+    [InlineData("")]
+    public void A_balance_that_cant_be_read_cant_be_saved(string typed)
+    {
+        var page = Open();
+
+        Action(page, "Comida", "Editar");
+        Fill(page, "Comida", balance: typed);
+
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
+        Assert.Contains("Escribe un número, por ejemplo 1.250,50.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not a valid", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_name_left_empty_says_so_in_Spanish()
+    {
+        var page = Open();
+        Action(page, "Comida", "Editar");
+
+        Fill(page, "");
+        page.Find(".mud-dialog .item-name input").Blur(); // shown once the field is left, as in the browser
+
+        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        Assert.DoesNotContain("Required", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void While_the_dialog_saves_it_cant_save_twice_and_a_close_still_shows_the_change()
+    {
+        var release = Api.Hold($"api/categories/{FoodId}", "PUT");
+        Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Action(page, "Comida", "Editar");
+        Fill(page, "Alimentación");
+
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
+        page.Find(".mud-overlay").Click(); // tapped away while it saves
+        release.SetResult();
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded anyway
+        Assert.Single(Api.To($"api/categories/{FoodId}", "PUT"));
+    }
+
+    [Fact]
+    public void A_save_that_gets_no_answer_keeps_the_dialog_to_try_again()
+    {
+        Api.TimesOut($"api/categories/{FoodId}", "PUT");
+        var page = Open();
+        Action(page, "Comida", "Editar");
+        Fill(page, "Alimentación");
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo guardar. Inténtalo de nuevo.", page.Find(".mud-dialog .general-error").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Mostrar_archivadas_turns_back_off_when_its_list_cant_load()
+    {
+        var page = Open();
+        Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
+
+        page.Find(".show-archived input").Change(true);
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".show-archived input").GetAttribute("aria-checked")));
+        Assert.DoesNotContain(page.FindAll(".category"), c => c.ClassList.Contains("archived"));
+    }
+
+    [Fact]
+    public void With_archived_items_shown_an_empty_tree_just_says_add_the_first()
+    {
+        var page = Open();
+        Api.Answer("api/categories", new List<CategoryResponse>());
+
+        page.Find(".show-archived input").Change(true);
+
+        page.WaitForAssertion(() => Assert.Equal("Todavía no hay categorías. Agrega la primera con «Categoría».", page.Find(".empty").TextContent.Trim()));
+    }
+
     [Fact]
     public void Only_the_newest_load_is_shown()
     {

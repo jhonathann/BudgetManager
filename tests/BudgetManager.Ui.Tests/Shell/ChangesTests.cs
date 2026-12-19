@@ -21,8 +21,9 @@ public class ChangesTests : UiTestContext
         var changes = NewChanges();
         var busyWhileSending = false;
 
-        await changes.SendAsync(() => { busyWhileSending = changes.Busy; return Task.FromResult(new ApiResult(HttpStatusCode.NoContent)); }, Texts);
+        var result = await changes.SendAsync(() => { busyWhileSending = changes.Busy; return Task.FromResult(new ApiResult<string>(HttpStatusCode.Created, "nuevo")); }, Texts);
 
+        Assert.Equal("nuevo", result!.Value); // what it answered, for the caller to use
         Assert.True(busyWhileSending);
         Assert.False(changes.Busy);
         Assert.Equal((1, 1), (_reloads, _renders));
@@ -36,7 +37,7 @@ public class ChangesTests : UiTestContext
         var sent = 0;
 
         var first = changes.SendAsync(() => { sent++; return held.Task; }, Texts);
-        await changes.SendAsync(() => { sent++; return held.Task; }, Texts);
+        Assert.Null(await changes.SendAsync(() => { sent++; return held.Task; }, Texts)); // skipped
         held.SetResult(new ApiResult(HttpStatusCode.NoContent));
         await first;
 
@@ -58,9 +59,9 @@ public class ChangesTests : UiTestContext
 
     [Fact]
     public async Task A_change_is_required() =>
-        await Assert.ThrowsAsync<ArgumentNullException>(() => NewChanges().SendAsync(null!, Texts));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => NewChanges().SendAsync<ApiResult>(null!, Texts));
 
     [Fact]
     public async Task A_refusal_is_required() =>
-        await Assert.ThrowsAsync<ArgumentNullException>(() => NewChanges().ShowAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => NewChanges().ShowRefusalAsync(null!));
 }
