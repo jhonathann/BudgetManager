@@ -1,0 +1,228 @@
+@page "/income"
+@* Ingresos (#22): one month's income at a time (‹ › move between months, from 2000 to a year ahead), its entries in
+   the order received and the month's total. Everyone adds, edits and deletes any entry (D14: the budget is
+   pooled); a new entry starts as the person signed in, received today (or on the 1st of the month shown), and
+   once saved the screen shows the month it was saved in (also when the dialog closes after a save that got no
+   answer: it may have been saved there). Deleting is confirmed first, and an entry already gone counts as
+   deleted. Kept fresh as D29 says (Loads, Changes, Refusal, RefreshButton), like Categorías. *@
+@using System.Net
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Auth
+@using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Domain.Budgeting
+@using BudgetManager.Ui.Shell
+@inject DeviceSession Session
+@inject ApiClient Api
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject Formats Formats
+
+<PageTitle>Ingresos · Presupuesto</PageTitle>
+
+<div class="d-flex align-center gap-2 mb-4 flex-wrap">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Ingresos</MudText>
+    <MudSpacer />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || income.Value is null"
+               OnClick="AddAsync" Class="add-income">Ingreso</MudButton>
+</div>
+
+<Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
+    @{ var shownMonth = income.Value!.Month; }
+    <div class="d-flex align-center gap-1 mb-1">
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => GoAsync(-1)" />
+        <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(shownMonth.Month)</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => GoAsync(+1)" />
+    </div>
+    <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
+
+    @if (shownMonth.Entries.Count == 0)
+    {
+        <MudText Class="empty">No hay ingresos en este mes. Agrega uno con «Ingreso».</MudText>
+    }
+    @foreach (var entry in shownMonth.Entries)
+    {
+        <div @key="entry.Id" class="entry d-flex align-center gap-3 py-2">
+            <MudText Typo="Typo.body2" Class="entry-day">@Formats.Day(entry.ReceivedOn)</MudText>
+            <div class="flex-grow-1">
+                <MudText Typo="Typo.body1" Class="entry-what">@What(entry)</MudText>
+                @if (entry.Description is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="entry-note">@entry.Description</MudText>
+                }
+            </div>
+            <MudText Typo="Typo.body1" Class="entry-amount">@Formats.Money(entry.Amount)</MudText>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="changes.Busy" AriaLabel="@($"Acciones: {Describe(entry)}")">
+                <MudMenuItem OnClick="() => EditAsync(entry)">Editar</MudMenuItem>
+                <MudMenuItem OnClick="() => DeleteAsync(entry)">Eliminar</MudMenuItem>
+            </MudMenu>
+        </div>
+        <MudDivider />
+    }
+</Loading>
+
+@code {
+    private const string IncomePath = "api/income";
+
+    /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.Amount)))] = IncomeLabels.AmountRule,
+        [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.ReceivedOn)))] = RuleTexts.Date,
+        [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.Description)))] = RuleTexts.Note,
+        [(HttpStatusCode.Conflict, Field(nameof(IncomeEntryRequest.MemberId)))] = "Esa persona ya no está activa: elige a otra o «Hogar».",
+        // A save that got no answer had worked, and what was typed changed before trying again (#22).
+        [(HttpStatusCode.Conflict, Field(nameof(IncomeEntryRequest.Id)))] = "Este ingreso ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
+    };
+
+    private Loads<ShownIncome> income = null!;
+    private DateOnly wanted; // the month asked for last (its first day); loads use it
+    private Changes changes = null!;
+
+    /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
+    private sealed record ShownIncome(IncomeMonthResponse Month, List<FamilyMemberResponse> Members)
+    {
+        private readonly Dictionary<Guid, string> _names = Members.ToDictionary(m => m.Id, m => m.DisplayName);
+
+        public string Name(Guid memberId) => _names.GetValueOrDefault(memberId, "—");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        income = new Loads<ShownIncome>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        wanted = Months.Of(Formats.Today());
+        await ReloadAsync();
+    }
+
+    /// <summary>
+    /// Loads the month asked for, and the names (D29's rules: <see cref="Loads{T}"/>). When that fails with a month on
+    /// screen, what is asked for goes back to it, so the arrows move from the month shown.
+    /// </summary>
+    private async Task ReloadAsync()
+    {
+        var asked = wanted;
+        var ok = await income.LoadAsync(async () =>
+        {
+            var monthLoad = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
+            var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
+            await Task.WhenAll(monthLoad, namesLoad);
+            return new ApiResult<ShownIncome>(
+                monthLoad.Result.Status,
+                monthLoad.Result.Value is { } loaded && namesLoad.Result.Value is { } members ? new ShownIncome(loaded, members) : null);
+        });
+        if (!ok && income.Value is { } current)
+        {
+            wanted = current.Month.Month;
+        }
+    }
+
+    private Task GoAsync(int months)
+    {
+        wanted = wanted.AddMonths(months);
+        return ReloadAsync();
+    }
+
+    private Task GoToAsync(DateOnly date)
+    {
+        wanted = Months.Of(date);
+        return ReloadAsync();
+    }
+
+    /// <summary>Whether a month that many months away can be shown (the dates entries may have, <see cref="Dates"/>).</summary>
+    private bool CanGo(int months) => Dates.IsValid(wanted.AddMonths(months), Formats.Today());
+
+    // ---- Adding, editing, deleting
+
+    private Task AddAsync()
+    {
+        var id = Guid.CreateVersion7(); // once per form: sending it again after no answer saves it once (#22)
+        var today = Formats.Today();
+        var shownMonth = income.Value!.Month.Month;
+        var start = new IncomeEntryValues(Session.Me!.MemberId, IncomeKind.Salary, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null);
+        return AskAsync("Nuevo ingreso", "Agregar", start, recordedBy: null,
+            Texts("No se pudo agregar el ingreso.", conflict: "El ingreso se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta."),
+            async v => await Api.PostAsync<IncomeEntryResponse>(IncomePath, Request(id, v)));
+    }
+
+    private Task EditAsync(IncomeEntryResponse entry) =>
+        AskAsync("Editar ingreso", "Guardar", new IncomeEntryValues(entry.MemberId, entry.Kind, entry.ReceivedOn, entry.Amount, entry.Description),
+            income.Value!.Name(entry.CreatedBy), Texts("No se pudo guardar el ingreso."),
+            v => Api.PutAsync($"{IncomePath}/{entry.Id}", Request(null, v)));
+
+    /// <summary>
+    /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the entry was saved in. A
+    /// dialog closed after a save that got no answer (refused since, cancelled) shows that save's month: the entry
+    /// may be there.
+    /// </summary>
+    private async Task AskAsync(
+        string title, string save, IncomeEntryValues start, string? recordedBy, ChangeTexts texts, Func<IncomeEntryValues, Task<ApiResult>> send)
+    {
+        DateOnly? unanswered = null;
+        async Task<ApiResult> SendAsync(IncomeEntryValues values)
+        {
+            var result = await send(values);
+            if (result.Status is null || (int)result.Status >= 500)
+            {
+                unanswered ??= values.ReceivedOn; // it may have been saved all the same
+            }
+
+            return result;
+        }
+
+        var parameters = new DialogParameters<IncomeEntryDialog>
+        {
+            { d => d.Title, title },
+            { d => d.SaveText, save },
+            { d => d.Earners, () => Earners(start.MemberId) },
+            { d => d.Start, start },
+            { d => d.RecordedBy, recordedBy },
+            { d => d.Send, SendAsync },
+            { d => d.Texts, texts },
+            { d => d.Reload, ReloadAsync },
+        };
+        var result = await (await Dialogs.ShowAsync<IncomeEntryDialog>(null, parameters)).Result;
+        if (result is { Data: Refusal refusal })
+        {
+            Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
+        }
+
+        await GoToAsync(result is { Data: IncomeEntryValues saved } ? saved.ReceivedOn : unanswered ?? wanted); // after any close: what was done shows
+    }
+
+    private async Task DeleteAsync(IncomeEntryResponse entry)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "¿Eliminar este ingreso?", $"{Describe(entry)}, {Formats.Money(entry.Amount)}. Se elimina para siempre.", yesText: "Eliminar", cancelText: "Cancelar");
+        if (confirmed == true)
+        {
+            await changes.SendAsync(async () =>
+            {
+                var result = await Api.DeleteAsync($"{IncomePath}/{entry.Id}");
+                return result.Status == HttpStatusCode.NotFound ? result with { Status = HttpStatusCode.NoContent } : result; // already gone: deleted all the same
+            }, Texts("No se pudo eliminar el ingreso."));
+        }
+    }
+
+    /// <summary>Who can be named as earner: the active members, the entry's own earner if deactivated since, and the household.</summary>
+    private List<Earner> Earners(Guid? current) =>
+    [
+        .. income.Value!.Members.Where(m => m.Active || m.Id == current)
+            .Select(m => new Earner(m.Id, m.Active ? m.DisplayName : $"{m.DisplayName} (desactivado)")),
+        new Earner(null, IncomeLabels.Household),
+    ];
+
+    private static ChangeTexts Texts(string failure, string? conflict = null) =>
+        new(failure, "No puedes cambiar los ingresos.", FieldTexts, conflict);
+
+    private static IncomeEntryRequest Request(Guid? id, IncomeEntryValues v) => new(id, v.MemberId, v.Kind, v.ReceivedOn, v.Amount, v.Description);
+
+    // ---- Small helpers
+
+    private string What(IncomeEntryResponse entry) =>
+        $"{IncomeLabels.Kind(entry.Kind)} · {(entry.MemberId is { } earner ? income.Value!.Name(earner) : IncomeLabels.Household)}";
+
+    private string Describe(IncomeEntryResponse entry) => $"{What(entry)} · {Formats.Day(entry.ReceivedOn)}";
+
+    private static string Field(string property) => ContractJson.FieldName(property);
+}

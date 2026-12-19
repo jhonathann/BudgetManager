@@ -62,6 +62,34 @@ public abstract class UiTestContext : BunitContext
     protected static DeviceResponse Device(string name, Guid? id = null) =>
         new(id ?? Guid.CreateVersion7(), name, DevicePlatform.Android, Now.AddDays(-3), Now.AddHours(-1), null, null, null, null);
 
+    /// <summary>A button in the open dialog, once it is there.</summary>
+    protected static AngleSharp.Dom.IElement DialogButtonElement(IRenderedComponent<Routes> page, string text)
+    {
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        return page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == text);
+    }
+
+    protected static void DialogButton(IRenderedComponent<Routes> page, string text) => DialogButtonElement(page, text).Click();
+
+    /// <summary>Picks an option in the open dialog's select with this class (a MudSelect opens on mouse down).</summary>
+    protected static void Choose(IRenderedComponent<Routes> page, string css, string option)
+    {
+        page.WaitForAssertion(() => page.Find($".mud-dialog .{css}").MouseDown());
+        page.WaitForAssertion(() => page.FindAll(".mud-list-item").Single(i => i.TextContent.Trim() == option).Click());
+    }
+
+    protected static void OpenMenu(IRenderedComponent<Routes> page, string menuLabel) => page.Find($"button[aria-label='{menuLabel}']").Click();
+
+    /// <summary>Opens the menu with this label and picks an item.</summary>
+    protected static void MenuAction(IRenderedComponent<Routes> page, string menuLabel, string item)
+    {
+        OpenMenu(page, menuLabel);
+        page.WaitForAssertion(() => MenuItem(page, item).Click());
+    }
+
+    protected static AngleSharp.Dom.IElement MenuItem(IRenderedComponent<Routes> page, string text) =>
+        page.FindAll(".mud-menu-item").Single(e => e.TextContent.Trim() == text);
+
     /// <summary>Spanish times use non-breaking spaces ("a.\u202Fm."); assertions compare plain ones.</summary>
     protected static string Spaces(string text) => text.Replace('\u00A0', ' ').Replace('\u202F', ' ');
 }

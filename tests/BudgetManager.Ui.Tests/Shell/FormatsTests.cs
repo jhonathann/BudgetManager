@@ -12,4 +12,18 @@ public class FormatsTests
     [InlineData("0", "$ 0")]
     public void Pesos_read_the_Colombian_way(string amount, string shown) =>
         Assert.Equal(shown, Formats.Money(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
+
+    [Fact]
+    public void Months_and_days_read_in_Spanish() =>
+        Assert.Equal(("Diciembre de 2026", "Enero de 2027", "15 dic"), (Formats.Month(new(2026, 12, 1)), Formats.Month(new(2027, 1, 1)), Formats.Day(new(2026, 12, 15))));
+
+    [Fact]
+    public void Today_is_the_devices_date()
+    {
+        // 03:00 UTC on 14 December is still the 13th in Bogotá.
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 14, 3, 0, 0, TimeSpan.Zero));
+        clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("Bogotá", TimeSpan.FromHours(-5), "Bogotá", "Bogotá"));
+
+        Assert.Equal(new DateOnly(2026, 12, 13), new Formats(clock).Today());
+    }
 }

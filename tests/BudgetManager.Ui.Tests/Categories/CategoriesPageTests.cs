@@ -1,6 +1,4 @@
 using System.Net;
-using System.Text.Json;
-using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Categories;
 using BudgetManager.Domain.Members;
@@ -143,7 +141,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
-        Assert.Equal(new CategoryRequest("Viajes", 50_000m), Body<CategoryRequest>(Api.To("api/categories", "POST").Single()));
+        Assert.Equal(new CategoryRequest("Viajes", 50_000m), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single()));
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded
     }
 
@@ -154,7 +152,7 @@ public class CategoriesPageTests : UiTestContext
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
 
-        Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Agregar").HasAttribute("disabled"));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
         DialogButton(page, "Cancelar");
 
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
@@ -178,8 +176,8 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/concepts/{MarketId}/rubros", "POST")));
-        Assert.Equal(new AddTreeItemRequest("Domicilios"), Body<AddTreeItemRequest>(Api.To($"api/categories/{FoodId}/concepts", "POST").Single()));
-        Assert.Equal(new AddTreeItemRequest("Lácteos"), Body<AddTreeItemRequest>(Api.To($"api/concepts/{MarketId}/rubros", "POST").Single()));
+        Assert.Equal(new AddTreeItemRequest("Domicilios"), Api.Body<AddTreeItemRequest>(Api.To($"api/categories/{FoodId}/concepts", "POST").Single()));
+        Assert.Equal(new AddTreeItemRequest("Lácteos"), Api.Body<AddTreeItemRequest>(Api.To($"api/concepts/{MarketId}/rubros", "POST").Single()));
     }
 
     [Fact]
@@ -194,7 +192,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
-        Assert.Equal(new CategoryRequest("Alimentación", 160_000m), Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single()));
+        Assert.Equal(new CategoryRequest("Alimentación", 160_000m), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single()));
     }
 
     [Fact]
@@ -209,7 +207,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/concepts/{OutsideId}", "PUT")));
-        Assert.Equal(new EditConceptRequest("Restaurantes", HomeId), Body<EditConceptRequest>(Api.To($"api/concepts/{OutsideId}", "PUT").Single()));
+        Assert.Equal(new EditConceptRequest("Restaurantes", HomeId), Api.Body<EditConceptRequest>(Api.To($"api/concepts/{OutsideId}", "PUT").Single()));
     }
 
     [Fact]
@@ -225,7 +223,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/rubros/{FruitId}", "PUT")));
-        Assert.Equal(new EditRubroRequest("Frutas y verduras", CleaningId), Body<EditRubroRequest>(Api.To($"api/rubros/{FruitId}", "PUT").Single()));
+        Assert.Equal(new EditRubroRequest("Frutas y verduras", CleaningId), Api.Body<EditRubroRequest>(Api.To($"api/rubros/{FruitId}", "PUT").Single()));
     }
 
     // ---- Order, archive, restore
@@ -249,7 +247,7 @@ public class CategoriesPageTests : UiTestContext
         Action(page, item, action);
 
         page.WaitForAssertion(() => Assert.Single(Api.To(orderPath, "PUT")));
-        Assert.Equal(order.Split(',').Select(IdOf), Body<TreeOrderRequest>(Api.To(orderPath, "PUT").Single()).Ids);
+        Assert.Equal(order.Split(',').Select(IdOf), Api.Body<TreeOrderRequest>(Api.To(orderPath, "PUT").Single()).Ids);
     }
 
     [Fact]
@@ -257,7 +255,7 @@ public class CategoriesPageTests : UiTestContext
     {
         var page = Open();
 
-        OpenMenu(page, "Comida");
+        OpenMenu(page, MenuLabel("Comida"));
         page.WaitForAssertion(() => Assert.True(MenuItem(page, "Subir").ClassList.Contains("mud-disabled") || MenuItem(page, "Subir").HasAttribute("disabled")));
         Assert.False(MenuItem(page, "Bajar").ClassList.Contains("mud-disabled") || MenuItem(page, "Bajar").HasAttribute("disabled"));
     }
@@ -322,7 +320,7 @@ public class CategoriesPageTests : UiTestContext
     public void A_refusal_about_what_was_typed_keeps_the_dialog_open_with_the_text(
         HttpStatusCode status, string? field, string where, string message, bool reloads)
     {
-        Api.Raw($"api/categories/{FoodId}", status, Problem(field), "PUT");
+        Api.Raw($"api/categories/{FoodId}", status, FakeApi.Problem(field), "PUT");
         var page = Open();
 
         Action(page, "Comida", "Editar");
@@ -334,6 +332,27 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(reloads ? 2 : 1, Api.To("api/categories").Count())); // a clash: the list behind may be old
     }
 
+    [Fact]
+    public void A_refusal_at_a_field_goes_once_that_field_changes()
+    {
+        Api.Raw($"api/categories/{FoodId}", HttpStatusCode.Conflict, FakeApi.Problem("name"), "PUT");
+        Api.Raw($"api/categories/{FoodId}", HttpStatusCode.BadRequest, FakeApi.Problem("openingBalance"), "PUT");
+        var page = Open();
+        Action(page, "Comida", "Editar");
+        Fill(page, "Hogar", balance: "100");
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
+
+        page.Find(".mud-dialog .item-balance input").Input("200");
+
+        page.WaitForAssertion(() => Assert.DoesNotContain("Hasta 2 decimales", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
+        Api.Raw($"api/categories/{FoodId}", HttpStatusCode.Conflict, FakeApi.Problem("name"), "PUT");
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Contains("Ya hay uno activo", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.Find(".mud-dialog .item-name input").Input("Hogar 2");
+        page.WaitForAssertion(() => Assert.DoesNotContain("Ya hay uno activo", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Conflict, null, "La lista cambió mientras tanto y se actualizó. Revísala y vuelve a intentarlo.", true)]
     [InlineData(HttpStatusCode.NotFound, null, "Ya no existe: la lista se actualizó.", true)]
@@ -341,7 +360,7 @@ public class CategoriesPageTests : UiTestContext
     public void A_refusal_because_the_tree_or_the_role_changed_closes_the_dialog_and_says_why(
         HttpStatusCode status, string? field, string message, bool reloads)
     {
-        Api.Raw($"api/categories/{FoodId}", status, Problem(field), "PUT");
+        Api.Raw($"api/categories/{FoodId}", status, FakeApi.Problem(field), "PUT");
         var page = Open();
 
         Action(page, "Comida", "Editar");
@@ -356,7 +375,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void A_place_that_is_gone_when_moving_says_so_and_reloads()
     {
-        Api.Raw($"api/concepts/{OutsideId}", HttpStatusCode.Conflict, Problem("categoryId"), "PUT");
+        Api.Raw($"api/concepts/{OutsideId}", HttpStatusCode.Conflict, FakeApi.Problem("categoryId"), "PUT");
         var page = Open();
         Expand(page, "Comida");
 
@@ -470,12 +489,12 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Expand(page, "Comida");
 
-        OpenMenu(page, "Carnes"); // last among the active ones, although the archived one sits between
+        OpenMenu(page, MenuLabel("Carnes")); // last among the active ones, although the archived one sits between
         page.WaitForAssertion(() => Assert.True(MenuItem(page, "Bajar").ClassList.Contains("mud-disabled") || MenuItem(page, "Bajar").HasAttribute("disabled")));
         MenuItem(page, "Subir").Click();
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/concepts/{MarketId}/rubros/order", "PUT")));
-        Assert.Equal([MeatId, FruitId], Body<TreeOrderRequest>(Api.To($"api/concepts/{MarketId}/rubros/order", "PUT").Single()).Ids);
+        Assert.Equal([MeatId, FruitId], Api.Body<TreeOrderRequest>(Api.To($"api/concepts/{MarketId}/rubros/order", "PUT").Single()).Ids);
     }
 
     [Theory]
@@ -494,7 +513,7 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Contains($"Se guardará: {shown}", Spaces(page.Find(".mud-dialog .item-balance").TextContent), StringComparison.Ordinal));
         DialogButton(page, "Agregar");
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
-        Assert.Equal(decimal.Parse(saved, System.Globalization.CultureInfo.InvariantCulture), Body<CategoryRequest>(Api.To("api/categories", "POST").Single()).OpeningBalance);
+        Assert.Equal(decimal.Parse(saved, System.Globalization.CultureInfo.InvariantCulture), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single()).OpeningBalance);
     }
 
     [Fact]
@@ -506,7 +525,7 @@ public class CategoriesPageTests : UiTestContext
         Fill(page, "Viajes", balance: "0,001");
 
         page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
-        Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Agregar").HasAttribute("disabled"));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
     [Theory]
@@ -521,7 +540,7 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Comida", "Editar");
         Fill(page, "Comida", balance: typed);
 
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
         Assert.Contains("Escribe un número, por ejemplo 1.250,50.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Not a valid", page.Markup, StringComparison.Ordinal);
     }
@@ -540,7 +559,7 @@ public class CategoriesPageTests : UiTestContext
     }
 
     [Fact]
-    public void While_the_dialog_saves_it_cant_save_twice_and_a_close_still_shows_the_change()
+    public void While_the_dialog_saves_it_cant_save_twice_or_be_closed()
     {
         var release = Api.Hold($"api/categories/{FoodId}", "PUT");
         Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
@@ -549,11 +568,13 @@ public class CategoriesPageTests : UiTestContext
         Fill(page, "Alimentación");
 
         DialogButton(page, "Guardar");
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
-        page.Find(".mud-overlay").Click(); // tapped away while it saves
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        page.Find(".mud-overlay-dialog").Click(); // tapped away while it saves: it stays open until the answer
+        Assert.Single(page.FindAll(".mud-dialog"));
         release.SetResult();
 
-        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded anyway
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded once it saved
         Assert.Single(Api.To($"api/categories/{FoodId}", "PUT"));
     }
 
@@ -646,17 +667,9 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".category").Single(c => c.QuerySelector("h2")!.TextContent == category).QuerySelector(".concept, .add-concept, .mud-expand-panel-content")));
     }
 
-    private static void OpenMenu(IRenderedComponent<Routes> page, string item) =>
-        page.Find($"button[aria-label='Acciones de «{item}»']").Click();
+    private static string MenuLabel(string item) => $"Acciones de «{item}»";
 
-    private static AngleSharp.Dom.IElement MenuItem(IRenderedComponent<Routes> page, string text) =>
-        page.FindAll(".mud-menu-item").Single(e => e.TextContent.Trim() == text);
-
-    private static void Action(IRenderedComponent<Routes> page, string item, string action)
-    {
-        OpenMenu(page, item);
-        page.WaitForAssertion(() => MenuItem(page, action).Click());
-    }
+    private static void Action(IRenderedComponent<Routes> page, string item, string action) => MenuAction(page, MenuLabel(item), action);
 
     private static void Fill(IRenderedComponent<Routes> page, string name, string? balance = null)
     {
@@ -668,25 +681,13 @@ public class CategoriesPageTests : UiTestContext
         }
     }
 
-    private static void Choose(IRenderedComponent<Routes> page, string place)
-    {
-        page.WaitForAssertion(() => page.Find(".mud-dialog .item-parent").MouseDown()); // MudSelect opens on mouse down
-        page.WaitForAssertion(() => page.FindAll(".mud-list-item").Single(i => i.TextContent.Trim() == place).Click());
-    }
-
-    private static void DialogButton(IRenderedComponent<Routes> page, string text)
-    {
-        page.WaitForAssertion(() => page.Find(".mud-dialog"));
-        page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == text).Click();
-    }
+    private static void Choose(IRenderedComponent<Routes> page, string place) => Choose(page, "item-parent", place);
 
     private static IEnumerable<string> Menu(IRenderedComponent<Routes> page) =>
         page.FindAll("nav a, .mud-nav-link").Select(a => a.TextContent.Trim());
 
     private const string OutsideIdName = "Comida";
     private const string MarketIdName = "Mercado";
-
-    private static string Problem(string? field) => field is null ? "{}" : "{\"errors\":{\"" + field + "\":[\"refused\"]}}";
 
     private static Guid IdOf(string name) => name switch
     {
@@ -697,6 +698,4 @@ public class CategoriesPageTests : UiTestContext
         "Frutas" => FruitId,
         _ => MeatId,
     };
-
-    private T Body<T>(HttpRequestMessage request) => JsonSerializer.Deserialize<T>(Api.Bodies[request]!, ContractJson.Options)!;
 }

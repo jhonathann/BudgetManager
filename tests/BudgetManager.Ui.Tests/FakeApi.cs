@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BudgetManager.Contracts;
 
 namespace BudgetManager.Ui.Tests;
 
-/// <summary>Answers the screens' API calls with canned responses, and records what they asked for.</summary>
+/// <summary>
+/// Answers the screens' API calls with canned responses, and records what they asked for. A path may name its query
+/// ("api/income?month=2026-11"); an answer for the path alone answers any query.
+/// </summary>
 public sealed class FakeApi : HttpMessageHandler
 {
     private readonly Dictionary<string, Func<HttpResponseMessage>> _answers = [];
@@ -43,9 +47,15 @@ public sealed class FakeApi : HttpMessageHandler
     /// <summary>Holds the answers to this path until the returned source is completed (to see a loading state).</summary>
     public TaskCompletionSource Hold(string path, string method = "GET") => _held[Key(method, path)] = new TaskCompletionSource();
 
-    /// <summary>The requests made with this method to this path.</summary>
+    /// <summary>The requests made with this method to this path (with its query, when the path names one).</summary>
     public IEnumerable<HttpRequestMessage> To(string path, string method = "GET") =>
-        Requests.Where(r => r.Method.Method == method && r.RequestUri!.AbsolutePath == "/" + path);
+        Requests.Where(r => r.Method.Method == method && (path.Contains('?') ? r.RequestUri!.PathAndQuery : r.RequestUri!.AbsolutePath) == "/" + path);
+
+    /// <summary>A request's body, read as the contract it sent.</summary>
+    public T Body<T>(HttpRequestMessage request) => JsonSerializer.Deserialize<T>(Bodies[request]!, ContractJson.Options)!;
+
+    /// <summary>A problem body (D25), about this request field, or about none.</summary>
+    public static string Problem(string? field = null) => field is null ? "{}" : "{\"errors\":{\"" + field + "\":[\"refused\"]}}";
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -53,18 +63,21 @@ public sealed class FakeApi : HttpMessageHandler
         Bodies[request] = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var path = request.RequestUri!.AbsolutePath.TrimStart('/');
         During?.Invoke(path);
-        var key = Key(request.Method.Method, path);
-        if (_held.TryGetValue(key, out var held))
+        // Each kind of answer is looked up with the query first, then for the path alone.
+        string[] keys = [Key(request.Method.Method, request.RequestUri.PathAndQuery.TrimStart('/')), Key(request.Method.Method, path)];
+        if (keys.Select(k => _held.GetValueOrDefault(k)).FirstOrDefault(h => h is not null) is { } held)
         {
             await held.Task;
         }
 
-        if (_next.TryGetValue(key, out var next) && next.TryDequeue(out var once))
+        if (keys.Select(k => _next.GetValueOrDefault(k)).FirstOrDefault(q => q is { Count: > 0 }) is { } next)
         {
-            return once();
+            return next.Dequeue()();
         }
 
-        return _answers.TryGetValue(key, out var answer) ? answer() : new HttpResponseMessage(HttpStatusCode.NotFound);
+        return keys.Select(k => _answers.GetValueOrDefault(k)).FirstOrDefault(a => a is not null) is { } answer
+            ? answer()
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
     private static string Key(string method, string path) => $"{method} {path}";

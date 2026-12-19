@@ -1,8 +1,8 @@
 @* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, and, when editing
-   a concept or rubro, where it lives (renaming and moving are one edit, #20). The dialog sends the change itself:
-   a refusal about the name or the balance is shown at that field, and a failure worth retrying (no answer, a
-   server error) above the buttons, with what was typed kept; when the tree changed meanwhile, or the person may
-   no longer change it, it closes and the page says why (D29). *@
+   a concept or rubro, where it lives (renaming and moving are one edit, #20). The dialog sends the change itself,
+   held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
+   changes, and a failure worth retrying (no answer, a server error) above the buttons, with what was typed kept;
+   when the tree changed meanwhile, or the person may no longer change it, it closes and the page says why (D29). *@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Categories
 @using BudgetManager.Ui.Shell
@@ -12,14 +12,14 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudTextField @bind-Value="name" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
-                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameError is not null" ErrorText="@nameError" />
+        <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
+                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameRefused is not null" ErrorText="@nameRefused" />
         @if (Balance is not null)
         {
-            <MudNumericField T="decimal?" @bind-Value="balance" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="DecimalKeyboard"
+            <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
-                             HelperText="@(balance is { } amount ? $"Se guardará: {Formats.Money(amount)}. Lo que tenía disponible al empezar a registrar; puede ser negativo." : "")" />
+                             HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
         }
         @if (generalError is not null)
         {
@@ -42,16 +42,13 @@
 </MudDialog>
 
 @code {
-    /// <summary>A phone keyboard with the decimal comma and the minus sign.</summary>
-    private static readonly InputMode DecimalKeyboard = InputMode.@decimal;
-
     private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
     private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
 
     private string name = "";
     private decimal? balance; // null: empty, or not readable as a number
     private Guid parentId;
-    private string? nameError;
+    private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
     private bool sending;
@@ -87,15 +84,10 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    /// <summary>The rule for an amount, as the screens say it (the server's refusal reads the same, D25).</summary>
-    public const string AmountRule = "Hasta 2 decimales y 12 cifras.";
-
-    private const string NotANumber = "Escribe un número, por ejemplo 1.250,50.";
-
     private string? BalanceError => balance switch
     {
-        null => NotANumber,
-        { } amount when !Amounts.IsValid(amount) => AmountRule,
+        null => AmountInput.NotANumber,
+        { } amount when !Amounts.IsValid(amount) => RuleTexts.Amount,
         _ => balanceRefused,
     };
 
@@ -105,44 +97,41 @@
 
     private async Task SaveAsync()
     {
-        (sending, nameError, balanceRefused, generalError) = (true, null, null, null);
+        (sending, nameRefused, balanceRefused, generalError) = (true, null, null, null);
         try
         {
-            var result = await Send(new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId));
+            var values = new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId);
+            var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {
                 Dialog.Close(DialogResult.Ok<Refusal?>(null));
                 return;
             }
 
-            var refusal = Refusal.Explain(result, Texts);
-            if (refusal.Field == NameField)
-            {
-                nameError = refusal.Message;
-            }
-            else if (refusal.Field == BalanceField)
-            {
-                balanceRefused = refusal.Message;
-            }
-            else if (refusal.Then == AfterRefusal.TryAgain)
-            {
-                generalError = refusal.Message; // as typed
-                return;
-            }
-            else
-            {
-                Dialog.Close(DialogResult.Ok(refusal)); // the tree changed, or this can't be done any more: the page says why
-                return;
-            }
-
-            if (refusal.Then == AfterRefusal.Reload)
-            {
-                await Reload(); // a clash at a field: the tree behind may be out of date
-            }
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
         }
         finally
         {
             sending = false;
         }
+    }
+
+    /// <summary>Shows a refusal about the name or the balance there; false when it isn't about either.</summary>
+    private bool ShowAtField(Refusal refusal)
+    {
+        if (refusal.Field == NameField)
+        {
+            nameRefused = refusal.Message;
+        }
+        else if (refusal.Field == BalanceField)
+        {
+            balanceRefused = refusal.Message;
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 }

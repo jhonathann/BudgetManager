@@ -145,8 +145,8 @@
     /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
-        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.Name)))] = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
-        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.OpeningBalance)))] = TreeItemDialog.AmountRule,
+        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.Name)))] = RuleTexts.Name,
+        [(HttpStatusCode.BadRequest, Field(nameof(CategoryRequest.OpeningBalance)))] = RuleTexts.Amount,
         [(HttpStatusCode.Conflict, Field(nameof(CategoryRequest.Name)))] = "Ya hay uno activo con ese nombre en el mismo lugar.",
         [(HttpStatusCode.Conflict, Field(nameof(EditConceptRequest.CategoryId)))] = PlaceGone,
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
@@ -250,7 +250,7 @@
         }
         else
         {
-            await ReloadAsync(); // after any close, even tapped away while saving: what was done shows
+            await ReloadAsync(); // after any close (Cancelar, or a tap outside once not saving): what was done shows
         }
     }
 
