@@ -168,7 +168,7 @@
             }
 
             start = start with { OccurredOn = day };
-            behind = ShowBehindAsync(day);
+            behind = Task.WhenAll(behind, ShowBehindAsync(day)); // every reload is awaited, so an error in any surfaces
         }
     }
 
