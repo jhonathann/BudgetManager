@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Http.Metadata;
+
 namespace BudgetManager.Api.Hosting;
 
 /// <summary>
 /// Request bodies are small JSON contracts, so anything over 64 KB is refused with a 413 problem before it is read
 /// (Kestrel's default was 30 MB, and pairing is anonymous). An endpoint that one day takes uploads (the spreadsheet
-/// import, #27) raises its own limit.
+/// import, #27) raises its own limit with <c>WithMetadata(new RequestSizeLimitAttribute(...))</c>: routing then
+/// raises Kestrel's limit for it, and the check below uses it too.
 /// </summary>
 public static class RequestLimits
 {
@@ -17,7 +20,8 @@ public static class RequestLimits
     public static IApplicationBuilder UseBodyLimit(this IApplicationBuilder app) =>
         app.Use(async (http, next) =>
         {
-            if (http.Request.ContentLength > MaxBodyBytes)
+            var limit = http.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>() is { } own ? own.MaxRequestBodySize : MaxBodyBytes;
+            if (http.Request.ContentLength > limit)
             {
                 await TypedResults.Problem(statusCode: StatusCodes.Status413PayloadTooLarge).ExecuteAsync(http);
                 return;

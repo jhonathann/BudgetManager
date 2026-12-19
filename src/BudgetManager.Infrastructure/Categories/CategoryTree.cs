@@ -24,7 +24,7 @@ namespace BudgetManager.Infrastructure.Categories;
 /// name, and the next reorder numbers them apart.</item>
 /// <item>A change that needs an active parent holds the parent (a shared lock) until it is saved, so archiving the
 /// parent at the same moment waits for it and archives the item too, or goes first and the change is refused.
-/// Member rows are always locked before their children's, so these never deadlock.</item>
+/// Parent rows are always locked before their children's, so these never deadlock.</item>
 /// </list>
 /// </summary>
 public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
@@ -71,13 +71,16 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     {
         var newName = Names.Valid(name, field: NameField, what: "category name");
         var balance = Amounts.Valid(openingBalance, field: OpeningBalanceField);
-        var before = await db.Categories.Where(c => c.Id == id).Select(c => (decimal?)c.OpeningBalance).SingleOrDefaultAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var before = await db.Database.SqlQuery<decimal>(
+            $"SELECT opening_balance AS \"Value\" FROM categories WHERE id = {id} FOR NO KEY UPDATE").ToListAsync(cancellationToken);
         var updated = await NamedAsync(
             () => db.Categories.Where(c => c.Id == id && c.ArchivedAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.Name, newName).SetProperty(c => c.OpeningBalance, balance), cancellationToken),
             $"There's already a category named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category");
-        return before != balance;
+        await transaction.CommitAsync(cancellationToken);
+        return before.Single() != balance;
     }
 
     public Task ReorderCategoriesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
@@ -117,10 +120,15 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         }
 
         var order = await NextCategoryOrderAsync(cancellationToken);
-        await NamedAsync(
+        var restored = await NamedAsync(
             () => db.Categories.Where(c => c.Id == id && c.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, (DateTimeOffset?)null).SetProperty(c => c.SortOrder, order), cancellationToken),
             $"There's already an active category named '{category.Name}': rename one of them first.", field: null);
+        if (restored == 0)
+        {
+            return false; // another restore got there first
+        }
+
         await db.Concepts.Where(c => c.CategoryId == id && c.ArchivedAt == archivedAt)
             .ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, (DateTimeOffset?)null), cancellationToken);
         await db.Rubros.Where(r => r.Concept.CategoryId == id && r.ArchivedAt == archivedAt)
@@ -151,6 +159,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     /// <summary>
     /// Renames an active concept and moves it under another active category (last there), in one edit. The target
     /// category is held even when it's the concept's own, so a rename can't land under a category archived meanwhile.
+    /// The target is checked first: a missing target is refused (409) even when the concept is missing too.
     /// </summary>
     public async Task UpdateConceptAsync(Guid id, string? name, Guid categoryId, CancellationToken cancellationToken)
     {
@@ -207,10 +216,15 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
         await HoldCategoryAsync(concept.CategoryId, targetField: null, cancellationToken);
         var order = await NextConceptOrderAsync(concept.CategoryId, cancellationToken);
-        await NamedAsync(
+        var restored = await NamedAsync(
             () => db.Concepts.Where(c => c.Id == id && c.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.ArchivedAt, (DateTimeOffset?)null).SetProperty(c => c.SortOrder, order), cancellationToken),
             $"Its category already has an active concept named '{concept.Name}': rename one of them first.", field: null);
+        if (restored == 0)
+        {
+            return false; // another restore got there first
+        }
+
         await db.Rubros.Where(r => r.ConceptId == id && r.ArchivedAt == archivedAt)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, (DateTimeOffset?)null), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -239,6 +253,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     /// <summary>
     /// Renames an active rubro and moves it under another active concept (last there), in one edit. The target
     /// concept is held even when it's the rubro's own, so a rename can't land under a concept archived meanwhile.
+    /// The target is checked first: a missing target is refused (409) even when the rubro is missing too.
     /// </summary>
     public async Task UpdateRubroAsync(Guid id, string? name, Guid conceptId, CancellationToken cancellationToken)
     {
@@ -289,12 +304,12 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
         await HoldConceptAsync(rubro.ConceptId, targetField: null, cancellationToken);
         var order = await NextRubroOrderAsync(rubro.ConceptId, cancellationToken);
-        await NamedAsync(
+        var restored = await NamedAsync(
             () => db.Rubros.Where(r => r.Id == id && r.ArchivedAt == archivedAt)
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, (DateTimeOffset?)null).SetProperty(r => r.SortOrder, order), cancellationToken),
             $"Its concept already has an active rubro named '{rubro.Name}': rename one of them first.", field: null);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return restored > 0; // 0: another restore got there first
     }
 
     // ---- Shared steps
@@ -332,7 +347,8 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
     /// <summary>
     /// Sets a new order: locks the active siblings (and holds their parent), checks the order lists each once, then
-    /// numbers them. The siblings' lock is the weaker NO KEY UPDATE, so new children of them aren't held up.
+    /// numbers them. The siblings' lock is NO KEY UPDATE, not FOR UPDATE, so rows that only reference them (foreign
+    /// keys, e.g. movements on a rubro) aren't held up; changes to their children through this service still wait.
     /// </summary>
     private async Task ReorderAsync(FormattableString lockSiblings, IReadOnlyList<Guid> ids, Func<Guid, int, Task<int>> setOrder, Func<Task>? hold, CancellationToken cancellationToken)
     {

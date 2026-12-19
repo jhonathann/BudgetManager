@@ -173,13 +173,14 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddRubroAsync(market.Id, "Aseo", Ct);
         await tree.AddConceptAsync(home.Id, "Servicios", Ct);
+        await tree.AddConceptAsync(home.Id, "Agua", Ct); // a name that sorts first: last means last, not a tie
 
         await tree.UpdateConceptAsync(market.Id, "Supermercado", home.Id, Ct);
 
         var listed = await tree.ListAsync(false, Ct);
         Assert.Empty(listed[0].Concepts);
-        Assert.Equal(["Servicios", "Supermercado"], listed[1].Concepts.Select(c => c.Name));
-        Assert.Equal(["Aseo"], listed[1].Concepts[1].Rubros.Select(r => r.Name));
+        Assert.Equal(["Servicios", "Agua", "Supermercado"], listed[1].Concepts.Select(c => c.Name));
+        Assert.Equal(["Aseo"], listed[1].Concepts[2].Rubros.Select(r => r.Name));
     }
 
     [Fact]
@@ -211,12 +212,13 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var outside = await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         var snacks = await tree.AddRubroAsync(market.Id, "Onces", Ct);
         await tree.AddRubroAsync(outside.Id, "Almuerzos", Ct);
+        await tree.AddRubroAsync(outside.Id, "Cenas", Ct);
 
         await tree.UpdateRubroAsync(snacks.Id, "Onces", outside.Id, Ct);
 
         var concepts = (await tree.ListAsync(false, Ct))[0].Concepts;
         Assert.Empty(concepts[0].Rubros);
-        Assert.Equal(["Almuerzos", "Onces"], concepts[1].Rubros.Select(r => r.Name));
+        Assert.Equal(["Almuerzos", "Cenas", "Onces"], concepts[1].Rubros.Select(r => r.Name));
     }
 
     [Fact]
@@ -540,6 +542,49 @@ public class CategoryTreeTests(PostgresFixture postgres)
         Assert.Equal("Frutas", (await db.Rubros.AsNoTracking().SingleAsync(r => r.Id == fruit.Id, Ct)).Name);
         Assert.Equal(home.Id, (await db.Concepts.AsNoTracking().SingleAsync(c => c.Id == cleaning.Id, Ct)).CategoryId);
         Assert.NotNull((await db.Concepts.AsNoTracking().SingleAsync(c => c.Id == archivedConcept.Id, Ct)).ArchivedAt);
+    }
+
+    [Theory]
+    [InlineData("category")]
+    [InlineData("concept")]
+    [InlineData("rubro")]
+    public async Task Of_two_restores_at_once_only_the_first_changes_anything(string level)
+    {
+        // Two admins (or a retry) restore the same item: the second waits for the first, then finds nothing left to
+        // restore, and says so (no second audit line).
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var setup = Tree(db);
+        var food = await setup.AddCategoryAsync("Comida", 0m, Ct);
+        var market = await setup.AddConceptAsync(food.Id, "Mercado", Ct);
+        var fruit = await setup.AddRubroAsync(market.Id, "Frutas", Ct);
+        _ = level switch
+        {
+            "category" => await setup.ArchiveCategoryAsync(food.Id, Ct),
+            "concept" => await setup.ArchiveConceptAsync(market.Id, Ct),
+            _ => await setup.ArchiveRubroAsync(fruit.Id, Ct),
+        };
+
+        await using var first = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var firstRestore = await first.Database.BeginTransactionAsync(Ct);
+        _ = level switch
+        {
+            "category" => await first.Database.ExecuteSqlAsync($"UPDATE categories SET archived_at = NULL WHERE id = {food.Id}", Ct),
+            "concept" => await first.Database.ExecuteSqlAsync($"UPDATE concepts SET archived_at = NULL WHERE id = {market.Id}", Ct),
+            _ => await first.Database.ExecuteSqlAsync($"UPDATE rubros SET archived_at = NULL WHERE id = {fruit.Id}", Ct),
+        };
+
+        await using var secondDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var second = level switch
+        {
+            "category" => Tree(secondDb).RestoreCategoryAsync(food.Id, Ct),
+            "concept" => Tree(secondDb).RestoreConceptAsync(market.Id, Ct),
+            _ => Tree(secondDb).RestoreRubroAsync(fruit.Id, Ct),
+        };
+        await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE", Ct);
+        await firstRestore.CommitAsync(Ct);
+
+        Assert.False(await second);
     }
 
     [Fact]
