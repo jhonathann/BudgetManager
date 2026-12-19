@@ -1,8 +1,8 @@
 @page "/categories"
 @* The category tree (#21): categories, each opening to its concepts and their rubros, in the family's order.
    Everyone reads it; admins add, edit (rename and move), reorder (Subir/Bajar), archive and restore. Kept fresh
-   as D29 says: loaded when the page opens, again when the app comes back to the front and with "Actualizar"
-   (RefreshButton), and after a refused change when the tree changed meanwhile (Changes, Refused). *@
+   as D29 says (Loads, Changes, Refusal, RefreshButton): loaded when the page opens, again when the app comes back to
+   the front and with "Actualizar", and after a refused change when the tree changed meanwhile. *@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Categories
@@ -24,8 +24,8 @@
     }
 </div>
 
-<Loading Loaded="tree is not null" Failed="loadFailed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
-    @if (tree!.Count == 0)
+<Loading Loaded="tree.Value is not null" Failed="tree.Failed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
+    @if (tree.Value!.Categories.Count == 0)
     {
         <MudText Class="empty mb-4">
             @(!Session.IsAdmin ? "Todavía no hay categorías. Quien administra el presupuesto las agrega."
@@ -34,9 +34,9 @@
         </MudText>
     }
 
-    @{ var categoryIds = ActiveIds(tree, c => c.ArchivedAt, c => c.Id); }
+    @{ var categoryIds = ActiveIds(tree.Value.Categories, c => c.ArchivedAt, c => c.Id); }
     <MudExpansionPanels MultiExpansion="true" Class="mb-4">
-        @foreach (var category in tree)
+        @foreach (var category in tree.Value.Categories)
         {
             var conceptIds = ActiveIds(category.Concepts, c => c.ArchivedAt, c => c.Id);
             var editable = Session.IsAdmin && category.ArchivedAt is null;
@@ -152,56 +152,45 @@
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
     };
 
-    private List<CategoryResponse>? tree;
-    private bool loadFailed;
-    private bool showArchived;
-    private int loads; // only the newest load's answer is shown: a late, older one can't undo a newer tree
-    private int switchResets; // the switch keeps the state it was tapped to; a new one shows ours after a failed load
+    private Loads<ShownTree> tree = null!;
+    private bool wantArchived; // what the switch last asked for; loads use it
+    private int switchResets;  // the switch keeps the state it was tapped to; a new one shows what is shown
     private Changes changes = null!;
 
     protected override async Task OnInitializedAsync()
     {
+        tree = new Loads<ShownTree>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await LoadAsync();
+        await ReloadAsync();
     }
 
-    /// <summary>Loads the tree (with archived items when the switch is on). False if it failed and was the newest load.</summary>
-    private async Task<bool> LoadAsync()
+    /// <summary>What is on screen: the tree, and whether it includes archived items (the switch shows that).</summary>
+    private sealed record ShownTree(List<CategoryResponse> Categories, bool IncludesArchived);
+
+    private bool showArchived => tree.Value!.IncludesArchived; // read only once the tree has loaded (the switch is inside Loading)
+
+    /// <summary>Loads the tree, with archived items when the switch asks for them (D29's rules: <see cref="Loads{T}"/>).</summary>
+    private Task ReloadAsync()
     {
-        var mine = ++loads;
-        var result = await Api.GetAsync<List<CategoryResponse>>(showArchived ? "api/categories?includeArchived=true" : "api/categories");
-        if (mine != loads)
+        var include = wantArchived;
+        return tree.LoadAsync(async () =>
         {
-            return true; // a newer load started meanwhile: its answer wins
-        }
-
-        if (result.Value is { } loaded)
-        {
-            (tree, loadFailed) = (loaded, false);
-            return true;
-        }
-
-        if (tree is null)
-        {
-            loadFailed = true;
-        }
-        else
-        {
-            Snackbar.Add("No se pudo actualizar la lista. Se muestra la última que se cargó.", Severity.Warning);
-        }
-
-        return false;
+            var result = await Api.GetAsync<List<CategoryResponse>>(include ? "api/categories?includeArchived=true" : "api/categories");
+            return new ApiResult<ShownTree>(result.Status, result.Value is { } categories ? new ShownTree(categories, include) : null, result.Field);
+        });
     }
 
-    private Task ReloadAsync() => LoadAsync();
-
-    /// <summary>"Mostrar archivadas": reloads with or without archived items, and turns back if that load fails.</summary>
+    /// <summary>
+    /// "Mostrar archivadas": reloads with or without archived items. The switch then shows what is on screen: if that
+    /// load failed (or was overtaken by one that failed), it turns back.
+    /// </summary>
     private async Task ShowArchivedAsync(bool show)
     {
-        showArchived = show;
-        if (!await LoadAsync())
+        wantArchived = show;
+        await ReloadAsync();
+        if (showArchived != show)
         {
-            showArchived = !show;
+            wantArchived = showArchived;
             switchResets++;
         }
     }
@@ -222,7 +211,7 @@
 
     private Task EditConceptAsync(ConceptResponse concept)
     {
-        var places = tree!.Where(c => c.ArchivedAt is null).Select(c => (c.Id, c.Name)).ToList();
+        var places = tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => (c.Id, c.Name)).ToList();
         return AskAsync($"Editar «{concept.Name}»", "Guardar", concept.Name, balance: null, new ParentChoice("Categoría", places, concept.CategoryId), "No se pudo guardar.",
             v => Api.PutAsync(Path(Concepts, concept.Id), new EditConceptRequest(v.Name, v.ParentId)));
     }
@@ -233,7 +222,7 @@
 
     private Task EditRubroAsync(RubroResponse rubro)
     {
-        var places = tree!.Where(c => c.ArchivedAt is null)
+        var places = tree.Value!.Categories.Where(c => c.ArchivedAt is null)
             .SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
         return AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, balance: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
             v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId)));

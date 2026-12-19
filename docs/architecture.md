@@ -53,7 +53,7 @@ src/
     Hosting/ (host setup, middleware)   Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
   BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
-    Shell/ (layout, navigation, routes)   <feature>/
+    Shell/ (layout, navigation, routes, the screen pieces of D29)   <feature>/
   BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
 ```
 

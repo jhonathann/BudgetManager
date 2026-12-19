@@ -30,6 +30,23 @@ public class DevicesTests : UiTestContext
     }
 
     [Fact]
+    public async Task My_devices_reload_when_the_app_returns_and_with_actualizar_keeping_the_list_if_a_reload_fails()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.Single(app.FindAll(".device")));
+
+        await app.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned());
+        app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/devices").Count()));
+        Api.Respond("api/me/devices", HttpStatusCode.InternalServerError);
+        app.Find("button[aria-label='Actualizar']").Click();
+
+        app.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", app.Markup, StringComparison.Ordinal));
+        Assert.Single(app.FindAll(".device")); // what was shown stays
+    }
+
+    [Fact]
     public void While_my_devices_load_it_says_so()
     {
         var release = Api.Hold("api/me/devices");

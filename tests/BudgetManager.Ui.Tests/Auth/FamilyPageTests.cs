@@ -155,11 +155,24 @@ public class FamilyPageTests : UiTestContext
         Assert.Single(Api.To("api/members", "POST"));
     }
 
+    [Fact]
+    public void A_name_the_server_refuses_is_shown_under_the_form()
+    {
+        Api.Raw("api/members", HttpStatusCode.BadRequest, """{"errors":{"displayName":["Too long."]}}""", "POST");
+        var page = Open();
+
+        page.Find("form input").Change("Luis");
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal("El nombre debe tener entre 1 y 100 caracteres.", page.Find(".mud-alert-message").TextContent.Trim()));
+        Assert.Single(Api.To("api/members")); // a value to correct: nothing changed, no reload
+    }
+
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest, "El nombre debe tener entre 1 y 100 caracteres.")]
-    [InlineData(HttpStatusCode.Conflict, "No se pudo agregar el miembro. Inténtalo de nuevo.")] // not about the name (e.g. no longer an admin)
-    [InlineData(HttpStatusCode.InternalServerError, "No se pudo agregar el miembro. Inténtalo de nuevo.")]
-    public void A_member_that_cannot_be_added_says_why(HttpStatusCode status, string message)
+    [InlineData(HttpStatusCode.Conflict, "La lista cambió mientras tanto y se actualizó.", 2)] // not about the name: reload (D29)
+    [InlineData(HttpStatusCode.Forbidden, "Ya no puedes administrar la familia: tu rol cambió.", 1)]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo agregar el miembro. Inténtalo de nuevo.", 1)]
+    public void A_member_that_cannot_be_added_says_why(HttpStatusCode status, string message, int loads)
     {
         Api.Respond("api/members", status, "POST");
         var page = Open();
@@ -167,7 +180,9 @@ public class FamilyPageTests : UiTestContext
         page.Find("form input").Change("Luis");
         page.Find("form").Submit();
 
-        page.WaitForAssertion(() => Assert.Equal(message, page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal(loads, Api.To("api/members").Count());
+        Assert.Equal("Luis", page.Find("form input").GetAttribute("value")); // kept, to try again
     }
 
     [Fact]
@@ -180,6 +195,57 @@ public class FamilyPageTests : UiTestContext
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal("Ya hay un miembro con ese nombre (activo o desactivado).", page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count())); // a clash: the family reloads behind the form
+        Assert.Equal("Luis", page.Find("form input").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Revocar_waits_while_another_change_is_sent()
+    {
+        var release = Api.Hold($"api/members/{Luis.Id}/pairing-codes", "POST");
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
+        release.SetResult();
+    }
+
+    [Fact]
+    public void A_new_code_shows_at_once_while_the_family_reloads_behind_it()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        var reload = Api.Hold("api/members");
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog img")); // the reload is still held
+        reload.SetResult();
+    }
+
+    [Fact]
+    public async Task The_family_reloads_when_the_app_returns_and_with_actualizar()
+    {
+        var page = Open();
+
+        await page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned());
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+        page.Find("button[aria-label='Actualizar']").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(3, Api.To("api/members").Count()));
+    }
+
+    [Fact]
+    public void A_member_sees_no_actualizar_on_familia()
+    {
+        Api.Answer("api/me", Member);
+
+        var page = Navigate();
+
+        page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll("button[aria-label='Actualizar']"));
     }
 
     [Fact]
@@ -288,7 +354,7 @@ public class FamilyPageTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError, "No se pudo revocar el dispositivo. Inténtalo de nuevo.", 1)]
-    [InlineData(HttpStatusCode.Conflict, "No se pudo revocar el dispositivo. La lista se actualizó.", 2)]
+    [InlineData(HttpStatusCode.Conflict, "La lista cambió mientras tanto y se actualizó.", 2)]
     public void A_device_that_cannot_be_revoked_says_so(HttpStatusCode status, string message, int loads)
     {
         Api.Respond($"api/devices/{Phone.Id}/revoke", status, "POST");

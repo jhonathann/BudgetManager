@@ -16,10 +16,13 @@ public sealed class Changes(ISnackbar snackbar, Func<Task> reload, Action render
     public bool Busy { get; private set; }
 
     /// <summary>
-    /// Sends a change, unless one is being sent already (then null). Returns its result, so a caller can read what
-    /// a change that worked answered (e.g. a new pairing code).
+    /// Sends a change, unless one is being sent already (then null). Returns its result. A refusal about a field
+    /// goes to <paramref name="atField"/> when given (a form shows it there), otherwise to a message like any other.
+    /// When it works, <paramref name="done"/> runs before the reload, still one change at a time (e.g. showing a
+    /// new pairing code at once, rather than after the list has reloaded).
     /// </summary>
-    public async Task<TResult?> SendAsync<TResult>(Func<Task<TResult>> send, ChangeTexts texts)
+    public async Task<TResult?> SendAsync<TResult>(
+        Func<Task<TResult>> send, ChangeTexts texts, Action<Refusal>? atField = null, Func<TResult, Task>? done = null)
         where TResult : ApiResult
     {
         ArgumentNullException.ThrowIfNull(send);
@@ -35,11 +38,27 @@ public sealed class Changes(ISnackbar snackbar, Func<Task> reload, Action render
             var result = await send();
             if (result.Succeeded)
             {
+                if (done is not null)
+                {
+                    await done(result);
+                }
+
                 await reload();
+                return result;
+            }
+
+            var refusal = Refusal.Explain(result, texts);
+            if (refusal.Field is not null && atField is not null)
+            {
+                atField(refusal);
+                if (refusal.Then == AfterRefusal.Reload)
+                {
+                    await reload(); // a clash: the list behind it may be out of date
+                }
             }
             else
             {
-                await ShowRefusalAsync(Refusal.Explain(result, texts));
+                await ShowRefusalAsync(refusal);
             }
 
             return result;

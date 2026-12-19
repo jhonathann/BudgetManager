@@ -23,7 +23,7 @@
                 <MudSpacer />
                 @if (OnRevoke.HasDelegate && device.RevokedAt is null && device.Id != ThisDeviceId)
                 {
-                    <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="() => OnRevoke.InvokeAsync(device)">
+                    <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="Disabled" OnClick="() => OnRevoke.InvokeAsync(device)">
                         Revocar
                     </MudButton>
                 }
@@ -53,6 +53,10 @@
     /// <summary>The device the screen is shown on.</summary>
     [Parameter, EditorRequired]
     public Guid ThisDeviceId { get; set; }
+
+    /// <summary>Whether "Revocar" waits (a change is being sent: one at a time, D29).</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
 
     /// <summary>Set for admins: shows "Revocar" on the devices that can be revoked.</summary>
     [Parameter]
