@@ -1,10 +1,9 @@
 using BudgetManager.Contracts.Budgeting;
-using BudgetManager.Ui.Shell;
 
-namespace BudgetManager.Ui.Budgeting;
+namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// The month a budgeting screen shows (Ingresos, Presupuesto): the one asked for last, which the arrows move from
+/// The month a screen shows (Ingresos, Presupuesto, Movimientos): the one asked for last, which the arrows move from
 /// (<see cref="MonthArrows"/>), and how it loads. When the newest load fails with a month on screen, what is asked for
 /// goes back to that month, so the arrows move from the month shown.
 /// </summary>

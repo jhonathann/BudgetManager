@@ -396,6 +396,21 @@ Budget transfers between categories are planned for after the MVP.
     checks it too); its date from 2000 to a year ahead (`Dates`); merchant and note are optional notes (`Notes`).
   - Deleting is for good. Movements typed in the app are `manual`; the account paid with is left for later (optional
     in the MVP, and accounts have no API yet).
+- **Implemented (#25): Movimientos, the movements screen.** Everyone sees one month at a time ("‹ ›" as in Ingresos):
+  the movements grouped by day, the newest day first (and within a day the newest logged first), each day with its
+  total, and the month's total spent, net of refunds; a refund shows in green with a minus sign. Rubros are named from
+  the whole tree, archived items included, so old movements keep their names. "+ Movimiento" opens a dialog:
+  - The rubro is found with one search box: every word typed must be in the rubro's name or its path (category ›
+    concept), ignoring case and accents; nothing typed lists them all, in the family's order. A new movement, or an
+    edit moving one, is offered only active rubros; an edited movement may keep a rubro archived since (shown as
+    "(archivado)"). Without an active rubro nothing can be added, and the screen says to create rubros first.
+  - The amount is typed without a sign (some phone keyboards have no minus key) and "Compra" (the default) or
+    "Devolución" sets it; the preview shows the signed amount.
+  - A new movement starts today, or on the 1st of the month shown. "Agregar" saves and closes; "Agregar otro" saves
+    and clears the form for the next one, keeping the date (with a new id, so it is a new movement, not a retry).
+    Each addition is confirmed with a short message, and the screen shows the month it was saved in. As in
+    Ingresos, a dialog closed after a save that got no answer shows that save's month, a save that already worked and
+    was then changed says so, and deleting is confirmed first.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -514,7 +529,7 @@ Budget transfers between categories are planned for after the MVP.
   movements); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
-  screens need. Namespaces follow folders (IDE0130).
+  screens need, and what several screens share (the month arrows, `ShownMonth`, `DateInput`, `AmountInput`). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -737,13 +752,13 @@ no push (#63):
   so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
-  Categorías, Familia, Mis dispositivos, Ingresos (#22) and Presupuesto (#23) all follow it the same way: the `Loads` named after its data, one
+  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23) and Movimientos (#25) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
   sends, and a refusal shown at its field, above its buttons, or by the page once it closes. The Spanish wording
   of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits where those are values; an amount field's keyboard,
-  "not a number" text and preview are in `AmountInput`.
+  "not a number" text and preview are in `AmountInput`, and a date field's format, window and errors in `DateInput`.
 
 ---
 

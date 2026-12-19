@@ -28,8 +28,8 @@
             }
         </MudSelect>
         <MudDatePicker @bind-Date="date" @bind-Date:after="() => dateRefused = null" TextChanged="text => dateText = text" Label="Fecha"
-                       Culture="Formats.Spanish" DateFormat="d/M/yyyy" Editable="true" Class="income-date"
-                       MinDate="Day(Dates.Earliest)" MaxDate="Day(Dates.Latest(today))" Error="DateError is not null" ErrorText="@DateError" />
+                       Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="income-date"
+                       MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(today))" Error="DateError is not null" ErrorText="@DateError" />
         <MudNumericField T="decimal?" @bind-Value="amount" TextChanged="AmountTyped" Label="Valor" Culture="Formats.Spanish"
                          Immediate="true" InputMode="AmountInput.Keyboard" HideSpinButtons="true" Class="income-amount"
                          Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(amount)" />
@@ -104,17 +104,12 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    private DateOnly? ReceivedOn => date is { } chosen ? DateOnly.FromDateTime(chosen) : null;
+    private DateOnly? ReceivedOn => DateInput.Chosen(date);
 
     /// <summary>A refused earner; or, when the one chosen was deactivated meanwhile and dropped out, to choose again.</summary>
     private string? EarnerError => earnerRefused ?? (EarnerAvailable ? null : "Elige quién lo recibió.");
 
-    private string? DateError => ReceivedOn switch
-    {
-        null => string.IsNullOrWhiteSpace(dateText) ? "Elige la fecha." : "Escribe la fecha como dd/mm/aaaa.",
-        { } chosen when !Dates.IsValid(chosen, today) => RuleTexts.Date,
-        _ => dateRefused,
-    };
+    private string? DateError => DateInput.Error(ReceivedOn, dateText, today, dateRefused);
 
     private string? AmountError => amount switch
     {
@@ -132,15 +127,13 @@
     protected override void OnInitialized()
     {
         today = Formats.Today();
-        (earner, kind, date, amount, description) = (Start.MemberId ?? Guid.Empty, Start.Kind, Day(Start.ReceivedOn), Start.Amount, Start.Description);
+        (earner, kind, date, amount, description) = (Start.MemberId ?? Guid.Empty, Start.Kind, DateInput.Picker(Start.ReceivedOn), Start.Amount, Start.Description);
     }
 
     /// <summary>How an earner reads in the select (Guid.Empty: the household); empty for one no longer among the choices.</summary>
     private string EarnerLabel(Guid id) => Earners().Where(e => (e.Id ?? Guid.Empty) == id).Select(e => e.Label).FirstOrDefault("");
 
     private void AmountTyped() => (amountTyped, amountRefused) = (true, null);
-
-    private static DateTime Day(DateOnly day) => day.ToDateTime(TimeOnly.MinValue);
 
     private async Task SaveAsync()
     {

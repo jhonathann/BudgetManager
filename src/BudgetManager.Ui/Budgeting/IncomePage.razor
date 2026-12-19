@@ -145,7 +145,7 @@
         async Task<ApiResult> SendAsync(IncomeEntryValues values)
         {
             var result = await send(values);
-            if (result.Status is null || (int)result.Status >= 500)
+            if (result.Unanswered)
             {
                 unanswered ??= values.ReceivedOn; // it may have been saved all the same
             }

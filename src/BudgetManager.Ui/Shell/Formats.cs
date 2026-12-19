@@ -23,11 +23,7 @@ public sealed class Formats(TimeProvider time)
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
     /// <summary>A budget month as a title, e.g. "Diciembre de 2026".</summary>
-    public static string Month(DateOnly month)
-    {
-        var text = MonthInText(month);
-        return char.ToUpper(text[0], Spanish) + text[1..];
-    }
+    public static string Month(DateOnly month) => Capitalized(MonthInText(month));
 
     /// <summary>A budget month within a sentence, e.g. "noviembre de 2026".</summary>
     public static string MonthInText(DateOnly month) => month.ToString("MMMM 'de' yyyy", Spanish);
@@ -38,11 +34,16 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A day in a month already shown, e.g. "15 dic".</summary>
     public static string Day(DateOnly date) => date.ToString("d MMM", Spanish);
 
+    /// <summary>A day as a heading, e.g. "Sábado 19 de diciembre".</summary>
+    public static string DayHeading(DateOnly date) => Capitalized(date.ToString("dddd d 'de' MMMM", Spanish));
+
     /// <summary>Today's date where the device is.</summary>
     public DateOnly Today() => DateOnly.FromDateTime(Local(time.GetUtcNow()).DateTime);
 
     /// <summary>A time of day, e.g. "10:15 a. m.".</summary>
     public string Time(DateTimeOffset moment) => Local(moment).ToString("h:mm tt", Spanish);
+
+    private static string Capitalized(string text) => char.ToUpper(text[0], Spanish) + text[1..];
 
     private DateTimeOffset Local(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, time.LocalTimeZone);
 }
