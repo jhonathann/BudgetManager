@@ -1,16 +1,22 @@
 @page "/devices"
-@* The signed-in member's own devices (D15). Only an admin can revoke them, from Familia. *@
+@* The signed-in member's own devices (D15). Only an admin can revoke them, from Familia. Kept fresh as D29 says:
+   loaded when the page opens, when the app comes back to the front, and with "Actualizar". *@
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
+@inject ISnackbar Snackbar
 
 <PageTitle>Mis dispositivos · Presupuesto</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Mis dispositivos</MudText>
+<div class="d-flex align-center gap-2 mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
+    <MudSpacer />
+    <RefreshButton OnRefresh="LoadAsync" />
+</div>
 
-<Loading Loaded="devices is not null" Failed="loadFailed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="LoadAsync">
-    <DeviceList Devices="devices!" ThisDeviceId="Session.Me!.DeviceId" />
+<Loading Loaded="devices.Value is not null" Failed="devices.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="LoadAsync">
+    <DeviceList Devices="devices.Value!" ThisDeviceId="Session.Me!.DeviceId" />
     <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
         @if (Session.IsAdmin)
         {
@@ -24,15 +30,13 @@
 </Loading>
 
 @code {
-    private List<DeviceResponse>? devices;
-    private bool loadFailed;
+    private Loads<List<DeviceResponse>> devices = null!;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
-
-    private async Task LoadAsync()
+    protected override Task OnInitializedAsync()
     {
-        var result = await Api.GetAsync<List<DeviceResponse>>("api/me/devices");
-        devices = result.Value;
-        loadFailed = devices is null;
+        devices = new Loads<List<DeviceResponse>>(Snackbar);
+        return LoadAsync();
     }
+
+    private Task LoadAsync() => devices.LoadAsync(() => Api.GetAsync<List<DeviceResponse>>("api/me/devices"));
 }

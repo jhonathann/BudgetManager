@@ -17,9 +17,10 @@ public sealed class Changes(ISnackbar snackbar, Func<Task> reload, Action render
 
     /// <summary>
     /// Sends a change, unless one is being sent already (then null). Returns its result, so a caller can read what
-    /// a change that worked answered (e.g. a new pairing code).
+    /// a change that worked answered (e.g. a new pairing code). A refusal about a field goes to
+    /// <paramref name="atField"/> when given (a form shows it there), otherwise to a message like any other.
     /// </summary>
-    public async Task<TResult?> SendAsync<TResult>(Func<Task<TResult>> send, ChangeTexts texts)
+    public async Task<TResult?> SendAsync<TResult>(Func<Task<TResult>> send, ChangeTexts texts, Action<Refusal>? atField = null)
         where TResult : ApiResult
     {
         ArgumentNullException.ThrowIfNull(send);
@@ -36,6 +37,14 @@ public sealed class Changes(ISnackbar snackbar, Func<Task> reload, Action render
             if (result.Succeeded)
             {
                 await reload();
+            }
+            else if (Refusal.Explain(result, texts) is { Field: not null } fieldRefusal && atField is not null)
+            {
+                atField(fieldRefusal);
+                if (fieldRefusal.Then == AfterRefusal.Reload)
+                {
+                    await reload(); // a clash: the list behind it may be out of date
+                }
             }
             else
             {

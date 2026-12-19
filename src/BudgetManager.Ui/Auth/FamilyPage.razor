@@ -1,7 +1,7 @@
 @page "/members"
 @* The family (admins only, D15): members and their devices; adding a member, a new pairing code, making a member
    an admin or an ordinary member again, deactivating a member and revoking a device (those three confirmed
-   first). *@
+   first). Kept fresh and its changes sent as D29 says (Loads, Changes, Refusal, RefreshButton), like Categorías. *@
 @using System.Net
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Domain.Members
@@ -13,7 +13,14 @@
 
 <PageTitle>Familia · Presupuesto</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Familia</MudText>
+<div class="d-flex align-center gap-2 mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Familia</MudText>
+    <MudSpacer />
+    @if (Session.IsAdmin)
+    {
+        <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    }
+</div>
 
 @if (!Session.IsAdmin)
 {
@@ -21,12 +28,12 @@
 }
 else
 {
-    <Loading Loaded="members is not null" Failed="loadFailed" FailedText="No se pudo cargar la familia." OnRetry="LoadAsync">
+    <Loading Loaded="members is not null" Failed="memberLoads.Failed" FailedText="No se pudo cargar la familia." OnRetry="ReloadAsync">
         <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
             <div class="d-flex gap-2 align-start">
                 <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="Names.MaxLength"
                               HelperText="Su nombre, como aparecerá en la app." />
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="busy">Agregar</MudButton>
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="changes.Busy">Agregar</MudButton>
             </div>
             @if (addError is not null)
             {
@@ -47,13 +54,13 @@ else
                     <MudSpacer />
                     @if (member.DeactivatedAt is null)
                     {
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="changes.Busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
                         @if (member.Id != Session.Me!.MemberId)
                         {
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="busy" OnClick="() => ChangeRoleAsync(member)">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="changes.Busy" OnClick="() => ChangeRoleAsync(member)">
                                 @RoleChange(member).Action
                             </MudButton>
-                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="changes.Busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
                         }
                     }
                 </div>
@@ -64,26 +71,34 @@ else
 }
 
 @code {
-
     /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
     private static readonly string NameField = BudgetManager.Contracts.ContractJson.FieldName(nameof(AddMemberRequest.DisplayName));
 
-    private List<MemberResponse>? members;
-    private Dictionary<Guid, string> deviceNames = [];
-    private bool loadFailed;
-    private bool busy; // one action at a time: a double tap mustn't add twice or issue two codes
+    /// <summary>What a refusal about the new member's name means, by status (D29).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, NameField)] = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
+        [(HttpStatusCode.Conflict, NameField)] = "Ya hay un miembro con ese nombre (activo o desactivado).",
+    };
+
+    private Loads<List<MemberResponse>> memberLoads = null!;
+    private Changes changes = null!;
     private string newName = "";
     private string? addError;
 
-    protected override Task OnInitializedAsync() => Session.IsAdmin ? LoadAsync() : Task.CompletedTask;
+    private List<MemberResponse>? members => memberLoads.Value;
 
-    private async Task LoadAsync()
+    /// <summary>Each device's name, to say which device paired which ("paired from"). Used once the family has loaded.</summary>
+    private Dictionary<Guid, string> deviceNames => members!.SelectMany(m => m.Devices).ToDictionary(d => d.Id, d => d.Name);
+
+    protected override Task OnInitializedAsync()
     {
-        var result = await Api.GetAsync<List<MemberResponse>>("api/members");
-        members = result.Value ?? members;
-        loadFailed = result.Value is null;
-        deviceNames = (members ?? []).SelectMany(m => m.Devices).ToDictionary(d => d.Id, d => d.Name);
+        memberLoads = new Loads<List<MemberResponse>>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        return Session.IsAdmin ? ReloadAsync() : Task.CompletedTask;
     }
+
+    private Task ReloadAsync() => memberLoads.LoadAsync(() => Api.GetAsync<List<MemberResponse>>("api/members"));
 
     private async Task AddAsync()
     {
@@ -94,37 +109,28 @@ else
             return;
         }
 
-        await BusyAsync(async () =>
+        addError = null;
+        var result = await changes.SendAsync(
+            () => Api.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest(name)),
+            Texts("No se pudo agregar el miembro."),
+            atField: refusal => addError = refusal.Message);
+        if (result is { Succeeded: true })
         {
-            var result = await Api.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest(name));
-            addError = result.Status switch
-            {
-                HttpStatusCode.Created => null,
-                HttpStatusCode.BadRequest => $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
-                HttpStatusCode.Conflict when result.Field == NameField => "Ya hay un miembro con ese nombre (activo o desactivado).",
-                _ => "No se pudo agregar el miembro. Inténtalo de nuevo.",
-            };
-            if (addError is null)
-            {
-                newName = "";
-                await ShowCodeAsync(result.Value!, name);
-                await LoadAsync();
-            }
-        });
+            newName = "";
+            await ShowCodeAsync(result.Value!, name);
+        }
     }
 
-    private Task IssueCodeAsync(MemberResponse member) => BusyAsync(async () =>
+    private async Task IssueCodeAsync(MemberResponse member)
     {
-        var result = await Api.PostAsync<PairingCodeResponse>($"api/members/{member.Id}/pairing-codes");
-        if (result.Succeeded)
+        var result = await changes.SendAsync(
+            () => Api.PostAsync<PairingCodeResponse>($"api/members/{member.Id}/pairing-codes"),
+            Texts("No se pudo generar el código.", conflict: "Ese miembro ya está desactivado: la lista se actualizó."));
+        if (result is { Succeeded: true })
         {
             await ShowCodeAsync(result.Value!, member.DisplayName);
         }
-        else
-        {
-            await FailedAsync(result, "No se pudo generar el código.", "Ese miembro ya está desactivado: la lista se actualizó.");
-        }
-    });
+    }
 
     private Task DeactivateAsync(MemberResponse member) => ConfirmThenPostAsync(
         $"¿Desactivar a {member.DisplayName}?",
@@ -150,31 +156,13 @@ else
             ? ("Quitar administrador", "Seguirá usando la app como miembro, sin poder administrar la familia ni las categorías.", MemberRole.Member)
             : ("Hacer administrador", "Podrá agregar miembros, generar códigos, revocar dispositivos y cambiar las categorías del presupuesto.", MemberRole.Admin);
 
-    /// <summary>Asks first; if confirmed, sends the request (one action at a time) and reloads, or says it failed.</summary>
+    /// <summary>Asks first; if confirmed, sends the request (one change at a time) and reloads, or says why it was refused.</summary>
     private async Task ConfirmThenPostAsync(string title, string text, string yes, string path, object? body, string failure)
     {
         var confirmed = await Dialogs.ShowMessageBoxAsync(title, text, yesText: yes, cancelText: "Cancelar");
         if (confirmed == true)
         {
-            await BusyAsync(async () => await DoneOrFailedAsync(await Api.PostAsync(path, body), failure));
-        }
-    }
-
-    private async Task BusyAsync(Func<Task> action)
-    {
-        if (busy)
-        {
-            return; // a second tap (or Enter) while the first is still running
-        }
-
-        busy = true;
-        try
-        {
-            await action();
-        }
-        finally
-        {
-            busy = false;
+            await changes.SendAsync(() => Api.PostAsync(path, body), Texts(failure));
         }
     }
 
@@ -188,34 +176,6 @@ else
         await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters)).Result;
     }
 
-    private async Task DoneOrFailedAsync(ApiResult result, string failure)
-    {
-        if (result.Succeeded)
-        {
-            await LoadAsync();
-        }
-        else
-        {
-            await FailedAsync(result, failure, $"{failure} La lista se actualizó.");
-        }
-    }
-
-    /// <summary>
-    /// Says what failed. Gone (404) or refused by the current state (409: changed meanwhile, say in another
-    /// window) reloads the list: trying again as it was can't work.
-    /// </summary>
-    private async Task FailedAsync(ApiResult result, string failure, string conflict)
-    {
-        var (message, reload) = result.Status switch
-        {
-            HttpStatusCode.NotFound => ("Ya no existe: la lista se actualizó.", true),
-            HttpStatusCode.Conflict => (conflict, true),
-            _ => ($"{failure} Inténtalo de nuevo.", false),
-        };
-        Snackbar.Add(message, Severity.Error);
-        if (reload)
-        {
-            await LoadAsync();
-        }
-    }
+    private static ChangeTexts Texts(string failure, string? conflict = null) =>
+        new(failure, "Ya no puedes administrar la familia: tu rol cambió.", FieldTexts, conflict);
 }

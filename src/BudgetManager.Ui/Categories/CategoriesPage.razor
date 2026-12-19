@@ -24,7 +24,7 @@
     }
 </div>
 
-<Loading Loaded="tree is not null" Failed="loadFailed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
+<Loading Loaded="tree is not null" Failed="trees.Failed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
     @if (tree!.Count == 0)
     {
         <MudText Class="empty mb-4">
@@ -152,46 +152,23 @@
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
     };
 
-    private List<CategoryResponse>? tree;
-    private bool loadFailed;
+    private Loads<List<CategoryResponse>> trees = null!;
+
+    private List<CategoryResponse>? tree => trees.Value;
     private bool showArchived;
-    private int loads; // only the newest load's answer is shown: a late, older one can't undo a newer tree
     private int switchResets; // the switch keeps the state it was tapped to; a new one shows ours after a failed load
     private Changes changes = null!;
 
     protected override async Task OnInitializedAsync()
     {
+        trees = new Loads<List<CategoryResponse>>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         await LoadAsync();
     }
 
-    /// <summary>Loads the tree (with archived items when the switch is on). False if it failed and was the newest load.</summary>
-    private async Task<bool> LoadAsync()
-    {
-        var mine = ++loads;
-        var result = await Api.GetAsync<List<CategoryResponse>>(showArchived ? "api/categories?includeArchived=true" : "api/categories");
-        if (mine != loads)
-        {
-            return true; // a newer load started meanwhile: its answer wins
-        }
-
-        if (result.Value is { } loaded)
-        {
-            (tree, loadFailed) = (loaded, false);
-            return true;
-        }
-
-        if (tree is null)
-        {
-            loadFailed = true;
-        }
-        else
-        {
-            Snackbar.Add("No se pudo actualizar la lista. Se muestra la última que se cargó.", Severity.Warning);
-        }
-
-        return false;
-    }
+    /// <summary>Loads the tree, with archived items when the switch is on (D29's load rules: <see cref="Loads{T}"/>).</summary>
+    private Task<bool> LoadAsync() =>
+        trees.LoadAsync(() => Api.GetAsync<List<CategoryResponse>>(showArchived ? "api/categories?includeArchived=true" : "api/categories"));
 
     private Task ReloadAsync() => LoadAsync();
 

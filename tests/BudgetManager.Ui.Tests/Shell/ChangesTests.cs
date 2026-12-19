@@ -57,6 +57,32 @@ public class ChangesTests : UiTestContext
         Assert.Single(snackbar.ShownSnackbars);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, 0)] // a value to correct
+    [InlineData(HttpStatusCode.Conflict, 1)]   // a clash: the list behind it may be out of date
+    public async Task A_refusal_about_a_field_goes_to_the_form_when_it_asks(HttpStatusCode status, int reloads)
+    {
+        var texts = Texts with { Fields = new Dictionary<(HttpStatusCode, string), string> { [(status, "name")] = "Nombre." } };
+        Refusal? atField = null;
+
+        await NewChanges().SendAsync(() => Task.FromResult(new ApiResult(status, "name")), texts, atField: r => atField = r);
+
+        Assert.Equal("Nombre.", atField!.Message);
+        Assert.Equal(reloads, _reloads);
+        Assert.Empty(Services.GetRequiredService<ISnackbar>().ShownSnackbars);
+    }
+
+    [Fact]
+    public async Task A_refusal_about_no_field_is_a_message_even_when_a_form_asks()
+    {
+        Refusal? atField = null;
+
+        await NewChanges().SendAsync(() => Task.FromResult(new ApiResult(HttpStatusCode.Forbidden)), Texts, atField: r => atField = r);
+
+        Assert.Null(atField);
+        Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars);
+    }
+
     [Fact]
     public async Task A_change_is_required() =>
         await Assert.ThrowsAsync<ArgumentNullException>(() => NewChanges().SendAsync<ApiResult>(null!, Texts));
