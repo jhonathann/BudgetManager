@@ -22,7 +22,7 @@ public class ShellTests : UiTestContext
 
         Assert.Contains("Presupuesto", layout.Find("header").TextContent, StringComparison.Ordinal);
         Assert.Contains("Contenido", layout.Find(".mud-main-content").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Inicio", layout.Find("nav").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Inicio", layout.Find("nav").TextContent, StringComparison.Ordinal); // the monthly view (#26)
     }
 
     [Fact]

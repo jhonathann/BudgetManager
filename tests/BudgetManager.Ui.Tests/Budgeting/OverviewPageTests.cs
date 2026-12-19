@@ -40,23 +40,61 @@ public class OverviewPageTests : UiTestContext
         Assert.Equal(["Quedan -$ 56.000"], page.FindAll(".remaining.overspent").Select(e => Spaces(e.TextContent)));
         Assert.Equal("Meta $ 2.982.000 · traía $ 130.000", Spaces(page.FindAll(".target")[0].TextContent));
         Assert.Equal("Gastado $ 2.700.000 de $ 3.112.000", Spaces(page.FindAll(".spent")[0].TextContent));
-        Assert.Equal(["87 %", "102 %", ""], page.FindAll(".categories .used").Select(e => Spaces(e.TextContent)));
-        Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Inicio");
+        Assert.Equal(["86 %", "103 %", ""], page.FindAll(".categories .used").Select(e => Spaces(e.TextContent)));
     }
 
     [Fact]
-    public void The_bar_is_full_once_all_was_spent_and_empty_when_nothing_was()
+    public void The_bar_is_full_once_all_was_spent_or_overspent_and_empty_when_nothing_was()
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
         [
-            Category("Comida", target: 0m, carryIn: 0m, spent: 10_000m), // nothing available, something spent
-            Savings,
-            Food,
+            Category("Comida", target: 0m, carryIn: 0m, spent: 10_000m),     // nothing available, something spent
+            Savings,                                                         // nothing available, nothing spent
+            Food,                                                            // overspent
+            Category("Hogar", target: 0m, carryIn: -50_000m, spent: 0m),    // the 1st, before any income: carried in overspent
+            Category("Ocio", target: 100_000m, carryIn: 0m, spent: 40_000m), // part used
         ]));
 
         var page = Open();
 
-        Assert.Equal(["100", "0", "100"], page.FindAll(".used-bar").Select(b => b.GetAttribute("aria-valuenow")));
+        Assert.Equal(["100", "0", "100", "100", "40"], page.FindAll(".used-bar").Select(b => b.GetAttribute("aria-valuenow")));
+    }
+
+    [Theory]
+    [InlineData("995000", "99 %")]     // money left: never 100 %
+    [InlineData("1000000", "100 %")]
+    [InlineData("1004000", "101 %")]   // overspent: never 100 %
+    [InlineData("-500000", "")]        // refunds outweigh spending: no percentage
+    [InlineData("0", "0 %")]
+    public void The_percentage_rounds_toward_what_is_left(string spent, string shown)
+    {
+        var amount = decimal.Parse(spent, System.Globalization.CultureInfo.InvariantCulture);
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m, [Category("Comida", target: 1_000_000m, carryIn: 0m, spent: amount)]));
+
+        var page = Open();
+
+        Assert.Equal(shown, Spaces(page.Find(".used").TextContent));
+    }
+
+    [Fact]
+    public void The_month_the_budget_starts_shows_its_categories()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, December, 8_520_000m, [Home]));
+
+        var page = Open();
+
+        Assert.Equal(["Hogar"], page.FindAll(".category-name").Select(e => e.TextContent));
+        Assert.Empty(page.FindAll(".empty"));
+    }
+
+    [Fact]
+    public void A_month_in_the_budget_with_nothing_listed_says_so()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m, []));
+
+        var page = Open();
+
+        Assert.Equal("Nada planeado ni gastado este mes.", page.Find(".empty").TextContent);
     }
 
     [Fact]

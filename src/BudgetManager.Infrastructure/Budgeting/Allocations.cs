@@ -38,7 +38,8 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
     {
         MonthArguments.RequireFirstDay(month);
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-        var (from, shares) = await InForceAsync(month, cancellationToken);
+        var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // a few rows a month
+        var (from, shares) = AllocationShares.InForce(saved, month);
         var categories = await db.Categories.AsNoTracking().InFamilyOrder()
             .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null })
             .ToListAsync(cancellationToken);
@@ -49,7 +50,7 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
             .. categories
                 .Select(c => new AllocationResponse(c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id)))
                 .Where(c => !c.Archived || c.Share > 0),
-        ]);
+        ], BudgetMonths.Start(saved));
     }
 
     /// <summary>

@@ -142,11 +142,14 @@ Test fixtures use made-up amounts and merchants.
 - **Implemented (#26, part 2): Inicio, the monthly view.** The home page keeps its greeting and shows one month at a
   time ("‹ ›" as in Ingresos): the month's income, then one card per category with what is left (red when
   overspent), its target and what it brought from the month before, what was spent of what was available, and a bar
-  (full once all was spent; the percentage is left out when nothing was available). Tapping a card opens where it
-  was spent: its concepts with their totals, and their rubros. Archived categories come after, under "Archivadas".
-  A month before the budget starts says when it starts; without a budget, admins are pointed to Presupuesto and
-  members told who creates it. In Presupuesto, saving a month earlier than the start now asks first (the dialog
-  reads the start from the monthly view, only for a month with no shares in force: cheap for such a month).
+  (full once all was spent, and whenever the category is overspent). The percentage rounds toward what is left
+  (below 100 % down, above it up), so it never reads 100 % with money left or overspent; it is left out when nothing
+  was available or refunds outweigh what was spent. Tapping a card opens where it was spent: its concepts with
+  their totals, and their rubros. Archived categories come after, under "Archivadas". A month before the budget
+  starts says when it starts; one in it with nothing listed says so; without a budget, admins are pointed to
+  Presupuesto and members told who creates it. In Presupuesto, the month's answer now carries when the budget
+  starts (`BudgetStartsOn`, from the same read), so a month before it says so, and saving a month earlier than the
+  start asks first (the dialog checks it).
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
@@ -801,7 +804,7 @@ no push (#63):
   so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
-  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23) and Movimientos (#25) all follow it the same way: the `Loads` named after its data, one
+  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it

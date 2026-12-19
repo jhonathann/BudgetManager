@@ -35,6 +35,10 @@
             <MudText Class="empty">El presupuesto empieza en @Formats.MonthInText(start).</MudText>
             break;
         default:
+            @if (shown.Categories.Count == 0)
+            {
+                <MudText Class="empty">Nada planeado ni gastado este mes.</MudText>
+            }
             <MudExpansionPanels MultiExpansion="true" Elevation="0" Class="categories">
                 @foreach (var category in shown.Categories.Where(c => !c.Archived))
                 {
@@ -89,7 +93,7 @@
                 <div class="d-flex align-center gap-2">
                     <MudProgressLinear Value="Bar(c)" Color="@(c.Remaining < 0 ? Color.Error : Color.Primary)"
                                        Rounded="true" Size="Size.Medium" Class="flex-grow-1 used-bar" aria-label="@($"Usado de {c.Name}")" />
-                    <MudText Typo="Typo.caption" Class="used">@(Used(c) is { } used ? $"{used:0} %" : "")</MudText>
+                    <MudText Typo="Typo.caption" Class="used">@(Used(c) is { } used ? Formats.Percent(used) : "")</MudText>
                 </div>
             </TitleContent>
             <ChildContent>
@@ -116,9 +120,23 @@
             </ChildContent>
         </MudExpansionPanel>;
 
-    /// <summary>The share of what was available that was spent, in %; none when nothing was available.</summary>
-    private static decimal? Used(CategoryOverviewResponse c) => c.Available > 0 ? c.Spent / c.Available * 100 : null;
+    /// <summary>
+    /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
+    /// above it up, so "100 %" never shows with money left or overspent. None when nothing was available, or refunds
+    /// outweigh what was spent.
+    /// </summary>
+    private static decimal? Used(CategoryOverviewResponse c)
+    {
+        if (c.Available <= 0 || c.Spent < 0)
+        {
+            return null;
+        }
 
-    /// <summary>How full the bar is, 0 to 100: full once all was spent, and when something was spent with nothing available.</summary>
-    private static double Bar(CategoryOverviewResponse c) => Used(c) is { } used ? (double)Math.Clamp(used, 0, 100) : c.Spent > 0 ? 100 : 0;
+        var percent = c.Spent / c.Available * 100;
+        return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
+    }
+
+    /// <summary>How full the bar is, 0 to 100: full once all was spent or the category is overspent.</summary>
+    private static double Bar(CategoryOverviewResponse c) =>
+        c.Remaining < 0 ? 100 : c.Available > 0 && c.Spent > 0 ? (double)Math.Min(c.Spent / c.Available * 100, 100) : 0;
 }

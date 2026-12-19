@@ -70,9 +70,6 @@
     [Parameter, EditorRequired]
     public ChangeTexts Texts { get; set; } = null!;
 
-    /// <summary>The month the budget starts in, when it is later than this one (saving this one moves it back).</summary>
-    [Parameter]
-    public DateOnly? StartsLater { get; set; }
 
     /// <summary>"," and "." both mark decimals; no thousands separators, exponents or currency.</summary>
     private const NumberStyles PercentStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
@@ -117,7 +114,7 @@
 
     private async Task SaveAsync()
     {
-        if (StartsLater is { } start && !await MoveStartAsync(start))
+        if (Budget.BudgetStartsOn is { } start && start > Budget.Month && !await ConfirmMovingStartAsync(start))
         {
             return;
         }
@@ -142,7 +139,7 @@
     }
 
     /// <summary>Asks before saving a month earlier than the start of the budget, which moves the start back for good.</summary>
-    private async Task<bool> MoveStartAsync(DateOnly start)
+    private async Task<bool> ConfirmMovingStartAsync(DateOnly start)
     {
         var (month, from) = (Formats.MonthInText(Budget.Month), Formats.MonthInText(start));
         return await Dialogs.ShowMessageBoxAsync(
