@@ -584,6 +584,22 @@ public class CategoriesPageTests : UiTestContext
     }
 
     [Fact]
+    public void The_switch_shows_what_is_on_screen_when_its_load_is_overtaken_by_one_that_fails()
+    {
+        var page = Open();
+        var held = Api.Hold("api/categories");
+
+        page.Find(".show-archived input").Change(true);                                  // its load, held
+        page.Find("button[aria-label='Actualizar']").Click();                              // a newer one, which fails
+        Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
+        Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
+        held.SetResult();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".show-archived input").GetAttribute("aria-checked")));
+    }
+
+    [Fact]
     public void With_archived_items_shown_an_empty_tree_just_says_add_the_first()
     {
         var page = Open();

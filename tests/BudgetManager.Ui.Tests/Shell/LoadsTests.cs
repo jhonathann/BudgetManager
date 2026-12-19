@@ -24,6 +24,20 @@ public class LoadsTests : UiTestContext
     }
 
     [Fact]
+    public async Task Retrying_after_a_failed_first_load_shows_it_is_loading_again()
+    {
+        var loads = new Loads<string>(Snackbar);
+        await loads.LoadAsync(() => Task.FromResult(new ApiResult<string>(HttpStatusCode.InternalServerError, null)));
+        var retry = new TaskCompletionSource<ApiResult<string>>();
+
+        var pending = loads.LoadAsync(() => retry.Task);
+
+        Assert.False(loads.Failed); // the spinner, not "Reintentar", while it loads
+        retry.SetResult(new ApiResult<string>(HttpStatusCode.OK, "árbol"));
+        await pending;
+    }
+
+    [Fact]
     public async Task A_failed_reload_keeps_what_was_shown_and_says_so()
     {
         var loads = new Loads<string>(Snackbar);

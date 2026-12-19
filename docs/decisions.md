@@ -648,13 +648,14 @@ no push (#63):
 - **Implemented (#21):** in `Ui/Shell`, so every screen does the same: `RefreshButton` ("Actualizar", which also
   reloads when the app returns; watching starts once, in `AuthGate`), `Changes` (one change at a time, the screen
   busy meanwhile, reloaded after, its result returned) and `Refusal` (what a refusal means and what follows: try
-  again, reload, or stop; at the field it names, or handed to the screen's own form). A request that gets no
-  answer, or times out, is "try again". `Loads` holds a screen's data and the two load rules: only the newest
-  load's answer is shown, so a late, older one can't undo a newer screen; and a failed reload keeps what was
-  shown, with a warning (a failed first load offers "Reintentar").
-- **Implemented (#67):** Familia and Mis dispositivos follow it too: "Actualizar", reload on return, `Loads`, and
-  Familia's changes through `Changes` (the new member's name refused at the form; other refusals as messages,
-  reloading when the family changed meanwhile).
+  again, reload, or stop; at the field it names). A request that gets no answer, or times out, is "try again".
+- **Implemented (#67):** `Loads` holds a screen's data and the load rules: only the newest load's answer is shown,
+  so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
+  retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
+  screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
+  Categorías, Familia and Mis dispositivos all follow it the same way: the `Loads` named after its data, one
+  `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
+  the tree on screen includes archived items.
 
 ---
 

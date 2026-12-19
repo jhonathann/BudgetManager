@@ -12,10 +12,10 @@
 <div class="d-flex align-center gap-2 mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
     <MudSpacer />
-    <RefreshButton OnRefresh="LoadAsync" />
+    <RefreshButton OnRefresh="ReloadAsync" />
 </div>
 
-<Loading Loaded="devices.Value is not null" Failed="devices.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="LoadAsync">
+<Loading Loaded="devices.Value is not null" Failed="devices.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
     <DeviceList Devices="devices.Value!" ThisDeviceId="Session.Me!.DeviceId" />
     <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
         @if (Session.IsAdmin)
@@ -35,8 +35,8 @@
     protected override Task OnInitializedAsync()
     {
         devices = new Loads<List<DeviceResponse>>(Snackbar);
-        return LoadAsync();
+        return ReloadAsync();
     }
 
-    private Task LoadAsync() => devices.LoadAsync(() => Api.GetAsync<List<DeviceResponse>>("api/me/devices"));
+    private Task ReloadAsync() => devices.LoadAsync(() => Api.GetAsync<List<DeviceResponse>>("api/me/devices"));
 }

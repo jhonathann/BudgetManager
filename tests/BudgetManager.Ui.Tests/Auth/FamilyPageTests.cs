@@ -195,6 +195,34 @@ public class FamilyPageTests : UiTestContext
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal("Ya hay un miembro con ese nombre (activo o desactivado).", page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count())); // a clash: the family reloads behind the form
+        Assert.Equal("Luis", page.Find("form input").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Revocar_waits_while_another_change_is_sent()
+    {
+        var release = Api.Hold($"api/members/{Luis.Id}/pairing-codes", "POST");
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
+        release.SetResult();
+    }
+
+    [Fact]
+    public void A_new_code_shows_at_once_while_the_family_reloads_behind_it()
+    {
+        Api.Answer($"api/members/{Luis.Id}/pairing-codes", Code, "POST");
+        var page = Open();
+        var reload = Api.Hold("api/members");
+
+        Click(page, 1, "Nuevo código");
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog img")); // the reload is still held
+        reload.SetResult();
     }
 
     [Fact]
