@@ -385,7 +385,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#23, part 1): the budget allocations API.** Everyone signed in reads a month's shares (`GET
   /api/allocations/2026-12`): the active categories in the family's order (and an archived one that still has a
   share), each with its share from 0 to 1, the month the shares come from, and the month's income, so the screen
-  can show each share in pesos. Only admins save them (`PUT`, the whole set at once), and each save goes to the
+  can show each share in pesos (and, since #26, when the budget starts, D14). Only admins save them (`PUT`, the whole set at once), and each save goes to the
   admin audit log (`AdminAudit`: member, device, month; no shares), since it changes past targets and the
   carry-over.
   - A month never saved follows the last saved month before it ("copied from"), so a new month starts as a copy
@@ -406,7 +406,8 @@ Budget transfers between categories are planned for after the MVP.
   Ingresos, `MonthArrows` and `ShownMonth`): the month's income, each category's share in % and its target in pesos
   (`AllocationShares.Target`: income × share, to the cent, a half cent rounded up; the monthly view, #26, uses the
   same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes", "Sigue
-  el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists every
+  el presupuesto de noviembre de 2026", "El presupuesto empieza en enero de 2027" before the start (#26), or none saved
+  yet). Admins change it with "Editar": a dialog lists every
   category with its % (typed as a percentage, up to 2 decimals, with "," or "." as the decimal mark, since a
   percentage needs no thousands separator and some phone keyboards only offer "."; what is typed is never rewritten or
   rounded), its pesos and the total as they type, and reminds that later months without their own budget follow this

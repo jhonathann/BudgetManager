@@ -31,8 +31,9 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
     private const int LockKey = 0x416C_6C6F; // "Allo"
 
     /// <summary>
-    /// A month's shares (<paramref name="month"/> is its first day), the month they come from, and its income. The
-    /// categories are the active ones in the family's order, and an archived one that still has a share.
+    /// A month's shares (<paramref name="month"/> is its first day), the month they come from, its income, and when the
+    /// budget starts (#26, D14). The categories are the active ones in the family's order, and an archived one that
+    /// still has a share.
     /// </summary>
     public async Task<AllocationMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
     {
@@ -88,7 +89,8 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
             throw new ConflictException("A category listed isn't there any more.", SharesField);
         }
 
-        var (_, before) = await InForceAsync(month, cancellationToken);
+        var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // read as MonthAsync does
+        var (_, before) = AllocationShares.InForce(saved, month);
         if (shares.Any(s => archived[s.CategoryId] && !AllocationShares.ArchivedMayHave(s.Share, before.GetValueOrDefault(s.CategoryId))))
         {
             throw new ConflictException("An archived category keeps the share it has, or drops to 0; it can't get another one.", SharesField);
@@ -106,13 +108,6 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
         }
 
         await transaction.CommitAsync(cancellationToken);
-    }
-
-    /// <summary>The shares in force for a month (<see cref="AllocationShares.InForce"/>, from every month saved up to it).</summary>
-    private async Task<(DateOnly? From, IReadOnlyDictionary<Guid, decimal> Shares)> InForceAsync(DateOnly month, CancellationToken cancellationToken)
-    {
-        var saved = await db.BudgetAllocations.AsNoTracking().Where(a => a.Month <= month).ToListAsync(cancellationToken);
-        return AllocationShares.InForce(saved, month);
     }
 
     private sealed record ListedCategory(Guid Id, bool Archived);

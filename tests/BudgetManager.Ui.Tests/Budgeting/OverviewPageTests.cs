@@ -53,11 +53,13 @@ public class OverviewPageTests : UiTestContext
             Food,                                                            // overspent
             Category("Hogar", target: 0m, carryIn: -50_000m, spent: 0m),    // the 1st, before any income: carried in overspent
             Category("Ocio", target: 100_000m, carryIn: 0m, spent: 40_000m), // part used
+            Category("Salud", target: 100_000m, carryIn: 0m, spent: -30_000m), // refunds outweigh spending
+            Category("Viajes", target: 0m, carryIn: -50_000m, spent: -60_000m), // nothing available, back above 0 by refunds
         ]));
 
         var page = Open();
 
-        Assert.Equal(["100", "0", "100", "100", "40"], page.FindAll(".used-bar").Select(b => b.GetAttribute("aria-valuenow")));
+        Assert.Equal(["100", "0", "100", "100", "40", "0", "0"], page.FindAll(".used-bar").Select(b => b.GetAttribute("aria-valuenow")));
     }
 
     [Theory]
