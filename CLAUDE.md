@@ -24,31 +24,40 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    Keep PRs small: one thin, reviewable slice (e.g. "category tree: API + tests", then "…: UI").
 1. Branch from an up-to-date `main`: `feat/`, `fix/`, `chore/` or `docs/` prefix. Never commit to `main`;
    the ruleset rejects it anyway.
-2. Implement with tests. Run `dotnet format`, `dotnet build` and `./scripts/coverage.sh`; all must pass,
-   and coverage must stay at 100% (D19). If Domain code changed, also run mutation testing
-   (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
-   (step 3); don't add tests for them before the user decides.
-   Before the review, check that each key behaviour test fails without its fix (break the fix, run the test,
-   restore), so a test that proves nothing is caught before a reviewer has to find it.
-3. **Review before the PR.** Run the `code-reviewer`, `security-performance-reviewer` and `design-reviewer`
-   agents in parallel on the branch, then present every finding (severity, location, scenario,
-   recommendation) in one table.
-   - **The user decides** blockers and majors, and any finding that needs a decision (a design choice, a
-     trade-off, a repo or settings change) or changes what users can do or see, or what data is kept
-     (a screen's flow, a new or removed field, a stored value, an accepted risk). Wait for their answer
-     before changing those.
-   - **Apply the recommended fix without waiting, and report it** for minors and nits that need no
-     decision: tests, docs, comments, refactors, tighter checks, and fixes that only tighten validation or
-     close an edge case (a clearer refusal, a 500 that becomes a 400, a race that now waits) when there is
-     one clear best option. Say what was done in the reply and the PR.
-   - **At most one re-review round.** Re-review only when the fixes were a redesign or touched data
-     integrity, concurrency or security, and only with the reviewer whose area changed (code → code-reviewer,
-     structure → design-reviewer, auth/input/queries → security-performance-reviewer), asking for majors and
-     minors only. After that round, remaining nits are fixed without another review, and anything new and
-     bigger becomes a follow-up issue.
-   - Findings left unfixed go in the PR with the reason. Surviving mutants are findings too.
-   - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
-     Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
+2. Implement with tests. For each business rule, decided edge case or review fix, check that its test
+   fails without it: break the code (`git stash` or an edit), run the test, see it fail, restore. Then run
+   `dotnet format`, `dotnet build` and `./scripts/coverage.sh`; all must pass, and coverage must stay at 100%
+   (D19). If Domain code changed, also run mutation testing (`cd tests/BudgetManager.Domain.Tests && dotnet
+   stryker`) and report surviving mutants as findings (step 3); don't add tests for them before the user decides.
+3. **Review before the PR** (D18). **Docs-only PRs skip this step**: every changed file is under `docs/` or is
+   `README.md` (D22); changes to `CLAUDE.md`, `.claude/` or `.github/` are never docs-only. Otherwise run the
+   `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in parallel on the branch, then
+   present every finding (severity, location, scenario, recommendation) in one table.
+   - **The user decides, and you wait,** for blockers and majors; anything that needs a decision (a design
+     choice, a trade-off, an accepted risk, a repo or settings change); anything that changes what users can
+     do or see, or what data is kept (a screen's flow, a field on a screen or in a Contracts record, a stored
+     value, input that saves today and would be refused); the API contract for valid requests (status codes,
+     response or request shape); who may do what (authorization, roles, device or token handling); and
+     surviving mutants. **If a finding fits this list and the next one, the user decides.**
+   - **Apply the recommended fix without waiting, and report it** (in the reply and the PR), for minors and
+     nits that need no decision: tests, docs, comments, refactors, and fixes for input that already fails
+     today (a 500, a database error, a crash) or that breaks a rule already written in the docs, when there is
+     one clear best option.
+   - **Security-relevant areas:** authentication and authorization (roles, tokens, pairing, devices), secrets
+     and configuration, logging, error responses, CORS, forwarded headers and other HTTP setup, input
+     validation, SQL and queries, dependencies, `.github/`, `.claude/`, `CLAUDE.md`, `scripts/`, and test data
+     and fixtures (D12).
+   - **At most one re-review round**, only when the fixes were a redesign or touched data integrity,
+     concurrency or a security-relevant area. It is run by every reviewer whose area the fixes' diff touches,
+     judged by the files and lines changed, not by who raised the finding: correctness, data integrity or
+     concurrency → `code-reviewer`; a redesign → `design-reviewer` and `code-reviewer`; a security-relevant
+     area → `security-performance-reviewer`. Ask for everything but nits. Its findings follow the two bullets
+     above, and their fixes aren't reviewed again, except that a later fix touching a security-relevant area
+     always goes back to `security-performance-reviewer` (on that fix's diff).
+   - Findings left unfixed go in the PR with the reason. Only something outside this branch's change becomes a
+     follow-up issue, and only with the user's agreement for a blocker or major. **A security finding is never
+     described in detail in a public issue or PR** (the repo is public, D12): give it in general terms and keep
+     the details in `docs/private/`.
 4. Commit with Conventional Commits (`feat(budget): …`), push, and open a PR using the template. The PR
    title follows Conventional Commits too: it becomes the merge commit (the `pr-title` check enforces it).
    Include the **Review** section with the agents' results, and `Closes #<issue>`.

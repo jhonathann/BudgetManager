@@ -386,18 +386,18 @@ Budget transfers between categories are planned for after the MVP.
   `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
   branch before its PR (except docs-only PRs, D22);
   results go in the PR's
-  Review section. The user decides blockers, majors, and any finding that needs a decision or changes the
-  app's behaviour; other minors and nits get the reviewer's recommended fix, reported in the PR (amended
-  2026-12-12). Findings left unfixed are noted in the PR with the reason.
-- **Amended 2026-12-19 (the review loop costs more than it finds after one round):**
-  - The recommended fix is applied without asking, and reported, also for findings that only tighten
-    validation or close an edge case, when there is one clear best option. The user still decides blockers,
-    majors, design trade-offs, accepted risks, and anything that changes what users can do or see or what
-    data is kept.
-  - At most one re-review round, only after a redesign or a fix touching data integrity, concurrency or
-    security, only by the reviewer whose area changed, and for majors and minors only. Nits after it are fixed
-    without another review; anything new and bigger becomes a follow-up issue.
-  - Before the review, each key behaviour test is checked to fail without its fix.
+  Review section. The user decides blockers, majors, decisions, accepted risks, and anything that changes what
+  users can do or see, what data is kept, the API contract for valid requests, or who may do what; other minors
+  and nits get the recommended fix, reported in the PR, including fixes for input that already fails or breaks
+  a written rule. If a finding fits both, the user decides. Findings left unfixed are noted in the PR with the
+  reason. (Amended 2026-12-12 and 2026-12-19; the exact lists are in `CLAUDE.md`, step 3.)
+- **Amended 2026-12-19 (after one round, the review loop costs more than it finds):** at most one re-review
+  round, only after a redesign or a fix touching data integrity, concurrency or a security-relevant area (the
+  list in `CLAUDE.md`, step 3), by every reviewer whose area the fixes' diff touches, reporting everything but
+  nits; its blockers and majors still go to the user. A later fix touching a security-relevant area always goes
+  back to the security reviewer. A security finding is never described in detail in a public issue or PR.
+  Before the review, each test for a business rule, decided edge case or review fix is checked to fail without
+  it.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -436,7 +436,7 @@ Budget transfers between categories are planned for after the MVP.
   project's non-C# files (its csproj or `stryker-config.json`) makes Stryker mutate all Domain code.
 - **Weekly on `main` and on demand:** all Domain code, failing below the break threshold (80%) in
   `stryker-config.json`. String-literal mutations (exception messages) are excluded.
-- Surviving mutants are handled like review findings: the user decides which get a test.
+- Surviving mutants are presented with the review findings; the user decides which get a test.
 - First baseline: 64.71% (11 of 17 mutants killed in `CarryOver`), despite 100% line and branch coverage.
   After four boundary tests and excluding message mutations: 100% (15 of 15).
 
