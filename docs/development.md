@@ -160,7 +160,8 @@ The Android app is added in Phase 2.
    If Domain code changed, run mutation testing too (see below).
 4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`), and handle their findings
    as `CLAUDE.md` step 3 says. **Docs-only PRs skip this step** (every changed file is under `docs/` or is `README.md`, never `CLAUDE.md`,
-   `.claude/` or `.github/`); their diff is scanned for real-looking names, amounts or secrets instead (D12, D22).
+   `.claude/` or `.github/`); their diff is scanned for real-looking data (names, amounts, account or card numbers, contact details, server
+   addresses, pasted bank messages) and secrets instead (D12, D22).
 5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`.
    The PR title follows the same format, because the merge commit takes it; the `pr-title` check enforces
    it (`./scripts/check-pr-title.sh "<title>"` checks one locally). To revert a merged PR, retitle GitHub's

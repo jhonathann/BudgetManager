@@ -32,7 +32,7 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    surviving mutants as findings (step 3); don't add tests for them before the user decides.
 3. **Review before the PR** (D18). **Docs-only PRs** (every changed file is under `docs/` or is `README.md`, D22;
    changes to `CLAUDE.md`, `.claude/` or `.github/` never count) skip the review agents: scan their diff yourself
-   for real-looking names, amounts, account numbers or secrets (D12) and say so in the PR. Otherwise run the
+   for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR. Otherwise run the
    `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in parallel on the branch, then
    present every finding (severity, location, scenario, recommendation) in one table.
    - **The user decides, and you wait,** for:
@@ -60,12 +60,16 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      and lines changed, not by who raised the finding. Ask for everything but nits; its findings follow the
      bullets above. After that round, a fix touching a security-relevant area goes to
      `security-performance-reviewer` once more, on that fix's diff only; what that pass finds goes to the user
-     instead of another review. Nothing else is reviewed again.
+     instead of another review. Nothing else is reviewed again; list the fixes made after that pass in the PR's
+     Review section as "not reviewed by an agent" (in general terms), so the user can read those lines before
+     merging.
    - **Security-relevant areas** (used above): authentication and authorization (roles, tokens, pairing,
-     devices), secrets and configuration, logging, error responses, CORS, forwarded headers and other HTTP
-     setup, input validation, raw SQL (`FromSql`, `ExecuteSql`, `SqlQuery`), dependencies, deployment
-     (`Dockerfile`, `compose.yaml`, `deploy/`), `.github/`, `.claude/`, `CLAUDE.md`, `scripts/`, and fixture data
-     that looks like real names or amounts (D12).
+     devices; any file under an `Auth/` folder, and any query that filters by role, member or device), secrets
+     and configuration, logging, error responses, CORS, forwarded headers and other HTTP setup, input
+     validation, any SQL text (`FromSql*`, `ExecuteSql*`, `SqlQuery*` including the `Raw` variants,
+     `migrationBuilder.Sql`, a hand-built `NpgsqlCommand`), dependencies, deployment (`Dockerfile`,
+     `compose.yaml`, `deploy/`), `.github/`, `.claude/`, `CLAUDE.md`, `scripts/`, and fixture or doc data that
+     looks real (names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages; D12).
    - Findings left unfixed go in the PR with the reason. Only something outside this branch's change becomes a
      follow-up issue, and only with the user's agreement for a blocker or major. **An unfixed security finding
      is never described in detail anywhere public** (issue, PR, commit message, code comment, test name or

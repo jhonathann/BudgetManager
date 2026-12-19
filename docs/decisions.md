@@ -395,7 +395,8 @@ Budget transfers between categories are planned for after the MVP.
   after a redesign or a fix touching data integrity, concurrency or a security-relevant area (the list and the
   routing are in `CLAUDE.md`, step 3), reporting everything but nits; its blockers and majors still go to the
   user. After it, a fix touching a security-relevant area gets one more security pass on its own diff, whose
-  findings go to the user rather than to another review. An unfixed security finding is never described in
+  findings go to the user rather than to another review, and the fixes made after it are marked in the PR as not
+  reviewed by an agent. An unfixed security finding is never described in
   detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
   or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
@@ -444,8 +445,8 @@ Budget transfers between categories are planned for after the MVP.
 
 - Work is tracked as **GitHub issues**, grouped in one **milestone per roadmap phase**. PRs close their issue.
 - **Small PRs:** one reviewable slice each.
-- **Docs-only PRs** skip the review agents; the session scans their diff for real-looking names, amounts, account
-  numbers or secrets (D12) instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
+- **Docs-only PRs** skip the review agents; the session scans their diff for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12)
+  instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
