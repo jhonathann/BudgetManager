@@ -1,0 +1,359 @@
+@page "/categories"
+@* The category tree (#21): categories, each opening to its concepts and their rubros, in the family's order.
+   Everyone reads it; admins add, edit (rename and move), reorder (Subir/Bajar), archive and restore. Its data is
+   kept fresh as D29 says: loaded when the page opens, again when the app comes back to the front, and with the
+   refresh button. A change refused because the tree changed meanwhile reloads it and says so. *@
+@implements IDisposable
+@using System.Net
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Categories
+@using BudgetManager.Ui.Shell
+@inject DeviceSession Session
+@inject ApiClient Api
+@inject AppFocus Focus
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Categorías · Presupuesto</PageTitle>
+
+<div class="d-flex align-center gap-2 mb-4 flex-wrap">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Categorías</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Filled.Refresh" aria-label="Actualizar" Disabled="busy" OnClick="LoadAsync" />
+    @if (Session.IsAdmin)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="busy" OnClick="AddCategoryAsync">Categoría</MudButton>
+    }
+</div>
+
+<Loading Loaded="tree is not null" Failed="loadFailed" FailedText="No se pudieron cargar las categorías." OnRetry="LoadAsync">
+    @if (tree!.Count == 0)
+    {
+        <MudText Class="empty mb-4">
+            Todavía no hay categorías.@(Session.IsAdmin ? " Agrega la primera con «Categoría»." : " Quien administra el presupuesto las agrega.")
+        </MudText>
+    }
+
+    <MudExpansionPanels MultiExpansion="true" Class="mb-4">
+        @foreach (var category in tree)
+        {
+            var categories = Active(tree);
+            <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
+                <TitleContent>
+                    <div class="d-flex align-center gap-2">
+                        <MudText Typo="Typo.h6" HtmlTag="h2">@category.Name</MudText>
+                        <ArchivedChip At="category.ArchivedAt" />
+                        <MudSpacer />
+                        <div class="d-flex flex-column align-end">
+                            <MudText Typo="Typo.caption">Saldo inicial</MudText>
+                            <MudText Typo="Typo.body2" Class="balance">@Formats.Money(category.OpeningBalance)</MudText>
+                        </div>
+                        @if (Session.IsAdmin)
+                        {
+                            <TreeItemMenu Name="@category.Name" Archived="category.ArchivedAt is not null" Disabled="busy"
+                                          First="IsFirst(categories, category)" Last="IsLast(categories, category)"
+                                          OnEdit="() => EditCategoryAsync(category)"
+                                          OnUp="() => MoveAsync(categories, category, -1, CategoriesOrder)"
+                                          OnDown="() => MoveAsync(categories, category, +1, CategoriesOrder)"
+                                          OnArchive="() => ArchiveAsync(category.Name, CategoryArchive, ArchivePath(category))"
+                                          OnRestore="() => RestoreAsync(RestorePath(category))" />
+                        }
+                    </div>
+                </TitleContent>
+                <ChildContent>
+                    @{ var concepts = Active(category.Concepts); }
+                    @foreach (var concept in category.Concepts)
+                    {
+                        var rubros = Active(concept.Rubros);
+                        <div @key="concept.Id" class="@Classes("concept mb-3", concept.ArchivedAt)">
+                            <div class="d-flex align-center gap-2">
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h3">@concept.Name</MudText>
+                                <ArchivedChip At="concept.ArchivedAt" />
+                                <MudSpacer />
+                                @if (Session.IsAdmin && category.ArchivedAt is null)
+                                {
+                                    <TreeItemMenu Name="@concept.Name" Archived="concept.ArchivedAt is not null" Disabled="busy"
+                                                  First="IsFirst(concepts, concept)" Last="IsLast(concepts, concept)"
+                                                  OnEdit="() => EditConceptAsync(concept)"
+                                                  OnUp="() => MoveAsync(concepts, concept, -1, ConceptsOrder(category))"
+                                                  OnDown="() => MoveAsync(concepts, concept, +1, ConceptsOrder(category))"
+                                                  OnArchive="() => ArchiveAsync(concept.Name, ConceptArchive, ArchivePath(concept))"
+                                                  OnRestore="() => RestoreAsync(RestorePath(concept))" />
+                                }
+                            </div>
+                            <MudList T="string" Dense="true" Class="pl-4">
+                                @foreach (var rubro in concept.Rubros)
+                                {
+                                    <MudListItem T="string" @key="rubro.Id" Class="@Classes("rubro", rubro.ArchivedAt)">
+                                        <div class="d-flex align-center gap-2">
+                                            <MudText Typo="Typo.body2">@rubro.Name</MudText>
+                                            <ArchivedChip At="rubro.ArchivedAt" />
+                                            <MudSpacer />
+                                            @if (Session.IsAdmin && concept.ArchivedAt is null)
+                                            {
+                                                <TreeItemMenu Name="@rubro.Name" Archived="rubro.ArchivedAt is not null" Disabled="busy"
+                                                              First="IsFirst(rubros, rubro)" Last="IsLast(rubros, rubro)"
+                                                              OnEdit="() => EditRubroAsync(rubro)"
+                                                              OnUp="() => MoveAsync(rubros, rubro, -1, RubrosOrder(concept))"
+                                                              OnDown="() => MoveAsync(rubros, rubro, +1, RubrosOrder(concept))"
+                                                              OnArchive="() => ArchiveAsync(rubro.Name, RubroArchive, ArchivePath(rubro))"
+                                                              OnRestore="() => RestoreAsync(RestorePath(rubro))" />
+                                            }
+                                        </div>
+                                    </MudListItem>
+                                }
+                            </MudList>
+                            @if (Session.IsAdmin && concept.ArchivedAt is null)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Class="ml-4 add-rubro"
+                                           Disabled="busy" OnClick="() => AddRubroAsync(concept)">Rubro</MudButton>
+                            }
+                        </div>
+                    }
+                    @if (Session.IsAdmin && category.ArchivedAt is null)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Class="add-concept"
+                                   Disabled="busy" OnClick="() => AddConceptAsync(category)">Concepto</MudButton>
+                    }
+                </ChildContent>
+            </MudExpansionPanel>
+        }
+    </MudExpansionPanels>
+
+    @if (Session.IsAdmin)
+    {
+        <MudSwitch T="bool" Value="showArchived" ValueChanged="ShowArchivedAsync" Color="Color.Primary" Disabled="busy" Label="Mostrar archivadas" Class="show-archived" />
+    }
+</Loading>
+
+@code {
+    private const string CategoryArchive = "Se archivará con sus conceptos y rubros. Sus movimientos y su saldo se conservan, y puedes restaurarla.";
+    private const string ConceptArchive = "Se archivará con sus rubros. Sus movimientos se conservan, y puedes restaurarlo.";
+    private const string RubroArchive = "Ya no se podrá elegir para nuevos movimientos. Los que tiene se conservan, y puedes restaurarlo.";
+    private const string CategoriesOrder = "api/categories/order";
+
+    private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
+    private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
+
+    private List<CategoryResponse>? tree;
+    private bool loadFailed;
+    private bool busy; // one change at a time: buttons and menus are disabled while one is sent
+    private bool showArchived;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Focus.Returned += OnReturned;
+        await LoadAsync();
+        await Focus.WatchAsync();
+    }
+
+    public void Dispose() => Focus.Returned -= OnReturned;
+
+    private void OnReturned() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<List<CategoryResponse>>(showArchived ? "api/categories?includeArchived=true" : "api/categories");
+        if (result.Value is { } loaded)
+        {
+            (tree, loadFailed) = (loaded, false);
+        }
+        else if (tree is null)
+        {
+            loadFailed = true;
+        }
+        else
+        {
+            Snackbar.Add("No se pudo actualizar la lista. Se muestra la última que se cargó.", Severity.Warning);
+        }
+    }
+
+    private async Task ShowArchivedAsync(bool show)
+    {
+        showArchived = show;
+        await LoadAsync();
+    }
+
+    // ---- Adding and editing
+
+    private async Task AddCategoryAsync()
+    {
+        if (await AskAsync("Nueva categoría", "Agregar", "", showBalance: true) is { } values)
+        {
+            await SendAsync(async () => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(values.Name, values.Balance)), "No se pudo agregar la categoría.");
+        }
+    }
+
+    private async Task EditCategoryAsync(CategoryResponse category)
+    {
+        if (await AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, showBalance: true, balance: category.OpeningBalance) is { } values)
+        {
+            await SendAsync(() => Api.PutAsync($"api/categories/{category.Id}", new CategoryRequest(values.Name, values.Balance)), "No se pudo guardar.");
+        }
+    }
+
+    private async Task AddConceptAsync(CategoryResponse category)
+    {
+        if (await AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "") is { } values)
+        {
+            await SendAsync(async () => await Api.PostAsync<ConceptResponse>($"api/categories/{category.Id}/concepts", new AddTreeItemRequest(values.Name)), "No se pudo agregar el concepto.");
+        }
+    }
+
+    private async Task EditConceptAsync(ConceptResponse concept)
+    {
+        var places = Active(tree!).Select(c => (c.Id, c.Name)).ToList();
+        if (await AskAsync($"Editar «{concept.Name}»", "Guardar", concept.Name, parents: places, parentId: concept.CategoryId, parentLabel: "Categoría") is { } values)
+        {
+            await SendAsync(() => Api.PutAsync($"api/concepts/{concept.Id}", new EditConceptRequest(values.Name, values.ParentId)), "No se pudo guardar.");
+        }
+    }
+
+    private async Task AddRubroAsync(ConceptResponse concept)
+    {
+        if (await AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "") is { } values)
+        {
+            await SendAsync(async () => await Api.PostAsync<RubroResponse>($"api/concepts/{concept.Id}/rubros", new AddTreeItemRequest(values.Name)), "No se pudo agregar el rubro.");
+        }
+    }
+
+    private async Task EditRubroAsync(RubroResponse rubro)
+    {
+        var places = Active(tree!).SelectMany(c => Active(c.Concepts).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
+        if (await AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, parents: places, parentId: rubro.ConceptId, parentLabel: "Concepto") is { } values)
+        {
+            await SendAsync(() => Api.PutAsync($"api/rubros/{rubro.Id}", new EditRubroRequest(values.Name, values.ParentId)), "No se pudo guardar.");
+        }
+    }
+
+    /// <summary>Opens the add/edit dialog; null if it was cancelled.</summary>
+    private async Task<TreeItemValues?> AskAsync(
+        string title, string save, string name, bool showBalance = false, decimal balance = 0m,
+        IReadOnlyList<(Guid Id, string Label)>? parents = null, Guid parentId = default, string parentLabel = "")
+    {
+        var parameters = new DialogParameters<TreeItemDialog>
+        {
+            { d => d.Title, title },
+            { d => d.SaveText, save },
+            { d => d.Name, name },
+            { d => d.ShowBalance, showBalance },
+            { d => d.Balance, balance },
+            { d => d.Parents, parents },
+            { d => d.ParentId, parentId },
+            { d => d.ParentLabel, parentLabel },
+        };
+        var result = await (await Dialogs.ShowAsync<TreeItemDialog>(null, parameters)).Result;
+        return result is { Canceled: false, Data: TreeItemValues values } ? values : null;
+    }
+
+    // ---- Order, archive, restore
+
+    /// <summary>Moves an item one place up (-1) or down (+1) among its active siblings, sending the whole new order.</summary>
+    private Task MoveAsync<T>(List<T> siblings, T item, int step, string path)
+        where T : notnull
+    {
+        var ids = siblings.Select(s => Id(s)).ToList();
+        var at = ids.IndexOf(Id(item));
+        (ids[at], ids[at + step]) = (ids[at + step], ids[at]);
+        return SendAsync(() => Api.PutAsync(path, new TreeOrderRequest(ids)), "No se pudo cambiar el orden.");
+    }
+
+    private async Task ArchiveAsync(string name, string explanation, string path)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync($"¿Archivar «{name}»?", explanation, yesText: "Archivar", cancelText: "Cancelar");
+        if (confirmed == true)
+        {
+            await SendAsync(() => Api.PostAsync(path), "No se pudo archivar.");
+        }
+    }
+
+    private Task RestoreAsync(string path) =>
+        SendAsync(() => Api.PostAsync(path), "No se pudo restaurar.",
+            conflict: "No se pudo restaurar: su lugar está archivado (restáuralo primero) o ya hay uno activo con ese nombre.");
+
+    /// <summary>
+    /// Sends a change (one at a time) and reloads the tree. If it's refused, says why; when the tree changed
+    /// meanwhile (gone, or a conflict not about the typed name), it reloads first (D29): trying again as it was can't work.
+    /// </summary>
+    private async Task SendAsync(Func<Task<ApiResult>> send, string failure, string? conflict = null)
+    {
+        busy = true;
+        try
+        {
+            await SendOnceAsync(send, failure, conflict);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SendOnceAsync(Func<Task<ApiResult>> send, string failure, string? conflict)
+    {
+        var result = await send();
+        if (result.Succeeded)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        var (message, reload) = result.Status switch
+        {
+            HttpStatusCode.BadRequest when result.Field == BalanceField => ("El saldo inicial admite hasta 2 decimales y 12 cifras.", false),
+            HttpStatusCode.BadRequest => ($"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.", false),
+            HttpStatusCode.Conflict when result.Field == NameField => ("Ya hay uno activo con ese nombre en el mismo lugar.", false),
+            HttpStatusCode.Conflict => (conflict ?? "La lista cambió mientras tanto y se actualizó. Revísala y vuelve a intentarlo.", true),
+            HttpStatusCode.NotFound => ("Ya no existe: la lista se actualizó.", true),
+            _ => ($"{failure} Inténtalo de nuevo.", false),
+        };
+        Snackbar.Add(message, Severity.Error);
+        if (reload)
+        {
+            await LoadAsync();
+        }
+    }
+
+    // ---- Small helpers
+
+    private static List<T> Active<T>(IEnumerable<T> items) => [.. items.Where(i => ArchivedAt(i) is null)];
+
+    private static bool IsFirst<T>(List<T> active, T item) => Equals(active.FirstOrDefault(), item);
+
+    private static bool IsLast<T>(List<T> active, T item) => Equals(active.LastOrDefault(), item);
+
+    private static Guid Id(object item) => item switch
+    {
+        CategoryResponse c => c.Id,
+        ConceptResponse c => c.Id,
+        _ => ((RubroResponse)item).Id,
+    };
+
+    private static DateTimeOffset? ArchivedAt(object? item) => item switch
+    {
+        CategoryResponse c => c.ArchivedAt,
+        ConceptResponse c => c.ArchivedAt,
+        _ => ((RubroResponse)item!).ArchivedAt,
+    };
+
+    private static string Classes(string kind, DateTimeOffset? archivedAt) => archivedAt is null ? kind : $"{kind} archived";
+
+    private static string ConceptsOrder(CategoryResponse category) => $"api/categories/{category.Id}/concepts/order";
+
+    private static string RubrosOrder(ConceptResponse concept) => $"api/concepts/{concept.Id}/rubros/order";
+
+    private static string ArchivePath(CategoryResponse c) => $"api/categories/{c.Id}/archive";
+
+    private static string ArchivePath(ConceptResponse c) => $"api/concepts/{c.Id}/archive";
+
+    private static string ArchivePath(RubroResponse r) => $"api/rubros/{r.Id}/archive";
+
+    private static string RestorePath(CategoryResponse c) => $"api/categories/{c.Id}/restore";
+
+    private static string RestorePath(ConceptResponse c) => $"api/concepts/{c.Id}/restore";
+
+    private static string RestorePath(RubroResponse r) => $"api/rubros/{r.Id}/restore";
+}

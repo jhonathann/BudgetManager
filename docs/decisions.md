@@ -622,6 +622,27 @@ Budget transfers between categories are planned for after the MVP.
   history (and the camera app's) can keep a code until it is used or expires, 10 minutes at most.
   Routes stay in English like the code (`/members`, `/devices`, `/pair`); only what the screen shows is Spanish.
 
+
+- **Implemented (#21): Categorías, the category tree screen.** Everyone reads it, in the family's order: an
+  expandable list, each category opening to its concepts and their rubros, with its opening balance in pesos.
+  Admins add items (name, and a category's opening balance), edit them (renaming and moving are one edit: the
+  dialog picks the new category or concept), move them up or down ("Subir" / "Bajar" in each item's menu, which
+  sends the whole new order), archive them (confirmed first, saying what goes with them) and, with "Mostrar
+  archivadas", restore them. Refusals say why, at the name when it is taken; the screen stays fresh as D29 says.
+## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
+
+The family's data changes slowly (a few entries a day) and the app has three users, so there is no polling and
+no push (#63):
+
+- A screen with shared data **loads it when it opens**, **again when the app comes back to the front** (its tab
+  or the installed app becomes visible: `AppFocus`, from a small script, `focus.js`), and **when its refresh
+  button is pressed**.
+- **A change refused because the data changed meanwhile** (404, or a 409 not about a field the person typed)
+  **reloads the screen and says so**: trying again as it was can't work.
+- A reload that fails keeps what was shown and says so, rather than emptying the screen.
+- After the offline outbox (D6) sends queued entries, the screens showing them reload (when the outbox exists).
+- **Implemented (#21):** Categorías follows it. Familia and Mis dispositivos load on open only, for now (#67).
+
 ---
 
 ## Open

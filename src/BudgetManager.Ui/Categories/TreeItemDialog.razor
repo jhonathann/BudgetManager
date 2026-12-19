@@ -1,0 +1,71 @@
+@* Adding or editing a category, concept or rubro: its name, a category's opening balance, and, when editing a
+   concept or rubro, where it lives (renaming and moving are one edit, #20). Returns the values; the page sends them. *@
+@using System.Globalization
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="name" Label="Nombre" Required="true" MaxLength="Names.MaxLength" AutoFocus="true" Immediate="true" Class="item-name" />
+        @if (ShowBalance)
+        {
+            <MudNumericField @bind-Value="balance" Label="Saldo inicial" Culture="Spanish" Class="item-balance"
+                             HelperText="Lo que tenía disponible al empezar a registrar en la app. Puede ser negativo." />
+        }
+        @if (Parents is not null)
+        {
+            <MudSelect T="Guid" @bind-Value="parentId" Label="@ParentLabel" Class="item-parent">
+                @foreach (var (id, label) in Parents)
+                {
+                    <MudSelectItem T="Guid" Value="id">@label</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="string.IsNullOrWhiteSpace(name)" OnClick="Save">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
+
+    private string name = "";
+    private decimal balance;
+    private Guid parentId;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string SaveText { get; set; } = "";
+
+    [Parameter]
+    public string Name { get; set; } = "";
+
+    /// <summary>Whether to ask for the opening balance (categories only).</summary>
+    [Parameter]
+    public bool ShowBalance { get; set; }
+
+    [Parameter]
+    public decimal Balance { get; set; }
+
+    /// <summary>Where it can live (editing a concept or rubro), its current place first chosen; null to not ask.</summary>
+    [Parameter]
+    public IReadOnlyList<(Guid Id, string Label)>? Parents { get; set; }
+
+    [Parameter]
+    public Guid ParentId { get; set; }
+
+    [Parameter]
+    public string ParentLabel { get; set; } = "";
+
+    protected override void OnInitialized() => (name, balance, parentId) = (Name, Balance, ParentId);
+
+    private void Save() => Dialog.Close(DialogResult.Ok(new TreeItemValues(name, balance, parentId)));
+}

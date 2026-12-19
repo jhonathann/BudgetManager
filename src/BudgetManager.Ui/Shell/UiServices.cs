@@ -20,6 +20,7 @@ public static class UiServices
         services.AddScoped(_ => new HttpClient { BaseAddress = apiBaseAddress });
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();
+        services.AddScoped<AppFocus>();
         return services;
     }
 }

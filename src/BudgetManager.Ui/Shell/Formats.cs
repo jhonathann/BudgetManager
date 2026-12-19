@@ -13,6 +13,13 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A moment, e.g. "13 dic 2026, 10:05 a. m.".</summary>
     public string When(DateTimeOffset moment) => Local(moment).ToString("d MMM yyyy, h:mm tt", Spanish);
 
+    /// <summary>
+    /// An amount in pesos (COP, D17), e.g. "$ 150.000", with cents only when it has them ("-$ 1.250,50"). Built from
+    /// the number format, not the currency one: the browser's trimmed culture data writes "150.000 COP" instead.
+    /// </summary>
+    public static string Money(decimal amount) =>
+        $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
+
     /// <summary>A time of day, e.g. "10:15 a. m.".</summary>
     public string Time(DateTimeOffset moment) => Local(moment).ToString("h:mm tt", Spanish);
 
