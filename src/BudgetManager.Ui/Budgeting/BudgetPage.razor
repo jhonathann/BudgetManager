@@ -117,7 +117,11 @@
             { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },
         };
         var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
-        month.GoTo(shown.Month); // the month edited, even if the arrows had moved on while it loaded
+        if (result is not { Data: Refusal { Then: AfterRefusal.Stop } })
+        {
+            month.GoTo(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
+        }
+
         await changes.AfterDialogAsync(result);
     }
 }

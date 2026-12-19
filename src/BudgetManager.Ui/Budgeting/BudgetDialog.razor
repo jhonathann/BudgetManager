@@ -73,9 +73,9 @@
     protected override void OnInitialized() =>
         texts = Budget.Categories.ToDictionary(c => c.CategoryId, c => (c.Share * 100).ToString("0.##", Formats.Spanish)); // a share has 4 decimals at most
 
-    /// <summary>A typed percentage, if it is a number.</summary>
+    /// <summary>A typed percentage, if it is a number (a "%" after it, and spaces pasted as non-breaking ones, are fine).</summary>
     private static decimal? Percent(string text) =>
-        decimal.TryParse(text.Replace('.', ','), PercentStyle, Formats.Spanish, out var percent) ? percent : null;
+        decimal.TryParse(text.Replace('\u00A0', ' ').Trim().TrimEnd('%').Replace('.', ','), PercentStyle, Formats.Spanish, out var percent) ? percent : null;
 
     /// <summary>The share typed for a category (0 to 1), if it is a number.</summary>
     private static decimal? Share(decimal? percent) => percent / 100;

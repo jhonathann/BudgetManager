@@ -371,13 +371,14 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#23, part 2): Presupuesto, the budget screen.** Everyone sees one month at a time ("‹ ›" as in
   Ingresos, `MonthArrows` and `ShownMonth`): the month's income, each category's share in % and its target in pesos
   (`AllocationShares.Target`: income × share, to the cent, a half cent rounded up; the monthly view, #26, uses the
-  same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes",
-  "Sigue el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists
-  every category with its % (typed as a percentage, up to 2 decimals, with "," or "." as the decimal mark, since a
-  percentage needs no thousands separator and some phone keyboards only offer "."; what is typed is never rewritten
-  or rounded), its pesos and the total as they type, and reminds that later months without their own budget follow
-  this one; an archived category can keep its % or go to 0. After saving, the screen shows the month edited. It saves even when the total isn't 100 % (a warning, not a rule). If
-  the categories changed meanwhile it closes and the screen reloads; a save that got no answer stays open to retry.
+  same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes", "Sigue
+  el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists every
+  category with its % (typed as a percentage, up to 2 decimals, with "," or "." as the decimal mark, since a
+  percentage needs no thousands separator and some phone keyboards only offer "."; what is typed is never rewritten or
+  rounded), its pesos and the total as they type, and reminds that later months without their own budget follow this
+  one; an archived category can keep its % or go to 0. After saving, the screen shows the month edited. It saves even
+  when the total isn't 100 % (a warning, not a rule). If the categories changed meanwhile it closes and the screen
+  reloads; a save that got no answer stays open to retry.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 

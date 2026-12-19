@@ -176,6 +176,7 @@ public class BudgetPageTests : UiTestContext
     [InlineData("-1", BudgetDialog.PercentRule)]
     [InlineData("12,345", BudgetDialog.PercentRule)]
     [InlineData("abc", "Escribe un porcentaje, por ejemplo 12,5.")]
+    [InlineData("1.250,5", "Escribe un porcentaje, por ejemplo 12,5.")]
     [InlineData("", "Escribe un porcentaje, por ejemplo 12,5.")]
     public void A_percentage_that_breaks_the_rules_cant_be_saved(string typed, string message)
     {
@@ -192,6 +193,9 @@ public class BudgetPageTests : UiTestContext
     [InlineData("2.5", "0.025")]   // a phone keyboard with only "."
     [InlineData("2,5", "0.025")]
     [InlineData(" 7 ", "0.07")]
+    [InlineData("5%", "0.05")]
+    [InlineData("5 %", "0.05")]
+    [InlineData("7\u00A0", "0.07")]   // pasted from a spreadsheet
     public void A_percentage_takes_a_comma_or_a_dot_as_its_decimal_mark(string typed, string share)
     {
         Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
@@ -244,6 +248,36 @@ public class BudgetPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
         Assert.Equal("Presupuesto de este mes.", page.Find(".source").TextContent);
+    }
+
+    [Fact]
+    public void Cancelling_after_the_arrows_moved_on_also_shows_the_month_edited()
+    {
+        var page = Open();
+        var november = Api.Hold("api/allocations/2026-11");
+        page.Find("button[aria-label='Mes anterior']").Click();
+        page.Find(".edit-budget").Click();
+        november.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+
+        DialogButton(page, "Cancelar");
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+    }
+
+    [Fact]
+    public void An_archived_categorys_share_with_decimals_is_kept_as_it_was()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 0m, Home with { Share = 0.6475m }, new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3525m)));
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => Assert.Equal("35,25", page.FindAll(".mud-dialog .budget-percent input")[1].GetAttribute("value")));
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.Equal([0.6475m, 0.3525m], Api.Body<AllocationMonthRequest>(Api.To("api/allocations/2026-12", "PUT").Single()).Shares!.Select(s => s.Share!.Value));
     }
 
     [Fact]
