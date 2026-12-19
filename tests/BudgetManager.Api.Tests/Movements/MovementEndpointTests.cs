@@ -62,7 +62,11 @@ public sealed class MovementEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal(movement, await retried.Content.ReadFromJsonAsync<MovementResponse>(ContractJson.Options, Ct));
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.NotFound), (edited.StatusCode, deleted.StatusCode, again.StatusCode));
         Assert.Equal(
-            [$"Member {_member.MemberId} (device {_member.DeviceId}) edited movement {movement.Id}.", $"Member {_member.MemberId} (device {_member.DeviceId}) deleted movement {movement.Id}."],
+            [
+                $"Member {_member.MemberId} (device {_member.DeviceId}) added movement {movement.Id}.", // once: the retry saved nothing new
+                $"Member {_member.MemberId} (device {_member.DeviceId}) edited movement {movement.Id}.",
+                $"Member {_member.MemberId} (device {_member.DeviceId}) deleted movement {movement.Id}.",
+            ],
             _audit.Entries.Select(e => e.Message)); // a delete that found nothing isn't logged
         Assert.Equal(_member.MemberId, movement.CreatedBy); // who logged it
         Assert.Equal((new DateOnly(2026, 12, 1), -5_000m), (december!.Month, december.Total));
@@ -112,6 +116,25 @@ public sealed class MovementEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal(["amount"], await FieldsAsync(zero));
         Assert.Equal(["rubroId"], await FieldsAsync(unknownRubro));
         Assert.Equal(["id"], await FieldsAsync(changed));
+    }
+
+    [Fact]
+    public async Task The_same_movement_sent_twice_at_once_is_saved_once()
+    {
+        var newMovement = new MovementRequest(Guid.CreateVersion7(), _rubro, new DateOnly(2026, 11, 30), 85_000m, null, null);
+
+        var answers = await Task.WhenAll(
+            _member.Client.PostAsJsonAsync(Uri("/api/movements"), newMovement, ContractJson.Options, Ct),
+            _member.Client.PostAsJsonAsync(Uri("/api/movements"), newMovement, ContractJson.Options, Ct));
+        var november = await _member.Client.GetFromJsonAsync<MovementMonthResponse>(Uri("/api/movements?month=2026-11"), ContractJson.Options, Ct);
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Created], answers.Select(a => a.StatusCode).Order());
+        Assert.Equal(85_000m, november!.Total);
+        Assert.Single(_audit.Entries); // added once
+        foreach (var answer in answers)
+        {
+            answer.Dispose();
+        }
     }
 
     private async Task<T> CreatedAsync<T>(string path, object body)

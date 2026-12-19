@@ -1,6 +1,6 @@
 namespace BudgetManager.Infrastructure.Budgeting;
 
-/// <summary>A month is passed to the budgeting services as its first day; anything else is a mistake in the caller.</summary>
+/// <summary>A month is passed to the services that take one (budgeting, movements) as its first day; anything else is a mistake in the caller.</summary>
 internal static class MonthArguments
 {
     public static void RequireFirstDay(DateOnly month)

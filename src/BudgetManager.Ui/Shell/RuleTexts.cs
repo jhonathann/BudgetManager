@@ -9,7 +9,7 @@ namespace BudgetManager.Ui.Shell;
 /// </summary>
 public static class RuleTexts
 {
-    public static readonly string Name = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.";
+    public static readonly string Name = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres, sin caracteres invisibles.";
 
     /// <summary><see cref="Amounts"/>: 2 decimals, 12 digits before them.</summary>
     public const string Amount = "Hasta 2 decimales y 12 cifras.";
@@ -17,5 +17,5 @@ public static class RuleTexts
     public static readonly string Date =
         $"Una fecha desde el {Dates.Earliest.ToString("d 'de' MMMM 'de' yyyy", Formats.Spanish)} hasta un año después de hoy.";
 
-    public static readonly string Note = $"La nota tiene hasta {Notes.MaxLength} caracteres.";
+    public static readonly string Note = $"La nota tiene hasta {Notes.MaxLength} caracteres, sin caracteres invisibles.";
 }

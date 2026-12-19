@@ -10,7 +10,7 @@ namespace BudgetManager.Api.Budgeting;
 
 /// <summary>
 /// Income (D14, #22): everyone signed in reads a month's income and records, edits and deletes any entry (the
-/// budget is pooled); edits and deletes are logged (<see cref="IncomeAudit"/>). The service's refusals become problem
+/// budget is pooled); additions, edits and deletes are logged (<see cref="IncomeAudit"/>). The service's refusals become problem
 /// responses in <see cref="Hosting.ErrorResponses"/>; these handlers check only the request's shape.
 /// </summary>
 public static class IncomeEndpoints
@@ -33,7 +33,7 @@ public static class IncomeEndpoints
 
     /// <summary>Records an entry: 201 when new, 200 with the entry saved before when it is a retry.</summary>
     private static async Task<Results<Created<IncomeEntryResponse>, Ok<IncomeEntryResponse>, ValidationProblem>> AddAsync(
-        IncomeEntryRequest request, ClaimsPrincipal user, IncomeEntries income, CancellationToken cancellationToken)
+        IncomeEntryRequest request, ClaimsPrincipal user, IncomeEntries income, IncomeAudit audit, CancellationToken cancellationToken)
     {
         if (Missing(request, newEntry: true) is { Count: > 0 } missing)
         {
@@ -41,7 +41,13 @@ public static class IncomeEndpoints
         }
 
         var (entry, created) = await income.AddAsync(request.Id!.Value, Values(request), AccessTokens.MemberId(user), cancellationToken);
-        return created ? TypedResults.Created((string?)null, entry) : TypedResults.Ok(entry);
+        if (!created)
+        {
+            return TypedResults.Ok(entry);
+        }
+
+        audit.Added(AccessTokens.MemberId(user), AccessTokens.DeviceId(user), entry.Id);
+        return TypedResults.Created((string?)null, entry);
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> UpdateAsync(

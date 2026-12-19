@@ -10,7 +10,7 @@ namespace BudgetManager.Api.Movements;
 
 /// <summary>
 /// Movements (D17, #24): everyone signed in reads a month's movements and logs, edits and deletes any of them (the
-/// budget is pooled); edits and deletes are logged (<see cref="MovementAudit"/>). The service's refusals become
+/// budget is pooled); additions, edits and deletes are logged (<see cref="MovementAudit"/>). The service's refusals become
 /// problem responses in <see cref="Hosting.ErrorResponses"/>; these handlers check only the request's shape.
 /// </summary>
 public static class MovementEndpoints
@@ -33,7 +33,7 @@ public static class MovementEndpoints
 
     /// <summary>Logs a movement: 201 when new, 200 with the movement saved before when it is a retry.</summary>
     private static async Task<Results<Created<MovementResponse>, Ok<MovementResponse>, ValidationProblem>> AddAsync(
-        MovementRequest request, ClaimsPrincipal user, MovementLedger movements, CancellationToken cancellationToken)
+        MovementRequest request, ClaimsPrincipal user, MovementLedger movements, MovementAudit audit, CancellationToken cancellationToken)
     {
         if (Missing(request, newMovement: true) is { Count: > 0 } missing)
         {
@@ -41,7 +41,13 @@ public static class MovementEndpoints
         }
 
         var (movement, created) = await movements.AddAsync(request.Id!.Value, Values(request), AccessTokens.MemberId(user), cancellationToken);
-        return created ? TypedResults.Created((string?)null, movement) : TypedResults.Ok(movement);
+        if (!created)
+        {
+            return TypedResults.Ok(movement);
+        }
+
+        audit.Added(AccessTokens.MemberId(user), AccessTokens.DeviceId(user), movement.Id);
+        return TypedResults.Created((string?)null, movement);
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> UpdateAsync(

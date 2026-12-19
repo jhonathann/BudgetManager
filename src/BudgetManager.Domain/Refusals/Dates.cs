@@ -1,7 +1,7 @@
 namespace BudgetManager.Domain.Refusals;
 
 /// <summary>
-/// The rule for the dates people type (when an income was received, later when a movement happened): from
+/// The rule for the dates people type (when an income was received, when a movement happened): from
 /// <see cref="Earliest"/> (old enough for the spreadsheet's history, #27) to a year after today. Anything else is
 /// almost surely a typo (2062 for 2026) that would file the entry where nobody looks.
 /// </summary>

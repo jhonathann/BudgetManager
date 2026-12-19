@@ -5,7 +5,6 @@ using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Budgeting;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace BudgetManager.Infrastructure.Movements;
 
@@ -18,8 +17,9 @@ public sealed record MovementValues(Guid RubroId, DateOnly OccurredOn, decimal A
 /// edited. As with income (#22):
 /// <list type="bullet">
 /// <item>A new movement comes with its id, made by the app, so a retry (or the offline outbox replaying it, D6) saves
-/// nothing new: the same values answer with the movement saved before, other values are refused at the id. A retry
-/// after the movement was deleted saves it again (accepted, as for income).</item>
+/// nothing new (<see cref="AppMadeIds"/>): the same values answer with the movement saved before, even if its rubro
+/// was archived since; other values are refused at the id. A retry after the movement was deleted saves it again
+/// (accepted, as for income; to revisit with the outbox, whose replays make it likelier).</item>
 /// <item>A new movement, or an edit moving one, needs an active rubro; a movement may keep a rubro archived since
 /// (its history stays as it was).</item>
 /// <item>Deleting is for good: nothing points at a movement yet.</item>
@@ -53,37 +53,27 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
     public async Task<(MovementResponse Movement, bool Created)> AddAsync(Guid id, MovementValues values, Guid createdBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (id.Version != 7)
-        {
-            throw new InvalidValueException(IdField, "A new movement's id is a UUID v7 made by the app.");
-        }
-
-        var movement = new Movement { Id = id, CreatedBy = createdBy, CreatedAt = Microseconds(time.GetUtcNow()), Source = MovementSource.Manual };
+        AppMadeIds.RequireVersion7(id, IdField, "movement");
+        var movement = new Movement { Id = id, CreatedBy = createdBy, CreatedAt = AppMadeIds.Now(time), Source = MovementSource.Manual };
         Apply(Checked(values), movement);
-        if (!await db.Rubros.AnyAsync(r => r.Id == movement.RubroId && r.ArchivedAt == null, cancellationToken))
+        var (saved, created) = await AppMadeIds.InsertOnceAsync(
+            db, movement,
+            () => db.Movements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, cancellationToken),
+            async () =>
+            {
+                if (!await db.Rubros.AnyAsync(r => r.Id == movement.RubroId && r.ArchivedAt == null, cancellationToken))
+                {
+                    throw NotAnActiveRubro();
+                }
+            },
+            "pk_movements", cancellationToken);
+        return saved switch
         {
-            throw NotAnActiveRubro();
-        }
-
-        db.Movements.Add(movement);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return (Response(movement), true);
-        }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "pk_movements" })
-        {
-            db.Entry(movement).State = EntityState.Detached;
-            var saved = await db.Movements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, cancellationToken)
-                ?? throw new ConflictException("The movement was deleted while this one was being saved; try again.");
-            return Values(saved) == Values(movement)
-                ? (Response(saved), false)
-                : throw new ConflictException("A movement with this id is already saved, with other values.", IdField);
-        }
-        finally
-        {
-            db.Entry(movement).State = EntityState.Detached; // nothing tracked outlives the call
-        }
+            null => throw new ConflictException("The movement was deleted while this one was being saved; try again."),
+            _ when created => (Response(saved), true),
+            _ when Values(saved) == Values(movement) => (Response(saved), false),
+            _ => throw new ConflictException("A movement with this id is already saved, with other values.", IdField),
+        };
     }
 
     /// <summary>
@@ -93,17 +83,15 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
     public async Task UpdateAsync(Guid id, MovementValues values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var movement = new Movement();
-        Apply(Checked(values), movement);
-        var (rubro, now) = (movement.RubroId, Microseconds(time.GetUtcNow()));
+        var (v, now) = (Checked(values), AppMadeIds.Now(time));
         var updated = await db.Movements
-            .Where(m => m.Id == id && (m.RubroId == rubro || db.Rubros.Any(r => r.Id == rubro && r.ArchivedAt == null)))
+            .Where(m => m.Id == id && (m.RubroId == v.RubroId || db.Rubros.Any(r => r.Id == v.RubroId && r.ArchivedAt == null)))
             .ExecuteUpdateAsync(
-                set => set.SetProperty(m => m.RubroId, rubro)
-                    .SetProperty(m => m.OccurredOn, movement.OccurredOn)
-                    .SetProperty(m => m.Amount, movement.Amount)
-                    .SetProperty(m => m.Merchant, movement.Merchant)
-                    .SetProperty(m => m.Note, movement.Note)
+                set => set.SetProperty(m => m.RubroId, v.RubroId)
+                    .SetProperty(m => m.OccurredOn, v.OccurredOn)
+                    .SetProperty(m => m.Amount, v.Amount)
+                    .SetProperty(m => m.Merchant, v.Merchant)
+                    .SetProperty(m => m.Note, v.Note)
                     .SetProperty(m => m.UpdatedAt, now),
                 cancellationToken);
         if (updated == 0)
@@ -137,9 +125,6 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
             (values.RubroId, values.OccurredOn, values.Amount, values.Merchant, values.Note);
 
     private static MovementValues Values(Movement m) => new(m.RubroId, m.OccurredOn, m.Amount, m.Merchant, m.Note);
-
-    /// <summary>A moment as PostgreSQL keeps it (µs), so a retry answers with the same values.</summary>
-    private static DateTimeOffset Microseconds(DateTimeOffset moment) => moment.AddTicks(-(moment.Ticks % 10));
 
     private static ConflictException NotAnActiveRubro() => new("Choose an active rubro.", RubroField);
 

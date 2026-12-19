@@ -40,6 +40,21 @@ public class MovementLedgerTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Movements_on_the_same_day_are_listed_in_the_order_they_were_logged()
+    {
+        await using var db = await FreshAsync();
+        var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
+        var ids = new List<Guid>();
+        foreach (var amount in new[] { 3m, 1m, 2m })
+        {
+            ids.Add((await Ledger(db).AddAsync(Guid.CreateVersion7(), new(fruit, new(2026, 12, 15), amount, null, null), ana, Ct)).Movement.Id);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(ids, (await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), Ct)).Movements.Select(m => m.Id));
+    }
+
+    [Fact]
     public async Task Merchant_and_note_are_trimmed_and_empty_ones_are_none()
     {
         await using var db = await FreshAsync();
@@ -56,23 +71,27 @@ public class MovementLedgerTests(PostgresFixture postgres)
     [InlineData("occurredOn")]
     [InlineData("merchant")]
     [InlineData("note")]
+    [InlineData("note with a control character")]
     public async Task Values_that_break_the_rules_are_refused_at_their_field(string field)
     {
         await using var db = await FreshAsync();
         var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
-        var values = new MovementValues(fruit, new(2026, 12, 15), 85_000m, null, null);
+        var valid = new MovementValues(fruit, new(2026, 12, 15), 85_000m, null, null);
         var tooLong = new string('a', Notes.MaxLength + 1);
-        values = field switch
+        var broken = field switch
         {
-            "amount" => values with { Amount = 0m },
-            "occurredOn" => values with { OccurredOn = new(2062, 12, 15) }, // a typo for 2026
-            "merchant" => values with { Merchant = tooLong },
-            _ => values with { Note = tooLong },
+            "amount" => valid with { Amount = 0m },
+            "occurredOn" => valid with { OccurredOn = new(2062, 12, 15) }, // a typo for 2026
+            "merchant" => valid with { Merchant = tooLong },
+            "note" => valid with { Note = tooLong },
+            "note with a control character" => valid with { Note = "Plaza\u0000" }, // the database can't keep it
+            _ => throw new ArgumentOutOfRangeException(nameof(field)),
         };
 
-        var added = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).AddAsync(Guid.CreateVersion7(), values, ana, Ct));
-        var (saved, _) = await Ledger(db).AddAsync(Guid.CreateVersion7(), values with { Amount = 1m, OccurredOn = new(2026, 12, 15), Merchant = null, Note = null }, ana, Ct);
-        var edited = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).UpdateAsync(saved.Id, values, Ct));
+        var added = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).AddAsync(Guid.CreateVersion7(), broken, ana, Ct));
+        var (saved, _) = await Ledger(db).AddAsync(Guid.CreateVersion7(), valid, ana, Ct);
+        var edited = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).UpdateAsync(saved.Id, broken, Ct));
+        field = field.Split(' ')[0];
 
         Assert.Equal((field, field), (added.Field, edited.Field));
     }
@@ -85,6 +104,7 @@ public class MovementLedgerTests(PostgresFixture postgres)
         var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
         var id = Guid.CreateVersion7();
         var values = new MovementValues(fruit, new(2026, 12, 15), 85_000m, " Plaza", null);
+        _time.Advance(TimeSpan.FromTicks(1_234_567)); // not a whole microsecond: PostgreSQL keeps µs
 
         var first = await Ledger(db).AddAsync(id, values, ana, Ct);
         _time.Advance(TimeSpan.FromMinutes(1));
@@ -105,27 +125,54 @@ public class MovementLedgerTests(PostgresFixture postgres)
         await Ledger(db).AddAsync(id, new(fruit, new(2026, 12, 15), 85_000m, null, null), ana, Ct);
 
         var refusal = await Assert.ThrowsAsync<ConflictException>(() => Ledger(db).AddAsync(id, new(fruit, new(2026, 12, 15), 86_000m, null, null), ana, Ct));
+        var merchant = await Assert.ThrowsAsync<ConflictException>(() => Ledger(db).AddAsync(id, new(fruit, new(2026, 12, 15), 85_000m, "Plaza Norte", null), ana, Ct));
 
         Assert.Equal(("A movement with this id is already saved, with other values.", "id"), (refusal.Message, refusal.Field));
+        Assert.Equal("id", merchant.Field); // only the merchant differs: another movement
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
-    [Fact]
-    public async Task A_retry_whose_movement_is_deleted_meanwhile_is_asked_to_try_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_racing_another_with_the_same_id_answers_with_that_one_or_asks_to_try_again(bool deletedMeanwhile)
     {
+        // Two sends of one movement at once (a retry, or the outbox): the other saves just before this one, which clashes.
         var database = await postgres.CreateDatabaseAsync();
         await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var (ana, fruit) = (await MemberAsync(other), await RubroAsync(other, "Frutas"));
         var id = Guid.CreateVersion7();
         var values = new MovementValues(fruit, new(2026, 12, 15), 85_000m, null, null);
-        await Ledger(other).AddAsync(id, values, ana, Ct);
-        await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database))
-            .AddInterceptors(new DeleteOnClash(() => Ledger(other).DeleteAsync(id, Ct))).Options);
+        var race = new RaceOnSave(() => Ledger(other).AddAsync(id, values, ana, Ct), deletedMeanwhile ? () => Ledger(other).DeleteAsync(id, Ct) : null);
+        await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(race).Options);
 
-        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Ledger(db).AddAsync(id, values, ana, Ct));
+        if (deletedMeanwhile)
+        {
+            var refusal = await Assert.ThrowsAsync<ConflictException>(() => Ledger(db).AddAsync(id, values, ana, Ct));
+            Assert.Equal(("The movement was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
+        }
+        else
+        {
+            Assert.False((await Ledger(db).AddAsync(id, values, ana, Ct)).Created);
+        }
 
-        Assert.Equal(("The movement was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
+        Assert.Equal(deletedMeanwhile ? 0 : 1, await other.Movements.CountAsync(m => m.Id == id, Ct));
         Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task A_retry_after_its_rubro_was_archived_answers_with_the_movement_saved()
+    {
+        await using var db = await FreshAsync();
+        var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
+        var id = Guid.CreateVersion7();
+        var values = new MovementValues(fruit, new(2026, 12, 15), 85_000m, null, null);
+        var first = await Ledger(db).AddAsync(id, values, ana, Ct);
+        await db.Rubros.Where(r => r.Id == fruit).ExecuteUpdateAsync(s => s.SetProperty(r => r.ArchivedAt, Now), Ct);
+
+        var again = await Ledger(db).AddAsync(id, values, ana, Ct); // the answer was lost; Frutas archived meanwhile
+
+        Assert.Equal((false, first.Movement), (again.Created, again.Movement));
     }
 
     [Fact]
@@ -183,6 +230,25 @@ public class MovementLedgerTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Editing_keeps_what_the_request_doesnt_carry()
+    {
+        // An imported movement (#27) with the account it was paid with: an edit here changes neither.
+        await using var db = await FreshAsync();
+        var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
+        var account = new BudgetManager.Domain.Accounts.Account { Name = "Cuenta de ahorros" };
+        var imported = new Movement { RubroId = fruit, OccurredOn = new(2026, 12, 15), Amount = 85_000m, Source = MovementSource.Import, AccountId = account.Id, CreatedBy = ana };
+        db.Accounts.Add(account);
+        db.Movements.Add(imported);
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        await Ledger(db).UpdateAsync(imported.Id, new(fruit, new(2026, 12, 16), 90_000m, null, null), Ct);
+
+        var saved = await db.Movements.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal((MovementSource.Import, (Guid?)account.Id, ana, 90_000m), (saved.Source, saved.AccountId, saved.CreatedBy, saved.Amount));
+    }
+
+    [Fact]
     public async Task A_movement_may_keep_a_rubro_archived_since_but_not_move_to_one()
     {
         await using var db = await FreshAsync();
@@ -206,7 +272,8 @@ public class MovementLedgerTests(PostgresFixture postgres)
         var (added, _) = await Ledger(db).AddAsync(Guid.CreateVersion7(), new(fruit, new(2026, 12, 15), 100m, null, null), ana, Ct);
 
         await Ledger(db).DeleteAsync(added.Id, Ct);
-        var edit = await Assert.ThrowsAsync<NotFoundException>(() => Ledger(db).UpdateAsync(added.Id, new(fruit, new(2026, 12, 15), 100m, null, null), Ct));
+        await db.Rubros.Where(r => r.Id == fruit).ExecuteUpdateAsync(s => s.SetProperty(r => r.ArchivedAt, Now), Ct);
+        var edit = await Assert.ThrowsAsync<NotFoundException>(() => Ledger(db).UpdateAsync(added.Id, new(fruit, new(2026, 12, 15), 100m, null, null), Ct)); // gone, not "choose a rubro"
         var delete = await Assert.ThrowsAsync<NotFoundException>(() => Ledger(db).DeleteAsync(added.Id, Ct));
 
         Assert.False(await db.Movements.AnyAsync(Ct));

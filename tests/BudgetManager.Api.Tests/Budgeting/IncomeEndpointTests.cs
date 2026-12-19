@@ -54,7 +54,11 @@ public sealed class IncomeEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(entry, await retried.Content.ReadFromJsonAsync<IncomeEntryResponse>(ContractJson.Options, Ct));
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.NotFound), (edited.StatusCode, deleted.StatusCode, again.StatusCode));
         Assert.Equal(
-            [$"Member {_member.MemberId} (device {_member.DeviceId}) edited income entry {entry.Id}.", $"Member {_member.MemberId} (device {_member.DeviceId}) deleted income entry {entry.Id}."],
+            [
+                $"Member {_member.MemberId} (device {_member.DeviceId}) added income entry {entry.Id}.", // once: the retry saved nothing new
+                $"Member {_member.MemberId} (device {_member.DeviceId}) edited income entry {entry.Id}.",
+                $"Member {_member.MemberId} (device {_member.DeviceId}) deleted income entry {entry.Id}.",
+            ],
             _audit.Entries.Select(e => e.Message)); // a delete that found nothing isn't logged
         Assert.Equal((_member.MemberId, _member.MemberId), (entry.MemberId, entry.CreatedBy)); // who recorded it
         Assert.Equal((new DateOnly(2026, 12, 1), 100_000m), (december!.Month, december.Total));

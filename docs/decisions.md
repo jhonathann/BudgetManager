@@ -122,15 +122,16 @@ Test fixtures use made-up amounts and merchants.
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
   - A new entry carries its id, a UUID v7 the app makes when the form opens (data-model.md, principle 2): sending
     it again after a lost answer saves nothing new (200 with the entry saved before); the id with other values is
-    refused at the id (409), so the screen can tell the entry is already saved. Accepted edges, rare with three
-    people: a retry after someone deleted the entry saves it again, and one after its earner was deactivated is
-    refused at the earner. Revisit the first with the offline outbox (D6), whose replays make it likelier.
+    refused at the id (409), so the screen can tell the entry is already saved. A retry finds the saved entry before
+    any rule a new one must meet, so it is answered with it even if its earner was deactivated since (#24, shared
+    with movements: `AppMadeIds`). Accepted edge, rare with three people: a retry after someone deleted the entry
+    saves it again. Revisit it with the offline outbox (D6), whose replays make it likelier.
   - An entry names an active member as its earner, or none for the household's income, and may keep naming a
     member deactivated since. Its amount is more than 0 (`IncomeAmounts`, in Domain so the form checks it too), its
     date from 2000 to a year from today (`Dates`: a typo like 2062 would file it where nobody looks), its
     description an optional note (`Notes`).
-  - Deleting is for good, after a confirmation on screen: nothing points at an entry. Edits and deletes are logged
-    (`IncomeAudit`: member, device, entry; no amounts).
+  - Deleting is for good, after a confirmation on screen: nothing points at an entry. Additions (#24), edits and
+    deletes are logged (`IncomeAudit`: member, device, entry; no amounts; a retry that saved nothing isn't).
   - `GET /api/members/names` gives every screen the members' names (no roles or devices), for "who earned it" and,
     later, "who logged it". `?month=` is "yyyy-MM" (`Months`, in Contracts); responses and code carry the month's
     first day.
@@ -382,11 +383,14 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#24): the movements API.** Everyone signed in reads a month's movements (`GET
   /api/movements?month=2026-12`: in the order they happened, each with its rubro's id, and the month's total, net
   of refunds) and logs, edits and deletes any movement: the budget is pooled, and who logged each one is kept
-  (`created_by`), with when it was last edited (`updated_at`). Edits and deletes are logged (`MovementAudit`: member,
-  device, movement; no amounts). As with income (#22):
+  (`created_by`), with when it was last edited (`updated_at`). Additions, edits and deletes are logged
+  (`MovementAudit`: member, device, movement; no amounts), so what a lost phone added can be found; the same now
+  holds for income. As with income (#22):
   - A new movement carries its id, a UUID v7 the app makes (data-model.md, principle 2), so a retry, or the offline
-    outbox replaying it (D6), saves nothing new (200 with the movement saved before); the id with other values is
-    refused at the id (409). A retry after the movement was deleted saves it again (accepted).
+    outbox replaying it (D6), saves nothing new (200 with the movement saved before, even if its rubro was archived
+    since); the id with other values is refused at the id (409). Income and movements share this (`AppMadeIds`, in
+    Infrastructure/Persistence). A retry after the movement was deleted saves it again (accepted; revisit with the
+    outbox, D6, whose replays make it likelier).
   - A new movement, or an edit moving one, needs an active rubro; a movement may keep a rubro archived since.
   - Its amount isn't 0: positive for a purchase, negative for a refund (`MovementAmounts`, in Domain so the form
     checks it too); its date from 2000 to a year ahead (`Dates`); merchant and note are optional notes (`Notes`).
@@ -506,7 +510,7 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes (at most 200 characters), and `Dates`, for typed dates (2000 to a year from today);
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control characters), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control characters, which the database can't always keep), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).

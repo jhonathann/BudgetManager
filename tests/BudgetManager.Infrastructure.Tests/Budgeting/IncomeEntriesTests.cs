@@ -115,23 +115,46 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
-    [Fact]
-    public async Task A_retry_whose_entry_is_deleted_meanwhile_is_asked_to_try_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_racing_another_with_the_same_id_answers_with_that_one_or_asks_to_try_again(bool deletedMeanwhile)
     {
-        // The entry is deleted between the clash on its id and reading it back.
+        // Two sends of one entry at once: the other saves just before this one, which clashes on the id.
         var database = await postgres.CreateDatabaseAsync();
         await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var ana = await MemberAsync(other, "Ana");
         var id = Guid.CreateVersion7();
         var values = new IncomeEntryValues(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null);
-        await Income(other).AddAsync(id, values, ana, Ct);
-        var deleteOnClash = new DeleteOnClash(() => Income(other).DeleteAsync(id, Ct));
-        await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(deleteOnClash).Options);
+        var race = new RaceOnSave(() => Income(other).AddAsync(id, values, ana, Ct), deletedMeanwhile ? () => Income(other).DeleteAsync(id, Ct) : null);
+        await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(race).Options);
 
-        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(id, values, ana, Ct));
+        if (deletedMeanwhile)
+        {
+            var refusal = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(id, values, ana, Ct));
+            Assert.Equal(("The entry was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
+        }
+        else
+        {
+            Assert.False((await Income(db).AddAsync(id, values, ana, Ct)).Created);
+        }
 
-        Assert.Equal(("The entry was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
         Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task A_retry_after_its_earner_was_deactivated_answers_with_the_entry_saved()
+    {
+        await using var db = await FreshAsync();
+        var (ana, luis) = (await MemberAsync(db, "Ana"), await MemberAsync(db, "Luis"));
+        var id = Guid.CreateVersion7();
+        var values = new IncomeEntryValues(luis, IncomeKind.Salary, new(2026, 12, 15), 3_900_000m, null);
+        var first = await Income(db).AddAsync(id, values, ana, Ct);
+        await db.Members.Where(m => m.Id == luis).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Now), Ct);
+
+        var again = await Income(db).AddAsync(id, values, ana, Ct); // the answer was lost; Luis left meanwhile
+
+        Assert.Equal((false, first.Entry), (again.Created, again.Entry));
     }
 
     [Fact]
