@@ -3,8 +3,9 @@ using System.Globalization;
 namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// How moments and amounts read on screen, in Spanish (D28): moments in the device's own time zone (the browser's,
-/// through the app's TimeProvider, so tests can fix it), amounts in pesos.
+/// How moments, dates and amounts read on screen, in Spanish (D28): moments in the device's own time zone (the
+/// browser's, through the app's TimeProvider, so tests can fix it), amounts in pesos. It also gives the device's date
+/// (<see cref="Today"/>), which forms start from.
 /// </summary>
 public sealed class Formats(TimeProvider time)
 {

@@ -78,7 +78,7 @@ else
     /// <summary>What a refusal about the new member's name means, by status (D29).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
-        [(HttpStatusCode.BadRequest, NameField)] = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.",
+        [(HttpStatusCode.BadRequest, NameField)] = RuleTexts.Name,
         [(HttpStatusCode.Conflict, NameField)] = "Ya hay un miembro con ese nombre (activo o desactivado).",
     };
 

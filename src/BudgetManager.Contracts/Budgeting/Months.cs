@@ -13,6 +13,9 @@ public static class Months
     public static DateOnly? Parse(string? text) =>
         DateOnly.TryParseExact(text, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first) ? first : null;
 
+    /// <summary>The month a date is in: its first day.</summary>
+    public static DateOnly Of(DateOnly date) => new(date.Year, date.Month, 1);
+
     /// <summary>The month a date is in, as an address writes it ("yyyy-MM").</summary>
     public static string Format(DateOnly date) => date.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 }

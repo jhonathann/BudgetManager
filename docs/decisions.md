@@ -138,13 +138,18 @@ Test fixtures use made-up amounts and merchants.
   between months, from 2000 to a year ahead): its entries in the order received (day, kind and who received it, or
   "Hogar"; the note; the amount) and the month's total. "+ Ingreso" opens a dialog that starts as the person signed
   in, a salary, received today (or on the 1st of the month shown), with the amount empty; the amount shows as it
-  will be saved and can't be saved when it breaks `IncomeAmounts`, nor the date outside `Dates`. Each row's menu
-  edits (the dialog says who recorded it; an earner deactivated since stays choosable for their own entries) or
-  deletes, confirmed first. Once saved, the screen shows the month the entry was saved in.
+  will be saved and can't be saved when it breaks `IncomeAmounts`, nor the date outside `Dates` (typed as
+  d/m/yyyy, or picked from the calendar). Each row's menu edits (the dialog says who recorded it; an earner
+  deactivated since stays choosable for their own entries) or deletes, confirmed first. Once saved, the screen
+  shows the month the entry was saved in.
   - The entry's id is made when the dialog opens and kept while it stays open, so "Agregar" again after no
     answer saves it once. A 409 at the id (it had been saved, then the form was changed) closes the dialog and
-    says the entry is already saved, to edit from the list. A delete answered 404 counts as done (a retry after no
-    answer, or someone else deleted it).
+    says the entry is already saved, to edit from the list. Whenever the dialog closes after a save that got no
+    answer (that 409, Cancelar, a tap outside), the screen shows that save's month, where the entry may be. A
+    delete answered 404 counts as done (a retry after no answer, or someone else deleted it).
+  - While a dialog saves, a tap outside it or Escape doesn't close it (`SendingDialog`, both dialogs): closing
+    then reloaded the list before the entry landed, and adding it again saved it twice. A refusal shown at a field
+    goes once that field changes; after an earner was deactivated meanwhile, the dialog's choices are read again.
 
 ## D15 — Authentication: device pairing · Decided (2026-12-11)
 
@@ -684,6 +689,10 @@ no push (#63):
   Categorías, Familia, Mis dispositivos and Ingresos (#22) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
+- **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
+  sends, and a refusal shown at its field, above its buttons, or by the page once it closes. The Spanish wording
+  of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits; an amount field's keyboard,
+  "not a number" text and preview are in `AmountInput`.
 
 ---
 

@@ -1,0 +1,20 @@
+using BudgetManager.Domain.Refusals;
+
+namespace BudgetManager.Ui.Shell;
+
+/// <summary>
+/// The shared rules (<c>Domain/Refusals</c>, D25) as the screens say them, in Spanish (D28), built from the rules' own
+/// limits so they can't drift apart. A form checks the rule itself before sending; the server's refusal reads the same.
+/// </summary>
+public static class RuleTexts
+{
+    public static readonly string Name = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres.";
+
+    /// <summary><see cref="Amounts"/>: 2 decimals, 12 digits before them.</summary>
+    public const string Amount = "Hasta 2 decimales y 12 cifras.";
+
+    public static readonly string Date =
+        $"Una fecha desde el {Dates.Earliest.ToString("d 'de' MMMM 'de' yyyy", Formats.Spanish)} hasta un año después de hoy.";
+
+    public static readonly string Note = $"La nota tiene hasta {Notes.MaxLength} caracteres.";
+}

@@ -1,6 +1,4 @@
 using System.Net;
-using System.Text.Json;
-using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Domain.Budgeting;
@@ -59,11 +57,11 @@ public class IncomePageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("api/income")]
-    [InlineData("api/members/names")]
+    [InlineData("income")]
+    [InlineData("names")]
     public void Income_that_cannot_be_loaded_offers_to_retry(string failing)
     {
-        Api.FailOnce(failing == "api/income" ? MonthPath("2026-12") : failing, HttpStatusCode.InternalServerError);
+        Api.FailOnce(failing == "income" ? MonthPath("2026-12") : "api/members/names", HttpStatusCode.InternalServerError);
         var page = Navigate();
         page.WaitForAssertion(() => Assert.Contains("No se pudieron cargar los ingresos.", page.Markup, StringComparison.Ordinal));
         Assert.True(page.Find(".add-income").HasAttribute("disabled")); // nothing to add to yet
@@ -103,6 +101,23 @@ public class IncomePageTests : UiTestContext
     }
 
     [Fact]
+    public void A_month_overtaken_by_one_that_fails_leaves_the_arrows_on_the_month_shown()
+    {
+        var page = Open();
+        var november = Api.Hold(MonthPath("2026-11"));
+        Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+
+        Arrow(page, "Mes anterior");                      // November, held
+        Arrow(page, "Mes siguiente");                     // December again, newer, and it fails
+        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
+        november.SetResult();                             // too late: not shown
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-12"), MonthPath("2026-11")], MonthsAsked());
+    }
+
+    [Fact]
     public void The_month_reloads_when_the_app_comes_back_to_the_front_and_with_the_refresh_button()
     {
         var page = Open();
@@ -124,7 +139,7 @@ public class IncomePageTests : UiTestContext
         var page = Open();
 
         page.Find(".add-income").Click();
-        page.WaitForAssertion(() => Assert.Equal("Ana", page.Find(".mud-dialog .income-earner input").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal("Ana", Input(page, "income-earner")));
         Assert.Equal(("Salario", "13/12/2026", (string?)null), (Input(page, "income-kind"), Input(page, "income-date"), Input(page, "income-amount")));
         Assert.DoesNotContain("Escribe un número", page.Find(".mud-dialog").TextContent, StringComparison.Ordinal); // empty, not yet wrong
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
@@ -133,11 +148,22 @@ public class IncomePageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/income", "POST")));
-        var sent = Body<IncomeEntryRequest>(Api.To("api/income", "POST").Single());
+        var sent = Api.Body<IncomeEntryRequest>(Api.To("api/income", "POST").Single());
         Assert.Equal(7, sent.Id!.Value.Version); // made by the app
         Assert.Equal(new IncomeEntryRequest(sent.Id, AnaId, IncomeKind.Salary, new(2026, 12, 13), 4_500_000m, null), sent);
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // reloaded
         Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void The_amount_shows_as_it_will_be_saved_so_a_misread_one_is_seen()
+    {
+        var page = Open();
+        page.Find(".add-income").Click();
+
+        Amount(page, "1.5"); // a dot separates thousands here: fifteen pesos
+
+        page.WaitForAssertion(() => Assert.Contains("Se guardará: $ 15.", Spaces(page.Find(".mud-dialog .income-amount").TextContent), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -149,7 +175,7 @@ public class IncomePageTests : UiTestContext
 
         page.Find(".add-income").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("01/11/2026", Input(page, "income-date")));
+        page.WaitForAssertion(() => Assert.Equal("1/11/2026", Input(page, "income-date")));
     }
 
     [Fact]
@@ -169,10 +195,61 @@ public class IncomePageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Equal("Diciembre de 2027", page.Find(".month").TextContent));
-        var sent = Body<IncomeEntryRequest>(Api.To("api/income", "POST").Single());
+        var sent = Api.Body<IncomeEntryRequest>(Api.To("api/income", "POST").Single());
         Assert.Equal((null, IncomeKind.Bonus, new DateOnly(2027, 12, 13), 300_000m, "  Rifa "), (sent.MemberId, sent.Kind, sent.ReceivedOn!.Value, sent.Amount!.Value, sent.Description));
         Assert.True(ArrowElement(page, "Mes siguiente").HasAttribute("disabled")); // no later month can hold income
         Assert.False(ArrowElement(page, "Mes anterior").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void No_month_before_January_2000_can_be_shown()
+    {
+        Api.Answer(MonthPath("2000-01"), new IncomeMonthResponse(new(2000, 1, 1), 0m, []));
+        Api.Answer("api/income", AnaSalary, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-income").Click();
+        Date(page, "1/1/2000");
+        Amount(page, "100");
+
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Equal("Enero de 2000", page.Find(".month").TextContent));
+        Assert.True(ArrowElement(page, "Mes anterior").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_date_typed_with_one_digit_day_and_month_is_read()
+    {
+        Api.Answer("api/income", AnaSalary, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-income").Click();
+        Amount(page, "100");
+
+        Date(page, "5/1/2027");
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/income", "POST")));
+        Assert.Equal(new DateOnly(2027, 1, 5), Api.Body<IncomeEntryRequest>(Api.To("api/income", "POST").Single()).ReceivedOn);
+    }
+
+    [Fact]
+    public void While_it_saves_the_dialog_stays_open_until_the_answer()
+    {
+        var release = Api.Hold("api/income", "POST");
+        Api.Answer("api/income", AnaSalary, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-income").Click();
+        Amount(page, "4500000");
+
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled")));
+        page.Find(".mud-overlay").Click(); // tapped away while it saves: closing now would reload before the entry lands
+        Assert.Single(page.FindAll(".mud-dialog"));
+        Assert.Single(MonthsAsked());
+        release.SetResult();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // after the save
     }
 
     [Fact]
@@ -189,30 +266,53 @@ public class IncomePageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
-        var ids = Api.To("api/income", "POST").Select(r => Body<IncomeEntryRequest>(r).Id).ToList();
+        var ids = Api.To("api/income", "POST").Select(r => Api.Body<IncomeEntryRequest>(r).Id).ToList();
         Assert.Equal(2, ids.Count);
         Assert.Equal(ids[0], ids[1]);
     }
 
     [Fact]
-    public void A_save_changed_after_one_that_got_no_answer_closes_and_says_the_entry_is_already_saved()
+    public void A_dialog_closed_after_a_save_that_got_no_answer_shows_that_saves_month()
     {
-        Api.Raw("api/income", HttpStatusCode.Conflict, Problem("id"), "POST");
+        Api.TimesOut("api/income", "POST");
         var page = Open();
         page.Find(".add-income").Click();
-        Amount(page, "4600000");
+        Date(page, "30/11/2026");
+        Amount(page, "850000");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
+
+        page.Find(".mud-overlay").Click(); // not saving any more: tapping away closes it
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent)); // where it may have been saved
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void A_save_changed_after_one_that_failed_closes_on_the_month_it_was_saved_in()
+    {
+        Api.Respond("api/income", HttpStatusCode.InternalServerError, "POST");
+        var page = Open();
+        page.Find(".add-income").Click();
+        Date(page, "30/11/2026");
+        Amount(page, "850000");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
+        Api.Raw("api/income", HttpStatusCode.Conflict, FakeApi.Problem("id"), "POST"); // the first had been saved
+        Date(page, "1/12/2026");
+        Amount(page, "860000");
 
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Contains("Este ingreso ya se había guardado, sin tus últimos cambios.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
         Assert.Empty(page.FindAll(".mud-dialog"));
-        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
     }
 
     [Fact]
     public void An_entry_deleted_while_its_save_was_retried_closes_and_says_so()
     {
-        Api.Raw("api/income", HttpStatusCode.Conflict, "{}", "POST");
+        Api.Raw("api/income", HttpStatusCode.Conflict, FakeApi.Problem(), "POST");
         var page = Open();
         page.Find(".add-income").Click();
         Amount(page, "4500000");
@@ -221,29 +321,43 @@ public class IncomePageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains("El ingreso se eliminó mientras se guardaba.", page.Markup, StringComparison.Ordinal));
         Assert.Empty(page.FindAll(".mud-dialog"));
+        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
     }
 
     [Fact]
-    public void An_earner_deactivated_meanwhile_is_refused_at_the_earner_and_the_month_reloads()
+    public void An_earner_deactivated_meanwhile_is_refused_and_drops_out_of_the_choices()
     {
-        Api.Raw("api/income", HttpStatusCode.Conflict, Problem("memberId"), "POST");
+        Api.Raw("api/income", HttpStatusCode.Conflict, FakeApi.Problem("memberId"), "POST");
         var page = Open();
         page.Find(".add-income").Click();
-        Amount(page, "4500000");
+        Choose(page, "income-earner", "Luis");
+        Amount(page, "3900000");
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { Family[0], Family[1] with { Active = false }, Family[2] });
 
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Contains("Esa persona ya no está activa: elige a otra o «Hogar».", page.Find(".mud-dialog .income-earner").TextContent, StringComparison.Ordinal));
-        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
+        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // reloaded behind the dialog
+        page.WaitForAssertion(() => Assert.Equal("", Input(page, "income-earner")));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
+        Choose(page, "income-earner", "Hogar");
+        page.WaitForAssertion(() => Assert.DoesNotContain("ya no está activa", page.Find(".mud-dialog .income-earner").TextContent, StringComparison.Ordinal));
+        Assert.False(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
     [Theory]
-    [InlineData("amount", "income-amount", IncomeEntryDialog.AmountRule)]
-    [InlineData("receivedOn", "income-date", IncomeEntryDialog.DateRule)]
-    [InlineData("description", "income-note", "La nota tiene hasta 200 caracteres.")]
-    public void A_value_the_server_refuses_is_shown_at_its_field(string field, string css, string message)
+    [InlineData("amount", "income-amount")]
+    [InlineData("receivedOn", "income-date")]
+    [InlineData("description", "income-note")]
+    public void A_value_the_server_refuses_is_shown_at_its_field(string field, string css)
     {
-        Api.Raw("api/income", HttpStatusCode.BadRequest, Problem(field), "POST");
+        var message = field switch
+        {
+            "amount" => IncomeEntryDialog.AmountRule,
+            "receivedOn" => RuleTexts.Date,
+            _ => RuleTexts.Note,
+        };
+        Api.Raw("api/income", HttpStatusCode.BadRequest, FakeApi.Problem(field), "POST");
         var page = Open();
         page.Find(".add-income").Click();
         Amount(page, "4500000");
@@ -255,10 +369,39 @@ public class IncomePageTests : UiTestContext
     }
 
     [Theory]
+    [InlineData("amount", "income-amount")]
+    [InlineData("receivedOn", "income-date")]
+    [InlineData("description", "income-note")]
+    public void A_refusal_at_a_field_goes_once_that_field_changes(string field, string css)
+    {
+        Api.Raw("api/income", HttpStatusCode.BadRequest, FakeApi.Problem(field), "POST");
+        var page = Open();
+        page.Find(".add-income").Click();
+        Amount(page, "4500000");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find($".mud-dialog .{css}").QuerySelector(".mud-input-error")));
+
+        switch (field)
+        {
+            case "amount":
+                Amount(page, "4600000");
+                break;
+            case "receivedOn":
+                Date(page, "14/12/2026");
+                break;
+            default:
+                page.Find(".mud-dialog .income-note input").Change("Otra nota");
+                break;
+        }
+
+        page.WaitForAssertion(() => Assert.Null(page.Find($".mud-dialog .{css}").QuerySelector(".mud-input-error")));
+    }
+
+    [Theory]
     [InlineData("0", IncomeEntryDialog.AmountRule)]
     [InlineData("-5", IncomeEntryDialog.AmountRule)]
     [InlineData("0,001", IncomeEntryDialog.AmountRule)]
-    [InlineData("abc", "Escribe un número, por ejemplo 1.250.000.")]
+    [InlineData("abc", AmountInput.NotANumber)]
     public void An_amount_that_breaks_the_rules_cant_be_saved(string typed, string message)
     {
         var page = Open();
@@ -272,9 +415,11 @@ public class IncomePageTests : UiTestContext
 
     [Theory]
     [InlineData("", "Elige la fecha.")]
-    [InlineData("14/12/2027", IncomeEntryDialog.DateRule)]   // more than a year ahead (a typo)
-    [InlineData("31/12/1999", IncomeEntryDialog.DateRule)]
-    public void A_date_outside_the_window_cant_be_saved(string typed, string message)
+    [InlineData("abc", "Escribe la fecha como dd/mm/aaaa.")]
+    [InlineData("31/02/2026", "Escribe la fecha como dd/mm/aaaa.")]
+    [InlineData("14/12/2027", null)]   // more than a year ahead (a typo)
+    [InlineData("31/12/1999", null)]
+    public void A_date_that_cant_be_read_or_is_outside_the_window_cant_be_saved(string typed, string? message)
     {
         var page = Open();
         page.Find(".add-income").Click();
@@ -282,7 +427,7 @@ public class IncomePageTests : UiTestContext
 
         Date(page, typed);
 
-        page.WaitForAssertion(() => Assert.Contains(message, page.Find(".mud-dialog .income-date").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(message ?? RuleTexts.Date, page.Find(".mud-dialog .income-date").TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
@@ -316,8 +461,21 @@ public class IncomePageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/income/{Interest.Id}", "PUT")));
-        Assert.Equal(new IncomeEntryRequest(null, LuisId, IncomeKind.Other, new(2026, 12, 31), 125_000m, "Intereses"), Body<IncomeEntryRequest>(Api.To($"api/income/{Interest.Id}", "PUT").Single()));
+        Assert.Equal(new IncomeEntryRequest(null, LuisId, IncomeKind.Other, new(2026, 12, 31), 125_000m, "Intereses"), Api.Body<IncomeEntryRequest>(Api.To($"api/income/{Interest.Id}", "PUT").Single()));
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
+    }
+
+    [Fact]
+    public void An_entry_moved_to_another_month_is_shown_there()
+    {
+        Api.Respond($"api/income/{AnaSalary.Id}", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Action(page, "Salario · Ana · 15 dic", "Editar");
+        Date(page, "30/11/2026");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
     }
 
     [Fact]
@@ -345,16 +503,18 @@ public class IncomePageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(["Ana", "Luis", "Hogar"], page.FindAll(".mud-list-item").Select(i => i.TextContent.Trim())));
     }
 
-    [Fact]
-    public void Editing_an_entry_deleted_meanwhile_closes_and_says_so()
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, Refusal.Gone)]
+    [InlineData(HttpStatusCode.Forbidden, "No puedes cambiar los ingresos.")]
+    public void A_save_refused_because_the_entry_is_gone_or_not_allowed_closes_and_says_so(HttpStatusCode status, string message)
     {
-        Api.Respond($"api/income/{AnaSalary.Id}", HttpStatusCode.NotFound, "PUT");
+        Api.Respond($"api/income/{AnaSalary.Id}", status, "PUT");
         var page = Open();
 
         Action(page, "Salario · Ana · 15 dic", "Editar");
         DialogButton(page, "Guardar");
 
-        page.WaitForAssertion(() => Assert.Contains(Refusal.Gone, page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
         Assert.Empty(page.FindAll(".mud-dialog"));
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
     }
@@ -418,6 +578,7 @@ public class IncomePageTests : UiTestContext
 
     private static string MonthPath(string month) => $"api/income?month={month}";
 
+    /// <summary>The months loaded, in order.</summary>
     private List<string> MonthsAsked() =>
         [.. Api.To("api/income").Select(r => r.RequestUri!.PathAndQuery.TrimStart('/'))];
 
@@ -438,11 +599,7 @@ public class IncomePageTests : UiTestContext
 
     private static void Arrow(IRenderedComponent<Routes> page, string label) => ArrowElement(page, label).Click();
 
-    private static void Action(IRenderedComponent<Routes> page, string entry, string action)
-    {
-        page.Find($"button[aria-label='Acciones: {entry}']").Click();
-        page.WaitForAssertion(() => page.FindAll(".mud-menu-item").Single(e => e.TextContent.Trim() == action).Click());
-    }
+    private static void Action(IRenderedComponent<Routes> page, string entry, string action) => MenuAction(page, $"Acciones: {entry}", action);
 
     private static string? Input(IRenderedComponent<Routes> page, string css) => page.Find($".mud-dialog .{css} input").GetAttribute("value");
 
@@ -457,22 +614,4 @@ public class IncomePageTests : UiTestContext
         page.WaitForAssertion(() => page.Find(".mud-dialog .income-date input"));
         page.Find(".mud-dialog .income-date input").Change(typed);
     }
-
-    private static void Choose(IRenderedComponent<Routes> page, string css, string option)
-    {
-        page.WaitForAssertion(() => page.Find($".mud-dialog .{css}").MouseDown()); // MudSelect opens on mouse down
-        page.WaitForAssertion(() => page.FindAll(".mud-list-item").Single(i => i.TextContent.Trim() == option).Click());
-    }
-
-    private static AngleSharp.Dom.IElement DialogButtonElement(IRenderedComponent<Routes> page, string text)
-    {
-        page.WaitForAssertion(() => page.Find(".mud-dialog"));
-        return page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == text);
-    }
-
-    private static void DialogButton(IRenderedComponent<Routes> page, string text) => DialogButtonElement(page, text).Click();
-
-    private static string Problem(string field) => "{\"errors\":{\"" + field + "\":[\"refused\"]}}";
-
-    private T Body<T>(HttpRequestMessage request) => JsonSerializer.Deserialize<T>(Api.Bodies[request]!, ContractJson.Options)!;
 }

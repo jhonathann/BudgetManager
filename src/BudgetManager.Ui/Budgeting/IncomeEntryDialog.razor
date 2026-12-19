@@ -1,8 +1,8 @@
 @* Adding or editing an income entry (#22): who received it (a member, or the household), its kind, the date it was
-   received, the amount and an optional note. Like TreeItemDialog, the dialog sends the change itself: a refusal
-   about a field is shown at that field, and a failure worth retrying (no answer, a server error) above the
-   buttons, with what was typed kept (a new entry keeps its id, so a retry saves it once); when the list changed
-   meanwhile it closes and the page says why (D29). *@
+   received, the amount and an optional note. Like TreeItemDialog, the dialog sends the change itself, held open
+   meanwhile (SendingDialog): a refusal about a field is shown at that field until it changes, and a failure worth
+   retrying (no answer, a server error) above the buttons, with what was typed kept (a new entry keeps its id, so a
+   retry saves it once); when the list changed meanwhile it closes and the page says why (D29). *@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
@@ -14,9 +14,9 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudSelect T="Guid" @bind-Value="earner" ToStringFunc="EarnerLabel" Label="Quién lo recibió" Class="income-earner"
-                   Error="earnerRefused is not null" ErrorText="@earnerRefused">
-            @foreach (var option in Earners)
+        <MudSelect T="Guid" @bind-Value="earner" @bind-Value:after="() => earnerRefused = null" ToStringFunc="EarnerLabel" Label="Quién lo recibió"
+                   Class="income-earner" Error="earnerRefused is not null" ErrorText="@earnerRefused">
+            @foreach (var option in Earners())
             {
                 <MudSelectItem T="Guid" Value="@(option.Id ?? Guid.Empty)">@option.Label</MudSelectItem>
             }
@@ -27,14 +27,14 @@
                 <MudSelectItem T="IncomeKind" Value="option">@IncomeLabels.Kind(option)</MudSelectItem>
             }
         </MudSelect>
-        <MudDatePicker @bind-Date="date" Label="Fecha" Culture="Formats.Spanish" DateFormat="dd/MM/yyyy" Editable="true" Class="income-date"
+        <MudDatePicker @bind-Date="date" @bind-Date:after="() => dateRefused = null" TextChanged="text => dateText = text" Label="Fecha"
+                       Culture="Formats.Spanish" DateFormat="d/M/yyyy" Editable="true" Class="income-date"
                        MinDate="Day(Dates.Earliest)" MaxDate="Day(Dates.Latest(today))" Error="DateError is not null" ErrorText="@DateError" />
-        <MudNumericField T="decimal?" @bind-Value="amount" TextChanged="() => amountTyped = true" Label="Valor" Culture="Formats.Spanish"
-                         Immediate="true" InputMode="DecimalKeyboard" HideSpinButtons="true" Class="income-amount"
-                         Error="AmountError is not null" ErrorText="@AmountError"
-                         HelperText="@(amount is { } value ? $"Se guardará: {Formats.Money(value)}." : "")" />
-        <MudTextField @bind-Value="description" Label="Nota (opcional)" MaxLength="Notes.MaxLength" Class="income-note"
-                      Error="noteRefused is not null" ErrorText="@noteRefused" />
+        <MudNumericField T="decimal?" @bind-Value="amount" TextChanged="AmountTyped" Label="Valor" Culture="Formats.Spanish"
+                         Immediate="true" InputMode="AmountInput.Keyboard" HideSpinButtons="true" Class="income-amount"
+                         Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(amount)" />
+        <MudTextField @bind-Value="description" @bind-Value:after="() => noteRefused = null" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
+                      Class="income-note" Error="noteRefused is not null" ErrorText="@noteRefused" />
         @if (RecordedBy is not null)
         {
             <MudText Typo="Typo.caption" Class="mt-2 recorded-by">Lo registró @RecordedBy.</MudText>
@@ -51,27 +51,19 @@
 </MudDialog>
 
 @code {
-    /// <summary>A phone keyboard with the decimal comma.</summary>
-    private static readonly InputMode DecimalKeyboard = InputMode.@decimal;
-
     private static readonly string MemberField = ContractJson.FieldName(nameof(IncomeEntryRequest.MemberId));
     private static readonly string ReceivedOnField = ContractJson.FieldName(nameof(IncomeEntryRequest.ReceivedOn));
     private static readonly string AmountField = ContractJson.FieldName(nameof(IncomeEntryRequest.Amount));
     private static readonly string DescriptionField = ContractJson.FieldName(nameof(IncomeEntryRequest.Description));
-
-    /// <summary>The rule for an income's amount, as the screens say it (the server's refusal reads the same, D25).</summary>
-    public const string AmountRule = "Un ingreso es mayor que 0, con hasta 2 decimales y 12 cifras.";
-
-    /// <summary>The rule for its date, as the screens say it.</summary>
-    public const string DateRule = "Una fecha desde el 1 de enero de 2000 hasta un año después de hoy.";
-
-    private const string NotANumber = "Escribe un número, por ejemplo 1.250.000.";
-
     private static readonly Func<IncomeKind, string> KindLabel = IncomeLabels.Kind;
+
+    /// <summary>The rule for an income's amount (<see cref="IncomeAmounts"/>), as the screens say it.</summary>
+    public const string AmountRule = "Un ingreso es mayor que 0. " + RuleTexts.Amount;
 
     private Guid earner; // Guid.Empty: the household
     private IncomeKind kind;
     private DateTime? date;
+    private string? dateText;
     private decimal? amount; // null: empty, or not readable as a number
     private bool amountTyped;
     private string? description;
@@ -92,16 +84,13 @@
     [Parameter, EditorRequired]
     public string SaveText { get; set; } = "";
 
-    /// <summary>Who can be named as the earner, the household included.</summary>
+    /// <summary>Who can be named as the earner, the household included; read again after the page reloads.</summary>
     [Parameter, EditorRequired]
-    public IReadOnlyList<Earner> Earners { get; set; } = [];
+    public Func<IReadOnlyList<Earner>> Earners { get; set; } = null!;
 
-    /// <summary>The values to start from; a new entry's amount starts empty (<see cref="NewEntry"/>).</summary>
+    /// <summary>The values to start from (a new entry's amount is empty).</summary>
     [Parameter, EditorRequired]
-    public IncomeValues Start { get; set; } = null!;
-
-    [Parameter]
-    public bool NewEntry { get; set; }
+    public IncomeEntryValues Start { get; set; } = null!;
 
     /// <summary>Who recorded the entry being edited; null for a new one.</summary>
     [Parameter]
@@ -109,7 +98,7 @@
 
     /// <summary>Sends the values; the dialog reads the answer.</summary>
     [Parameter, EditorRequired]
-    public Func<IncomeValues, Task<ApiResult>> Send { get; set; } = null!;
+    public Func<IncomeEntryValues, Task<ApiResult>> Send { get; set; } = null!;
 
     [Parameter, EditorRequired]
     public ChangeTexts Texts { get; set; } = null!;
@@ -122,29 +111,34 @@
 
     private string? DateError => ReceivedOn switch
     {
-        null => "Elige la fecha.",
-        { } chosen when !Dates.IsValid(chosen, today) => DateRule,
+        null => string.IsNullOrWhiteSpace(dateText) ? "Elige la fecha." : "Escribe la fecha como dd/mm/aaaa.",
+        { } chosen when !Dates.IsValid(chosen, today) => RuleTexts.Date,
         _ => dateRefused,
     };
 
     private string? AmountError => amount switch
     {
-        null => amountTyped ? NotANumber : null, // a new entry's empty amount isn't an error until something is typed
+        null => amountTyped ? AmountInput.NotANumber : null, // a new entry's empty amount isn't an error until something is typed
         { } value when !IncomeAmounts.IsValid(value) => AmountRule,
         _ => amountRefused,
     };
 
-    private bool CanSave => !sending && ReceivedOn is { } chosen && Dates.IsValid(chosen, today) && amount is { } value && IncomeAmounts.IsValid(value);
+    /// <summary>Whether the earner chosen is still among the choices (one deactivated meanwhile drops out when the page reloads).</summary>
+    private bool EarnerAvailable => Earners().Any(e => (e.Id ?? Guid.Empty) == earner);
+
+    private bool CanSave =>
+        !sending && EarnerAvailable && ReceivedOn is { } chosen && Dates.IsValid(chosen, today) && amount is { } value && IncomeAmounts.IsValid(value);
 
     protected override void OnInitialized()
     {
         today = Formats.Today();
-        (earner, kind, date, description) = (Start.MemberId ?? Guid.Empty, Start.Kind, Day(Start.ReceivedOn), Start.Description);
-        amount = NewEntry ? null : Start.Amount;
+        (earner, kind, date, amount, description) = (Start.MemberId ?? Guid.Empty, Start.Kind, Day(Start.ReceivedOn), Start.Amount, Start.Description);
     }
 
-    /// <summary>How the chosen earner reads in the select (Guid.Empty: the household).</summary>
-    private string EarnerLabel(Guid id) => Earners.Single(e => (e.Id ?? Guid.Empty) == id).Label;
+    /// <summary>How an earner reads in the select (Guid.Empty: the household); empty for one no longer among the choices.</summary>
+    private string EarnerLabel(Guid id) => Earners().Where(e => (e.Id ?? Guid.Empty) == id).Select(e => e.Label).FirstOrDefault("");
+
+    private void AmountTyped() => (amountTyped, amountRefused) = (true, null);
 
     private static DateTime Day(DateOnly day) => day.ToDateTime(TimeOnly.MinValue);
 
@@ -153,33 +147,15 @@
         (sending, earnerRefused, dateRefused, amountRefused, noteRefused, generalError) = (true, null, null, null, null, null);
         try
         {
-            var values = new IncomeValues(earner == Guid.Empty ? null : earner, kind, ReceivedOn!.Value, amount!.Value, description);
-            var result = await Send(values);
+            var values = new IncomeEntryValues(earner == Guid.Empty ? null : earner, kind, ReceivedOn!.Value, amount!.Value, description);
+            var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {
                 Dialog.Close(DialogResult.Ok(values));
                 return;
             }
 
-            var refusal = Refusal.Explain(result, Texts);
-            if (!ShowAtField(refusal))
-            {
-                if (refusal.Then == AfterRefusal.TryAgain)
-                {
-                    generalError = refusal.Message; // as typed
-                }
-                else
-                {
-                    Dialog.Close(DialogResult.Ok(refusal)); // the list changed, or the entry is gone: the page says why
-                }
-
-                return;
-            }
-
-            if (refusal.Then == AfterRefusal.Reload)
-            {
-                await Reload(); // an earner deactivated meanwhile: the list behind may be out of date
-            }
+            await Dialog.ShowRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
         }
         finally
         {

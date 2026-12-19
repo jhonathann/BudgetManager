@@ -12,6 +12,7 @@ public class MonthsTests
     {
         Assert.Equal(new DateOnly(year, month, 1), Months.Parse(text));
         Assert.Equal(text, Months.Format(new DateOnly(year, month, 28))); // any day: the month it is in
+        Assert.Equal(new DateOnly(year, month, 1), Months.Of(new DateOnly(year, month, 28)));
     }
 
     [Theory]
