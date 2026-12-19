@@ -53,6 +53,7 @@ api.MapSessionEndpoints();
 api.MapMemberEndpoints();
 api.MapCategoryEndpoints();
 api.MapIncomeEndpoints();
+api.MapAllocationEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();

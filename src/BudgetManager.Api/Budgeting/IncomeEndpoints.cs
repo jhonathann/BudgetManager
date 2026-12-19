@@ -24,12 +24,12 @@ public static class IncomeEndpoints
         return app;
     }
 
-    /// <summary>A month's income: <c>?month=2026-12</c>, within the dates entries may have (<see cref="Dates"/>).</summary>
+    /// <summary>A month's income: <c>?month=2026-12</c> (<see cref="MonthAddress"/>).</summary>
     private static async Task<Results<Ok<IncomeMonthResponse>, ValidationProblem>> MonthAsync(
         string? month, IncomeEntries income, TimeProvider time, CancellationToken cancellationToken) =>
-        Months.Parse(month) is { } first && Dates.IsValid(first, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime))
+        MonthAddress.First(month, time) is { } first
             ? TypedResults.Ok(await income.MonthAsync(first, cancellationToken))
-            : RequestShape.Problem(new Dictionary<string, string> { [nameof(month)] = "A month as yyyy-MM (e.g. 2026-12), from 2000-01 to a year from now." });
+            : MonthAddress.Problem();
 
     /// <summary>Records an entry: 201 when new, 200 with the entry saved before when it is a retry.</summary>
     private static async Task<Results<Created<IncomeEntryResponse>, Ok<IncomeEntryResponse>, ValidationProblem>> AddAsync(

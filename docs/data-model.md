@@ -236,7 +236,9 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 | `share` | numeric(5,4) | 0 to 1 (check constraint), e.g. 0.3500 |
 
 - A month's shares should add up to 1 (100%). The app warns until they do; the database doesn't block it.
-- When a month has no allocations yet, the app copies the previous month's.
+- When a month has no allocations yet, it follows the last month before it that has them (nothing is written
+  until the month is saved; #23). Saving writes a row for every category listed, zeros included.
+- Only admins set them; an archived category keeps its share but can't get a new one.
 
 **`income_entries`**: each payment received (D14).
 
