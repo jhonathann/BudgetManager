@@ -368,6 +368,17 @@ Budget transfers between categories are planned for after the MVP.
     like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
   - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
     `?month=` filters a list of entries that have their own ids.
+- **Implemented (#23, part 2): Presupuesto, the budget screen.** Everyone sees one month at a time ("‹ ›" as in
+  Ingresos, `MonthArrows` and `ShownMonth`): the month's income, each category's share in % and its target in pesos
+  (`AllocationShares.Target`: income × share, to the cent, a half cent rounded up; the monthly view, #26, uses the
+  same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes", "Sigue
+  el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists every
+  category with its % (typed as a percentage, up to 2 decimals, with "," or "." as the decimal mark, since a
+  percentage needs no thousands separator and some phone keyboards only offer "."; what is typed is never rewritten or
+  rounded), its pesos and the total as they type, and reminds that later months without their own budget follow this
+  one; an archived category can keep its % or go to 0. After saving, the screen shows the month edited. It saves even
+  when the total isn't 100 % (a warning, not a rule). If the categories changed meanwhile it closes and the screen
+  reloads; a save that got no answer stays open to retry.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -708,7 +719,7 @@ no push (#63):
   so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
-  Categorías, Familia, Mis dispositivos and Ingresos (#22) all follow it the same way: the `Loads` named after its data, one
+  Categorías, Familia, Mis dispositivos, Ingresos (#22) and Presupuesto (#23) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it

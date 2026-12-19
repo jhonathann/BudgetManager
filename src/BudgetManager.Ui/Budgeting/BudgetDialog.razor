@@ -1,0 +1,130 @@
+@* Editing a month's budget (#23, admins): each category's share of the month's income, as a percentage, with what it
+   means in pesos and the total as it is typed (a warning, not a rule, when it isn't 100 %). An archived category can
+   keep its % or drop to 0. A percentage is read as typed, with "," or "." as its decimal mark (it never needs a
+   thousands separator, and some phone keyboards only offer "."), and never rewritten. Saving replaces the month's own
+   shares, and the later months without their own follow it. Like the other dialogs it sends the change itself,
+   held open meanwhile (SendingDialog): a failure worth retrying shows above the buttons, with what was typed kept;
+   when the categories changed meanwhile it closes and the page says why (D29). *@
+@using System.Globalization
+@using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Domain.Budgeting
+@using BudgetManager.Ui.Shell
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Presupuesto de @Formats.MonthInText(Budget.Month)</MudText>
+    </TitleContent>
+    <DialogContent>
+        @foreach (var category in Budget.Categories)
+        {
+            var percent = Percent(texts[category.CategoryId]);
+            <div @key="category.CategoryId" class="budget-row d-flex align-start gap-3">
+                <MudText Class="flex-grow-1 mt-4 budget-name">@category.Name</MudText>
+                <ArchivedChip Archived="category.Archived" />
+                <MudTextField T="string" Value="texts[category.CategoryId]" ValueChanged="text => texts[category.CategoryId] = text" Label="%"
+                              Immediate="true" InputMode="AmountInput.Keyboard" Class="budget-percent" Style="max-width: 9em"
+                              Error="Problem(category, percent) is not null" ErrorText="@Problem(category, percent)"
+                              HelperText="@Target(percent)" />
+            </div>
+        }
+        <MudText Class="mt-3 budget-total" Color="@(AllocationShares.AddUpToWhole([Total]) ? Color.Default : Color.Warning)">@TotalText</MudText>
+        <MudText Typo="Typo.caption" Class="budget-later">Los meses siguientes sin presupuesto propio seguirán este.</MudText>
+        @if (generalError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="SaveAsync">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>The rule for a percentage (<see cref="AllocationShares"/>), as the screens say it.</summary>
+    public const string PercentRule = "De 0 a 100, con hasta 2 decimales.";
+
+    /// <summary>An archived category's rule (<see cref="AllocationShares.ArchivedMayHave"/>).</summary>
+    public const string ArchivedRule = "Archivada: deja su % o ponlo en 0.";
+
+    private const string NotANumber = "Escribe un porcentaje, por ejemplo 12,5.";
+
+    private Dictionary<Guid, string> texts = []; // what was typed, by category
+    private string? generalError;
+    private bool sending;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    /// <summary>The month as it was loaded: its categories, their shares and the month's income.</summary>
+    [Parameter, EditorRequired]
+    public AllocationMonthResponse Budget { get; set; } = null!;
+
+    /// <summary>Sends the shares; the dialog reads the answer.</summary>
+    [Parameter, EditorRequired]
+    public Func<IReadOnlyList<AllocationRequest>, Task<ApiResult>> Send { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ChangeTexts Texts { get; set; } = null!;
+
+    /// <summary>"," and "." both mark decimals; no thousands separators, exponents or currency.</summary>
+    private const NumberStyles PercentStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+    protected override void OnInitialized() =>
+        texts = Budget.Categories.ToDictionary(c => c.CategoryId, c => (c.Share * 100).ToString("0.##", Formats.Spanish)); // a share has 4 decimals at most
+
+    /// <summary>A typed percentage, if it is a number (a "%" after it, and spaces pasted as non-breaking ones, are fine).</summary>
+    private static decimal? Percent(string text) =>
+        decimal.TryParse(text.Replace('\u00A0', ' ').Trim().TrimEnd('%').Replace('.', ','), PercentStyle, Formats.Spanish, out var percent) ? percent : null;
+
+    /// <summary>The share typed for a category (0 to 1), if it is a number.</summary>
+    private static decimal? Share(decimal? percent) => percent / 100;
+
+    private string? Problem(AllocationResponse category, decimal? percent) => Share(percent) switch
+    {
+        null => NotANumber,
+        { } share when !AllocationShares.IsValid(share) => PercentRule,
+        { } share when category.Archived && !AllocationShares.ArchivedMayHave(share, category.Share) => ArchivedRule,
+        _ => null,
+    };
+
+    /// <summary>A percentage's target in pesos this month; nothing when the month has no income yet.</summary>
+    private string Target(decimal? percent) =>
+        Budget.Income > 0 && Valid(percent) is { } share ? Formats.Money(AllocationShares.Target(Budget.Income, share)) : "";
+
+    /// <summary>The share typed, if it is one (a row that isn't shows its own error, and counts as 0 in the total).</summary>
+    private static decimal? Valid(decimal? percent) => Share(percent) is { } share && AllocationShares.IsValid(share) ? share : null;
+
+    /// <summary>The shares typed, added up (as a share: 1 is 100 %).</summary>
+    private decimal Total => texts.Values.Sum(t => Valid(Percent(t)) ?? 0);
+
+    private string TotalText => Total switch
+    {
+        var total when AllocationShares.AddUpToWhole([total]) => $"Total: {Formats.Percent(1)}",
+        < 1 => $"Total: {Formats.Percent(Total)}. Faltan {Formats.Percent(1 - Total)} por asignar.",
+        _ => $"Total: {Formats.Percent(Total)}. Sobran {Formats.Percent(Total - 1)}.",
+    };
+
+    private bool CanSave => !sending && Budget.Categories.All(c => Problem(c, Percent(texts[c.CategoryId])) is null);
+
+    private async Task SaveAsync()
+    {
+        (sending, generalError) = (true, null);
+        try
+        {
+            List<AllocationRequest> shares = [.. Budget.Categories.Select(c => new AllocationRequest(c.CategoryId, Share(Percent(texts[c.CategoryId]))))];
+            var result = await Dialog.SendHeldOpenAsync(() => Send(shares));
+            if (result.Succeeded)
+            {
+                Dialog.Close(DialogResult.Ok<Refusal?>(null));
+                return;
+            }
+
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message);
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+}

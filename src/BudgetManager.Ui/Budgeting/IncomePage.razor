@@ -29,11 +29,7 @@
 
 <Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
     @{ var shownMonth = income.Value!.Month; }
-    <div class="d-flex align-center gap-1 mb-1">
-        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => GoAsync(-1)" />
-        <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(shownMonth.Month)</MudText>
-        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => GoAsync(+1)" />
-    </div>
+    <MonthArrows Shown="shownMonth.Month" Wanted="month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (shownMonth.Entries.Count == 0)
@@ -76,7 +72,7 @@
     };
 
     private Loads<ShownIncome> income = null!;
-    private DateOnly wanted; // the month asked for last (its first day); loads use it
+    private ShownMonth month = null!;
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
@@ -90,19 +86,14 @@
     protected override async Task OnInitializedAsync()
     {
         income = new Loads<ShownIncome>(Snackbar);
+        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        wanted = Months.Of(Formats.Today());
         await ReloadAsync();
     }
 
-    /// <summary>
-    /// Loads the month asked for, and the names (D29's rules: <see cref="Loads{T}"/>). When that fails with a month on
-    /// screen, what is asked for goes back to it, so the arrows move from the month shown.
-    /// </summary>
-    private async Task ReloadAsync()
-    {
-        var asked = wanted;
-        var ok = await income.LoadAsync(async () =>
+    /// <summary>Loads the month asked for, and the names (<see cref="ShownMonth"/>).</summary>
+    private Task ReloadAsync() =>
+        month.LoadAsync(income, async asked =>
         {
             var monthLoad = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
             var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
@@ -110,27 +101,19 @@
             return new ApiResult<ShownIncome>(
                 monthLoad.Result.Status,
                 monthLoad.Result.Value is { } loaded && namesLoad.Result.Value is { } members ? new ShownIncome(loaded, members) : null);
-        });
-        if (!ok && income.Value is { } current)
-        {
-            wanted = current.Month.Month;
-        }
-    }
+        }, shown => shown.Month.Month);
 
     private Task GoAsync(int months)
     {
-        wanted = wanted.AddMonths(months);
+        month.Go(months);
         return ReloadAsync();
     }
 
     private Task GoToAsync(DateOnly date)
     {
-        wanted = Months.Of(date);
+        month.GoTo(date);
         return ReloadAsync();
     }
-
-    /// <summary>Whether a month that many months away can be shown (the dates entries may have, <see cref="Dates"/>).</summary>
-    private bool CanGo(int months) => Dates.IsValid(wanted.AddMonths(months), Formats.Today());
 
     // ---- Adding, editing, deleting
 
@@ -187,7 +170,7 @@
             Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
 
-        await GoToAsync(result is { Data: IncomeEntryValues saved } ? saved.ReceivedOn : unanswered ?? wanted); // after any close: what was done shows
+        await GoToAsync(result is { Data: IncomeEntryValues saved } ? saved.ReceivedOn : unanswered ?? month.Wanted); // after any close: what was done shows
     }
 
     private async Task DeleteAsync(IncomeEntryResponse entry)

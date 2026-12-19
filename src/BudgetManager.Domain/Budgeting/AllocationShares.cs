@@ -12,6 +12,7 @@ namespace BudgetManager.Domain.Budgeting;
 /// (<see cref="InForce"/>).</item>
 /// <item>An archived category keeps the share it has, or drops to 0; it can't get another one
 /// (<see cref="ArchivedMayHave"/>).</item>
+/// <item>A category's target is the month's income × its share, to the cent, halves rounded up (<see cref="Target"/>).</item>
 /// </list>
 /// </summary>
 public static class AllocationShares
@@ -34,6 +35,15 @@ public static class AllocationShares
         var from = saved.Where(a => a.Month <= month).Select(a => (DateOnly?)a.Month).Max();
         return (from, saved.Where(a => a.Month == from).ToDictionary(a => a.CategoryId, a => a.Share));
     }
+
+    /// <summary>Whether a month's shares add up to 100 % (the screens warn when they don't; nothing refuses it).</summary>
+    public static bool AddUpToWhole(IEnumerable<decimal> shares) => shares.Sum() == 1;
+
+    /// <summary>
+    /// A category's target in pesos: the month's income × its share, to the cent, with a half cent rounded up (away
+    /// from zero), the way money is rounded by hand. The screens and the monthly view (#26) all use this one.
+    /// </summary>
+    public static decimal Target(decimal income, decimal share) => decimal.Round(income * share, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>Whether an archived category may have <paramref name="share"/>, given the share it <paramref name="had"/>.</summary>
     public static bool ArchivedMayHave(decimal share, decimal had) => share == 0 || share == had;

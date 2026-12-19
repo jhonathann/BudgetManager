@@ -22,12 +22,18 @@ public sealed class Formats(TimeProvider time)
     public static string Money(decimal amount) =>
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
-    /// <summary>A budget month, e.g. "Diciembre de 2026".</summary>
+    /// <summary>A budget month as a title, e.g. "Diciembre de 2026".</summary>
     public static string Month(DateOnly month)
     {
-        var text = month.ToString("MMMM 'de' yyyy", Spanish);
+        var text = MonthInText(month);
         return char.ToUpper(text[0], Spanish) + text[1..];
     }
+
+    /// <summary>A budget month within a sentence, e.g. "noviembre de 2026".</summary>
+    public static string MonthInText(DateOnly month) => month.ToString("MMMM 'de' yyyy", Spanish);
+
+    /// <summary>A share of 0 to 1 as a percentage, e.g. "35 %" or "12,5 %".</summary>
+    public static string Percent(decimal share) => $"{(share * 100).ToString("0.##", Spanish)}\u00A0%";
 
     /// <summary>A day in a month already shown, e.g. "15 dic".</summary>
     public static string Day(DateOnly date) => date.ToString("d MMM", Spanish);

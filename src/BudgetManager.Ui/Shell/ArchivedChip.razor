@@ -1,0 +1,12 @@
+@* "Archivado" next to an archived item: in Categorías (with «Mostrar archivadas»), and in Presupuesto for an
+   archived category that still has a share. *@
+
+@if (Archived)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="archived-chip">Archivado</MudChip>
+}
+
+@code {
+    [Parameter]
+    public bool Archived { get; set; }
+}

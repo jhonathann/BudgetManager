@@ -1,0 +1,27 @@
+@* ‹ month › on the budgeting screens (Ingresos, Presupuesto): the month shown, and arrows to the one before and after,
+   as far as entries may go (2000 to a year ahead, Dates). They move from the month asked for last, so two quick
+   taps go two months. *@
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+<div class="d-flex align-center gap-1 mb-1">
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => OnGo.InvokeAsync(-1)" />
+    <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(Shown)</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => OnGo.InvokeAsync(+1)" />
+</div>
+
+@code {
+    /// <summary>The month on screen (its first day).</summary>
+    [Parameter, EditorRequired]
+    public DateOnly Shown { get; set; }
+
+    /// <summary>The month asked for last (its first day): the arrows move from it.</summary>
+    [Parameter, EditorRequired]
+    public DateOnly Wanted { get; set; }
+
+    /// <summary>Moves that many months (-1 or +1).</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<int> OnGo { get; set; }
+
+    private bool CanGo(int months) => Dates.IsValid(Wanted.AddMonths(months), Formats.Today());
+}

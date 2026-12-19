@@ -66,6 +66,23 @@ public class AllocationSharesTests
     public void An_archived_category_keeps_its_share_or_drops_to_0(string share, string had, bool may) =>
         Assert.Equal(may, AllocationShares.ArchivedMayHave(Parse(share), Parse(had)));
 
+    [Theory]
+    [InlineData("8520000", "0.35", "2982000")]
+    [InlineData("1000.10", "0.3333", "333.33")]   // 333.333333: to the cent
+    [InlineData("0.10", "0.05", "0.01")]          // 0.005: a half cent goes up
+    [InlineData("0.30", "0.05", "0.02")]          // 0.015: up, not to the even cent
+    [InlineData("0", "0.5", "0")]
+    public void A_target_is_income_times_share_to_the_cent_with_halves_up(string income, string share, string target) =>
+        Assert.Equal(Parse(target), AllocationShares.Target(Parse(income), Parse(share)));
+
+    [Theory]
+    [InlineData(true, "0.35", "0.3", "0.25", "0.1")]
+    [InlineData(false, "0.35", "0.3", "0.25")]
+    [InlineData(false, "0.6", "0.5")]
+    [InlineData(false)]
+    public void Shares_add_up_to_whole_only_at_exactly_100(bool whole, params string[] shares) =>
+        Assert.Equal(whole, AllocationShares.AddUpToWhole(shares.Select(Parse)));
+
     [Fact]
     public void The_saved_shares_are_required() =>
         Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => AllocationShares.InForce(null!, December)).ParamName);

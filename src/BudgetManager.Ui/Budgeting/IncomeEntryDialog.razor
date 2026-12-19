@@ -155,7 +155,7 @@
                 return;
             }
 
-            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
         }
         finally
         {
