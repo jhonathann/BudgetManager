@@ -400,6 +400,9 @@ Budget transfers between categories are planned for after the MVP.
   - Two saves of one month at once take turns (an advisory lock per month), so the month ends with one of them
     whole; the later save wins even if its form was opened before the other was saved (accepted: one or two admins,
     like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
+    Likewise accepted (#26): the question before moving the budget's start back uses the start as the screen last
+    loaded it, so if an earlier month is saved elsewhere meanwhile, a save may move the start without asking (the
+    admin audit log still records every save).
   - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
     `?month=` filters a list of entries that have their own ids.
 - **Implemented (#23, part 2): Presupuesto, the budget screen.** Everyone sees one month at a time ("‹ ›" as in
