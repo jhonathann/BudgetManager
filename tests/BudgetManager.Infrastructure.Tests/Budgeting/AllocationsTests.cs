@@ -32,7 +32,7 @@ public class AllocationsTests(PostgresFixture postgres)
 
         var month = await Service(db).MonthAsync(December, Ct);
 
-        Assert.Equal((December, (DateOnly?)null, 4_620_000.5m), (month.Month, month.SharesFrom, month.Income));
+        Assert.Equal((December, (DateOnly?)null, 4_620_000.5m, (DateOnly?)null), (month.Month, month.SharesFrom, month.Income, month.BudgetStartsOn));
         Assert.Equal([(home, "Hogar", 0m), (food, "Comida", 0m)], month.Categories.Select(c => (c.CategoryId, c.Name, c.Share)));
     }
 
@@ -48,6 +48,7 @@ public class AllocationsTests(PostgresFixture postgres)
         var october = await allocations.MonthAsync(new(2026, 10, 1), Ct);
         var december = await allocations.MonthAsync(December, Ct);
         Assert.Null(october.SharesFrom);
+        Assert.Equal(((DateOnly?)November, (DateOnly?)November), (october.BudgetStartsOn, december.BudgetStartsOn)); // known before it too
         Assert.Equal(November, december.SharesFrom);
         Assert.Equal([0.6m, 0.4m], december.Categories.Select(c => c.Share));
 

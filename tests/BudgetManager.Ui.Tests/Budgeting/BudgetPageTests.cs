@@ -428,10 +428,55 @@ public class BudgetPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
     }
 
+    [Fact]
+    public void Saving_a_month_before_the_budget_starts_asks_first()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }) with { BudgetStartsOn = new(2027, 1, 1) });
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Assert.Equal("El presupuesto empieza en enero de 2027.", page.Find(".source").TextContent);
+        page.Find(".edit-budget").Click();
+        Percent(page, 0, "100");
+
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Contains(
+            "El presupuesto empieza en enero de 2027. Guardar diciembre de 2026 lo adelanta: los saldos iniciales se aplicarán desde diciembre de 2026 y lo gastado desde entonces contará. No se puede deshacer.",
+            page.Markup, StringComparison.Ordinal));
+        page.FindAll(".mud-dialog button").Last(b => b.TextContent.Trim() == "Cancelar").Click();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".mud-dialog")));
+        Assert.Empty(Api.To("api/allocations/2026-12", "PUT")); // not saved: the form stays open
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".mud-dialog").Count));
+        page.FindAll(".mud-dialog")[^1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Guardar").Click();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+    }
+
+    [Theory]
+    [InlineData("2026-11")]  // the budget started earlier: this month is covered
+    [InlineData("2026-12")]  // it starts this very month
+    [InlineData(null)]       // no budget at all yet: the first one saved starts it
+    public void Saving_a_month_that_doesnt_move_the_start_asks_nothing(string? start)
+    {
+        Api.Answer("api/me", AdminMe);
+        DateOnly? startsOn = start is null ? null : DateOnly.ParseExact(start + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Api.Answer("api/allocations/2026-12", Month(December, from: startsOn, income: 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }) with { BudgetStartsOn = startsOn });
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        Percent(page, 0, "100");
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.DoesNotContain("No se puede deshacer", page.Markup, StringComparison.Ordinal);
+    }
+
     // ---- Helpers
 
     private static AllocationMonthResponse Month(DateOnly month, DateOnly? from, decimal income, params AllocationResponse[] categories) =>
-        new(month, from, income, categories);
+        new(month, from, income, categories, BudgetStartsOn: from is null ? null : new(2026, 1, 1));
 
     private IRenderedComponent<Routes> Navigate()
     {

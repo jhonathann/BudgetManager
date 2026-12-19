@@ -101,6 +101,7 @@
     /// <summary>Where the month's shares come from: its own, an earlier month's, or none saved yet.</summary>
     private string Source(AllocationMonthResponse month) => month.SharesFrom switch
     {
+        _ when month.BudgetStartsOn is { } start && start > month.Month => $"El presupuesto empieza en {Formats.MonthInText(start)}.", // as the dialog decides
         null => Session.IsAdmin ? "Todavía no hay un presupuesto guardado. Créalo con «Editar»." : "Todavía no hay un presupuesto guardado.",
         { } from when from == month.Month => "Presupuesto de este mes.",
         { } from => $"Sigue el presupuesto de {Formats.MonthInText(from)}.",

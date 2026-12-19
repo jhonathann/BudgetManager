@@ -139,6 +139,17 @@ Test fixtures use made-up amounts and merchants.
   the start, the shares in force each month, which categories a month lists; `CarryOver`), so mutation testing
   covers them. Everything is calculated on each read, in one snapshot, from one query per kind of row
   (`MonthOverview`). The month comes from the address, so the server needs no time zone.
+- **Implemented (#26, part 2): Inicio, the monthly view.** The home page keeps its greeting and shows one month at a
+  time ("‹ ›" as in Ingresos): the month's income, then one card per category with what is left (red when
+  overspent), its target and what it brought from the month before, what was spent of what was available, and a bar
+  (full once all was spent, and whenever the category is overspent). The percentage rounds toward what is left
+  (below 100 % down, above it up), so it never reads 100 % with money left or overspent; it is left out when nothing
+  was available or refunds outweigh what was spent. Tapping a card opens where it was spent: its concepts with
+  their totals, and their rubros. Archived categories come after, under "Archivadas". A month before the budget
+  starts says when it starts; one in it with nothing listed says so; without a budget, admins are pointed to
+  Presupuesto and members told who creates it. In Presupuesto, the month's answer now carries when the budget
+  starts (`BudgetStartsOn`, from the same read), so a month before it says so, and saving a month earlier than the
+  start asks first (the dialog checks it).
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
@@ -374,7 +385,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#23, part 1): the budget allocations API.** Everyone signed in reads a month's shares (`GET
   /api/allocations/2026-12`): the active categories in the family's order (and an archived one that still has a
   share), each with its share from 0 to 1, the month the shares come from, and the month's income, so the screen
-  can show each share in pesos. Only admins save them (`PUT`, the whole set at once), and each save goes to the
+  can show each share in pesos (and, since #26, when the budget starts, D14). Only admins save them (`PUT`, the whole set at once), and each save goes to the
   admin audit log (`AdminAudit`: member, device, month; no shares), since it changes past targets and the
   carry-over.
   - A month never saved follows the last saved month before it ("copied from"), so a new month starts as a copy
@@ -389,13 +400,17 @@ Budget transfers between categories are planned for after the MVP.
   - Two saves of one month at once take turns (an advisory lock per month), so the month ends with one of them
     whole; the later save wins even if its form was opened before the other was saved (accepted: one or two admins,
     like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
+    Likewise accepted (#26): the question before moving the budget's start back uses the start as the screen last
+    loaded it, so if an earlier month is saved elsewhere meanwhile, a save may move the start without asking (the
+    admin audit log still records every save).
   - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
     `?month=` filters a list of entries that have their own ids.
 - **Implemented (#23, part 2): Presupuesto, the budget screen.** Everyone sees one month at a time ("‹ ›" as in
   Ingresos, `MonthArrows` and `ShownMonth`): the month's income, each category's share in % and its target in pesos
   (`AllocationShares.Target`: income × share, to the cent, a half cent rounded up; the monthly view, #26, uses the
   same), the total, a warning when it isn't 100 %, and where the shares come from ("Presupuesto de este mes", "Sigue
-  el presupuesto de noviembre de 2026", or none saved yet). Admins change it with "Editar": a dialog lists every
+  el presupuesto de noviembre de 2026", "El presupuesto empieza en enero de 2027" before the start (#26), or none saved
+  yet). Admins change it with "Editar": a dialog lists every
   category with its % (typed as a percentage, up to 2 decimals, with "," or "." as the decimal mark, since a
   percentage needs no thousands separator and some phone keyboards only offer "."; what is typed is never rewritten or
   rounded), its pesos and the total as they type, and reminds that later months without their own budget follow this
@@ -793,7 +808,7 @@ no push (#63):
   so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
-  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23) and Movimientos (#25) all follow it the same way: the `Loads` named after its data, one
+  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
