@@ -158,9 +158,10 @@ The Android app is added in Phase 2.
 2. `git switch -c feat/short-description` (prefixes: `feat/`, `fix/`, `chore/`, `docs/`)
 3. Implement with tests, then run `dotnet format` and `./scripts/coverage.sh`. Coverage must stay at 100%.
    If Domain code changed, run mutation testing too (see below).
-4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`). You decide which findings get
-   fixed. **Docs-only PRs skip this step**: every changed file is under `docs/` or is `README.md` (never `CLAUDE.md`,
-   `.claude/` or `.github/`).
+4. Run the review agents (`code-reviewer`, `security-performance-reviewer`, `design-reviewer`), and handle their findings
+   as `CLAUDE.md` step 3 says. **Docs-only PRs skip this step** (every changed file is under `docs/` or is `README.md`, never `CLAUDE.md`,
+   `.claude/` or `.github/`); their diff is scanned for real-looking data (names, amounts, account or card numbers, contact details, server
+   addresses, pasted bank messages) and secrets instead (D12, D22).
 5. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(budget): add carry-over`.
    The PR title follows the same format, because the merge commit takes it; the `pr-title` check enforces
    it (`./scripts/check-pr-title.sh "<title>"` checks one locally). To revert a merged PR, retitle GitHub's
@@ -211,7 +212,7 @@ docs-only PRs (see `CLAUDE.md`, D22):
 | `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
 | `design-reviewer` | Code design (D25): the right layer and feature folder, thin endpoints, one job per class, rules in one place, duplication, domain naming, consistency with existing patterns, no needless abstraction |
 
-Their findings are presented to the user in one table. The user decides blockers, majors, and anything that needs a decision or changes the app's behaviour; other minors and nits get the recommended fix (D18). Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
+Their findings are presented to the user in one table and handled as D18 and `CLAUDE.md` (step 3) say: who decides, what is fixed without asking, and at most one re-review. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
 or database constraints, which are what actually guarantee data integrity.
 
 To run one by hand in Claude Code: ask it to "use the code-reviewer agent on this branch".
@@ -251,5 +252,5 @@ When it runs in CI:
 | Every Monday on `main` | All Domain code | Fails below the break threshold (80%) |
 | On demand (Actions → Mutation testing → Run workflow) | All Domain code | Fails below the break threshold (80%) |
 
-Thresholds live in `tests/BudgetManager.Domain.Tests/stryker-config.json`. Surviving mutants are treated
-like review findings: you decide which get a test.
+Thresholds live in `tests/BudgetManager.Domain.Tests/stryker-config.json`. Surviving mutants are presented
+with the review findings, and you decide which get a test (never added before that).

@@ -403,9 +403,19 @@ Budget transfers between categories are planned for after the MVP.
   `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
   branch before its PR (except docs-only PRs, D22);
   results go in the PR's
-  Review section. The user decides blockers, majors, and any finding that needs a decision or changes the
-  app's behaviour; other minors and nits get the reviewer's recommended fix, reported in the PR (amended
-  2026-12-12). Findings left unfixed are noted in the PR with the reason.
+  Review section. The user decides blockers, majors, decisions, accepted risks, and anything that changes what
+  users can do or see, what data is kept, the API contract for valid requests, or who may do what; other minors
+  and nits get the recommended fix, reported in the PR, when there is one clear best option, including fixes for
+  input that already fails or breaks a rule already written in the docs. If a finding fits both, the user decides. Findings left unfixed are noted in the PR with the
+  reason. (Amended 2026-12-12 and 2026-12-19; the exact lists are in `CLAUDE.md`, step 3.)
+- **Amended 2026-12-19 (after one round, the review loop costs more than it finds):** one re-review round, only
+  after a redesign or a fix touching data integrity, concurrency or a security-relevant area (the list and the
+  routing are in `CLAUDE.md`, step 3), reporting everything but nits; its blockers and majors still go to the
+  user. After it, a fix touching a security-relevant area gets one more security pass on its own diff, whose
+  findings go to the user rather than to another review, and the fixes made after it are marked in the PR as not
+  reviewed by an agent. An unfixed security finding is never described in
+  detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
+  or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -444,7 +454,7 @@ Budget transfers between categories are planned for after the MVP.
   project's non-C# files (its csproj or `stryker-config.json`) makes Stryker mutate all Domain code.
 - **Weekly on `main` and on demand:** all Domain code, failing below the break threshold (80%) in
   `stryker-config.json`. String-literal mutations (exception messages) are excluded.
-- Surviving mutants are handled like review findings: the user decides which get a test.
+- Surviving mutants are presented with the review findings; the user decides which get a test.
 - First baseline: 64.71% (11 of 17 mutants killed in `CarryOver`), despite 100% line and branch coverage.
   After four boundary tests and excluding message mutations: 100% (15 of 15).
 
@@ -452,7 +462,8 @@ Budget transfers between categories are planned for after the MVP.
 
 - Work is tracked as **GitHub issues**, grouped in one **milestone per roadmap phase**. PRs close their issue.
 - **Small PRs:** one reviewable slice each.
-- **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
+- **Docs-only PRs** skip the review agents; the session scans their diff for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12)
+  instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
