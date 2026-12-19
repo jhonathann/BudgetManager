@@ -10,17 +10,15 @@ namespace BudgetManager.Infrastructure.Budgeting;
 
 /// <summary>
 /// The monthly view (#26): each top-level category's target, carry-over, spending and what is left, calculated from
-/// the stored rows on every read (D17: nothing derived is stored).
+/// the stored rows on every read (D17: nothing derived is stored). The rules are in Domain: where the budget starts
+/// and the shares in force each month (<see cref="BudgetMonths"/>), the carry-over (<see cref="CarryOver"/>, D14),
+/// and which categories a month lists (<see cref="BudgetMonths.Listed"/>). Here the rows are read, one query per kind
+/// of row, in one snapshot (a change saved meanwhile is either all in or all out):
 /// <list type="bullet">
-/// <item>The budget starts at the first month with saved shares: each category starts it with its opening balance
-/// (what it had just before), and its carry-over runs month by month from there (<see cref="CarryOver"/>, D14).
-/// Before that month nothing is carried; its income and movements still show on their own screens.</item>
-/// <item>Each month counts the income received in it, the movements that happened in it (refunds lower what was
-/// spent), and the shares in force for it (<see cref="AllocationShares.InForce"/>: its own, or the last saved before
-/// it). A category with no share that month has a target of 0, so what it spends is taken from its balance.</item>
-/// <item>Archived categories show while they have a balance or were spent in the month (data-model.md, decision 8).</item>
+/// <item>Each month counts the income received in it and the movements that happened in it (refunds lower what was
+/// spent), by the rubro's current place in the tree: moving a concept or rubro moves what it spent, and so the
+/// carried balance, to its new category (data-model.md, decision 2).</item>
 /// </list>
-/// Everything is read in one snapshot, so a change saved meanwhile is either all in or all out.
 /// </summary>
 public sealed class MonthOverview(BudgetDbContext db)
 {
@@ -29,79 +27,85 @@ public sealed class MonthOverview(BudgetDbContext db)
     {
         MonthArguments.RequireFirstDay(month);
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-        var income = await db.IncomeEntries.ReceivedIn(month).SumAsync(i => i.Amount, cancellationToken);
-        var start = await db.BudgetAllocations.MinAsync(a => (DateOnly?)a.Month, cancellationToken);
-        if (start is not { } first || first > month)
-        {
-            return new MonthOverviewResponse(month, start, income, []);
-        }
-
-        var next = month.AddMonths(1);
-        var saved = await db.BudgetAllocations.AsNoTracking().Where(a => a.Month <= month).ToListAsync(cancellationToken);
-        var incomes = (await db.IncomeEntries
-                .Where(i => i.ReceivedOn >= first && i.ReceivedOn < next)
+        var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // a few rows a month
+        var series = BudgetMonths.Series(saved, month);
+        var first = series.Count > 0 ? series[0].Month : month;
+        var incomes = (await db.IncomeEntries.ReceivedFrom(first, month)
                 .GroupBy(i => new { i.ReceivedOn.Year, i.ReceivedOn.Month })
                 .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(i => i.Amount) })
                 .ToListAsync(cancellationToken))
-            .ToDictionary(i => new DateOnly(i.Year, i.Month, 1), i => i.Total);
-        var spending = (await (
-                from m in db.Movements
-                where m.OccurredOn >= first && m.OccurredOn < next
-                join r in db.Rubros on m.RubroId equals r.Id
-                group m.Amount by new { r.Concept.CategoryId, m.OccurredOn.Year, m.OccurredOn.Month } into g
-                select new { g.Key.CategoryId, g.Key.Year, g.Key.Month, Total = g.Sum() })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(s => (s.CategoryId, new DateOnly(s.Year, s.Month, 1)), s => s.Total);
-        var where = await WhereSpentAsync(month, cancellationToken);
-        var categories = await db.Categories.AsNoTracking().InFamilyOrder()
-            .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null, c.OpeningBalance })
-            .ToListAsync(cancellationToken);
-
-        List<(DateOnly Month, decimal Income, IReadOnlyDictionary<Guid, decimal> Shares)> months = [];
-        for (var m = first; m <= month; m = m.AddMonths(1))
+            .ToDictionary(i => FirstDay(i.Year, i.Month), i => i.Total);
+        var income = incomes.GetValueOrDefault(month);
+        if (series.Count == 0)
         {
-            months.Add((m, incomes.GetValueOrDefault(m), AllocationShares.InForce(saved, m).Shares));
+            return new MonthOverviewResponse(month, BudgetMonths.Start(saved), income, []);
         }
 
-        var shown = categories
-            .Select(c =>
+        var spent = (await db.Movements.OccurredFrom(first, month)
+                .GroupBy(m => new { m.RubroId, m.OccurredOn.Year, m.OccurredOn.Month })
+                .Select(g => new { g.Key.RubroId, g.Key.Year, g.Key.Month, Total = g.Sum(m => m.Amount) })
+                .ToListAsync(cancellationToken))
+            .Select(s => (s.RubroId, Month: FirstDay(s.Year, s.Month), s.Total))
+            .ToList();
+        var tree = await TreeAsync(cancellationToken);
+        var byCategory = spent
+            .GroupBy(s => (tree.CategoryOf[s.RubroId], s.Month))
+            .ToDictionary(g => g.Key, g => g.Sum(s => s.Total));
+        var where = WhereSpent(tree, spent.Where(s => s.Month == month).ToDictionary(s => s.RubroId, s => s.Total));
+
+        var shares = series[^1].Shares;
+        List<CategoryOverviewResponse> listed = [];
+        foreach (var c in tree.Categories.OrderBy(c => c.Archived)) // stable: the family's order within each group
+        {
+            var balance = CarryOver.Project(c.OpeningBalance,
+                series.Select(m => new CategoryMonthInput(incomes.GetValueOrDefault(m.Month), m.Shares.GetValueOrDefault(c.Id), byCategory.GetValueOrDefault((c.Id, m.Month)))))[^1];
+            var concepts = where.GetValueOrDefault(c.Id, []);
+            if (BudgetMonths.Listed(month, c.CreatedIn, c.Archived, shares.GetValueOrDefault(c.Id), balance.Remaining, hadMovements: concepts.Count > 0))
             {
-                var balance = CarryOver.Project(c.OpeningBalance,
-                    months.Select(m => new CategoryMonthInput(m.Income, m.Shares.GetValueOrDefault(c.Id), spending.GetValueOrDefault((c.Id, m.Month)))))[^1];
-                return new CategoryOverviewResponse(
-                    c.Id, c.Name, c.Archived, months[^1].Shares.GetValueOrDefault(c.Id), balance.Target, balance.CarryIn, balance.Available,
-                    balance.Spent, balance.Remaining, where.GetValueOrDefault(c.Id, []));
-            })
-            .Where(c => !c.Archived || c.Remaining != 0 || c.Concepts.Count > 0)
-            .OrderBy(c => c.Archived); // stable: the family's order within each group
-        return new MonthOverviewResponse(month, first, income, [.. shown]);
+                listed.Add(new CategoryOverviewResponse(
+                    c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id), balance.Target, balance.CarryIn, balance.Available, balance.Spent, balance.Remaining, concepts));
+            }
+        }
+
+        return new MonthOverviewResponse(month, first, income, listed);
+    }
+
+    private static DateOnly FirstDay(int year, int month) => new(year, month, 1);
+
+    /// <summary>The whole tree, archived items too, in the family's order: three small reads.</summary>
+    private async Task<Tree> TreeAsync(CancellationToken cancellationToken)
+    {
+        var categories = await db.Categories.AsNoTracking().InFamilyOrder()
+            .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null, c.OpeningBalance, c.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var concepts = await db.Concepts.AsNoTracking().InFamilyOrder()
+            .Select(c => new TreeItem(c.Id, c.Name, c.CategoryId))
+            .ToListAsync(cancellationToken);
+        var rubros = await db.Rubros.AsNoTracking().InFamilyOrder()
+            .Select(r => new TreeItem(r.Id, r.Name, r.ConceptId))
+            .ToListAsync(cancellationToken);
+        var categoryOfConcept = concepts.ToDictionary(c => c.Id, c => c.ParentId);
+        return new Tree(
+            [.. categories.Select(c => new TreeCategory(c.Id, c.Name, c.Archived, c.OpeningBalance, Months.Of(DateOnly.FromDateTime(c.CreatedAt.UtcDateTime))))],
+            concepts, rubros, rubros.ToDictionary(r => r.Id, r => categoryOfConcept[r.ParentId]));
     }
 
     /// <summary>
-    /// Where each category was spent in the month: its concepts and rubros with movements in it, in the family's
-    /// order, by category.
+    /// Where each category was spent in the month (<paramref name="byRubro"/>: each rubro with movements, and its
+    /// total): its concepts and those rubros, in the family's order, by category.
     /// </summary>
-    private async Task<Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>>> WhereSpentAsync(DateOnly month, CancellationToken cancellationToken)
-    {
-        var byRubro = await db.Movements.OccurredIn(month)
-            .GroupBy(m => m.RubroId)
-            .Select(g => new { RubroId = g.Key, Total = g.Sum(m => m.Amount) })
-            .ToDictionaryAsync(r => r.RubroId, r => r.Total, cancellationToken);
-        var rubros = await db.Rubros.AsNoTracking().Where(r => byRubro.Keys.Contains(r.Id)).InFamilyOrder()
-            .Select(r => new { r.Id, r.Name, r.ConceptId })
-            .ToListAsync(cancellationToken);
-        var conceptIds = rubros.Select(r => r.ConceptId).Distinct().ToList();
-        var concepts = await db.Concepts.AsNoTracking().Where(c => conceptIds.Contains(c.Id)).InFamilyOrder()
-            .Select(c => new { c.Id, c.Name, c.CategoryId })
-            .ToListAsync(cancellationToken);
+    private static Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>> WhereSpent(Tree tree, Dictionary<Guid, decimal> byRubro) =>
+        tree.Concepts
+            .Select(c => (Concept: c, Rubros: tree.Rubros.Where(r => r.ParentId == c.Id && byRubro.ContainsKey(r.Id)).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
+            .Where(c => c.Rubros.Count > 0)
+            .GroupBy(c => c.Concept.ParentId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<ConceptSpentResponse>)[.. g.Select(c => new ConceptSpentResponse(c.Concept.Id, c.Concept.Name, c.Rubros.Sum(r => r.Spent), c.Rubros))]);
 
-        return concepts
-            .Select(c =>
-            {
-                List<RubroSpentResponse> spent = [.. rubros.Where(r => r.ConceptId == c.Id).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id]))];
-                return (c.CategoryId, Concept: new ConceptSpentResponse(c.Id, c.Name, spent.Sum(r => r.Spent), spent));
-            })
-            .GroupBy(c => c.CategoryId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<ConceptSpentResponse>)[.. g.Select(c => c.Concept)]);
-    }
+    private sealed record Tree(IReadOnlyList<TreeCategory> Categories, IReadOnlyList<TreeItem> Concepts, IReadOnlyList<TreeItem> Rubros, IReadOnlyDictionary<Guid, Guid> CategoryOf);
+
+    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, DateOnly CreatedIn);
+
+    private sealed record TreeItem(Guid Id, string Name, Guid ParentId);
 }

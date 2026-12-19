@@ -21,8 +21,8 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task Without_a_saved_budget_there_is_only_the_months_income()
     {
         await using var db = await FreshAsync();
-        await CategoryAsync(db, "Comida", 0);
-        await IncomeAsync(db, new(2026, 12, 15), 4_000_000m);
+        await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 15), 4_000_000m, Ct);
 
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
 
@@ -34,9 +34,9 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task A_month_before_the_budget_starts_says_when_it_starts()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
         await SharesAsync(db, December, (food, 1m));
-        await IncomeAsync(db, new(2026, 11, 15), 3_000_000m);
+        await TestData.SavedIncomeAsync(db, new(2026, 11, 15), 3_000_000m, Ct);
 
         var month = await new MonthOverview(db).MonthAsync(November, Ct);
 
@@ -48,21 +48,21 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task The_carry_over_runs_from_the_opening_balance_at_the_first_saved_month_with_the_shares_in_force()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0, opening: 100_000m);
-        var home = await CategoryAsync(db, "Hogar", 1, opening: -50_000m);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct, opening: 100_000m);
+        var home = await TestData.SavedCategoryAsync(db, "Hogar", 1, Ct, opening: -50_000m);
         var (market, rent) = (await RubroAsync(db, food, "Mercado", "Supermercado"), await RubroAsync(db, home, "Vivienda", "Arriendo"));
         await SharesAsync(db, October, (food, 0.4m), (home, 0.6m));
         await SharesAsync(db, December, (food, 0.5m), (home, 0.5m));
-        await IncomeAsync(db, new(2026, 9, 30), 9_999_999m);    // before the budget starts: not carried
+        await TestData.SavedIncomeAsync(db, new(2026, 9, 30), 9_999_999m, Ct);    // before the budget starts: not carried
         await MovementAsync(db, market, new(2026, 9, 30), 9_999m);
-        await IncomeAsync(db, new(2026, 10, 1), 1_000_000m);
-        await IncomeAsync(db, new(2026, 10, 31), 1_000_000m);
+        await TestData.SavedIncomeAsync(db, new(2026, 10, 1), 1_000_000m, Ct);
+        await TestData.SavedIncomeAsync(db, new(2026, 10, 31), 1_000_000m, Ct);
         await MovementAsync(db, market, new(2026, 10, 5), 700_000m);  // October: 800,000 + 100,000 − 700,000 = 200,000
-        await IncomeAsync(db, new(2026, 11, 20), 1_500_000m);          // November follows October's shares
+        await TestData.SavedIncomeAsync(db, new(2026, 11, 20), 1_500_000m, Ct);          // November follows October's shares
         await MovementAsync(db, market, new(2026, 11, 2), 900_000m);
         await MovementAsync(db, market, new(2026, 11, 3), -100_000m);  // a refund: 600,000 + 200,000 − 800,000 = 0
         await MovementAsync(db, rent, new(2026, 11, 1), 1_000_000m);
-        await IncomeAsync(db, new(2026, 12, 1), 2_000_000m);
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 1), 2_000_000m, Ct);
         await MovementAsync(db, market, new(2026, 12, 31), 1_250_000m); // December: 1,000,000 + 0 − 1,250,000 = −250,000
         await MovementAsync(db, market, new(2027, 1, 1), 5m);           // January's: not counted
 
@@ -83,26 +83,32 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task The_first_month_carries_in_the_opening_balance_and_the_carry_over_crosses_the_year()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0, opening: 75_000m);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct, opening: 75_000m);
         await SharesAsync(db, December, (food, 1m));
-        await IncomeAsync(db, new(2026, 12, 10), 1_000_000.15m);
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 10), 1_000_000.15m, Ct);
+        await TestData.SavedIncomeAsync(db, new(2027, 12, 10), 300_000m, Ct);  // the same month a year later: kept apart from December 2026
+        var market = await RubroAsync(db, food, "Mercado", "Supermercado");
+        await MovementAsync(db, market, new(2027, 2, 1), 75_000.15m);
+        await MovementAsync(db, market, new(2027, 12, 1), 100_000m);
 
         var overview = new MonthOverview(db);
         var december = Assert.Single((await overview.MonthAsync(December, Ct)).Categories);
         var january = Assert.Single((await overview.MonthAsync(January, Ct)).Categories);
+        var nextDecember = Assert.Single((await overview.MonthAsync(new(2027, 12, 1), Ct)).Categories);
 
         Assert.Equal((1_000_000.15m, 75_000m, 1_075_000.15m), (december.Target, december.CarryIn, december.Remaining));
         Assert.Equal((0m, 1_075_000.15m, 1_075_000.15m), (january.Target, january.CarryIn, january.Remaining)); // no income yet: nothing new to spend
+        Assert.Equal((300_000m, 1_000_000m, 100_000m, 1_200_000m), (nextDecember.Target, nextDecember.CarryIn, nextDecember.Spent, nextDecember.Remaining));
     }
 
     [Fact]
     public async Task Targets_are_rounded_to_the_cent_before_they_are_carried()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
         await SharesAsync(db, November, (food, 0.3333m));
-        await IncomeAsync(db, new(2026, 11, 10), 1_000_000.15m); // 333,300.049995 → 333,300.05
-        await IncomeAsync(db, new(2026, 12, 10), 1_000_000.15m);
+        await TestData.SavedIncomeAsync(db, new(2026, 11, 10), 1_000_000.15m, Ct); // 333,300.049995 → 333,300.05
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 10), 1_000_000.15m, Ct);
 
         var december = Assert.Single((await new MonthOverview(db).MonthAsync(December, Ct)).Categories);
 
@@ -113,10 +119,10 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task A_category_without_a_share_spends_from_its_balance()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
-        var trips = await CategoryAsync(db, "Viajes", 1, opening: 500_000m);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        var trips = await TestData.SavedCategoryAsync(db, "Viajes", 1, Ct, opening: 500_000m);
         await SharesAsync(db, December, (food, 1m));
-        await IncomeAsync(db, new(2026, 12, 10), 1_000_000m);
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 10), 1_000_000m, Ct);
         await MovementAsync(db, await RubroAsync(db, trips, "Pasajes", "Avión"), new(2026, 12, 11), 300_000m);
 
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
@@ -125,13 +131,31 @@ public class MonthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_category_isnt_listed_before_the_month_it_was_created_but_carries_its_balance()
+    {
+        await using var db = await FreshAsync();
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        await TestData.SavedCategoryAsync(db, "Viajes", 1, Ct, opening: 500_000m, createdAt: new DateTimeOffset(2026, 12, 3, 23, 0, 0, TimeSpan.Zero));
+        await SharesAsync(db, October, (food, 1m));
+
+        var overview = new MonthOverview(db);
+        var november = await overview.MonthAsync(November, Ct);
+        var december = await overview.MonthAsync(December, Ct);
+
+        Assert.Equal(["Comida"], november.Categories.Select(c => c.Name));
+        Assert.Equal([("Comida", 0m), ("Viajes", 500_000m)], december.Categories.Select(c => (c.Name, c.Remaining)));
+        Assert.Equal(500_000m, december.Categories[1].CarryIn); // carried through the months it wasn't listed
+    }
+
+    [Fact]
     public async Task Archived_categories_show_after_the_active_ones_while_they_have_a_balance_or_spending()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 3);
-        await CategoryAsync(db, "Viejo con saldo", 0, opening: 20_000m, archived: true);
-        await CategoryAsync(db, "Viejo sin saldo", 1, archived: true);
-        var spent = await CategoryAsync(db, "Viejo gastado", 2, archived: true);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 3, Ct);
+        await TestData.SavedCategoryAsync(db, "Viejo con saldo", 0, Ct, opening: 20_000m, archived: true);
+        await TestData.SavedCategoryAsync(db, "Viejo sin saldo", 1, Ct, archived: true);
+        await TestData.SavedCategoryAsync(db, "Viejo sobregirado", 4, Ct, opening: -30_000m, archived: true); // overspent: its debt stays in sight
+        var spent = await TestData.SavedCategoryAsync(db, "Viejo gastado", 2, Ct, archived: true);
         await MovementAsync(db, await RubroAsync(db, spent, "Varios", "Otros", archived: true), new(2026, 12, 3), 10_000m);
         await MovementAsync(db, await RubroAsync(db, spent, "Varios", "Reembolso", archived: true), new(2026, 12, 4), -10_000m); // nets to 0, and leaves 0
         await SharesAsync(db, December, (food, 1m));
@@ -139,7 +163,7 @@ public class MonthOverviewTests(PostgresFixture postgres)
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
 
         Assert.Equal(
-            [("Comida", false, 0m), ("Viejo con saldo", true, 20_000m), ("Viejo gastado", true, 0m)],
+            [("Comida", false, 0m), ("Viejo con saldo", true, 20_000m), ("Viejo gastado", true, 0m), ("Viejo sobregirado", true, -30_000m)],
             month.Categories.Select(c => (c.Name, c.Archived, c.Remaining)));
     }
 
@@ -147,12 +171,13 @@ public class MonthOverviewTests(PostgresFixture postgres)
     public async Task Where_it_was_spent_lists_the_months_concepts_and_rubros_in_the_familys_order()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
-        var home = await CategoryAsync(db, "Hogar", 1);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        var home = await TestData.SavedCategoryAsync(db, "Hogar", 1, Ct);
         var (plaza, market) = (await RubroAsync(db, food, "Mercado", "Plaza", conceptOrder: 1, order: 1), await RubroAsync(db, food, "Mercado", "Supermercado", conceptOrder: 1, order: 0));
         var lunch = await RubroAsync(db, food, "Restaurantes", "Almuerzos", conceptOrder: 0);
         await RubroAsync(db, food, "Mercado", "Panadería", conceptOrder: 1); // nothing this month: not listed
         var rent = await RubroAsync(db, home, "Vivienda", "Arriendo");
+        var bakery = await RubroAsync(db, food, "Mercado", "Pastelería", conceptOrder: 1, order: 2, archived: true); // archived since, under an active category
         await SharesAsync(db, December, (food, 1m));
         await MovementAsync(db, market, new(2026, 12, 1), 45_000m);
         await MovementAsync(db, market, new(2026, 12, 2), 12_000m);
@@ -161,13 +186,14 @@ public class MonthOverviewTests(PostgresFixture postgres)
         await MovementAsync(db, lunch, new(2026, 12, 5), 23_000m);
         await MovementAsync(db, lunch, new(2026, 11, 30), 99_000m);  // November's
         await MovementAsync(db, rent, new(2026, 12, 1), 1_000_000m);
+        await MovementAsync(db, bakery, new(2026, 12, 6), 5_000m);
 
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
 
         var (comida, hogar) = (month.Categories[0], month.Categories[1]);
-        Assert.Equal([("Restaurantes", 23_000m), ("Mercado", 57_000m)], comida.Concepts.Select(c => (c.Name, c.Spent)));
-        Assert.Equal([("Almuerzos", 23_000m), ("Supermercado", 57_000m), ("Plaza", 0m)], comida.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Spent)));
-        Assert.Equal(80_000m, comida.Spent);
+        Assert.Equal([("Restaurantes", 23_000m), ("Mercado", 62_000m)], comida.Concepts.Select(c => (c.Name, c.Spent)));
+        Assert.Equal([("Almuerzos", 23_000m), ("Supermercado", 57_000m), ("Plaza", 0m), ("Pastelería", 5_000m)], comida.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Spent)));
+        Assert.Equal(85_000m, comida.Spent);
         Assert.Equal([("Vivienda", "Arriendo", 1_000_000m)], hogar.Concepts.SelectMany(c => c.Rubros.Select(r => (c.Name, r.Name, r.Spent))));
         Assert.Equal((plaza, market), (comida.Concepts[1].Rubros[1].RubroId, comida.Concepts[1].Rubros[0].RubroId));
     }
@@ -178,15 +204,6 @@ public class MonthOverviewTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new MonthOverview(db).MonthAsync(new(2026, 12, 2), Ct));
-    }
-
-    private static async Task<Guid> CategoryAsync(BudgetDbContext db, string name, int order, decimal opening = 0m, bool archived = false)
-    {
-        var category = new Category { Name = name, SortOrder = order, OpeningBalance = opening, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
-        db.Categories.Add(category);
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-        return category.Id;
     }
 
     /// <summary>A rubro under a concept of the category, the concept made if it isn't there.</summary>
@@ -208,13 +225,6 @@ public class MonthOverviewTests(PostgresFixture postgres)
         db.ChangeTracker.Clear();
     }
 
-    private static async Task IncomeAsync(BudgetDbContext db, DateOnly received, decimal amount)
-    {
-        db.IncomeEntries.Add(new IncomeEntry { Id = Guid.CreateVersion7(), CreatedBy = await MemberAsync(db), Kind = IncomeKind.Salary, ReceivedOn = received, Amount = amount });
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-    }
-
     private static async Task MovementAsync(BudgetDbContext db, Guid rubro, DateOnly occurred, decimal amount)
     {
         db.Movements.Add(new Movement { RubroId = rubro, OccurredOn = occurred, Amount = amount, CreatedBy = await MemberAsync(db), CreatedAt = DateTimeOffset.UtcNow });
@@ -222,18 +232,8 @@ public class MonthOverviewTests(PostgresFixture postgres)
         db.ChangeTracker.Clear();
     }
 
-    private static async Task<Guid> MemberAsync(BudgetDbContext db)
-    {
-        if (await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(Ct) is { } existing)
-        {
-            return existing;
-        }
-
-        var member = new Member { DisplayName = "Ana" };
-        db.Members.Add(member);
-        await db.SaveChangesAsync(Ct);
-        return member.Id;
-    }
+    private static async Task<Guid> MemberAsync(BudgetDbContext db) =>
+        await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(Ct) ?? await TestData.SavedMemberAsync(db, Ct);
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));
 }

@@ -120,15 +120,22 @@ Test fixtures use made-up amounts and merchants.
 - **The budget starts at the first month with saved shares (#26).** Each category starts that month with its opening
   balance (what it had just before) and carries month by month from there; earlier months carry nothing (their income
   and movements still show on their own screens), so spending before any plan never counts as overspending. Saving
-  or importing (#27) an earlier month's budget moves the start back; nothing else is stored for it.
+  or importing (#27) an earlier month's budget moves the start back; nothing else is stored for it. Accepted: that
+  can't be undone on screen (a month's own shares can't be removed), so Presupuesto asks before saving a month
+  earlier than the start (#26, part 2), saying the opening balances and the spending from then on will count.
 - **Implemented (#26, part 1): the monthly view API.** Everyone signed in reads `GET /api/overview/2026-12`: the
   month's income, when the budget starts, and per top-level category its share in force, target (income × share, to
   the cent: `CarryOver` now rounds with `AllocationShares.Target`, so what is carried is what the screens show), what
   it brought from the month before, what was available, spent (net of refunds) and is left, plus where it was spent
   that month (its concepts and rubros with movements, in the family's order). A category with no share has a target
   of 0 and spends from its balance. Active categories come first in the family's order, then archived ones that
-  still have a balance or were spent in the month. Everything is calculated on each read, in one snapshot, from one
-  query per kind of row (`MonthOverview`). The month comes from the address, so the server needs no time zone.
+  still have a balance or had movements in the month; a month before the one a category was created in doesn't list
+  it (unless it had a share or movements there), though it carries its balance through it. Spending counts by the
+  rubro's current place in the tree, so moving a concept or rubro to another category moves what it spent since the
+  start, and so the carried balance, with it (data-model.md, decision 2). The rules are in Domain (`BudgetMonths`:
+  the start, the shares in force each month, which categories a month lists; `CarryOver`), so mutation testing
+  covers them. Everything is calculated on each read, in one snapshot, from one query per kind of row
+  (`MonthOverview`). The month comes from the address, so the server needs no time zone.
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
@@ -563,7 +570,8 @@ Budget transfers between categories are planned for after the MVP.
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
-  or Domain code instead of copying them.
+  or Domain code instead of copying them. A feature's query helpers that encode its rules (`OccurredIn`,
+  `ReceivedIn`, `InFamilyOrder`) are internal to Infrastructure and reused by other features, never rewritten.
 - **Thin endpoints:** an endpoint checks the request's shape (required fields, ids, enums: 400), calls one
   Infrastructure service, and maps the result. Business rules (lengths, uniqueness among active rows, an
   archived parent, percentages) live in Domain or the service, once. Services refuse with a small shared

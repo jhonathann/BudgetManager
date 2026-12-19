@@ -4,8 +4,9 @@ namespace BudgetManager.Contracts.Budgeting;
 /// The monthly view (#26): the month's income and, per top-level category, its target, what it brought from the
 /// month before, what was available, spent and is left (D14: continuous carry-over). The budget starts at the first
 /// month with saved shares (<see cref="BudgetStartsOn"/>, null when none is saved yet): before it there is nothing to
-/// carry, and <see cref="Categories"/> is empty. The categories are the active ones in the family's order, then any
-/// archived one that still has a balance or was spent in this month.
+/// carry, and <see cref="Categories"/> is empty. The categories are the active ones in the family's order (those
+/// created by this month, or with a share or movements in it), then any archived one that still has a balance or had
+/// movements in this month.
 /// </summary>
 public sealed record MonthOverviewResponse(DateOnly Month, DateOnly? BudgetStartsOn, decimal Income, IReadOnlyList<CategoryOverviewResponse> Categories);
 
