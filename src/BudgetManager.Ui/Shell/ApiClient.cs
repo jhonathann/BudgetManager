@@ -106,6 +106,9 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
 public record ApiResult(HttpStatusCode? Status, string? Field = null)
 {
     public bool Succeeded => Status is { } status && (int)status is >= 200 and < 300;
+
+    /// <summary>No answer, or a server error: a change sent may have been made all the same.</summary>
+    public bool Unanswered => Status is null || (int)Status >= 500;
 }
 
 /// <summary>An API call's outcome and the contract it answered with (when it succeeded with a body).</summary>

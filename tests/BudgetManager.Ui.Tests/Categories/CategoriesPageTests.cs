@@ -532,7 +532,6 @@ public class CategoriesPageTests : UiTestContext
     [InlineData("-")]
     [InlineData("abc")]
     [InlineData("1,250.50")] // the US way: not a number here
-    [InlineData("")]
     public void A_balance_that_cant_be_read_cant_be_saved(string typed)
     {
         var page = Open();
@@ -543,6 +542,18 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
         Assert.Contains("Escribe un número, por ejemplo 1.250,50.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Not a valid", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_empty_balance_cant_be_saved_but_isnt_called_wrong()
+    {
+        var page = Open();
+
+        Action(page, "Comida", "Editar");
+        Fill(page, "Comida", balance: "");
+
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        Assert.Null(page.Find(".mud-dialog .item-balance").QuerySelector(".mud-input-error")); // the same in every amount field (AmountInput)
     }
 
     [Fact]

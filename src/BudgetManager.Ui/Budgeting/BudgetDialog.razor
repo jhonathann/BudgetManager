@@ -1,7 +1,8 @@
 @* Editing a month's budget (#23, admins): each category's share of the month's income, as a percentage, with what it
    means in pesos and the total as it is typed (a warning, not a rule, when it isn't 100 %). An archived category can
    keep its % or drop to 0. A percentage is read as typed, with "," or "." as its decimal mark (it never needs a
-   thousands separator, and some phone keyboards only offer "."), and never rewritten. Saving replaces the month's own
+   thousands separator, and some phone keyboards only offer "."), and never rewritten; an empty one isn't called
+   wrong, it just can't be saved yet (as in every number field, AmountInput). Saving replaces the month's own
    shares, and the later months without their own follow it. Like the other dialogs it sends the change itself,
    held open meanwhile (SendingDialog): a failure worth retrying shows above the buttons, with what was typed kept;
    when the categories changed meanwhile it closes and the page says why (D29). *@
@@ -23,7 +24,7 @@
                 <ArchivedChip Archived="category.Archived" />
                 <MudTextField T="string" Value="texts[category.CategoryId]" ValueChanged="text => texts[category.CategoryId] = text" Label="%"
                               Immediate="true" InputMode="AmountInput.Keyboard" Class="budget-percent" Style="max-width: 9em"
-                              Error="Problem(category, percent) is not null" ErrorText="@Problem(category, percent)"
+                              Error="Problem(category, texts[category.CategoryId]) is not null" ErrorText="@Problem(category, texts[category.CategoryId])"
                               HelperText="@Target(percent)" />
             </div>
         }
@@ -80,9 +81,10 @@
     /// <summary>The share typed for a category (0 to 1), if it is a number.</summary>
     private static decimal? Share(decimal? percent) => percent / 100;
 
-    private string? Problem(AllocationResponse category, decimal? percent) => Share(percent) switch
+    /// <summary>What is wrong with a row's text; none for an empty one (it can't be saved yet, <see cref="CanSave"/>).</summary>
+    private static string? Problem(AllocationResponse category, string text) => Share(Percent(text)) switch
     {
-        null => NotANumber,
+        null => string.IsNullOrWhiteSpace(text) ? null : NotANumber,
         { } share when !AllocationShares.IsValid(share) => PercentRule,
         { } share when category.Archived && !AllocationShares.ArchivedMayHave(share, category.Share) => ArchivedRule,
         _ => null,
@@ -105,7 +107,7 @@
         _ => $"Total: {Formats.Percent(Total)}. Sobran {Formats.Percent(Total - 1)}.",
     };
 
-    private bool CanSave => !sending && Budget.Categories.All(c => Problem(c, Percent(texts[c.CategoryId])) is null);
+    private bool CanSave => !sending && Budget.Categories.All(c => Percent(texts[c.CategoryId]) is not null && Problem(c, texts[c.CategoryId]) is null);
 
     private async Task SaveAsync()
     {

@@ -16,7 +16,8 @@
                       AutoFocus="true" Immediate="true" Class="item-name" Error="nameRefused is not null" ErrorText="@nameRefused" />
         @if (Balance is not null)
         {
-            <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
+            <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" TextChanged="text => balanceText = text"
+                             Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
                              HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
@@ -47,6 +48,7 @@
 
     private string name = "";
     private decimal? balance; // null: empty, or not readable as a number
+    private string? balanceText;
     private Guid parentId;
     private string? nameRefused;
     private string? balanceRefused;
@@ -86,7 +88,7 @@
 
     private string? BalanceError => balance switch
     {
-        null => AmountInput.NotANumber,
+        null => AmountInput.Unreadable(balanceText),
         { } amount when !Amounts.IsValid(amount) => RuleTexts.Amount,
         _ => balanceRefused,
     };

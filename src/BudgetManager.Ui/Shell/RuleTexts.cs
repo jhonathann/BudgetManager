@@ -17,5 +17,8 @@ public static class RuleTexts
     public static readonly string Date =
         $"Una fecha desde el {Dates.Earliest.ToString("d 'de' MMMM 'de' yyyy", Formats.Spanish)} hasta un año después de hoy.";
 
-    public static readonly string Note = $"La nota tiene hasta {Notes.MaxLength} caracteres, sin caracteres invisibles.";
+    public static readonly string Note = NoteRule("La nota");
+
+    /// <summary><see cref="Notes"/> for a field, e.g. "El comercio tiene hasta 200 caracteres, sin caracteres invisibles.".</summary>
+    public static string NoteRule(string field) => $"{field} tiene hasta {Notes.MaxLength} caracteres, sin caracteres invisibles.";
 }

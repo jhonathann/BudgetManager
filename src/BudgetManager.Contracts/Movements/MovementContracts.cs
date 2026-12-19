@@ -4,9 +4,9 @@ using BudgetManager.Domain.Movements;
 namespace BudgetManager.Contracts.Movements;
 
 /// <summary>
-/// A month's movements (D17, #24), in the order they happened, and their total (what was spent, net of refunds).
-/// <see cref="Month"/> is the month's first day (<see cref="Months"/>). Each names its rubro by id; the screens read
-/// the names from the category tree.
+/// A month's movements (D17, #24), in the order they happened (a day's in the order they were logged), and their total
+/// (what was spent, net of refunds). <see cref="Month"/> is the month's first day (<see cref="Months"/>). Each names
+/// its rubro by id; the screens read the names from the category tree.
 /// </summary>
 public sealed record MovementMonthResponse(DateOnly Month, decimal Total, IReadOnlyList<MovementResponse> Movements);
 

@@ -451,6 +451,20 @@ public class IncomePageTests : UiTestContext
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
+    [Fact]
+    public void An_amount_cleared_after_one_that_cant_be_read_isnt_called_wrong()
+    {
+        var page = Open();
+        page.Find(".add-income").Click();
+        Amount(page, "abc");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".mud-dialog .income-amount").QuerySelector(".mud-input-error")));
+
+        Amount(page, ""); // empty: not wrong, the same in every amount field (AmountInput)
+
+        page.WaitForAssertion(() => Assert.Null(page.Find(".mud-dialog .income-amount").QuerySelector(".mud-input-error")));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
+    }
+
     [Theory]
     [InlineData("", "Elige la fecha.")]
     [InlineData("abc", "Escribe la fecha como dd/mm/aaaa.")]
