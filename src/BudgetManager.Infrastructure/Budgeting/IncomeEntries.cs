@@ -4,92 +4,103 @@ using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BudgetManager.Infrastructure.Budgeting;
 
 /// <summary>An income entry's values, as sent: who earned it (null: the household), kind, date received, amount, note.</summary>
-public sealed record IncomeValues(Guid? MemberId, IncomeKind Kind, DateOnly ReceivedOn, decimal Amount, string? Description);
+public sealed record IncomeEntryValues(Guid? MemberId, IncomeKind Kind, DateOnly ReceivedOn, decimal Amount, string? Description);
 
 /// <summary>
 /// Income entries (D14, #22): each payment received, counted in the month it's received in. Everyone signed in
-/// records, edits and deletes any entry (the budget is pooled); who recorded each one is kept. Deleting is for good:
-/// nothing else points at an entry. A month's total is calculated, never stored (D17).
+/// records, edits and deletes any entry (the budget is pooled); who recorded each one is kept. A new entry comes
+/// with its id, made by the app, so a retry saves nothing new. Deleting is for good: nothing else points at an
+/// entry. A month's total is calculated, never stored (D17).
 /// </summary>
 public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
 {
+    private static readonly string IdField = ContractJson.FieldName(nameof(IncomeEntryRequest.Id));
     private static readonly string MemberField = ContractJson.FieldName(nameof(IncomeEntryRequest.MemberId));
+    private static readonly string ReceivedOnField = ContractJson.FieldName(nameof(IncomeEntryRequest.ReceivedOn));
     private static readonly string AmountField = ContractJson.FieldName(nameof(IncomeEntryRequest.Amount));
     private static readonly string DescriptionField = ContractJson.FieldName(nameof(IncomeEntryRequest.Description));
 
-    /// <summary>A month's entries, in the order received, and their total.</summary>
-    public async Task<IncomeMonthResponse> MonthAsync(int year, int month, CancellationToken cancellationToken)
+    /// <summary>A month's entries (<paramref name="month"/> is its first day), in the order received, and their total.</summary>
+    public async Task<IncomeMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
     {
-        var first = new DateOnly(year, month, 1);
-        var next = first.AddMonths(1);
+        var next = month.AddMonths(1);
         var entries = await db.IncomeEntries.AsNoTracking()
-            .Where(i => i.ReceivedOn >= first && i.ReceivedOn < next)
+            .Where(i => i.ReceivedOn >= month && i.ReceivedOn < next)
             .OrderBy(i => i.ReceivedOn).ThenBy(i => i.CreatedAt).ThenBy(i => i.Id)
             .ToListAsync(cancellationToken);
-        return new IncomeMonthResponse($"{year:D4}-{month:D2}", entries.Sum(e => e.Amount), [.. entries.Select(Response)]);
+        return new IncomeMonthResponse(month, entries.Sum(e => e.Amount), [.. entries.Select(Response)]);
     }
 
-    public async Task<IncomeEntryResponse> AddAsync(IncomeValues values, Guid createdBy, CancellationToken cancellationToken)
+    /// <summary>
+    /// Records an entry under the id the app made for it. Sending the same entry again (a retry after no answer)
+    /// saves nothing new and answers with the entry saved before (<c>Created</c> false); the id with different values
+    /// is refused.
+    /// </summary>
+    public async Task<(IncomeEntryResponse Entry, bool Created)> AddAsync(Guid id, IncomeEntryValues values, Guid createdBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var (amount, description) = Checked(values);
-        if (values.MemberId is { } earner)
+        if (id.Version != 7)
         {
-            await RefuseUnlessActiveAsync(earner, cancellationToken);
+            throw new InvalidValueException(IdField, "A new entry's id is a UUID v7 made by the app.");
         }
 
-        var entry = new IncomeEntry
+        var now = time.GetUtcNow();
+        var entry = new IncomeEntry { Id = id, CreatedBy = createdBy, CreatedAt = now.AddTicks(-(now.Ticks % 10)) }; // as PostgreSQL keeps it (µs), so a retry answers the same
+        Apply(Checked(values), entry);
+        if (entry.MemberId is { } earner && !await db.Members.AnyAsync(m => m.Id == earner && m.DeactivatedAt == null, cancellationToken))
         {
-            MemberId = values.MemberId,
-            Kind = values.Kind,
-            ReceivedOn = values.ReceivedOn,
-            Amount = amount,
-            Description = description,
-            CreatedBy = createdBy,
-            CreatedAt = time.GetUtcNow(),
-        };
+            throw NotAnActiveEarner();
+        }
+
         db.IncomeEntries.Add(entry);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            return (Response(entry), true);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "pk_income_entries" })
+        {
+            db.Entry(entry).State = EntityState.Detached;
+            var saved = await db.IncomeEntries.AsNoTracking().SingleAsync(i => i.Id == id, cancellationToken);
+            return SameValues(saved, entry)
+                ? (Response(saved), false)
+                : throw new ConflictException("Another entry already has this id.");
         }
         finally
         {
             db.Entry(entry).State = EntityState.Detached; // nothing tracked outlives the call
         }
-
-        return Response(entry);
     }
 
     /// <summary>
-    /// Replaces an entry's values. A new earner must be an active member; an entry may keep naming a member deactivated
-    /// since (their past income stays theirs).
+    /// Replaces an entry's values, in one statement. A new earner must be an active member; an entry may keep naming a
+    /// member deactivated since (their past income stays theirs).
     /// </summary>
-    public async Task UpdateAsync(Guid id, IncomeValues values, CancellationToken cancellationToken)
+    public async Task UpdateAsync(Guid id, IncomeEntryValues values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var (amount, description) = Checked(values);
-        var current = await db.IncomeEntries.AsNoTracking().Where(i => i.Id == id).Select(i => new { i.MemberId }).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("No such income entry.");
-        if (values.MemberId is { } earner && earner != current.MemberId)
-        {
-            await RefuseUnlessActiveAsync(earner, cancellationToken);
-        }
-
-        var updated = await db.IncomeEntries.Where(i => i.Id == id).ExecuteUpdateAsync(
-            set => set.SetProperty(i => i.MemberId, values.MemberId)
-                .SetProperty(i => i.Kind, values.Kind)
-                .SetProperty(i => i.ReceivedOn, values.ReceivedOn)
-                .SetProperty(i => i.Amount, amount)
-                .SetProperty(i => i.Description, description),
-            cancellationToken);
+        var entry = new IncomeEntry();
+        Apply(Checked(values), entry);
+        var earner = entry.MemberId;
+        var updated = await db.IncomeEntries
+            .Where(i => i.Id == id && (earner == null || i.MemberId == earner || db.Members.Any(m => m.Id == earner && m.DeactivatedAt == null)))
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(i => i.MemberId, earner)
+                    .SetProperty(i => i.Kind, entry.Kind)
+                    .SetProperty(i => i.ReceivedOn, entry.ReceivedOn)
+                    .SetProperty(i => i.Amount, entry.Amount)
+                    .SetProperty(i => i.Description, entry.Description),
+                cancellationToken);
         if (updated == 0)
         {
-            throw new NotFoundException("No such income entry."); // deleted meanwhile
+            throw await db.IncomeEntries.AnyAsync(i => i.Id == id, cancellationToken)
+                ? NotAnActiveEarner()
+                : new NotFoundException("No such income entry.");
         }
     }
 
@@ -102,25 +113,27 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    /// <summary>The amount (more than 0, at most 2 decimals and 12 digits) and the note, or a refusal at the field.</summary>
-    private static (decimal Amount, string? Description) Checked(IncomeValues values)
+    /// <summary>The values with the rules applied (date, amount, note), or a refusal at the field.</summary>
+    private IncomeEntryValues Checked(IncomeEntryValues values)
     {
-        var amount = Amounts.Valid(values.Amount, AmountField);
-        if (amount <= 0)
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        return values with
         {
-            throw new InvalidValueException(AmountField, "An income is more than 0.");
-        }
-
-        return (amount, Notes.Valid(values.Description, DescriptionField));
+            ReceivedOn = Dates.Valid(values.ReceivedOn, today, ReceivedOnField),
+            Amount = IncomeAmounts.Valid(values.Amount, AmountField),
+            Description = Notes.Valid(values.Description, DescriptionField),
+        };
     }
 
-    private async Task RefuseUnlessActiveAsync(Guid memberId, CancellationToken cancellationToken)
-    {
-        if (!await db.Members.AnyAsync(m => m.Id == memberId && m.DeactivatedAt == null, cancellationToken))
-        {
-            throw new ConflictException("Choose an active member, or the household.", MemberField);
-        }
-    }
+    private static void Apply(IncomeEntryValues values, IncomeEntry entry) =>
+        (entry.MemberId, entry.Kind, entry.ReceivedOn, entry.Amount, entry.Description) =
+            (values.MemberId, values.Kind, values.ReceivedOn, values.Amount, values.Description);
+
+    private static bool SameValues(IncomeEntry a, IncomeEntry b) => Values(a) == Values(b);
+
+    private static IncomeEntryValues Values(IncomeEntry e) => new(e.MemberId, e.Kind, e.ReceivedOn, e.Amount, e.Description);
+
+    private static ConflictException NotAnActiveEarner() => new("Choose an active member, or the household.", MemberField);
 
     private static IncomeEntryResponse Response(IncomeEntry e) =>
         new(e.Id, e.MemberId, e.Kind, e.ReceivedOn, e.Amount, e.Description, e.CreatedBy, e.CreatedAt);

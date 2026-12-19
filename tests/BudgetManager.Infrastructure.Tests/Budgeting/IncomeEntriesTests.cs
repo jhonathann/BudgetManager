@@ -22,19 +22,19 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
         var (ana, luis) = (await MemberAsync(db, "Ana"), await MemberAsync(db, "Luis"));
         var income = Income(db);
-        await income.AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, null), ana, Ct);
-        await income.AddAsync(new(luis, IncomeKind.Salary, new(2026, 12, 1), 3_900_000m, null), luis, Ct);
-        await income.AddAsync(new(null, IncomeKind.Other, new(2026, 12, 31), 120_000.5m, "Intereses"), ana, Ct);
-        await income.AddAsync(new(ana, IncomeKind.Bonus, new(2026, 11, 30), 850_000m, null), ana, Ct);   // November
-        await income.AddAsync(new(ana, IncomeKind.Salary, new(2027, 1, 1), 4_500_000m, null), ana, Ct);  // January
+        await income.AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, null), ana, Ct);
+        await income.AddAsync(Guid.CreateVersion7(), new(luis, IncomeKind.Salary, new(2026, 12, 1), 3_900_000m, null), luis, Ct);
+        await income.AddAsync(Guid.CreateVersion7(), new(null, IncomeKind.Other, new(2026, 12, 31), 120_000.5m, "Intereses"), ana, Ct);
+        await income.AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Bonus, new(2026, 11, 30), 850_000m, null), ana, Ct);   // November
+        await income.AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2027, 1, 1), 4_500_000m, null), ana, Ct);  // January
 
-        var december = await income.MonthAsync(2026, 12, Ct);
+        var december = await income.MonthAsync(new DateOnly(2026, 12, 1), Ct);
 
-        Assert.Equal("2026-12", december.Month);
+        Assert.Equal(new DateOnly(2026, 12, 1), december.Month);
         Assert.Equal(8_520_000.5m, december.Total);
         Assert.Equal([new DateOnly(2026, 12, 1), new(2026, 12, 15), new(2026, 12, 31)], december.Entries.Select(e => e.ReceivedOn));
         Assert.Equal((null, IncomeKind.Other, "Intereses", ana, Now), (december.Entries[2].MemberId, december.Entries[2].Kind, december.Entries[2].Description, december.Entries[2].CreatedBy, december.Entries[2].CreatedAt));
-        Assert.Equal((0m, 0), ((await income.MonthAsync(2026, 10, Ct)).Total, (await income.MonthAsync(2026, 10, Ct)).Entries.Count));
+        Assert.Equal((0m, 0), ((await income.MonthAsync(new DateOnly(2026, 10, 1), Ct)).Total, (await income.MonthAsync(new DateOnly(2026, 10, 1), Ct)).Entries.Count));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
         var ana = await MemberAsync(db, "Ana");
 
-        var added = await Income(db).AddAsync(new(ana, IncomeKind.Bonus, new(2026, 12, 20), 850_000m, "  Prima  "), ana, Ct);
+        var (added, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Bonus, new(2026, 12, 20), 850_000m, "  Prima  "), ana, Ct);
 
         var saved = await db.IncomeEntries.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((saved.Id, ana, IncomeKind.Bonus, new DateOnly(2026, 12, 20), 850_000m, "Prima"), (added.Id, added.MemberId, added.Kind, added.ReceivedOn, added.Amount, added.Description));
@@ -53,7 +53,6 @@ public class IncomeEntriesTests(PostgresFixture postgres)
 
     [Theory]
     [InlineData("0", "An income is more than 0.")]
-    [InlineData("-50000", "An income is more than 0.")]
     [InlineData("1000.555", "An amount has at most 2 decimals and 12 digits before them.")]
     public async Task An_amount_that_breaks_the_rules_is_refused_at_its_field(string amount, string message)
     {
@@ -61,10 +60,85 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         var ana = await MemberAsync(db, "Ana");
         var value = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
 
-        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 1), value, null), ana, Ct));
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 1), value, null), ana, Ct));
 
         Assert.Equal(("amount", message), (refusal.Field, refusal.Message));
         Assert.False(await db.IncomeEntries.AnyAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("2062-12-15")] // a typo for 2026
+    [InlineData("1999-12-31")]
+    public async Task A_date_outside_2000_to_a_year_ahead_is_refused_at_its_field(string received)
+    {
+        await using var db = await FreshAsync();
+        var ana = await MemberAsync(db, "Ana");
+        var date = DateOnly.Parse(received, System.Globalization.CultureInfo.InvariantCulture);
+
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, date, 100m, null), ana, Ct));
+        var (entry, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
+        var edit = await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).UpdateAsync(entry.Id, new(ana, IncomeKind.Salary, date, 100m, null), Ct));
+
+        Assert.Equal(("receivedOn", "receivedOn"), (refusal.Field, edit.Field));
+    }
+
+    [Fact]
+    public async Task Sending_a_new_entry_again_saves_nothing_new()
+    {
+        // A retry after the first answer was lost: same id, same values.
+        await using var db = await FreshAsync();
+        var ana = await MemberAsync(db, "Ana");
+        var id = Guid.CreateVersion7();
+        var values = new IncomeEntryValues(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, "  Nómina ");
+
+        var first = await Income(db).AddAsync(id, values, ana, Ct);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var again = await Income(db).AddAsync(id, values, ana, Ct);
+
+        Assert.Equal((true, false), (first.Created, again.Created));
+        Assert.Equal(first.Entry, again.Entry); // the entry saved the first time
+        Assert.Equal(4_500_000m, (await Income(db).MonthAsync(new DateOnly(2026, 12, 1), Ct)).Total);
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task An_id_taken_by_different_values_is_refused()
+    {
+        await using var db = await FreshAsync();
+        var ana = await MemberAsync(db, "Ana");
+        var id = Guid.CreateVersion7();
+        await Income(db).AddAsync(id, new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, null), ana, Ct);
+
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(id, new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_000_000m, null), ana, Ct));
+
+        Assert.Equal(("Another entry already has this id.", (string?)null), (refusal.Message, refusal.Field));
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task Any_other_failure_to_save_passes_through_and_leaves_nothing_tracked()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var setup = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var ana = await MemberAsync(setup, "Ana");
+        var options = new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(new FailSaves());
+        await using var db = new BudgetDbContext(options.Options);
+
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct));
+
+        Assert.IsType<InvalidOperationException>(failure.InnerException);
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task A_new_entrys_id_is_a_uuid_v7()
+    {
+        await using var db = await FreshAsync();
+        var ana = await MemberAsync(db, "Ana");
+
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).AddAsync(Guid.NewGuid(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct));
+
+        Assert.Equal("id", refusal.Field);
     }
 
     [Fact]
@@ -74,7 +148,7 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         var ana = await MemberAsync(db, "Ana");
 
         var refusal = await Assert.ThrowsAsync<InvalidValueException>(
-            () => Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 1), 100m, new string('a', Notes.MaxLength + 1)), ana, Ct));
+            () => Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 1), 100m, new string('a', Notes.MaxLength + 1)), ana, Ct));
 
         Assert.Equal("description", refusal.Field);
     }
@@ -86,9 +160,9 @@ public class IncomeEntriesTests(PostgresFixture postgres)
         var ana = await MemberAsync(db, "Ana");
         var former = await MemberAsync(db, "Ex", deactivated: true);
 
-        var deactivated = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(new(former, IncomeKind.Salary, new(2026, 12, 1), 100m, null), ana, Ct));
-        var unknown = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(new(Guid.CreateVersion7(), IncomeKind.Salary, new(2026, 12, 1), 100m, null), ana, Ct));
-        await Income(db).AddAsync(new(null, IncomeKind.Other, new(2026, 12, 1), 100m, null), ana, Ct);
+        var deactivated = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(Guid.CreateVersion7(), new(former, IncomeKind.Salary, new(2026, 12, 1), 100m, null), ana, Ct));
+        var unknown = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(Guid.CreateVersion7(), new(Guid.CreateVersion7(), IncomeKind.Salary, new(2026, 12, 1), 100m, null), ana, Ct));
+        await Income(db).AddAsync(Guid.CreateVersion7(), new(null, IncomeKind.Other, new(2026, 12, 1), 100m, null), ana, Ct);
 
         Assert.Equal(("Choose an active member, or the household.", "memberId"), (deactivated.Message, deactivated.Field));
         Assert.Equal("memberId", unknown.Field);
@@ -99,7 +173,7 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (ana, luis) = (await MemberAsync(db, "Ana"), await MemberAsync(db, "Luis"));
-        var added = await Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, "Nómina"), ana, Ct);
+        var (added, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_500_000m, "Nómina"), ana, Ct);
 
         await Income(db).UpdateAsync(added.Id, new(luis, IncomeKind.Bonus, new(2026, 11, 30), 850_000.25m, null), Ct);
 
@@ -112,8 +186,8 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (ana, luis) = (await MemberAsync(db, "Ana"), await MemberAsync(db, "Luis"));
-        var theirs = await Income(db).AddAsync(new(luis, IncomeKind.Salary, new(2026, 12, 15), 3_900_000m, null), ana, Ct);
-        var household = await Income(db).AddAsync(new(null, IncomeKind.Other, new(2026, 12, 15), 100m, null), ana, Ct);
+        var (theirs, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(luis, IncomeKind.Salary, new(2026, 12, 15), 3_900_000m, null), ana, Ct);
+        var (household, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(null, IncomeKind.Other, new(2026, 12, 15), 100m, null), ana, Ct);
         await db.Members.Where(m => m.Id == luis).ExecuteUpdateAsync(s => s.SetProperty(m => m.DeactivatedAt, Now), Ct);
 
         await Income(db).UpdateAsync(theirs.Id, new(luis, IncomeKind.Salary, new(2026, 12, 15), 4_000_000m, "Corregido"), Ct);
@@ -128,7 +202,7 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var ana = await MemberAsync(db, "Ana");
-        var added = await Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
+        var (added, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
 
         await Assert.ThrowsAsync<InvalidValueException>(() => Income(db).UpdateAsync(added.Id, new(ana, IncomeKind.Salary, new(2026, 12, 15), 0m, null), Ct));
         var unknown = await Assert.ThrowsAsync<NotFoundException>(() => Income(db).UpdateAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), Ct));
@@ -137,26 +211,11 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_entry_deleted_while_it_is_edited_is_gone()
-    {
-        // The edit read the entry, then it was deleted before the change was written.
-        var database = await postgres.CreateDatabaseAsync();
-        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var ana = await MemberAsync(db, "Ana");
-        var added = await Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
-        var options = new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database))
-            .AddInterceptors(new DeleteBeforeUpdate(database, added.Id));
-        await using var editing = new BudgetDbContext(options.Options);
-
-        await Assert.ThrowsAsync<NotFoundException>(() => Income(editing).UpdateAsync(added.Id, new(ana, IncomeKind.Salary, new(2026, 12, 15), 200m, null), Ct));
-    }
-
-    [Fact]
     public async Task Deleting_removes_an_entry_for_good()
     {
         await using var db = await FreshAsync();
         var ana = await MemberAsync(db, "Ana");
-        var added = await Income(db).AddAsync(new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
+        var (added, _) = await Income(db).AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null), ana, Ct);
 
         await Income(db).DeleteAsync(added.Id, Ct);
         var again = await Assert.ThrowsAsync<NotFoundException>(() => Income(db).DeleteAsync(added.Id, Ct));
@@ -170,11 +229,21 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => Income(db).AddAsync(null!, Guid.CreateVersion7(), Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Income(db).AddAsync(Guid.CreateVersion7(), null!, Guid.CreateVersion7(), Ct));
         await Assert.ThrowsAsync<ArgumentNullException>(() => Income(db).UpdateAsync(Guid.CreateVersion7(), null!, Ct));
     }
 
     private IncomeEntries Income(BudgetDbContext db) => new(db, _time);
+
+    /// <summary>Makes every save fail for a reason that isn't a reused id.</summary>
+    private sealed class FailSaves : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            throw new DbUpdateException("Simulated failure.", new InvalidOperationException("Not a reused id."));
+    }
 
     private static async Task<Guid> MemberAsync(BudgetDbContext db, string name, bool deactivated = false)
     {
@@ -186,23 +255,4 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     }
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));
-
-    /// <summary>Deletes the entry (on another connection) just before the edit's UPDATE runs.</summary>
-    private sealed class DeleteBeforeUpdate(string database, Guid entry) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
-    {
-        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
-            System.Data.Common.DbCommand command,
-            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
-            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("UPDATE income_entries", StringComparison.Ordinal))
-            {
-                await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-                await other.IncomeEntries.Where(i => i.Id == entry).ExecuteDeleteAsync(cancellationToken);
-            }
-
-            return result;
-        }
-    }
 }

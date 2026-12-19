@@ -16,6 +16,7 @@ builder.Services.AddBudgetRateLimiting();
 builder.Services.AddBudgetForwardedHeaders(builder.Configuration, builder.Environment);
 builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
+builder.Services.AddSingleton<BudgetManager.Api.Budgeting.IncomeAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()

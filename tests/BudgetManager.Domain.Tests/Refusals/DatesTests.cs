@@ -1,0 +1,38 @@
+using BudgetManager.Domain.Refusals;
+
+namespace BudgetManager.Domain.Tests.Refusals;
+
+public class DatesTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 19);
+
+    [Theory]
+    [InlineData("2000-01-01")] // the earliest
+    [InlineData("2026-12-19")]
+    [InlineData("2027-12-19")] // a year after today, the latest
+    public void A_plausible_date_is_kept(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.True(Dates.IsValid(date, Today));
+        Assert.Equal(date, Dates.Valid(date, Today, "receivedOn"));
+    }
+
+    [Theory]
+    [InlineData("1999-12-31")]
+    [InlineData("2027-12-20")]
+    [InlineData("2062-12-15")] // a typo for 2026
+    [InlineData("0001-01-01")]
+    [InlineData("9999-12-31")]
+    public void Anything_else_is_refused_at_its_field(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.False(Dates.IsValid(date, Today));
+        var refusal = Assert.Throws<InvalidValueException>(() => Dates.Valid(date, Today, "receivedOn"));
+        Assert.Equal(("receivedOn", "A date from 2000-01-01 to a year after today (2027-12-19)."), (refusal.Field, refusal.Message));
+    }
+
+    [Fact]
+    public void The_latest_date_follows_today() => Assert.Equal(new DateOnly(2027, 12, 19), Dates.Latest(Today));
+}
