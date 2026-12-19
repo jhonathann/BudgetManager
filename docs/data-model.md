@@ -253,7 +253,8 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 Index: (`received_on`), for monthly income totals.
 
 Everyone signed in records, edits and deletes any entry (#22); `created_by` keeps who recorded it. The app makes a
-new entry's id (principle 2), so a retry saves nothing new. A mistaken entry is deleted for good, since nothing
+new entry's id (principle 2), so a retry saves nothing new (unless the entry was deleted meanwhile: then it is saved
+again). A mistaken entry is deleted for good, since nothing
 points at it. A new earner must be an active member; an entry may keep naming a member deactivated since.
 `received_on` is from 2000 to a year from today; `description` is an optional note of at most 200 characters.
 

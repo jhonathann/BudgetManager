@@ -29,7 +29,7 @@ public static class IncomeEndpoints
         string? month, IncomeEntries income, TimeProvider time, CancellationToken cancellationToken) =>
         Months.Parse(month) is { } first && Dates.IsValid(first, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime))
             ? TypedResults.Ok(await income.MonthAsync(first, cancellationToken))
-            : RequestShape.Problem(new Dictionary<string, string> { [nameof(month)] = "The month is required, as yyyy-MM (e.g. 2026-12), from 2000 to a year from now." });
+            : RequestShape.Problem(new Dictionary<string, string> { [nameof(month)] = "A month as yyyy-MM (e.g. 2026-12), from 2000-01 to a year from now." });
 
     /// <summary>Records an entry: 201 when new, 200 with the entry saved before when it is a retry.</summary>
     private static async Task<Results<Created<IncomeEntryResponse>, Ok<IncomeEntryResponse>, ValidationProblem>> AddAsync(

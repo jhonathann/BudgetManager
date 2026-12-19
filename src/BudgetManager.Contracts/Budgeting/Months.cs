@@ -3,9 +3,9 @@ using System.Globalization;
 namespace BudgetManager.Contracts.Budgeting;
 
 /// <summary>
-/// A budget month on the wire: "yyyy-MM" (e.g. "2026-12") in addresses (<c>?month=</c>), the month's first day in
-/// code and in the database (as <c>budget_allocations.month</c>). Parsed and written here, once, for the API and
-/// the screens.
+/// A budget month: "yyyy-MM" (e.g. "2026-12") in addresses (<c>?month=</c>), the month's first day in responses,
+/// code and the database (as <c>budget_allocations.month</c>). Addresses are read here, once, for the API and the
+/// screens.
 /// </summary>
 public static class Months
 {

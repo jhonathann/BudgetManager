@@ -111,7 +111,26 @@ public class IncomeEntriesTests(PostgresFixture postgres)
 
         var refusal = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(id, new(ana, IncomeKind.Salary, new(2026, 12, 15), 4_000_000m, null), ana, Ct));
 
-        Assert.Equal(("Another entry already has this id.", (string?)null), (refusal.Message, refusal.Field));
+        Assert.Equal(("An entry with this id is already saved, with other values.", "id"), (refusal.Message, refusal.Field)); // the app can tell it's saved
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task A_retry_whose_entry_is_deleted_meanwhile_is_asked_to_try_again()
+    {
+        // The entry is deleted between the clash on its id and reading it back.
+        var database = await postgres.CreateDatabaseAsync();
+        await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var ana = await MemberAsync(other, "Ana");
+        var id = Guid.CreateVersion7();
+        var values = new IncomeEntryValues(ana, IncomeKind.Salary, new(2026, 12, 15), 100m, null);
+        await Income(other).AddAsync(id, values, ana, Ct);
+        var deleteOnClash = new DeleteOnClash(() => Income(other).DeleteAsync(id, Ct));
+        await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(deleteOnClash).Options);
+
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Income(db).AddAsync(id, values, ana, Ct));
+
+        Assert.Equal(("The entry was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
@@ -243,6 +262,14 @@ public class IncomeEntriesTests(PostgresFixture postgres)
             Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
             CancellationToken cancellationToken = default) =>
             throw new DbUpdateException("Simulated failure.", new InvalidOperationException("Not a reused id."));
+    }
+
+    /// <summary>Runs <paramref name="delete"/> when a save fails, as if another phone deleted the entry just then.</summary>
+    private sealed class DeleteOnClash(Func<Task> delete) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async Task SaveChangesFailedAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextErrorEventData eventData, CancellationToken cancellationToken = default) =>
+            await delete();
     }
 
     private static async Task<Guid> MemberAsync(BudgetDbContext db, string name, bool deactivated = false)

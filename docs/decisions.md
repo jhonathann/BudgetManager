@@ -122,7 +122,9 @@ Test fixtures use made-up amounts and merchants.
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
   - A new entry carries its id, a UUID v7 the app makes when the form opens (data-model.md, principle 2): sending
     it again after a lost answer saves nothing new (200 with the entry saved before); the id with other values is
-    refused (409).
+    refused at the id (409), so the screen can tell the entry is already saved. Accepted edges, rare with three
+    people: a retry after someone deleted the entry saves it again, and one after its earner was deactivated is
+    refused at the earner. Revisit the first with the offline outbox (D6), whose replays make it likelier.
   - An entry names an active member as its earner, or none for the household's income, and may keep naming a
     member deactivated since. Its amount is more than 0 (`IncomeAmounts`, in Domain so the form checks it too), its
     date from 2000 to a year from today (`Dates`: a typo like 2062 would file it where nobody looks), its
@@ -130,7 +132,8 @@ Test fixtures use made-up amounts and merchants.
   - Deleting is for good, after a confirmation on screen: nothing points at an entry. Edits and deletes are logged
     (`IncomeAudit`: member, device, entry; no amounts).
   - `GET /api/members/names` gives every screen the members' names (no roles or devices), for "who earned it" and,
-    later, "who logged it". Months travel as "yyyy-MM" (`Months`, in Contracts) and are their first day in code.
+    later, "who logged it". `?month=` is "yyyy-MM" (`Months`, in Contracts); responses and code carry the month's
+    first day.
 
 ## D15 — Authentication: device pairing · Decided (2026-12-11)
 

@@ -39,7 +39,8 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>
     /// Records an entry under the id the app made for it. Sending the same entry again (a retry after no answer)
     /// saves nothing new and answers with the entry saved before (<c>Created</c> false); the id with different values
-    /// is refused.
+    /// is refused at the id (the app can tell the entry is already saved). Accepted edges (#22): a retry after the
+    /// entry was deleted saves it again, and one after its earner was deactivated is refused at the earner.
     /// </summary>
     public async Task<(IncomeEntryResponse Entry, bool Created)> AddAsync(Guid id, IncomeEntryValues values, Guid createdBy, CancellationToken cancellationToken)
     {
@@ -50,7 +51,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
         }
 
         var now = time.GetUtcNow();
-        var entry = new IncomeEntry { Id = id, CreatedBy = createdBy, CreatedAt = now.AddTicks(-(now.Ticks % 10)) }; // as PostgreSQL keeps it (µs), so a retry answers the same
+        var entry = new IncomeEntry { Id = id, CreatedBy = createdBy, CreatedAt = now.AddTicks(-(now.Ticks % 10)) }; // as PostgreSQL keeps it (µs), so a retry answers the same values
         Apply(Checked(values), entry);
         if (entry.MemberId is { } earner && !await db.Members.AnyAsync(m => m.Id == earner && m.DeactivatedAt == null, cancellationToken))
         {
@@ -66,10 +67,11 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "pk_income_entries" })
         {
             db.Entry(entry).State = EntityState.Detached;
-            var saved = await db.IncomeEntries.AsNoTracking().SingleAsync(i => i.Id == id, cancellationToken);
+            var saved = await db.IncomeEntries.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, cancellationToken)
+                ?? throw new ConflictException("The entry was deleted while this one was being saved; try again.");
             return SameValues(saved, entry)
                 ? (Response(saved), false)
-                : throw new ConflictException("Another entry already has this id.");
+                : throw new ConflictException("An entry with this id is already saved, with other values.", IdField);
         }
         finally
         {
@@ -116,6 +118,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>The values with the rules applied (date, amount, note), or a refusal at the field.</summary>
     private IncomeEntryValues Checked(IncomeEntryValues values)
     {
+        // The UTC date on purpose: it is Bogotá's date or the day after, so the server is never stricter than the form.
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         return values with
         {
