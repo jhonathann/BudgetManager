@@ -281,6 +281,11 @@ points at it. A new earner must be an active member; an entry may keep naming a 
 Indexes: (`occurred_on`), (`rubro_id`, `occurred_on`). Monthly reports are range queries on
 `occurred_on` joined up the tree to the category.
 
+Everyone signed in logs, edits and deletes any movement (#24); `created_by` keeps who logged it. A new movement, or an
+edit moving one, needs an active rubro; a movement may keep a rubro archived since. `occurred_on` is from 2000 to a
+year from today; `merchant` and `note` are optional, at most 200 characters each. A mistaken movement is deleted for
+good, since nothing points at it yet.
+
 A savings contribution is a normal movement in a rubro under the savings category (D14). In phase 4,
 it also gets an `investment_cash_flows` row pointing back to it, so one entry feeds both the budget
 and XIRR.

@@ -2,6 +2,7 @@ using BudgetManager.Api.Auth;
 using BudgetManager.Api.Budgeting;
 using BudgetManager.Api.Categories;
 using BudgetManager.Api.Hosting;
+using BudgetManager.Api.Movements;
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -17,6 +18,7 @@ builder.Services.AddBudgetForwardedHeaders(builder.Configuration, builder.Enviro
 builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Budgeting.IncomeAudit>();
+builder.Services.AddSingleton<BudgetManager.Api.Movements.MovementAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
@@ -54,6 +56,7 @@ api.MapMemberEndpoints();
 api.MapCategoryEndpoints();
 api.MapIncomeEndpoints();
 api.MapAllocationEndpoints();
+api.MapMovementEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();

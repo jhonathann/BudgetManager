@@ -41,6 +41,7 @@ public static class ServiceRegistration
         services.AddScoped<Categories.CategoryTree>();
         services.AddScoped<Budgeting.IncomeEntries>();
         services.AddScoped<Budgeting.Allocations>();
+        services.AddScoped<Movements.MovementLedger>();
         services.AddScoped<DatabaseMigrations>();
         return services;
     }

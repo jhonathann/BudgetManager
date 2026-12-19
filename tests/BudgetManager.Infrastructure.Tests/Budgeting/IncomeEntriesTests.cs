@@ -262,24 +262,6 @@ public class IncomeEntriesTests(PostgresFixture postgres)
 
     private IncomeEntries Income(BudgetDbContext db) => new(db, _time);
 
-    /// <summary>Makes every save fail for a reason that isn't a reused id.</summary>
-    private sealed class FailSaves : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
-    {
-        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
-            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
-            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
-            CancellationToken cancellationToken = default) =>
-            throw new DbUpdateException("Simulated failure.", new InvalidOperationException("Not a reused id."));
-    }
-
-    /// <summary>Runs <paramref name="delete"/> when a save fails, as if another phone deleted the entry just then.</summary>
-    private sealed class DeleteOnClash(Func<Task> delete) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
-    {
-        public override async Task SaveChangesFailedAsync(
-            Microsoft.EntityFrameworkCore.Diagnostics.DbContextErrorEventData eventData, CancellationToken cancellationToken = default) =>
-            await delete();
-    }
-
     private static async Task<Guid> MemberAsync(BudgetDbContext db, string name, bool deactivated = false)
     {
         var member = new Member { DisplayName = name, DeactivatedAt = deactivated ? Now : null };

@@ -379,6 +379,19 @@ Budget transfers between categories are planned for after the MVP.
   one; an archived category can keep its % or go to 0. After saving, the screen shows the month edited. It saves even
   when the total isn't 100 % (a warning, not a rule). If the categories changed meanwhile it closes and the screen
   reloads; a save that got no answer stays open to retry.
+- **Implemented (#24): the movements API.** Everyone signed in reads a month's movements (`GET
+  /api/movements?month=2026-12`: in the order they happened, each with its rubro's id, and the month's total, net
+  of refunds) and logs, edits and deletes any movement: the budget is pooled, and who logged each one is kept
+  (`created_by`), with when it was last edited (`updated_at`). Edits and deletes are logged (`MovementAudit`: member,
+  device, movement; no amounts). As with income (#22):
+  - A new movement carries its id, a UUID v7 the app makes (data-model.md, principle 2), so a retry, or the offline
+    outbox replaying it (D6), saves nothing new (200 with the movement saved before); the id with other values is
+    refused at the id (409). A retry after the movement was deleted saves it again (accepted).
+  - A new movement, or an edit moving one, needs an active rubro; a movement may keep a rubro archived since.
+  - Its amount isn't 0: positive for a purchase, negative for a refund (`MovementAmounts`, in Domain so the form
+    checks it too); its date from 2000 to a year ahead (`Dates`); merchant and note are optional notes (`Notes`).
+  - Deleting is for good. Movements typed in the app are `manual`; the account paid with is left for later (optional
+    in the MVP, and accounts have no API yet).
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
