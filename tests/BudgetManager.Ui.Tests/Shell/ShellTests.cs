@@ -7,17 +7,6 @@ namespace BudgetManager.Ui.Tests.Shell;
 public class ShellTests : UiTestContext
 {
     [Fact]
-    public async Task The_home_page_greets_whoever_is_signed_in()
-    {
-        await Session.StartAsync();
-
-        var home = Render<Home>();
-
-        Assert.Equal("Hola, Ana", home.Find("h1").TextContent);
-        Assert.Contains("lo planeado, lo gastado y lo que queda", home.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void The_not_found_page_links_back_home()
     {
         var page = Render<NotFound>();

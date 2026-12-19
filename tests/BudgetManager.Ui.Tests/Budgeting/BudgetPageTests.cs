@@ -428,6 +428,82 @@ public class BudgetPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
     }
 
+    [Fact]
+    public void Saving_a_month_before_the_budget_starts_asks_first()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }));
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, new(2027, 1, 1), 8_520_000m, []));
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        Percent(page, 0, "100");
+
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Contains(
+            "El presupuesto empieza en enero de 2027. Guardar diciembre de 2026 lo adelanta: los saldos iniciales se aplicarán desde diciembre de 2026 y lo gastado desde entonces contará. No se puede deshacer.",
+            page.Markup, StringComparison.Ordinal));
+        page.FindAll(".mud-dialog button").Last(b => b.TextContent.Trim() == "Cancelar").Click();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".mud-dialog")));
+        Assert.Empty(Api.To("api/allocations/2026-12", "PUT")); // not saved: the form stays open
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".mud-dialog").Count));
+        page.FindAll(".mud-dialog")[^1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Guardar").Click();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+    }
+
+    [Theory]
+    [InlineData(true)]   // the month has its own shares, or follows an earlier month: the start isn't asked for
+    [InlineData(false)]  // no budget at all yet: the first one saved starts it, nothing to ask
+    public void Saving_a_month_the_budget_already_covers_or_the_first_one_asks_nothing(bool covered)
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, from: covered ? new(2026, 11, 1) : null, income: 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }));
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, null, 8_520_000m, []));
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        Percent(page, 0, "100");
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.Equal(covered ? 0 : 1, Api.To("api/overview/2026-12").Count());
+        Assert.DoesNotContain("No se puede deshacer", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void When_the_start_cant_be_checked_the_dialog_doesnt_open()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 8_520_000m, Home with { Share = 0m }));
+        Api.Respond("api/overview/2026-12", HttpStatusCode.InternalServerError);
+        var page = Open();
+
+        page.Find(".edit-budget").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo abrir el presupuesto. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        Assert.False(page.Find(".edit-budget").HasAttribute("disabled")); // can be tried again
+    }
+
+    [Fact]
+    public void While_the_start_is_checked_a_second_tap_opens_nothing_more()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, from: null, income: 8_520_000m, Home with { Share = 0m }));
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, null, 8_520_000m, []));
+        var hold = Api.Hold("api/overview/2026-12");
+        var page = Open();
+
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => Assert.True(page.Find(".edit-budget").HasAttribute("disabled")));
+        hold.SetResult();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".mud-dialog")));
+    }
+
     // ---- Helpers
 
     private static AllocationMonthResponse Month(DateOnly month, DateOnly? from, decimal income, params AllocationResponse[] categories) =>

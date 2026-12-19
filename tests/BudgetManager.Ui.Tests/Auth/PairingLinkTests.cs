@@ -65,6 +65,7 @@ public class PairingLinkTests : UiTestContext
         Assert.Equal(0, Calls("pair")); // a link never pairs by itself
 
         app.FindAll("input")[1].Change("Portátil");
+        SignIn.SetResult(SignedIn()); // once paired, signing in works (the home page asks the API at once)
         app.Find("form").Submit();
 
         app.WaitForAssertion(() => Assert.Equal("Hola, Ana", app.Find("h1").TextContent));
@@ -82,6 +83,7 @@ public class PairingLinkTests : UiTestContext
         app.WaitForAssertion(() => app.Find("input"));
 
         app.FindAll("input")[0].Change("K7QM-2XPF");
+        SignIn.SetResult(SignedIn()); // once paired, signing in works (the home page asks the API at once)
         app.Find("form").Submit();
 
         app.WaitForAssertion(() => Assert.Equal("Hola, Ana", app.Find("h1").TextContent)); // not "ya está vinculado"

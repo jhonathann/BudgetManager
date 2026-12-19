@@ -23,7 +23,7 @@
     @if (Session.IsAdmin)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Class="edit-budget"
-                   Disabled="budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
+                   Disabled="opening || budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
     }
 </div>
 
@@ -80,6 +80,7 @@
     private Loads<AllocationMonthResponse> budget = null!;
     private ShownMonth month = null!;
     private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
+    private bool opening; // the dialog is being opened: a second tap doesn't open another
 
     protected override async Task OnInitializedAsync()
     {
@@ -106,12 +107,31 @@
         { } from => $"Sigue el presupuesto de {Formats.MonthInText(from)}.",
     };
 
-    /// <summary>Opens the dialog, which sends the change; then reloads, or says why it was refused.</summary>
+    /// <summary>
+    /// Opens the dialog, which sends the change; then reloads, or says why it was refused. A month with no shares in
+    /// force may be before the start of the budget: that is asked first (cheap for such a month), so saving it can ask.
+    /// </summary>
     private async Task EditAsync()
     {
         var shown = budget.Value!;
+        DateOnly? startsLater = null;
+        if (shown.SharesFrom is null)
+        {
+            opening = true;
+            var start = await Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(shown.Month)}");
+            opening = false;
+            if (start.Value is not { } overview)
+            {
+                Snackbar.Add("No se pudo abrir el presupuesto. Inténtalo de nuevo.", Severity.Error);
+                return;
+            }
+
+            startsLater = overview.BudgetStartsOn;
+        }
+
         var parameters = new DialogParameters<BudgetDialog>
         {
+            { d => d.StartsLater, startsLater },
             { d => d.Budget, shown },
             { d => d.Send, shares => Api.PutAsync($"api/allocations/{Months.Format(shown.Month)}", new AllocationMonthRequest(shares)) },
             { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },

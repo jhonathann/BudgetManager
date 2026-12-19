@@ -16,6 +16,7 @@ public class PairDeviceTests : UiTestContext
                 == new RedeemPairingCodeRequest("K7QM-2XPF", "Portátil", BudgetManager.Domain.Members.DevicePlatform.Web))
             .SetResult(SignedIn(paired: true));
         var app = Ready();
+        SignIn.SetResult(SignedIn()); // once paired, signing in works (the home page asks the API at once)
 
         Submit(app, " k7qm-2xpf ", " Portátil ");
 

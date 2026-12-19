@@ -139,6 +139,14 @@ Test fixtures use made-up amounts and merchants.
   the start, the shares in force each month, which categories a month lists; `CarryOver`), so mutation testing
   covers them. Everything is calculated on each read, in one snapshot, from one query per kind of row
   (`MonthOverview`). The month comes from the address, so the server needs no time zone.
+- **Implemented (#26, part 2): Inicio, the monthly view.** The home page keeps its greeting and shows one month at a
+  time ("‹ ›" as in Ingresos): the month's income, then one card per category with what is left (red when
+  overspent), its target and what it brought from the month before, what was spent of what was available, and a bar
+  (full once all was spent; the percentage is left out when nothing was available). Tapping a card opens where it
+  was spent: its concepts with their totals, and their rubros. Archived categories come after, under "Archivadas".
+  A month before the budget starts says when it starts; without a budget, admins are pointed to Presupuesto and
+  members told who creates it. In Presupuesto, saving a month earlier than the start now asks first (the dialog
+  reads the start from the monthly view, only for a month with no shares in force: cheap for such a month).
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).

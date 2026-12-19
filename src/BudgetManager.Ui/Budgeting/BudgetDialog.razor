@@ -5,11 +5,13 @@
    wrong, it just can't be saved yet (as in every number field, AmountInput). Saving replaces the month's own
    shares, and the later months without their own follow it. Like the other dialogs it sends the change itself,
    held open meanwhile (SendingDialog): a failure worth retrying shows above the buttons, with what was typed kept;
-   when the categories changed meanwhile it closes and the page says why (D29). *@
+   when the categories changed meanwhile it closes and the page says why (D29). Saving a month earlier than the start
+   of the budget asks first: it moves the start back, and that can't be undone on screen (D14). *@
 @using System.Globalization
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Shell
+@inject IDialogService Dialogs
 
 <MudDialog>
     <TitleContent>
@@ -68,6 +70,10 @@
     [Parameter, EditorRequired]
     public ChangeTexts Texts { get; set; } = null!;
 
+    /// <summary>The month the budget starts in, when it is later than this one (saving this one moves it back).</summary>
+    [Parameter]
+    public DateOnly? StartsLater { get; set; }
+
     /// <summary>"," and "." both mark decimals; no thousands separators, exponents or currency.</summary>
     private const NumberStyles PercentStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
@@ -111,6 +117,11 @@
 
     private async Task SaveAsync()
     {
+        if (StartsLater is { } start && !await MoveStartAsync(start))
+        {
+            return;
+        }
+
         (sending, generalError) = (true, null);
         try
         {
@@ -128,5 +139,15 @@
         {
             sending = false;
         }
+    }
+
+    /// <summary>Asks before saving a month earlier than the start of the budget, which moves the start back for good.</summary>
+    private async Task<bool> MoveStartAsync(DateOnly start)
+    {
+        var (month, from) = (Formats.MonthInText(Budget.Month), Formats.MonthInText(start));
+        return await Dialogs.ShowMessageBoxAsync(
+            "¿Adelantar el inicio del presupuesto?",
+            $"El presupuesto empieza en {from}. Guardar {month} lo adelanta: los saldos iniciales se aplicarán desde {month} y lo gastado desde entonces contará. No se puede deshacer.",
+            yesText: "Guardar", cancelText: "Cancelar") == true;
     }
 }
