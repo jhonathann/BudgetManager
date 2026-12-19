@@ -2,9 +2,9 @@
 @* Movimientos (#25): one month's purchases and refunds at a time (‹ › between months, from 2000 to a year ahead),
    grouped by day with the newest day first, each day with its total, and the month's total (spent, net of refunds).
    Everyone adds, edits and deletes any movement (#24: the budget is pooled). A new movement starts on today (or on
-   the 1st of the month shown); "Agregar otro" saves it and clears the form for the next. Once saved the screen shows
-   the month it was saved in (also when the dialog closes after a save that got no answer: it may have been saved
-   there). Deleting is confirmed first, and a movement already gone counts as deleted. Rubros are named from the
+   the 1st of the month shown); "Agregar otro" saves it and opens a new form for the next, on the same day. Once
+   saved the screen shows the month it was saved in (also when the dialog closes after a save that got no answer: it
+   may have been saved there). Deleting is confirmed first, and a movement already gone counts as deleted. Rubros are named from the
    whole tree, archived ones included, so old movements keep their names. Kept fresh as D29 says (Loads, Changes,
    Refusal, RefreshButton), like Ingresos. *@
 @using System.Net
@@ -14,6 +14,7 @@
 @using BudgetManager.Contracts.Categories
 @using BudgetManager.Contracts.Movements
 @using BudgetManager.Ui.Shell
+@inject DeviceSession Session
 @inject ApiClient Api
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
@@ -26,22 +27,23 @@
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               Disabled="changes.Busy || shown.Value is not { Rubros.AnyActive: true }" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
+               Disabled="changes.Busy || movements.Value is not { Rubros.AnyActive: true }" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
 </div>
 
-<Loading Loaded="shown.Value is not null" Failed="shown.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
-    @{ var shownMonth = shown.Value!.Month; }
+<Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
+    @{ var shownMonth = movements.Value!.Month; }
     <MonthArrows Shown="shownMonth.Month" Wanted="month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Gastado en el mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
-    @if (!shown.Value.Rubros.AnyActive)
+    @if (!movements.Value.Rubros.AnyActive)
     {
-        <MudText Class="empty">Para registrar movimientos, primero crea rubros en Categorías.</MudText>
+        <MudText Class="empty">@(Session.IsAdmin ? "Para registrar movimientos, primero crea rubros en Categorías." : "Para registrar movimientos, un administrador debe crear rubros en Categorías.")</MudText>
     }
     else if (shownMonth.Movements.Count == 0)
     {
         <MudText Class="empty">No hay movimientos en este mes. Agrega uno con «Movimiento».</MudText>
     }
+    @* The API lists them as they happened, a day's in the order logged: reversed, the newest day and entry come first. *@
     @foreach (var day in shownMonth.Movements.Reverse().GroupBy(m => m.OccurredOn))
     {
         <div @key="day.Key" class="day mb-3">
@@ -52,7 +54,7 @@
             <MudDivider />
             @foreach (var movement in day)
             {
-                var rubro = shown.Value.Rubro(movement.RubroId);
+                var rubro = movements.Value.Rubro(movement.RubroId);
                 <div @key="movement.Id" class="movement d-flex align-center gap-3 py-2">
                     <div class="flex-grow-1">
                         <MudText Typo="Typo.body1" Class="movement-rubro">@rubro.Name</MudText>
@@ -90,7 +92,7 @@
         [(HttpStatusCode.Conflict, Field(nameof(MovementRequest.Id)))] = "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
     };
 
-    private Loads<ShownMovements> shown = null!;
+    private Loads<ShownMovements> movements = null!;
     private ShownMonth month = null!;
     private Changes changes = null!;
 
@@ -107,7 +109,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        shown = new Loads<ShownMovements>(Snackbar);
+        movements = new Loads<ShownMovements>(Snackbar);
         month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         await ReloadAsync();
@@ -115,7 +117,7 @@
 
     /// <summary>Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>).</summary>
     private Task ReloadAsync() =>
-        month.LoadAsync(shown, async asked =>
+        month.LoadAsync(movements, async asked =>
         {
             var monthLoad = Api.GetAsync<MovementMonthResponse>($"{MovementsPath}?month={Months.Format(asked)}");
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
@@ -142,78 +144,76 @@
 
     // ---- Adding, editing, deleting
 
-    private Task AddAsync()
+    /// <summary>
+    /// Adds movements: one dialog per movement, each with its own id (sending it again after no answer saves it once,
+    /// #24), until one closes without "Agregar otro". The next starts on the day of the one before.
+    /// </summary>
+    private async Task AddAsync()
     {
-        var id = Guid.CreateVersion7(); // once per form: sending it again after no answer saves it once (#24)
         var today = Formats.Today();
-        var shownMonth = shown.Value!.Month.Month;
+        var shownMonth = movements.Value!.Month.Month;
         var start = new MovementValues(RubroId: null, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null, null);
-        return AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null,
-            Texts("No se pudo agregar el movimiento.", conflict: "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta."),
-            async v => await Api.PostAsync<MovementResponse>(MovementsPath, Request(id, v)),
-            next: () => id = Guid.CreateVersion7());
+        var texts = Texts("No se pudo agregar el movimiento.", conflict: "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta.");
+        while (true)
+        {
+            var id = Guid.CreateVersion7();
+            var nextDay = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts,
+                async v => await Api.PostAsync<MovementResponse>(MovementsPath, Request(id, v)), offersAnother: true);
+            if (nextDay is null)
+            {
+                return;
+            }
+
+            start = start with { OccurredOn = nextDay.Value };
+            StateHasChanged(); // this handler is still running: the list behind redraws only when asked
+        }
     }
 
     private Task EditAsync(MovementResponse movement) =>
         AskAsync("Editar movimiento", "Guardar", new MovementValues(movement.RubroId, movement.OccurredOn, movement.Amount, movement.Merchant, movement.Note),
-            shown.Value!.Name(movement.CreatedBy), Texts("No se pudo guardar el movimiento."),
-            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)), next: null);
+            movements.Value!.Name(movement.CreatedBy), Texts("No se pudo guardar el movimiento."),
+            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)), offersAnother: false);
 
     /// <summary>
-    /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the movement was saved in. A
-    /// dialog closed after a save that got no answer (refused since, cancelled) shows that save's month: the movement
-    /// may be there. <paramref name="next"/>, for a new movement, readies the id of the next one after "Agregar otro".
+    /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the movement was saved in
+    /// (<see cref="DialogSaves{TValues}"/>: after a save that got no answer, that save's month) and, for a new one, says
+    /// it was added. After "Agregar otro", returns the day the next movement starts on; otherwise null.
     /// </summary>
-    private async Task AskAsync(
-        string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send, Action? next)
+    private async Task<DateOnly?> AskAsync(
+        string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send, bool offersAnother)
     {
-        DateOnly? unanswered = null; // the first save without an answer since the last that worked
-        async Task<ApiResult> SendAsync(MovementValues values)
-        {
-            var result = await send(values);
-            if (result.Unanswered)
-            {
-                unanswered ??= values.OccurredOn; // it may have been saved all the same
-            }
-
-            return result;
-        }
-
-        async Task AddedAnotherAsync(MovementValues saved)
-        {
-            unanswered = null; // that one is saved now
-            Added();
-            next!();
-            await GoToAsync(saved.OccurredOn);
-            StateHasChanged(); // the page's own handler is still waiting for the dialog: it redraws only when asked
-        }
-
+        var saves = new DialogSaves<MovementValues>(v => v.OccurredOn);
         var parameters = new DialogParameters<MovementDialog>
         {
             { d => d.Title, title },
             { d => d.SaveText, save },
-            { d => d.Rubros, () => shown.Value!.Rubros },
+            { d => d.Rubros, () => movements.Value!.Rubros },
             { d => d.Start, start },
             { d => d.RecordedBy, recordedBy },
-            { d => d.Send, SendAsync },
+            { d => d.Send, saves.Sending(send) },
             { d => d.Texts, texts },
             { d => d.Reload, ReloadAsync },
-            { d => d.AddedAnother, next is null ? null : AddedAnotherAsync },
+            { d => d.OffersAnother, offersAnother },
         };
         var result = await (await Dialogs.ShowAsync<MovementDialog>(null, parameters)).Result;
+        var saved = result switch
+        {
+            { Data: AnotherMovement another } => another.Saved,
+            { Data: MovementValues values } => values,
+            _ => null,
+        };
         if (result is { Data: Refusal refusal })
         {
             Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
-        else if (result is { Data: MovementValues } && next is not null)
+        else if (saved is not null && offersAnother)
         {
-            Added();
+            Snackbar.Add("Movimiento agregado.", Severity.Success);
         }
 
-        await GoToAsync(result is { Data: MovementValues saved } ? saved.OccurredOn : unanswered ?? month.Wanted); // after any close: what was done shows
+        await GoToAsync(saves.DayToShow(saved) ?? month.Wanted); // after any close: what was done shows
+        return result is { Data: AnotherMovement } ? saved!.OccurredOn : null;
     }
-
-    private void Added() => Snackbar.Add("Movimiento agregado.", Severity.Success);
 
     private async Task DeleteAsync(MovementResponse movement)
     {
@@ -241,7 +241,7 @@
         string.Join(" · ", new[] { rubro.Path, movement.Merchant }.Where(part => !string.IsNullOrEmpty(part)));
 
     private string Describe(MovementResponse movement) =>
-        $"{shown.Value!.Rubro(movement.RubroId).Name} · {Formats.Day(movement.OccurredOn)} · {Formats.Money(movement.Amount)}";
+        $"{movements.Value!.Rubro(movement.RubroId).Name} · {Formats.Day(movement.OccurredOn)} · {Formats.Money(movement.Amount)}";
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

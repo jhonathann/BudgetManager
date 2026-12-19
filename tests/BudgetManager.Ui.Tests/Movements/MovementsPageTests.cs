@@ -2,6 +2,7 @@ using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Categories;
 using BudgetManager.Contracts.Movements;
+using BudgetManager.Domain.Members;
 using BudgetManager.Domain.Movements;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
@@ -78,15 +79,18 @@ public class MovementsPageTests : UiTestContext
         Assert.Empty(page.FindAll(".day"));
     }
 
-    [Fact]
-    public void Without_an_active_rubro_nothing_can_be_added_and_the_screen_says_why()
+    [Theory]
+    [InlineData(MemberRole.Member, "Para registrar movimientos, un administrador debe crear rubros en Categorías.")]
+    [InlineData(MemberRole.Admin, "Para registrar movimientos, primero crea rubros en Categorías.")] // only admins can
+    public void Without_an_active_rubro_nothing_can_be_added_and_the_screen_says_why(MemberRole role, string message)
     {
+        Api.Answer("api/me", Member with { Role = role });
         Api.Answer(TreePath, new List<CategoryResponse> { Category("Hogar", Concept("Servicios", Gas)) });
         Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 60_000m, [GasBill]));
 
         var page = Open();
 
-        Assert.Equal("Para registrar movimientos, primero crea rubros en Categorías.", page.Find(".empty").TextContent.Trim());
+        Assert.Equal(message, page.Find(".empty").TextContent.Trim());
         Assert.True(page.Find(".add-movement").HasAttribute("disabled"));
         Assert.Equal(["Gas"], page.FindAll(".movement-rubro").Select(e => e.TextContent)); // old movements still show
     }
@@ -215,14 +219,18 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void An_empty_amount_isnt_an_error_until_something_is_typed()
+    public void An_empty_amount_cant_be_saved_but_isnt_called_wrong()
     {
         var page = Open();
         page.Find(".add-movement").Click();
-
         PickRubro(page, "super", "Supermercado");
-
         Assert.Null(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error"));
+        Amount(page, "abc");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error")));
+
+        Amount(page, ""); // cleared: empty, not wrong (the same in every amount field, AmountInput)
+
+        page.WaitForAssertion(() => Assert.Null(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error")));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
@@ -270,7 +278,7 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void Agregar_otro_saves_and_clears_the_form_for_the_next_keeping_the_date()
+    public void Agregar_otro_saves_and_opens_an_empty_form_for_the_next_on_the_same_day()
     {
         Api.Answer("api/movements", Groceries, "POST", HttpStatusCode.Created);
         var page = Open();
@@ -351,9 +359,35 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void After_agregar_otro_works_an_earlier_save_without_an_answer_no_longer_picks_the_month()
+    public void Agregar_otro_sent_again_after_no_answer_keeps_its_id_and_the_next_form_starts_afresh()
     {
         Api.Respond("api/movements", HttpStatusCode.InternalServerError, "POST");
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "super", "Supermercado");
+        Amount(page, "45000");
+        DialogButton(page, "Agregar otro");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
+        Api.Answer("api/movements", Groceries, "POST"); // the retry finds it saved
+        DialogButton(page, "Agregar otro");
+        page.WaitForAssertion(() => Assert.Equal("", Input(page, "movement-rubro") ?? "")); // the next movement's form
+        PickRubro(page, "plaza", "Plaza");
+        Amount(page, "12000");
+        Date(page, "30/11/2026");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+
+        var ids = Api.To("api/movements", "POST").Select(r => Api.Body<MovementRequest>(r).Id).ToList();
+        Assert.Equal(3, ids.Count);
+        Assert.Equal(ids[0], ids[1]); // the same movement, sent again
+        Assert.NotEqual(ids[1], ids[2]); // the next one
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+    }
+
+    [Fact]
+    public void A_save_without_an_answer_in_an_earlier_form_doesnt_pick_the_month_of_the_next()
+    {
+        Api.TimesOut("api/movements", "POST");
         var page = Open();
         page.Find(".add-movement").Click();
         Date(page, "30/11/2026");
@@ -361,10 +395,9 @@ public class MovementsPageTests : UiTestContext
         Amount(page, "45000");
         DialogButton(page, "Agregar otro");
         page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
-        Api.Answer("api/movements", Groceries, "POST"); // the retry finds it saved
+        Api.Answer("api/movements", Groceries, "POST");
         Date(page, "1/12/2026");
-        DialogButton(page, "Agregar otro");
-        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        DialogButton(page, "Agregar otro"); // saved on 1 December: the next form opens
         page.WaitForAssertion(() => Assert.Equal("", Input(page, "movement-rubro") ?? ""));
 
         DialogButton(page, "Cancelar");
@@ -568,6 +601,22 @@ public class MovementsPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{GasBill.Id}", "PUT")));
         Assert.Equal(Gas.Id, Api.Body<MovementRequest>(Api.To($"api/movements/{GasBill.Id}", "PUT").Single()).RubroId);
+    }
+
+    [Fact]
+    public void A_rubro_typed_but_not_picked_from_the_list_cant_be_saved()
+    {
+        var page = Open();
+        Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
+        page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
+
+        Search(page, "plaza"); // listed, but not picked
+
+        page.WaitForAssertion(() => Assert.Contains("Elige un rubro de la lista.", page.Find(".mud-dialog .movement-rubro").TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+        page.FindAll(".mud-popover-open .mud-list-item").Single(i => Name(i) == "Plaza").Click();
+        page.WaitForAssertion(() => Assert.False(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        Assert.DoesNotContain("Elige un rubro de la lista.", page.Find(".mud-dialog .movement-rubro").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

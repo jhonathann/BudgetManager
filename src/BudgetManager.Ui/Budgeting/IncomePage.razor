@@ -141,18 +141,7 @@
     private async Task AskAsync(
         string title, string save, IncomeEntryValues start, string? recordedBy, ChangeTexts texts, Func<IncomeEntryValues, Task<ApiResult>> send)
     {
-        DateOnly? unanswered = null;
-        async Task<ApiResult> SendAsync(IncomeEntryValues values)
-        {
-            var result = await send(values);
-            if (result.Unanswered)
-            {
-                unanswered ??= values.ReceivedOn; // it may have been saved all the same
-            }
-
-            return result;
-        }
-
+        var saves = new DialogSaves<IncomeEntryValues>(v => v.ReceivedOn);
         var parameters = new DialogParameters<IncomeEntryDialog>
         {
             { d => d.Title, title },
@@ -160,7 +149,7 @@
             { d => d.Earners, () => Earners(start.MemberId) },
             { d => d.Start, start },
             { d => d.RecordedBy, recordedBy },
-            { d => d.Send, SendAsync },
+            { d => d.Send, saves.Sending(send) },
             { d => d.Texts, texts },
             { d => d.Reload, ReloadAsync },
         };
@@ -170,7 +159,7 @@
             Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
 
-        await GoToAsync(result is { Data: IncomeEntryValues saved } ? saved.ReceivedOn : unanswered ?? month.Wanted); // after any close: what was done shows
+        await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? month.Wanted); // after any close: what was done shows
     }
 
     private async Task DeleteAsync(IncomeEntryResponse entry)

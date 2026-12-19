@@ -4,7 +4,8 @@
    (SendingDialog): a refusal about a field shows there until that field changes, a failure worth retrying (no answer,
    a server error) above the buttons, with what was typed kept (a new movement keeps its id, so a retry saves it once);
    when the data changed meanwhile it closes and the page says why (D29). A new movement can also be saved with
-   "Agregar otro", which clears the form for the next one and keeps its date. *@
+   "Agregar otro": the dialog closes with AnotherMovement, and the page opens a new one for the next movement. The rubro
+   is the one picked from the list: while the text typed doesn't match it, nothing can be saved. *@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Movements
 @using BudgetManager.Domain.Movements
@@ -16,9 +17,9 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudAutocomplete @ref="rubroField" T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" Label="Rubro"
-                         SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null" ResetValueOnEmptyText="true"
-                         Class="movement-rubro" Error="RubroError is not null" ErrorText="@RubroError">
+        <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
+                         Label="Rubro" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null" ResetValueOnEmptyText="true"
+                         AutoFocus="Start.RubroId is null" Class="movement-rubro" Error="RubroError is not null" ErrorText="@RubroError">
             <ItemTemplate Context="choice">
                 <span class="d-block rubro-option-name">@choice.Label</span>
                 <MudText Typo="Typo.caption" HtmlTag="span" Class="d-block rubro-option-path">@choice.Path</MudText>
@@ -55,7 +56,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
-        @if (AddedAnother is not null)
+        @if (OffersAnother)
         {
             <MudButton Color="Color.Primary" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
         }
@@ -71,10 +72,10 @@
     private static readonly string NoteField = ContractJson.FieldName(nameof(MovementRequest.Note));
     private static readonly Func<RubroChoice?, string> Label = choice => choice?.Label ?? "";
 
-    private MudAutocomplete<RubroChoice> rubroField = null!;
-    private RubroChoice? rubro;
+    private RubroChoice? rubro; // the one picked from the list
+    private string? rubroText;
     private decimal? amount; // as typed, without a sign; null: empty, or not readable as a number
-    private bool amountTyped; // something is typed (cleared after "Agregar otro" too)
+    private string? amountText;
     private bool refund;
     private DateTime? date;
     private string? dateText;
@@ -121,47 +122,53 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    /// <summary>
-    /// For a new movement: offers "Agregar otro", and runs after a save made with it (the page shows it and readies the
-    /// next movement's id) before the form clears for the next one.
-    /// </summary>
+    /// <summary>Whether to offer "Agregar otro" (for a new movement).</summary>
     [Parameter]
-    public Func<MovementValues, Task>? AddedAnother { get; set; }
+    public bool OffersAnother { get; set; }
 
     private DateOnly? OccurredOn => DateInput.Chosen(date);
 
     /// <summary>The amount with its sign: negative for a refund.</summary>
     private decimal? Signed => refund ? -amount : amount;
 
-    /// <summary>A refused rubro; or, when the one chosen was archived meanwhile and dropped out, to choose again.</summary>
-    private string? RubroError => rubroRefused ?? (rubro is null || RubroAvailable ? null : "Elige un rubro activo.");
+    /// <summary>
+    /// A refused rubro; text typed but not picked from the list; or, when the one chosen was archived meanwhile and
+    /// dropped out, to choose again.
+    /// </summary>
+    private string? RubroError => rubroRefused ?? (RubroPicked
+        ? RubroAvailable ? null : "Elige un rubro activo."
+        : string.IsNullOrEmpty(rubroText) ? null : "Elige un rubro de la lista.");
+
+    /// <summary>Whether a rubro is picked and the field still shows it (typing without picking changes nothing yet).</summary>
+    private bool RubroPicked => rubro is { } chosen && rubroText == chosen.Label;
 
     private string? DateError => DateInput.Error(OccurredOn, dateText, today, dateRefused);
 
     private string? AmountError => amount switch
     {
-        null => amountTyped ? AmountInput.NotANumber : null, // an empty amount isn't an error, only one that can't be read
+        null => AmountInput.Unreadable(amount, amountText),
         { } value when value <= 0 || !MovementAmounts.IsValid(value) => MovementLabels.AmountRule,
         _ => amountRefused,
     };
 
-    /// <summary>Whether the rubro chosen is still offered (one archived meanwhile drops out when the page reloads).</summary>
-    private bool RubroAvailable => rubro is { } chosen && Rubros().Offered(Start.RubroId).Any(r => r.Id == chosen.Id);
+    /// <summary>Whether the rubro picked is still offered (one archived meanwhile drops out when the page reloads).</summary>
+    private bool RubroAvailable => Rubros().Offered(Start.RubroId).Any(r => r.Id == rubro!.Id);
 
     private bool CanSave =>
-        !sending && RubroAvailable && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
+        !sending && RubroPicked && RubroAvailable && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
 
     protected override void OnInitialized()
     {
         today = Formats.Today();
         rubro = Start.RubroId is { } id ? Rubros().Find(id) : null;
+        rubroText = Label(rubro);
         (amount, refund, date, merchant, note) = (Start.Amount is { } a ? Math.Abs(a) : null, Start.Amount < 0, DateInput.Picker(Start.OccurredOn), Start.Merchant, Start.Note);
     }
 
     private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken) =>
         Task.FromResult(RubroChoices.Search(Rubros().Offered(Start.RubroId), typed));
 
-    private void AmountTyped(string? text) => (amountTyped, amountRefused) = (!string.IsNullOrEmpty(text), null);
+    private void AmountTyped(string? text) => (amountText, amountRefused) = (text, null);
 
     private async Task SaveAsync(bool another)
     {
@@ -174,15 +181,9 @@
             {
                 await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
             }
-            else if (!another)
-            {
-                Dialog.Close(DialogResult.Ok(values));
-            }
             else
             {
-                await AddedAnother!(values);
-                (rubro, amount, amountTyped, refund, merchant, note) = (null, null, false, false, null, null); // the date stays
-                await rubroField.FocusAsync();
+                Dialog.Close(another ? DialogResult.Ok(new AnotherMovement(values)) : DialogResult.Ok(values));
             }
         }
         finally

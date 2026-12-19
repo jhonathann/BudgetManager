@@ -403,14 +403,19 @@ Budget transfers between categories are planned for after the MVP.
   - The rubro is found with one search box: every word typed must be in the rubro's name or its path (category ›
     concept), ignoring case and accents; nothing typed lists them all, in the family's order. A new movement, or an
     edit moving one, is offered only active rubros; an edited movement may keep a rubro archived since (shown as
-    "(archivado)"). Without an active rubro nothing can be added, and the screen says to create rubros first.
+    "(archivado)"). The rubro saved is the one picked from the list: while the text typed doesn't match it, nothing
+    can be saved ("Elige un rubro de la lista."). Without an active rubro nothing can be added, and the screen says
+    so: admins are told to create rubros in Categorías, members that an admin must.
   - The amount is typed without a sign (some phone keyboards have no minus key) and "Compra" (the default) or
     "Devolución" sets it; the preview shows the signed amount.
-  - A new movement starts today, or on the 1st of the month shown. "Agregar" saves and closes; "Agregar otro" saves
-    and clears the form for the next one, keeping the date (with a new id, so it is a new movement, not a retry).
-    Each addition is confirmed with a short message, and the screen shows the month it was saved in. As in
-    Ingresos, a dialog closed after a save that got no answer shows that save's month, a save that already worked and
-    was then changed says so, and deleting is confirmed first.
+  - A new movement starts today, or on the 1st of the month shown. "Agregar" saves and closes; "Agregar otro" saves,
+    closes and opens a new dialog for the next one on the same day: each movement has its own form, id and retry
+    state. Each addition is confirmed with a short message, and the screen shows the month it was saved in. As in
+    Ingresos, a dialog closed after a save that got no answer shows that save's month (`DialogSaves`, shared by both),
+    a save that already worked and was then changed says so, and deleting is confirmed first.
+  - Accepted: if someone else moves a movement while you edit it, and its old rubro was archived, saving with that
+    rubro is refused ("se archivó") each time until another is picked. It needs two people editing the same
+    movement at once.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -529,7 +534,8 @@ Budget transfers between categories are planned for after the MVP.
   movements); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
-  screens need, and what several screens share (the month arrows, `ShownMonth`, `DateInput`, `AmountInput`). Namespaces follow folders (IDE0130).
+  screens need, and what several screens share (the month arrows, `ShownMonth`, `DialogSaves`, `DateInput`,
+  `AmountInput`). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -758,7 +764,9 @@ no push (#63):
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
   sends, and a refusal shown at its field, above its buttons, or by the page once it closes. The Spanish wording
   of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits where those are values; an amount field's keyboard,
-  "not a number" text and preview are in `AmountInput`, and a date field's format, window and errors in `DateInput`.
+  "not a number" text and preview are in `AmountInput` (an empty amount field is never called wrong, the form just
+  can't be saved yet; only text that can't be read says so, in every form, #25), and a date field's format, window
+  and errors in `DateInput`.
 
 ---
 

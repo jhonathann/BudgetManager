@@ -3,8 +3,8 @@ using MudBlazor;
 namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog, BudgetDialog): it stays open while the
-/// change is sent, and shows a refusal where it belongs.
+/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog, BudgetDialog,
+/// MovementDialog): it stays open while the change is sent, and shows a refusal where it belongs.
 /// </summary>
 public static class SendingDialog
 {

@@ -14,5 +14,5 @@ public static class MovementLabels
     public const string AmountRule = "Mayor que 0 (para una devolución, elige «Devolución»). " + RuleTexts.Amount;
 
     /// <summary>The rule for the merchant (<see cref="Notes"/>).</summary>
-    public static readonly string MerchantRule = $"El comercio tiene hasta {Notes.MaxLength} caracteres, sin caracteres invisibles.";
+    public static readonly string MerchantRule = RuleTexts.NoteRule("El comercio");
 }
