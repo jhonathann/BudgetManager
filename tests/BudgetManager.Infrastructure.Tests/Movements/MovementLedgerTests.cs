@@ -67,31 +67,30 @@ public class MovementLedgerTests(PostgresFixture postgres)
     }
 
     [Theory]
-    [InlineData("amount")]
-    [InlineData("occurredOn")]
-    [InlineData("merchant")]
-    [InlineData("note")]
-    [InlineData("note with a control character")]
-    public async Task Values_that_break_the_rules_are_refused_at_their_field(string field)
+    [InlineData("amount", "zero")]
+    [InlineData("occurredOn", "a typo for 2026")]
+    [InlineData("merchant", "too long")]
+    [InlineData("note", "too long")]
+    [InlineData("note", "a control character")]
+    public async Task Values_that_break_the_rules_are_refused_at_their_field(string field, string breaks)
     {
         await using var db = await FreshAsync();
         var (ana, fruit) = (await MemberAsync(db), await RubroAsync(db, "Frutas"));
         var valid = new MovementValues(fruit, new(2026, 12, 15), 85_000m, null, null);
         var tooLong = new string('a', Notes.MaxLength + 1);
-        var broken = field switch
+        var broken = (field, breaks) switch
         {
-            "amount" => valid with { Amount = 0m },
-            "occurredOn" => valid with { OccurredOn = new(2062, 12, 15) }, // a typo for 2026
-            "merchant" => valid with { Merchant = tooLong },
-            "note" => valid with { Note = tooLong },
-            "note with a control character" => valid with { Note = "Plaza\u0000" }, // the database can't keep it
+            ("amount", _) => valid with { Amount = 0m },
+            ("occurredOn", _) => valid with { OccurredOn = new(2062, 12, 15) },
+            ("merchant", _) => valid with { Merchant = tooLong },
+            ("note", "too long") => valid with { Note = tooLong },
+            ("note", _) => valid with { Note = "Plaza\u0000" }, // the database can't keep it
             _ => throw new ArgumentOutOfRangeException(nameof(field)),
         };
 
         var added = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).AddAsync(Guid.CreateVersion7(), broken, ana, Ct));
         var (saved, _) = await Ledger(db).AddAsync(Guid.CreateVersion7(), valid, ana, Ct);
         var edited = await Assert.ThrowsAsync<InvalidValueException>(() => Ledger(db).UpdateAsync(saved.Id, broken, Ct));
-        field = field.Split(' ')[0];
 
         Assert.Equal((field, field), (added.Field, edited.Field));
     }

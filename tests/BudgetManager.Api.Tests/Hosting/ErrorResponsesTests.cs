@@ -39,7 +39,7 @@ public class ErrorResponsesTests(PostgresFixture postgres)
         using var conflict = await admin.Client.PostAsJsonAsync(Uri($"/api/members/{admin.MemberId}/role"), new ChangeRoleRequest(MemberRole.Member), ContractJson.Options, Ct);
         using var taken = await admin.Client.PostAsJsonAsync(Uri("/api/members"), new AddMemberRequest(admin.Name), ContractJson.Options, Ct);
 
-        await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, title: null, field: ("deviceName", "A device name needs 1 to 100 characters, none of them a control character."));
+        await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, title: null, field: ("deviceName", "A device name needs 1 to 100 characters, none of them hidden (control or zero-width characters)."));
         await AssertProblemAsync(missing, HttpStatusCode.NotFound, "No such member.", field: null);
         await AssertProblemAsync(conflict, HttpStatusCode.Conflict, "You can't change your own role.", field: null);
         var takenMessage = $"A member named '{admin.Name}' already exists.";

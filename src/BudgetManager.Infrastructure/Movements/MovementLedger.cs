@@ -66,7 +66,7 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
                     throw NotAnActiveRubro();
                 }
             },
-            "pk_movements", cancellationToken);
+            cancellationToken);
         return saved switch
         {
             null => throw new ConflictException("The movement was deleted while this one was being saved; try again."),
@@ -83,7 +83,7 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
     public async Task UpdateAsync(Guid id, MovementValues values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var (v, now) = (Checked(values), AppMadeIds.Now(time));
+        var (v, now) = (Checked(values), time.GetUtcNow());
         var updated = await db.Movements
             .Where(m => m.Id == id && (m.RubroId == v.RubroId || db.Rubros.Any(r => r.Id == v.RubroId && r.ArchivedAt == null)))
             .ExecuteUpdateAsync(

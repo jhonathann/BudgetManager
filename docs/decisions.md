@@ -510,7 +510,8 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control characters), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control characters, which the database can't always keep), and `Dates`, for typed dates (2000 to a year from today);
+  configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
+  movements); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
@@ -528,7 +529,7 @@ Budget transfers between categories are planned for after the MVP.
   pairing's one answer for every bad code, and sign-in's refused token). A request gets one refusal: the
   first rule it breaks (screens check their forms before sending). **Implemented (#20, part 1):** `Domain/Refusals` has `NotFoundException` (404), `ConflictException`
   (409) and `InvalidValueException` (400, with the request field, shown like a validation problem), and
-  `Names`, the one rule for typed names (trimmed, 1 to 100 characters), which the screens use for their limit
+  `Names`, the one rule for typed names (trimmed, 1 to 100 characters, no control or zero-width characters), which the screens use for their limit
   too. A conflict can name the request field that caused it (a name already taken), and then
   carries the message under that field like a 400, so a form shows it there; other conflicts are a plain 409.
   `ErrorResponses` is a small middleware, not ASP.NET's exception handler, which would clear the security and

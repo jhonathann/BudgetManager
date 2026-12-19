@@ -21,13 +21,15 @@ public class NotesTests
     {
         var refusal = Assert.Throws<InvalidValueException>(() => Notes.Valid(new string('a', Notes.MaxLength + 1), "description"));
 
-        Assert.Equal(("description", "A note has at most 200 characters, and no control characters other than line breaks and tabs."), (refusal.Field, refusal.Message));
+        Assert.Equal(("description", "A note has at most 200 characters, and no hidden characters (control or zero-width) other than line breaks and tabs."), (refusal.Field, refusal.Message));
     }
 
     [Theory]
     [InlineData("Prima\u0000")]       // the database can't keep it
     [InlineData("Pri\u0007ma")]
     [InlineData("Prima\u001B[0m")]
+    [InlineData("Prima\u200B")]
+    [InlineData("Prima\u00AD")]
     public void A_note_with_a_control_character_is_refused(string typed) =>
         Assert.Equal("description", Assert.Throws<InvalidValueException>(() => Notes.Valid(typed, "description")).Field);
 

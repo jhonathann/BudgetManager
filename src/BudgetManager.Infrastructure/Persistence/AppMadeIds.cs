@@ -8,7 +8,8 @@ namespace BudgetManager.Infrastructure.Persistence;
 /// Rows whose id the app makes when the form opens (data-model.md, principle 2): income entries and movements, which
 /// the offline outbox (D6) will replay. Sending the same row again, however late, saves nothing new: it is answered
 /// with the row saved before, even if a rule a new row must meet (an active rubro, an active earner) no longer holds.
-/// The service then compares the values and says what they mean.
+/// The service then compares the values and says what they mean. Field rules (a date's window, a note's characters)
+/// still apply to a retry, before it is looked up: a rule made stricter later is checked against outbox replays too.
 /// </summary>
 internal static class AppMadeIds
 {
@@ -33,12 +34,12 @@ internal static class AppMadeIds
     /// Inserts <paramref name="row"/> unless a row with its id is saved already. A retry gets that row back
     /// (<c>Created</c> false), and so does a save racing another with the same id; null when it was deleted between
     /// the clash and reading it back. <paramref name="checkNew"/> holds the rules only a new row must meet. Nothing
-    /// tracked outlives the call.
+    /// tracked outlives the call. Call it outside a transaction: after the clash, the row is read back on the same
+    /// connection, which an aborted transaction would refuse.
     /// </summary>
     /// <param name="saved">Reads the row saved under the id, untracked, or null.</param>
-    /// <param name="primaryKey">The primary key's constraint, whose clash means "saved meanwhile".</param>
     public static async Task<(T? Saved, bool Created)> InsertOnceAsync<T>(
-        BudgetDbContext db, T row, Func<Task<T?>> saved, Func<Task> checkNew, string primaryKey, CancellationToken cancellationToken)
+        BudgetDbContext db, T row, Func<Task<T?>> saved, Func<Task> checkNew, CancellationToken cancellationToken)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -51,6 +52,7 @@ internal static class AppMadeIds
         }
 
         await checkNew();
+        var primaryKey = db.Model.FindEntityType(typeof(T))!.FindPrimaryKey()!.GetName(); // as the migrations name it
         db.Add(row);
         try
         {
@@ -59,7 +61,6 @@ internal static class AppMadeIds
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } clash && clash.ConstraintName == primaryKey)
         {
-            db.Entry(row).State = EntityState.Detached;
             return (await saved(), false); // saved meanwhile, by a save racing this one
         }
         finally

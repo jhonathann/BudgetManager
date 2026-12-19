@@ -56,7 +56,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
                     throw NotAnActiveEarner();
                 }
             },
-            "pk_income_entries", cancellationToken);
+            cancellationToken);
         return saved switch
         {
             null => throw new ConflictException("The entry was deleted while this one was being saved; try again."),
