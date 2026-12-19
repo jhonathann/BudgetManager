@@ -117,6 +117,18 @@ Test fixtures use made-up amounts and merchants.
   investment cash flow. The investments module (accounts, valuations, XIRR) is out of scope until phase 4.
 - **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
   overspending carries forward as a negative.
+- **The budget starts at the first month with saved shares (#26).** Each category starts that month with its opening
+  balance (what it had just before) and carries month by month from there; earlier months carry nothing (their income
+  and movements still show on their own screens), so spending before any plan never counts as overspending. Saving
+  or importing (#27) an earlier month's budget moves the start back; nothing else is stored for it.
+- **Implemented (#26, part 1): the monthly view API.** Everyone signed in reads `GET /api/overview/2026-12`: the
+  month's income, when the budget starts, and per top-level category its share in force, target (income × share, to
+  the cent: `CarryOver` now rounds with `AllocationShares.Target`, so what is carried is what the screens show), what
+  it brought from the month before, what was available, spent (net of refunds) and is left, plus where it was spent
+  that month (its concepts and rubros with movements, in the family's order). A category with no share has a target
+  of 0 and spends from its balance. Active categories come first in the family's order, then archived ones that
+  still have a balance or were spent in the month. Everything is calculated on each read, in one snapshot, from one
+  query per kind of row (`MonthOverview`). The month comes from the address, so the server needs no time zone.
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).

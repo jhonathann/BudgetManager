@@ -11,7 +11,7 @@ public readonly record struct CategoryMonthInput(decimal Income, decimal Allocat
 /// <summary>
 /// Budget position of one top-level category at the end of a month.
 /// </summary>
-/// <param name="Target">The month's own budget: income × allocation share.</param>
+/// <param name="Target">The month's own budget: income × allocation share, to the cent (<see cref="AllocationShares.Target"/>).</param>
 /// <param name="CarryIn">Remaining balance brought from the previous month (negative after overspending).</param>
 /// <param name="Available">Target plus carry-in: what could be spent this month.</param>
 /// <param name="Spent">What was spent this month.</param>
@@ -42,7 +42,7 @@ public static class CarryOver
             throw new ArgumentOutOfRangeException(nameof(input), input.AllocationShare, "Allocation share must be between 0 and 1.");
         }
 
-        var target = input.Income * input.AllocationShare;
+        var target = AllocationShares.Target(input.Income, input.AllocationShare);
         var available = target + carryIn;
         return new CategoryMonthBalance(target, carryIn, available, input.Spent, available - input.Spent);
     }

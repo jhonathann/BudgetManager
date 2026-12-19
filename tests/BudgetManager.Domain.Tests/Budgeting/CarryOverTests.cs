@@ -15,6 +15,15 @@ public class CarryOverTests
     }
 
     [Fact]
+    public void Target_is_rounded_to_the_cent_as_the_screens_show_it()
+    {
+        var balance = CarryOver.CalculateMonth(new CategoryMonthInput(Income: 1_000_000.15m, AllocationShare: 0.3333m, Spent: 0m), carryIn: 0m);
+
+        Assert.Equal(333_300.05m, balance.Target); // 333,300.049995: the carry-over adds what was shown, not hidden fractions
+        Assert.Equal(333_300.05m, balance.Remaining);
+    }
+
+    [Fact]
     public void Carry_in_adds_to_what_is_available()
     {
         var balance = CarryOver.CalculateMonth(new CategoryMonthInput(10_000_000m, 0.10m, Spent: 0m), carryIn: 250_000m);
