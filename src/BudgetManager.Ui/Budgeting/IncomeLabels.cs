@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Budgeting;
 
@@ -7,6 +8,9 @@ public static class IncomeLabels
 {
     /// <summary>The earner of the household's own income (no member).</summary>
     public const string Household = "Hogar";
+
+    /// <summary>The rule for an income's amount (<see cref="IncomeAmounts"/>).</summary>
+    public const string AmountRule = "Un ingreso es mayor que 0. " + RuleTexts.Amount;
 
     public static string Kind(IncomeKind kind) => kind switch
     {

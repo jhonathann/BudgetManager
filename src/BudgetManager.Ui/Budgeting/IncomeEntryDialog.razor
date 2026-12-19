@@ -15,7 +15,7 @@
     </TitleContent>
     <DialogContent>
         <MudSelect T="Guid" @bind-Value="earner" @bind-Value:after="() => earnerRefused = null" ToStringFunc="EarnerLabel" Label="Quién lo recibió"
-                   Class="income-earner" Error="earnerRefused is not null" ErrorText="@earnerRefused">
+                   Class="income-earner" Error="EarnerError is not null" ErrorText="@EarnerError">
             @foreach (var option in Earners())
             {
                 <MudSelectItem T="Guid" Value="@(option.Id ?? Guid.Empty)">@option.Label</MudSelectItem>
@@ -56,9 +56,6 @@
     private static readonly string AmountField = ContractJson.FieldName(nameof(IncomeEntryRequest.Amount));
     private static readonly string DescriptionField = ContractJson.FieldName(nameof(IncomeEntryRequest.Description));
     private static readonly Func<IncomeKind, string> KindLabel = IncomeLabels.Kind;
-
-    /// <summary>The rule for an income's amount (<see cref="IncomeAmounts"/>), as the screens say it.</summary>
-    public const string AmountRule = "Un ingreso es mayor que 0. " + RuleTexts.Amount;
 
     private Guid earner; // Guid.Empty: the household
     private IncomeKind kind;
@@ -109,6 +106,9 @@
 
     private DateOnly? ReceivedOn => date is { } chosen ? DateOnly.FromDateTime(chosen) : null;
 
+    /// <summary>A refused earner; or, when the one chosen was deactivated meanwhile and dropped out, to choose again.</summary>
+    private string? EarnerError => earnerRefused ?? (EarnerAvailable ? null : "Elige quién lo recibió.");
+
     private string? DateError => ReceivedOn switch
     {
         null => string.IsNullOrWhiteSpace(dateText) ? "Elige la fecha." : "Escribe la fecha como dd/mm/aaaa.",
@@ -119,7 +119,7 @@
     private string? AmountError => amount switch
     {
         null => amountTyped ? AmountInput.NotANumber : null, // a new entry's empty amount isn't an error until something is typed
-        { } value when !IncomeAmounts.IsValid(value) => AmountRule,
+        { } value when !IncomeAmounts.IsValid(value) => IncomeLabels.AmountRule,
         _ => amountRefused,
     };
 
@@ -155,7 +155,7 @@
                 return;
             }
 
-            await Dialog.ShowRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
         }
         finally
         {

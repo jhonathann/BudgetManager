@@ -243,7 +243,7 @@ public class IncomePageTests : UiTestContext
 
         DialogButton(page, "Agregar");
         page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled")));
-        page.Find(".mud-overlay").Click(); // tapped away while it saves: closing now would reload before the entry lands
+        page.Find(".mud-overlay-dialog").Click(); // tapped away while it saves: closing now would reload before the entry lands
         Assert.Single(page.FindAll(".mud-dialog"));
         Assert.Single(MonthsAsked());
         release.SetResult();
@@ -282,10 +282,48 @@ public class IncomePageTests : UiTestContext
         DialogButton(page, "Agregar");
         page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
 
-        page.Find(".mud-overlay").Click(); // not saving any more: tapping away closes it
+        page.Find(".mud-overlay-dialog").Click(); // not saving any more: tapping away closes it
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent)); // where it may have been saved
         Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void After_two_saves_without_an_answer_the_first_ones_month_is_shown()
+    {
+        // The entry keeps the values of the first save that reached the server (later ones only find it there),
+        // so the first unanswered save is the best guess of where it is.
+        Api.TimesOut("api/income", "POST");
+        var page = Open();
+        page.Find(".add-income").Click();
+        Date(page, "30/11/2026");
+        Amount(page, "850000");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .general-error"));
+        Date(page, "1/12/2026");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/income", "POST").Count()));
+
+        DialogButton(page, "Cancelar");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+    }
+
+    [Fact]
+    public void An_earner_deactivated_while_the_dialog_is_open_is_asked_for_again()
+    {
+        var page = Open();
+        page.Find(".add-income").Click();
+        Choose(page, "income-earner", "Luis");
+        Amount(page, "3900000");
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { Family[0], Family[1] with { Active = false }, Family[2] });
+
+        page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned()); // back from another app: the page reloads
+        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
+        Amount(page, "3900001"); // the dialog redraws
+
+        page.WaitForAssertion(() => Assert.Contains("Elige quién lo recibió.", page.Find(".mud-dialog .income-earner").TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -353,7 +391,7 @@ public class IncomePageTests : UiTestContext
     {
         var message = field switch
         {
-            "amount" => IncomeEntryDialog.AmountRule,
+            "amount" => IncomeLabels.AmountRule,
             "receivedOn" => RuleTexts.Date,
             _ => RuleTexts.Note,
         };
@@ -398,9 +436,9 @@ public class IncomePageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("0", IncomeEntryDialog.AmountRule)]
-    [InlineData("-5", IncomeEntryDialog.AmountRule)]
-    [InlineData("0,001", IncomeEntryDialog.AmountRule)]
+    [InlineData("0", IncomeLabels.AmountRule)]
+    [InlineData("-5", IncomeLabels.AmountRule)]
+    [InlineData("0,001", IncomeLabels.AmountRule)]
     [InlineData("abc", AmountInput.NotANumber)]
     public void An_amount_that_breaks_the_rules_cant_be_saved(string typed, string message)
     {

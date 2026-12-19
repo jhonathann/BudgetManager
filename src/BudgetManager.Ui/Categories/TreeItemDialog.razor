@@ -12,8 +12,8 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudTextField @bind-Value="name" @bind-Value:after="() => nameError = null" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
-                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameError is not null" ErrorText="@nameError" />
+        <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
+                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameRefused is not null" ErrorText="@nameRefused" />
         @if (Balance is not null)
         {
             <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
@@ -48,7 +48,7 @@
     private string name = "";
     private decimal? balance; // null: empty, or not readable as a number
     private Guid parentId;
-    private string? nameError;
+    private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
     private bool sending;
@@ -97,7 +97,7 @@
 
     private async Task SaveAsync()
     {
-        (sending, nameError, balanceRefused, generalError) = (true, null, null, null);
+        (sending, nameRefused, balanceRefused, generalError) = (true, null, null, null);
         try
         {
             var values = new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId);
@@ -108,7 +108,7 @@
                 return;
             }
 
-            await Dialog.ShowRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), ShowAtField, message => generalError = message, Reload);
         }
         finally
         {
@@ -121,7 +121,7 @@
     {
         if (refusal.Field == NameField)
         {
-            nameError = refusal.Message;
+            nameRefused = refusal.Message;
         }
         else if (refusal.Field == BalanceField)
         {

@@ -145,11 +145,13 @@ Test fixtures use made-up amounts and merchants.
   - The entry's id is made when the dialog opens and kept while it stays open, so "Agregar" again after no
     answer saves it once. A 409 at the id (it had been saved, then the form was changed) closes the dialog and
     says the entry is already saved, to edit from the list. Whenever the dialog closes after a save that got no
-    answer (that 409, Cancelar, a tap outside), the screen shows that save's month, where the entry may be. A
+    answer (that 409, Cancelar, a tap outside), the screen shows the month of the first such save: the entry keeps
+    the values of the first save that reached the server, so that is where it may be. A
     delete answered 404 counts as done (a retry after no answer, or someone else deleted it).
   - While a dialog saves, a tap outside it or Escape doesn't close it (`SendingDialog`, both dialogs): closing
     then reloaded the list before the entry landed, and adding it again saved it twice. A refusal shown at a field
-    goes once that field changes; after an earner was deactivated meanwhile, the dialog's choices are read again.
+    goes once that field changes; after an earner was deactivated meanwhile, the dialog's choices are read again
+    (whenever the page reloads), and one that dropped out asks to choose again.
 
 ## D15 — Authentication: device pairing · Decided (2026-12-11)
 
@@ -691,7 +693,7 @@ no push (#63):
   the tree on screen includes archived items.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
   sends, and a refusal shown at its field, above its buttons, or by the page once it closes. The Spanish wording
-  of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits; an amount field's keyboard,
+  of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits where those are values; an amount field's keyboard,
   "not a number" text and preview are in `AmountInput`.
 
 ---

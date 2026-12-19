@@ -4,7 +4,8 @@ namespace BudgetManager.Ui.Shell;
 
 /// <summary>
 /// The shared rules (<c>Domain/Refusals</c>, D25) as the screens say them, in Spanish (D28), built from the rules' own
-/// limits so they can't drift apart. A form checks the rule itself before sending; the server's refusal reads the same.
+/// limits where they have one as a value (<see cref="Names"/>, <see cref="Notes"/>, <see cref="Dates.Earliest"/>); the
+/// rest is written to match. A form checks the rule itself before sending; the server's refusal reads the same.
 /// </summary>
 public static class RuleTexts
 {

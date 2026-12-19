@@ -152,7 +152,7 @@ public class CategoriesPageTests : UiTestContext
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
 
-        Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Agregar").HasAttribute("disabled"));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
         DialogButton(page, "Cancelar");
 
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
@@ -255,7 +255,7 @@ public class CategoriesPageTests : UiTestContext
     {
         var page = Open();
 
-        OpenMenu(page, "Comida");
+        OpenMenu(page, MenuLabel("Comida"));
         page.WaitForAssertion(() => Assert.True(MenuItem(page, "Subir").ClassList.Contains("mud-disabled") || MenuItem(page, "Subir").HasAttribute("disabled")));
         Assert.False(MenuItem(page, "Bajar").ClassList.Contains("mud-disabled") || MenuItem(page, "Bajar").HasAttribute("disabled"));
     }
@@ -489,7 +489,7 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Expand(page, "Comida");
 
-        OpenMenu(page, "Carnes"); // last among the active ones, although the archived one sits between
+        OpenMenu(page, MenuLabel("Carnes")); // last among the active ones, although the archived one sits between
         page.WaitForAssertion(() => Assert.True(MenuItem(page, "Bajar").ClassList.Contains("mud-disabled") || MenuItem(page, "Bajar").HasAttribute("disabled")));
         MenuItem(page, "Subir").Click();
 
@@ -525,7 +525,7 @@ public class CategoriesPageTests : UiTestContext
         Fill(page, "Viajes", balance: "0,001");
 
         page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
-        Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Agregar").HasAttribute("disabled"));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
     [Theory]
@@ -540,7 +540,7 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Comida", "Editar");
         Fill(page, "Comida", balance: typed);
 
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
         Assert.Contains("Escribe un número, por ejemplo 1.250,50.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Not a valid", page.Markup, StringComparison.Ordinal);
     }
@@ -568,8 +568,8 @@ public class CategoriesPageTests : UiTestContext
         Fill(page, "Alimentación");
 
         DialogButton(page, "Guardar");
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog button").Single(b => b.TextContent.Trim() == "Guardar").HasAttribute("disabled")));
-        page.Find(".mud-overlay").Click(); // tapped away while it saves: it stays open until the answer
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        page.Find(".mud-overlay-dialog").Click(); // tapped away while it saves: it stays open until the answer
         Assert.Single(page.FindAll(".mud-dialog"));
         release.SetResult();
 
@@ -667,10 +667,9 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".category").Single(c => c.QuerySelector("h2")!.TextContent == category).QuerySelector(".concept, .add-concept, .mud-expand-panel-content")));
     }
 
-    private static void OpenMenu(IRenderedComponent<Routes> page, string item) =>
-        page.Find($"button[aria-label='Acciones de «{item}»']").Click();
+    private static string MenuLabel(string item) => $"Acciones de «{item}»";
 
-    private static void Action(IRenderedComponent<Routes> page, string item, string action) => MenuAction(page, $"Acciones de «{item}»", action);
+    private static void Action(IRenderedComponent<Routes> page, string item, string action) => MenuAction(page, MenuLabel(item), action);
 
     private static void Fill(IRenderedComponent<Routes> page, string name, string? balance = null)
     {

@@ -78,10 +78,12 @@ public abstract class UiTestContext : BunitContext
         page.WaitForAssertion(() => page.FindAll(".mud-list-item").Single(i => i.TextContent.Trim() == option).Click());
     }
 
+    protected static void OpenMenu(IRenderedComponent<Routes> page, string menuLabel) => page.Find($"button[aria-label='{menuLabel}']").Click();
+
     /// <summary>Opens the menu with this label and picks an item.</summary>
     protected static void MenuAction(IRenderedComponent<Routes> page, string menuLabel, string item)
     {
-        page.Find($"button[aria-label='{menuLabel}']").Click();
+        OpenMenu(page, menuLabel);
         page.WaitForAssertion(() => MenuItem(page, item).Click());
     }
 

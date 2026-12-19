@@ -23,24 +23,24 @@
     <MudText Typo="Typo.h4" HtmlTag="h1">Ingresos</MudText>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || month.Value is null"
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || income.Value is null"
                OnClick="AddAsync" Class="add-income">Ingreso</MudButton>
 </div>
 
-<Loading Loaded="month.Value is not null" Failed="month.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
-    @{ var income = month.Value!.Income; }
+<Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
+    @{ var shownMonth = income.Value!.Month; }
     <div class="d-flex align-center gap-1 mb-1">
         <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => GoAsync(-1)" />
-        <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(income.Month)</MudText>
+        <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(shownMonth.Month)</MudText>
         <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => GoAsync(+1)" />
     </div>
-    <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(income.Total)</strong></MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
-    @if (income.Entries.Count == 0)
+    @if (shownMonth.Entries.Count == 0)
     {
         <MudText Class="empty">No hay ingresos en este mes. Agrega uno con «Ingreso».</MudText>
     }
-    @foreach (var entry in income.Entries)
+    @foreach (var entry in shownMonth.Entries)
     {
         <div @key="entry.Id" class="entry d-flex align-center gap-3 py-2">
             <MudText Typo="Typo.body2" Class="entry-day">@Formats.Day(entry.ReceivedOn)</MudText>
@@ -67,7 +67,7 @@
     /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
-        [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.Amount)))] = IncomeEntryDialog.AmountRule,
+        [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.Amount)))] = IncomeLabels.AmountRule,
         [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.ReceivedOn)))] = RuleTexts.Date,
         [(HttpStatusCode.BadRequest, Field(nameof(IncomeEntryRequest.Description)))] = RuleTexts.Note,
         [(HttpStatusCode.Conflict, Field(nameof(IncomeEntryRequest.MemberId)))] = "Esa persona ya no está activa: elige a otra o «Hogar».",
@@ -75,12 +75,12 @@
         [(HttpStatusCode.Conflict, Field(nameof(IncomeEntryRequest.Id)))] = "Este ingreso ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
     };
 
-    private Loads<MonthShown> month = null!;
+    private Loads<ShownIncome> income = null!;
     private DateOnly wanted; // the month asked for last (its first day); loads use it
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
-    private sealed record MonthShown(IncomeMonthResponse Income, List<FamilyMemberResponse> Members)
+    private sealed record ShownIncome(IncomeMonthResponse Month, List<FamilyMemberResponse> Members)
     {
         private readonly Dictionary<Guid, string> _names = Members.ToDictionary(m => m.Id, m => m.DisplayName);
 
@@ -89,7 +89,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        month = new Loads<MonthShown>(Snackbar);
+        income = new Loads<ShownIncome>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         wanted = Months.Of(Formats.Today());
         await ReloadAsync();
@@ -102,17 +102,18 @@
     private async Task ReloadAsync()
     {
         var asked = wanted;
-        var loaded = await month.LoadAsync(async () =>
+        var ok = await income.LoadAsync(async () =>
         {
-            var income = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
-            var names = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
-            await Task.WhenAll(income, names);
-            return new ApiResult<MonthShown>(
-                income.Result.Status, income.Result.Value is { } shown && names.Result.Value is { } members ? new MonthShown(shown, members) : null);
+            var monthLoad = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
+            var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
+            await Task.WhenAll(monthLoad, namesLoad);
+            return new ApiResult<ShownIncome>(
+                monthLoad.Result.Status,
+                monthLoad.Result.Value is { } loaded && namesLoad.Result.Value is { } members ? new ShownIncome(loaded, members) : null);
         });
-        if (!loaded && month.Value is { } current)
+        if (!ok && income.Value is { } current)
         {
-            wanted = current.Income.Month;
+            wanted = current.Month.Month;
         }
     }
 
@@ -137,8 +138,8 @@
     {
         var id = Guid.CreateVersion7(); // once per form: sending it again after no answer saves it once (#22)
         var today = Formats.Today();
-        var shown = month.Value!.Income.Month;
-        var start = new IncomeEntryValues(Session.Me!.MemberId, IncomeKind.Salary, Months.Of(today) == shown ? today : shown, Amount: null, null);
+        var shownMonth = income.Value!.Month.Month;
+        var start = new IncomeEntryValues(Session.Me!.MemberId, IncomeKind.Salary, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null);
         return AskAsync("Nuevo ingreso", "Agregar", start, recordedBy: null,
             Texts("No se pudo agregar el ingreso.", conflict: "El ingreso se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta."),
             async v => await Api.PostAsync<IncomeEntryResponse>(IncomePath, Request(id, v)));
@@ -146,7 +147,7 @@
 
     private Task EditAsync(IncomeEntryResponse entry) =>
         AskAsync("Editar ingreso", "Guardar", new IncomeEntryValues(entry.MemberId, entry.Kind, entry.ReceivedOn, entry.Amount, entry.Description),
-            month.Value!.Name(entry.CreatedBy), Texts("No se pudo guardar el ingreso."),
+            income.Value!.Name(entry.CreatedBy), Texts("No se pudo guardar el ingreso."),
             v => Api.PutAsync($"{IncomePath}/{entry.Id}", Request(null, v)));
 
     /// <summary>
@@ -183,7 +184,7 @@
         var result = await (await Dialogs.ShowAsync<IncomeEntryDialog>(null, parameters)).Result;
         if (result is { Data: Refusal refusal })
         {
-            Snackbar.Add(refusal.Message, Severity.Error);
+            Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
 
         await GoToAsync(result is { Data: IncomeEntryValues saved } ? saved.ReceivedOn : unanswered ?? wanted); // after any close: what was done shows
@@ -206,7 +207,7 @@
     /// <summary>Who can be named as earner: the active members, the entry's own earner if deactivated since, and the household.</summary>
     private List<Earner> Earners(Guid? current) =>
     [
-        .. month.Value!.Members.Where(m => m.Active || m.Id == current)
+        .. income.Value!.Members.Where(m => m.Active || m.Id == current)
             .Select(m => new Earner(m.Id, m.Active ? m.DisplayName : $"{m.DisplayName} (desactivado)")),
         new Earner(null, IncomeLabels.Household),
     ];
@@ -219,7 +220,7 @@
     // ---- Small helpers
 
     private string What(IncomeEntryResponse entry) =>
-        $"{IncomeLabels.Kind(entry.Kind)} · {(entry.MemberId is { } earner ? month.Value!.Name(earner) : IncomeLabels.Household)}";
+        $"{IncomeLabels.Kind(entry.Kind)} · {(entry.MemberId is { } earner ? income.Value!.Name(earner) : IncomeLabels.Household)}";
 
     private string Describe(IncomeEntryResponse entry) => $"{What(entry)} · {Formats.Day(entry.ReceivedOn)}";
 
