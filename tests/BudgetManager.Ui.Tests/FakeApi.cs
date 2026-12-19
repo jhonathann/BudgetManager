@@ -4,7 +4,10 @@ using BudgetManager.Contracts;
 
 namespace BudgetManager.Ui.Tests;
 
-/// <summary>Answers the screens' API calls with canned responses, and records what they asked for.</summary>
+/// <summary>
+/// Answers the screens' API calls with canned responses, and records what they asked for. A path may name its query
+/// ("api/income?month=2026-11"); an answer for the path alone answers any query.
+/// </summary>
 public sealed class FakeApi : HttpMessageHandler
 {
     private readonly Dictionary<string, Func<HttpResponseMessage>> _answers = [];
@@ -53,7 +56,8 @@ public sealed class FakeApi : HttpMessageHandler
         Bodies[request] = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var path = request.RequestUri!.AbsolutePath.TrimStart('/');
         During?.Invoke(path);
-        var key = Key(request.Method.Method, path);
+        var withQuery = Key(request.Method.Method, request.RequestUri.PathAndQuery.TrimStart('/'));
+        var key = _answers.ContainsKey(withQuery) || _next.ContainsKey(withQuery) || _held.ContainsKey(withQuery) ? withQuery : Key(request.Method.Method, path);
         if (_held.TryGetValue(key, out var held))
         {
             await held.Task;

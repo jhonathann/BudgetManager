@@ -66,6 +66,19 @@ public class ApiClientTests : UiTestContext
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.NoContent, true)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    public async Task A_delete_reports_its_status(HttpStatusCode status, bool succeeded)
+    {
+        Api.Respond("api/income/x", status, "DELETE");
+
+        var result = await Client.DeleteAsync("api/income/x");
+
+        Assert.Equal((status, succeeded), (result.Status!.Value, result.Succeeded));
+        Assert.Single(Api.To("api/income/x", "DELETE"));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.Continue, false)]
     [InlineData(HttpStatusCode.OK, true)]
     [InlineData(HttpStatusCode.MultipleChoices, false)]

@@ -21,6 +21,19 @@ public sealed class Formats(TimeProvider time)
     public static string Money(decimal amount) =>
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
+    /// <summary>A budget month, e.g. "Diciembre de 2026".</summary>
+    public static string Month(DateOnly month)
+    {
+        var text = month.ToString("MMMM 'de' yyyy", Spanish);
+        return char.ToUpper(text[0], Spanish) + text[1..];
+    }
+
+    /// <summary>A day in a month already shown, e.g. "15 dic".</summary>
+    public static string Day(DateOnly date) => date.ToString("d MMM", Spanish);
+
+    /// <summary>Today's date where the device is.</summary>
+    public DateOnly Today() => DateOnly.FromDateTime(Local(time.GetUtcNow()).DateTime);
+
     /// <summary>A time of day, e.g. "10:15 a. m.".</summary>
     public string Time(DateTimeOffset moment) => Local(moment).ToString("h:mm tt", Spanish);
 

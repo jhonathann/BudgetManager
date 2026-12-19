@@ -25,6 +25,9 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
     /// <summary>Puts a contract to an endpoint that answers with no body (204 when it worked).</summary>
     public async Task<ApiResult> PutAsync(string path, object body) => await SendAsync<object>(HttpMethod.Put, path, body);
 
+    /// <summary>Deletes what the path names (204 when it worked).</summary>
+    public async Task<ApiResult> DeleteAsync(string path) => await SendAsync<object>(HttpMethod.Delete, path, body: null);
+
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body)
     {
         using var response = await SendWithRetryAsync(() => new HttpRequestMessage(method, path)
