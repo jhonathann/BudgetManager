@@ -626,6 +626,21 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         Assert.Equal("'Luis' is deactivated.", refusal.Message);
     }
 
+    [Fact]
+    public async Task The_family_is_listed_by_name_with_who_is_active()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+        var bea = (await Administration(db).AddMemberAsync("Bea", Ct)).MemberId;
+        await Administration(db).DeactivateMemberAsync(luis, ana, null, Ct);
+
+        var family = await Administration(db).ListFamilyAsync(Ct);
+
+        Assert.Equal([("Ana", true), ("Bea", true), ("Luis", false)], family.Select(m => (m.DisplayName, m.Active)));
+        Assert.Equal([ana, bea, luis], family.Select(m => m.Id));
+    }
+
     private async Task<Guid> BootstrapAsync(BudgetDbContext db)
     {
         await Administration(db).BootstrapAdminAsync("Ana", Ct);

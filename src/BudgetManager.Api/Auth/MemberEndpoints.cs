@@ -17,6 +17,7 @@ public static class MemberEndpoints
     public static IEndpointRouteBuilder MapMemberEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/me/devices", MyDevicesAsync);
+        app.MapGet("/family", FamilyAsync); // everyone: names for the screens, no roles or devices
 
         var admin = app.MapGroup("/").RequireAuthorization(AdminPolicy);
         admin.MapGet("/members", ListMembersAsync);
@@ -30,6 +31,9 @@ public static class MemberEndpoints
 
     private static async Task<Ok<IReadOnlyList<DeviceResponse>>> MyDevicesAsync(ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken) =>
         TypedResults.Ok(await members.ListDevicesAsync(MemberId(user), cancellationToken));
+
+    private static async Task<Ok<IReadOnlyList<FamilyMemberResponse>>> FamilyAsync(MemberAdministration members, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await members.ListFamilyAsync(cancellationToken));
 
     private static async Task<Ok<IReadOnlyList<MemberResponse>>> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken) =>
         TypedResults.Ok(await members.ListMembersAsync(cancellationToken));

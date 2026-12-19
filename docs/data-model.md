@@ -252,6 +252,10 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 
 Index: (`received_on`), for monthly income totals.
 
+Everyone signed in records, edits and deletes any entry (#22); `created_by` keeps who recorded it. A mistaken entry
+is deleted for good, since nothing points at it. A new earner must be an active member; an entry may keep naming a
+member deactivated since. `description` is an optional note of at most 200 characters.
+
 ### Movements
 
 **`movements`**: each purchase or refund. This is the core table.

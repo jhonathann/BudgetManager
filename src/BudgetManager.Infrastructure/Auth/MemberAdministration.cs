@@ -65,6 +65,11 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         return [.. members.Select(m => new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Response(d, issuers))]))];
     }
 
+    /// <summary>The family, by name, as every screen may show it (who earned an income, who logged a movement).</summary>
+    public async Task<IReadOnlyList<FamilyMemberResponse>> ListFamilyAsync(CancellationToken cancellationToken) =>
+        await db.Members.AsNoTracking().OrderBy(m => m.DisplayName)
+            .Select(m => new FamilyMemberResponse(m.Id, m.DisplayName, m.DeactivatedAt == null)).ToListAsync(cancellationToken);
+
     /// <summary>A member by id. Callers pass an id from a validated access token, so it exists.</summary>
     public Task<Member> GetMemberAsync(Guid memberId, CancellationToken cancellationToken) =>
         db.Members.AsNoTracking().SingleAsync(m => m.Id == memberId, cancellationToken);

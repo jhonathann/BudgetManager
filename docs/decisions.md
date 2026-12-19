@@ -117,6 +117,13 @@ Test fixtures use made-up amounts and merchants.
   investment cash flow. The investments module (accounts, valuations, XIRR) is out of scope until phase 4.
 - **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
   overspending carries forward as a negative.
+- **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
+  /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
+  and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`). An entry names
+  an active member as its earner, or none for the household's income, and may keep naming a member deactivated
+  since. Its amount is more than 0 (`Amounts`), its description an optional note (`Notes`). Deleting is for good,
+  after a confirmation on screen: nothing points at an entry. `GET /api/family` gives every screen the members'
+  names (no roles or devices), for "who earned it" and, later, "who logged it".
 
 ## D15 — Authentication: device pairing · Decided (2026-12-11)
 
@@ -427,7 +434,7 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too;
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, and `Notes`, for optional notes (at most 200 characters);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
