@@ -389,6 +389,15 @@ Budget transfers between categories are planned for after the MVP.
   Review section. The user decides blockers, majors, and any finding that needs a decision or changes the
   app's behaviour; other minors and nits get the reviewer's recommended fix, reported in the PR (amended
   2026-12-12). Findings left unfixed are noted in the PR with the reason.
+- **Amended 2026-12-19 (the review loop costs more than it finds after one round):**
+  - The recommended fix is applied without asking, and reported, also for findings that only tighten
+    validation or close an edge case, when there is one clear best option. The user still decides blockers,
+    majors, design trade-offs, accepted risks, and anything that changes what users can do or see or what
+    data is kept.
+  - At most one re-review round, only after a redesign or a fix touching data integrity, concurrency or
+    security, only by the reviewer whose area changed, and for majors and minors only. Nits after it are fixed
+    without another review; anything new and bigger becomes a follow-up issue.
+  - Before the review, each key behaviour test is checked to fail without its fix.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.

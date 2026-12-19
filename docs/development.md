@@ -211,7 +211,7 @@ docs-only PRs (see `CLAUDE.md`, D22):
 | `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
 | `design-reviewer` | Code design (D25): the right layer and feature folder, thin endpoints, one job per class, rules in one place, duplication, domain naming, consistency with existing patterns, no needless abstraction |
 
-Their findings are presented to the user in one table. The user decides blockers, majors, and anything that needs a decision or changes the app's behaviour; other minors and nits get the recommended fix (D18). Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
+Their findings are presented to the user in one table. The user decides blockers, majors, and anything that needs a decision or changes what users can do or see or what data is kept; other minors and nits, and fixes that only tighten validation or close an edge case with one clear best option, get the recommended fix, reported in the PR. There is at most one re-review round, only after a redesign or a data-integrity, concurrency or security fix, and only by the reviewer whose area changed (D18, amended 2026-12-19). Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests
 or database constraints, which are what actually guarantee data integrity.
 
 To run one by hand in Claude Code: ask it to "use the code-reviewer agent on this branch".

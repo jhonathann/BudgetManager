@@ -28,14 +28,24 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    and coverage must stay at 100% (D19). If Domain code changed, also run mutation testing
    (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report surviving mutants as findings
    (step 3); don't add tests for them before the user decides.
+   Before the review, check that each key behaviour test fails without its fix (break the fix, run the test,
+   restore), so a test that proves nothing is caught before a reviewer has to find it.
 3. **Review before the PR.** Run the `code-reviewer`, `security-performance-reviewer` and `design-reviewer`
    agents in parallel on the branch, then present every finding (severity, location, scenario,
    recommendation) in one table.
    - **The user decides** blockers and majors, and any finding that needs a decision (a design choice, a
-     trade-off, a repo or settings change) or changes the app's behaviour (responses, status codes, data,
-     what users see). Wait for their answer before changing those.
-   - **Minors and nits that need no decision and don't change behaviour** (tests, docs, comments,
-     refactors, tighter checks) get the recommended fix without waiting; say what was done.
+     trade-off, a repo or settings change) or changes what users can do or see, or what data is kept
+     (a screen's flow, a new or removed field, a stored value, an accepted risk). Wait for their answer
+     before changing those.
+   - **Apply the recommended fix without waiting, and report it** for minors and nits that need no
+     decision: tests, docs, comments, refactors, tighter checks, and fixes that only tighten validation or
+     close an edge case (a clearer refusal, a 500 that becomes a 400, a race that now waits) when there is
+     one clear best option. Say what was done in the reply and the PR.
+   - **At most one re-review round.** Re-review only when the fixes were a redesign or touched data
+     integrity, concurrency or security, and only with the reviewer whose area changed (code → code-reviewer,
+     structure → design-reviewer, auth/input/queries → security-performance-reviewer), asking for majors and
+     minors only. After that round, remaining nits are fixed without another review, and anything new and
+     bigger becomes a follow-up issue.
    - Findings left unfixed go in the PR with the reason. Surviving mutants are findings too.
    - **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md` (D22).
      Changes to `CLAUDE.md`, `.claude/` or `.github/` are always reviewed.
