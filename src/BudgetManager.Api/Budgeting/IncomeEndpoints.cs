@@ -27,7 +27,7 @@ public static class IncomeEndpoints
     /// <summary>A month's income: <c>?month=2026-12</c> (<see cref="MonthAddress"/>).</summary>
     private static async Task<Results<Ok<IncomeMonthResponse>, ValidationProblem>> MonthAsync(
         string? month, IncomeEntries income, TimeProvider time, CancellationToken cancellationToken) =>
-        MonthAddress.First(month, time) is { } first
+        MonthAddress.FirstDay(month, time) is { } first
             ? TypedResults.Ok(await income.MonthAsync(first, cancellationToken))
             : MonthAddress.Problem();
 

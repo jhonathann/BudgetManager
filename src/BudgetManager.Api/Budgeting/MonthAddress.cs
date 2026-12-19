@@ -12,7 +12,7 @@ namespace BudgetManager.Api.Budgeting;
 internal static class MonthAddress
 {
     /// <summary>The month's first day, if the text names a month entries may have.</summary>
-    public static DateOnly? First(string? month, TimeProvider time) =>
+    public static DateOnly? FirstDay(string? month, TimeProvider time) =>
         Months.Parse(month) is { } first && Dates.IsValid(first, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime)) ? first : null;
 
     /// <summary>The refusal for anything else, at <c>month</c>.</summary>

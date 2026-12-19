@@ -42,7 +42,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     {
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var categories = await db.Categories.AsNoTracking().Where(c => includeArchived || c.ArchivedAt == null)
-            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(cancellationToken);
+            .InFamilyOrder().ToListAsync(cancellationToken);
         var concepts = (await db.Concepts.AsNoTracking().Where(c => includeArchived || c.ArchivedAt == null)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(cancellationToken)).ToLookup(c => c.CategoryId);
         var rubros = (await db.Rubros.AsNoTracking().Where(r => includeArchived || r.ArchivedAt == null)

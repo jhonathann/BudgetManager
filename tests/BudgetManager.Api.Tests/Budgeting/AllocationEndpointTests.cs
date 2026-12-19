@@ -108,6 +108,7 @@ public sealed class AllocationEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         Assert.Equal(HttpStatusCode.Conflict, set.StatusCode);
         Assert.Equal(["shares"], (await set.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+        Assert.Empty(_audit.Entries); // only a save is logged
     }
 
     private async Task<Guid> CategoryAsync(string name)

@@ -28,9 +28,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>A month's entries (<paramref name="month"/> is its first day), in the order received, and their total.</summary>
     public async Task<IncomeMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
     {
-        var next = month.AddMonths(1);
-        var entries = await db.IncomeEntries.AsNoTracking()
-            .Where(i => i.ReceivedOn >= month && i.ReceivedOn < next)
+        var entries = await db.IncomeEntries.AsNoTracking().ReceivedIn(month)
             .OrderBy(i => i.ReceivedOn).ThenBy(i => i.CreatedAt).ThenBy(i => i.Id)
             .ToListAsync(cancellationToken);
         return new IncomeMonthResponse(month, entries.Sum(e => e.Amount), [.. entries.Select(Response)]);

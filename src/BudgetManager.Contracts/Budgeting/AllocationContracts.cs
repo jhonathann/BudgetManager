@@ -9,11 +9,14 @@ namespace BudgetManager.Contracts.Budgeting;
 /// </summary>
 public sealed record AllocationMonthResponse(DateOnly Month, DateOnly? SharesFrom, decimal Income, IReadOnlyList<AllocationResponse> Categories);
 
-/// <summary>A category's share of the month's income, from 0 to 1 (0.35 = 35 %).</summary>
+/// <summary>
+/// A category's share of the month's income, from 0 to 1 (0.35 = 35 %). <see cref="Archived"/> is a flag, not a
+/// moment like the category tree's: here it only says the share can be kept or dropped to 0, not changed.
+/// </summary>
 public sealed record AllocationResponse(Guid CategoryId, string Name, bool Archived, decimal Share);
 
 /// <summary>A month's shares, all of them: saving replaces the month's own shares (a category left out gets 0).</summary>
-public sealed record AllocationsRequest(IReadOnlyList<ShareRequest>? Shares);
+public sealed record AllocationsRequest(IReadOnlyList<AllocationRequest>? Shares);
 
 /// <summary>One category's share, from 0 to 1.</summary>
-public sealed record ShareRequest(Guid? CategoryId, decimal? Share);
+public sealed record AllocationRequest(Guid? CategoryId, decimal? Share);

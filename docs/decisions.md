@@ -357,11 +357,16 @@ Budget transfers between categories are planned for after the MVP.
   - A month never saved follows the last saved month before it ("copied from"), so a new month starts as a copy
     of the previous plan without anything written by just looking; saving gives the month its own shares (a
     category left out gets 0). Correcting an old month also changes the later months that were never saved.
-  - A share is a percentage with up to 2 decimals (`Shares`, in Domain so the form checks it too). The shares
-    should add up to 100 %: the screen warns, nothing refuses it. Any month from 2000 to a year ahead can be set
-    (`MonthAddress`, shared with the income API).
-  - An archived category keeps the share it has in a month but can't get another one. Two saves of one month at
-    once take turns (an advisory lock per month), so the month ends with one of them whole.
+  - The rules are in Domain (`AllocationShares`), so the form and the monthly view (#26) use the same ones: a share
+    is a percentage with up to 2 decimals; the shares in force for a month are its own or the last saved month's
+    (`InForce`); an archived category keeps the share it has or drops to 0 (left out or sent as 0), never another
+    one. The shares should add up to 100 %: the screen warns, nothing refuses it. Any month from 2000 to a year ahead
+    can be set (the service checks it; the address is read by `MonthAddress`, shared with the income API).
+  - Two saves of one month at once take turns (an advisory lock per month), so the month ends with one of them
+    whole; the later save wins even if its form was opened before the other was saved (accepted: one or two admins,
+    like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
+  - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
+    `?month=` filters a list of entries that have their own ids.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 

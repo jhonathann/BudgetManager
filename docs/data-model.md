@@ -238,7 +238,7 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 - A month's shares should add up to 1 (100%). The app warns until they do; the database doesn't block it.
 - When a month has no allocations yet, it follows the last month before it that has them (nothing is written
   until the month is saved; #23). Saving writes a row for every category listed, zeros included.
-- Only admins set them; an archived category keeps its share but can't get a new one.
+- Only admins set them; an archived category keeps its share or drops to 0, but can't get another one.
 
 **`income_entries`**: each payment received (D14).
 
@@ -315,7 +315,7 @@ the family's own accounts) and phase 4 (investments, net worth).
 | Number | From |
 | --- | --- |
 | Month income | Σ `income_entries.amount` where `received_on` is in the month |
-| Category target | Month income × `budget_allocations.share` |
+| Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`) |
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month (D14) |
 | XIRR (phase 4) | Cash flows + latest valuation as the final flow, per account and for all accounts together |

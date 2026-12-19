@@ -24,7 +24,7 @@ public static class AllocationEndpoints
 
     private static async Task<Results<Ok<AllocationMonthResponse>, ValidationProblem>> MonthAsync(
         string month, Allocations allocations, TimeProvider time, CancellationToken cancellationToken) =>
-        MonthAddress.First(month, time) is { } first
+        MonthAddress.FirstDay(month, time) is { } first
             ? TypedResults.Ok(await allocations.MonthAsync(first, cancellationToken))
             : MonthAddress.Problem();
 
@@ -32,7 +32,7 @@ public static class AllocationEndpoints
         string month, AllocationsRequest request, ClaimsPrincipal user, Allocations allocations, AdminAudit audit, TimeProvider time,
         CancellationToken cancellationToken)
     {
-        if (MonthAddress.First(month, time) is not { } first)
+        if (MonthAddress.FirstDay(month, time) is not { } first)
         {
             return MonthAddress.Problem();
         }
