@@ -7,6 +7,8 @@
 *.xlsx
 *.xls
 *.csv
+# The spreadsheet import's file (#27, D30): real names and amounts.
+*.import.json
 *.xlsm
 *.xlsb
 *.ods

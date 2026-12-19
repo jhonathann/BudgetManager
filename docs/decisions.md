@@ -569,11 +569,14 @@ Budget transfers between categories are planned for after the MVP.
 
 ## D25 — Code structure: layers × features · Decided (2026-12-12)
 
-- **Layers, dependencies point inward:** `Domain` (entities and rules) ← `Contracts` (the HTTP requests and
-  responses) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
+- **Layers, dependencies point inward:** `Domain` (entities and rules) ← `Contracts` (the requests and responses:
+  HTTP, and the import file, D30) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
   (HTTP and the server tool). Domain and Contracts use nothing but
   .NET itself, so the apps (D4, D5) can share them; the apps (`Ui`, the shared screens, and `Web`, the
   browser app, D28) reference Contracts and Domain, never Infrastructure or Api; the architecture tests check it.
+  The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only (Contracts also
+  holds the import request it writes, which the admin tool reads in #27's second part: the admin tool's allowed
+  references then gain Contracts).
 - **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
   `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
@@ -616,7 +619,7 @@ Budget transfers between categories are planned for after the MVP.
 - **What services return:** a read for a screen returns that screen's `*Response` records directly
   (Infrastructure references Contracts), so a shape is defined once, not as a read model plus a copy. Writes
   return what their callers need (a new pairing code, an id).
-- **HTTP contracts are sealed records named `*Request` / `*Response`,** built from simple values (strings,
+- **Contracts are sealed records named `*Request` / `*Response`** (HTTP's, and the import file's, D30), built from simple values (strings,
   ids, numbers, dates), Domain enums and other contracts. Never an entity, which would allow over-posting
   and leak fields like token hashes (D15). Enums travel as snake_case strings (`ContractJson`), produced by
   the same rule as the database's names (`EnumColumns`); numbers and combinations are refused. Handlers return typed results
@@ -624,8 +627,8 @@ Budget transfers between categories are planned for after the MVP.
 - **No abstraction without a second use.** No interfaces with one implementation: tests use the real
   thing (Postgres in a container, `FakeTimeProvider`). SOLID is a goal for the reviewers, not a checklist:
   one job per class, rules in one place, no speculative layers.
-- **Enforced:** architecture tests (`ArchitectureTests.cs` in `BudgetManager.Api.Tests` and
-  `BudgetManager.Admin.Tests`, rules in `BudgetManager.Testing/ArchitectureRules.cs`) check the mechanical
+- **Enforced:** architecture tests (`ArchitectureTests.cs` in `BudgetManager.Api.Tests`,
+  `BudgetManager.Admin.Tests` and `BudgetManager.Import.Tests`, rules in `BudgetManager.Testing/ArchitectureRules.cs`) check the mechanical
   rules on the compiled code: Domain and Contracts use only .NET, references point inward, no EF Core or
   `DbContext` in the API or the admin tool, feature folders, and every request body and response is a
   contract. If rules ever need type-by-type checks across features, add ArchUnitNET then. A third review
@@ -820,6 +823,39 @@ no push (#63):
 
 ---
 
+## D30 — Spreadsheet import: 2026 only, read locally, applied on the server · Decided (2026-12-19)
+
+- **What (O8):** only 2026, January to November; December and everything after go into the app by hand (they also
+  test every flow with real data). The sheet's opening balances for 2026 ("final balances of the previous year")
+  already carry 2024 and 2025's result, so each category ends November with the carry-over it would have after
+  importing all three years; older years' trees differ (renamed and moved rubros would each need mapping onto
+  today's tree, D17's "history follows the current tree"). They can be imported later if a feature needs them
+  (it moves the budget's start back, with January 2024's balances).
+- **The file stays out of the repository:** it holds real names and amounts, so its name must end in
+  `.import.json` (gitignored, and left out of the image's build), and the reader refuses a path inside a git
+  repository or one where a file already exists.
+- **How, in two steps (#27):** a local reader (`BudgetManager.Import`, a console project that never ships in the
+  image) reads the exported workbook and writes the import request (`ImportRequest`, in Contracts: a wire format
+  the two programs share) to a file outside the repository, with a report: what it noted (amounts rounded to the
+  cent, formulas kept whole, summary names matched by position) and a check against the sheet's own summary tab
+  (each category's spending and what it has left, every month, as the app will calculate it). The admin tool then
+  applies the file on the server in one transaction (#27, part 2). The workbook, the file and the earners' names
+  never enter the repository (D12); the spreadsheet library stays off the server.
+- **Reading the sheet:** the tree from the month tabs (a category or concept on its first row only); one movement
+  per amount, a cell like `=a+b-c` giving one per term with its sign, any other formula its saved result as one
+  (noted), the day by column position from E up to the TOTAL column (the headers' dates are a template's); income
+  from BUDGET, one entry per earner row (mapped to a member with `--earner "SALARIO A=<member>"`) and "OTROS
+  INGRESOS" for the household, dated the 1st (the sheet has no day; a salary that adds a prima stays one entry,
+  noted); each month's shares; opening balances from PPTO. MES. Amounts beyond the cent are rounded as the app
+  rounds money (half a cent up) and noted. Tree names compare as the app's database does (case ignored, accents
+  count): two that clash are an error, and every month's movements take ENERO's spelling. Anything the app's rules
+  refuse (a name with hidden characters, an amount too large, a cell that isn't a number, an amount on a day the
+  month doesn't have, a tree that differs between months) is an error, with the rule's own message, and nothing is
+  written. The report is in English, like the admin tool (D28: only screens are Spanish).
+- **Dependency:** `DocumentFormat.OpenXml` (Microsoft, MIT), in the reader only.
+- **Implemented (#27, part 1):** the reader, tested on a made-up workbook with the real layout. On the family's
+  workbook it finds no errors, and every figure matches the summary tab.
+
 ## Open
 
-- **O8 — History import** (#27). Which years of spreadsheet data to import.
+(none)

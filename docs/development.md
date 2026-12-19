@@ -111,6 +111,7 @@ production, and the production settings, are in [deployment.md](deployment.md).
 ```
 src/
   BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes
+  BudgetManager.Import/           local reader for the spreadsheet import (D30): never in the image
   BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
   BudgetManager.Contracts/        HTTP requests and responses, shared with the apps (D25)
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
@@ -122,6 +123,7 @@ tests/
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
+  BudgetManager.Import.Tests/           the import reader, on a made-up workbook it writes itself
   BudgetManager.Ui.Tests/               the screens, rendered by bUnit without a browser
   BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
 deploy/                   the production server's files: Compose, Caddyfile, deploy script (deployment.md)
