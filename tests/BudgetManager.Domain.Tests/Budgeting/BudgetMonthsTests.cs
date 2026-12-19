@@ -21,7 +21,7 @@ public class BudgetMonthsTests
     {
         Assert.Equal(October, BudgetMonths.Start(Saved));
         Assert.Null(BudgetMonths.Start([]));
-        Assert.Throws<ArgumentNullException>(() => BudgetMonths.Start(null!));
+        Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => BudgetMonths.Start(null!)).ParamName);
     }
 
     [Fact]
@@ -49,21 +49,30 @@ public class BudgetMonthsTests
     }
 
     [Theory]
-    //          month   created  archived share  remaining had movements  listed
-    [InlineData("2026-12", "2026-12", false, "0", "0", false, true)]   // existed by then
-    [InlineData("2026-12", "2026-11", false, "0", "0", false, true)]
-    [InlineData("2026-11", "2026-12", false, "0", "500000", false, false)] // before it existed: hidden, though it carries its balance
-    [InlineData("2026-11", "2026-12", false, "0.1", "0", false, true)]  // a share there
-    [InlineData("2026-11", "2026-12", false, "0", "0", true, true)]     // movements there
-    [InlineData("2026-12", "2026-01", true, "0", "20000", false, true)] // archived with a balance
-    [InlineData("2026-12", "2026-01", true, "0", "-30000", false, true)] // archived and overspent
-    [InlineData("2026-12", "2026-01", true, "0.2", "0", false, false)]  // archived, nothing left
-    [InlineData("2026-12", "2026-01", true, "0", "0", true, true)]      // archived, movements that month
-    public void A_month_lists_the_categories_that_existed_or_were_used_and_archived_ones_with_a_balance(
-        string month, string created, bool archived, string share, string remaining, bool hadMovements, bool listed) =>
-        Assert.Equal(listed, BudgetMonths.Listed(Month(month), Month(created), archived, Amount(share), Amount(remaining), hadMovements));
+    // opening  months (share:movements, the last asked about)  archived  remaining  listed
+    [InlineData("0", "0:n,0:n", false, "0", false)]          // nothing yet: a new, empty category waits
+    [InlineData("500000", "0:n,0:n", false, "500000", true)] // an opening balance: from the start
+    [InlineData("0", "0:n,0.1:n", false, "0", true)]         // its first share
+    [InlineData("0", "0:n,0:y", false, "-1000", true)]       // its first movements
+    [InlineData("0", "0.1:n,0:n", false, "0", true)]         // a share before: still listed, never vanishes
+    [InlineData("0", "0:y,0:n", false, "0", true)]           // movements before
+    [InlineData("0", "0:n,0:n", true, "20000", true)]        // archived with a balance
+    [InlineData("0", "0:n,0:n", true, "-30000", true)]       // archived and overspent
+    [InlineData("100", "0.2:y,0.2:n", true, "0", false)]     // archived, nothing left, no movements this month
+    [InlineData("0", "0:n,0:y", true, "0", true)]            // archived, movements this month
+    public void A_month_lists_active_categories_once_they_hold_anything_and_archived_ones_with_a_balance(
+        string opening, string months, bool archived, string remaining, bool listed) =>
+        Assert.Equal(listed, BudgetMonths.Listed(Amount(opening), Months(months), archived, Amount(remaining)));
 
-    private static DateOnly Month(string text) => DateOnly.ParseExact(text + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    [Fact]
+    public void Listing_needs_the_months_up_to_the_one_asked_about()
+    {
+        Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => BudgetMonths.Listed(0m, null!, archived: false, 0m)).ParamName);
+        Assert.Equal("months", Assert.Throws<ArgumentException>(() => BudgetMonths.Listed(0m, [], archived: false, 0m)).ParamName);
+    }
+
+    private static List<(decimal, bool)> Months(string text) =>
+        [.. text.Split(',').Select(m => m.Split(':')).Select(p => (Amount(p[0]), p[1] == "y"))];
 
     private static decimal Amount(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

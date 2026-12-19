@@ -357,7 +357,7 @@ Rule of thumb: **adding new things is cheap later; changing what existing data m
 | Fixed by this design (expensive to change) | Can be added later without reworking existing data |
 | --- | --- |
 | Tree depth of 3 levels (a 4th level is a migration plus code: moderate) | Any number of categories, concepts and rubros, any time (no code) |
-| Budgets are a % of income, per top-level category | A new category with its own % from any month on (months before it was created don't list it; #26) |
+| Budgets are a % of income, per top-level category | A new category with its own % from any month on (the monthly view lists it from its first share or movement, #26) |
 | Amount sign: + spend, − refund | Fixed-amount budgets next to percentages |
 | Income month = month received | A `budget_month` override on income, if splitting becomes common |
 | One currency | **Budget transfers** between categories (planned after the MVP; workaround: adjust that month's %) |

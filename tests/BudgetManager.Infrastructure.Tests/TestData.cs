@@ -40,9 +40,9 @@ internal static class TestData
 
     /// <summary>Saves a top-level category and returns its id.</summary>
     public static async Task<Guid> SavedCategoryAsync(
-        BudgetDbContext db, string name, int order, CancellationToken cancellationToken, decimal opening = 0m, bool archived = false, DateTimeOffset createdAt = default)
+        BudgetDbContext db, string name, int order, CancellationToken cancellationToken, decimal opening = 0m, bool archived = false)
     {
-        var category = new Category { Name = name, SortOrder = order, OpeningBalance = opening, ArchivedAt = archived ? DateTimeOffset.UtcNow : null, CreatedAt = createdAt };
+        var category = new Category { Name = name, SortOrder = order, OpeningBalance = opening, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();

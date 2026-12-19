@@ -59,9 +59,10 @@ public sealed class MonthOverview(BudgetDbContext db)
         {
             var balance = CarryOver.Project(c.OpeningBalance,
                 series.Select(m => new CategoryMonthInput(incomes.GetValueOrDefault(m.Month), m.Shares.GetValueOrDefault(c.Id), byCategory.GetValueOrDefault((c.Id, m.Month)))))[^1];
-            var concepts = where.GetValueOrDefault(c.Id, []);
-            if (BudgetMonths.Listed(month, c.CreatedIn, c.Archived, shares.GetValueOrDefault(c.Id), balance.Remaining, hadMovements: concepts.Count > 0))
+            var used = series.Select(m => (m.Shares.GetValueOrDefault(c.Id), byCategory.ContainsKey((c.Id, m.Month)))).ToList();
+            if (BudgetMonths.Listed(c.OpeningBalance, used, c.Archived, balance.Remaining))
             {
+                var concepts = where.GetValueOrDefault(c.Id, []);
                 listed.Add(new CategoryOverviewResponse(
                     c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id), balance.Target, balance.CarryIn, balance.Available, balance.Spent, balance.Remaining, concepts));
             }
@@ -76,7 +77,7 @@ public sealed class MonthOverview(BudgetDbContext db)
     private async Task<Tree> TreeAsync(CancellationToken cancellationToken)
     {
         var categories = await db.Categories.AsNoTracking().InFamilyOrder()
-            .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null, c.OpeningBalance, c.CreatedAt })
+            .Select(c => new TreeCategory(c.Id, c.Name, c.ArchivedAt != null, c.OpeningBalance))
             .ToListAsync(cancellationToken);
         var concepts = await db.Concepts.AsNoTracking().InFamilyOrder()
             .Select(c => new TreeItem(c.Id, c.Name, c.CategoryId))
@@ -85,9 +86,7 @@ public sealed class MonthOverview(BudgetDbContext db)
             .Select(r => new TreeItem(r.Id, r.Name, r.ConceptId))
             .ToListAsync(cancellationToken);
         var categoryOfConcept = concepts.ToDictionary(c => c.Id, c => c.ParentId);
-        return new Tree(
-            [.. categories.Select(c => new TreeCategory(c.Id, c.Name, c.Archived, c.OpeningBalance, Months.Of(DateOnly.FromDateTime(c.CreatedAt.UtcDateTime))))],
-            concepts, rubros, rubros.ToDictionary(r => r.Id, r => categoryOfConcept[r.ParentId]));
+        return new Tree(categories, concepts, rubros, rubros.ToDictionary(r => r.Id, r => categoryOfConcept[r.ParentId]));
     }
 
     /// <summary>
@@ -105,7 +104,7 @@ public sealed class MonthOverview(BudgetDbContext db)
 
     private sealed record Tree(IReadOnlyList<TreeCategory> Categories, IReadOnlyList<TreeItem> Concepts, IReadOnlyList<TreeItem> Rubros, IReadOnlyDictionary<Guid, Guid> CategoryOf);
 
-    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, DateOnly CreatedIn);
+    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance);
 
     private sealed record TreeItem(Guid Id, string Name, Guid ParentId);
 }

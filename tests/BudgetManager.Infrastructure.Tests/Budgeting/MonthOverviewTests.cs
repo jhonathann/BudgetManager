@@ -131,20 +131,49 @@ public class MonthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_category_isnt_listed_before_the_month_it_was_created_but_carries_its_balance()
+    public async Task A_category_is_listed_from_the_first_month_it_holds_anything_and_every_month_after()
     {
         await using var db = await FreshAsync();
         var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
-        await TestData.SavedCategoryAsync(db, "Viajes", 1, Ct, opening: 500_000m, createdAt: new DateTimeOffset(2026, 12, 3, 23, 0, 0, TimeSpan.Zero));
-        await SharesAsync(db, October, (food, 1m));
+        await TestData.SavedCategoryAsync(db, "Reserva", 1, Ct, opening: 500_000m);   // a balance from the start
+        var trips = await TestData.SavedCategoryAsync(db, "Viajes", 2, Ct);           // its first share in December
+        var gifts = await TestData.SavedCategoryAsync(db, "Regalos", 3, Ct);          // a share in October only
+        var health = await TestData.SavedCategoryAsync(db, "Salud", 4, Ct);           // movements in November, no share
+        await TestData.SavedCategoryAsync(db, "Nueva", 5, Ct);                        // nothing yet
+        await SharesAsync(db, October, (food, 0.9m), (gifts, 0.1m));
+        await SharesAsync(db, November, (food, 1m));
+        await SharesAsync(db, December, (food, 0.9m), (trips, 0.1m));
+        await MovementAsync(db, await RubroAsync(db, health, "Médico", "Consultas"), new(2026, 11, 20), 80_000m);
 
         var overview = new MonthOverview(db);
-        var november = await overview.MonthAsync(November, Ct);
-        var december = await overview.MonthAsync(December, Ct);
+        string[] Names(Contracts.Budgeting.MonthOverviewResponse m) => [.. m.Categories.Select(c => c.Name)];
 
-        Assert.Equal(["Comida"], november.Categories.Select(c => c.Name));
-        Assert.Equal([("Comida", 0m), ("Viajes", 500_000m)], december.Categories.Select(c => (c.Name, c.Remaining)));
-        Assert.Equal(500_000m, december.Categories[1].CarryIn); // carried through the months it wasn't listed
+        Assert.Equal(["Comida", "Reserva", "Regalos"], Names(await overview.MonthAsync(October, Ct)));
+        Assert.Equal(["Comida", "Reserva", "Regalos", "Salud"], Names(await overview.MonthAsync(November, Ct))); // Regalos stays
+        var december = await overview.MonthAsync(December, Ct);
+        Assert.Equal(["Comida", "Reserva", "Viajes", "Regalos", "Salud"], Names(december));
+        Assert.Equal((500_000m, -80_000m), (december.Categories[1].Remaining, december.Categories[4].Remaining));
+    }
+
+    [Fact]
+    public async Task Moving_a_concept_to_another_category_moves_what_it_spent_and_so_the_balance()
+    {
+        await using var db = await FreshAsync();
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        var home = await TestData.SavedCategoryAsync(db, "Hogar", 1, Ct);
+        var market = await RubroAsync(db, food, "Mercado", "Supermercado");
+        await SharesAsync(db, October, (food, 0.5m), (home, 0.5m));
+        await TestData.SavedIncomeAsync(db, new(2026, 10, 1), 1_000_000m, Ct);
+        await MovementAsync(db, market, new(2026, 10, 2), 100_000m);
+        await MovementAsync(db, market, new(2026, 11, 2), 50_000m);
+        var overview = new MonthOverview(db);
+        var before = await overview.MonthAsync(December, Ct);
+
+        await db.Concepts.Where(c => c.CategoryId == food).ExecuteUpdateAsync(set => set.SetProperty(c => c.CategoryId, home), Ct);
+        var after = await overview.MonthAsync(December, Ct);
+
+        Assert.Equal([("Comida", 350_000m), ("Hogar", 500_000m)], before.Categories.Select(c => (c.Name, c.Remaining)));
+        Assert.Equal([("Comida", 500_000m), ("Hogar", 350_000m)], after.Categories.Select(c => (c.Name, c.Remaining)));
     }
 
     [Fact]

@@ -6,8 +6,8 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>The budget starts at the first month with saved shares (<see cref="Start"/>): each category starts it with
 /// its opening balance, and the carry-over runs month by month from there (<see cref="Series"/>). Months before it
 /// carry nothing.</item>
-/// <item>A month lists the categories that existed in it, or had a share or movements there; an archived category
-/// only while it has a balance or had movements (<see cref="Listed"/>).</item>
+/// <item>A month lists each active category from the first month it holds anything (an opening balance, from the
+/// start; a share; movements) on; an archived one only while it has a balance or had movements (<see cref="Listed"/>).</item>
 /// </list>
 /// </summary>
 public static class BudgetMonths
@@ -35,16 +35,27 @@ public static class BudgetMonths
     }
 
     /// <summary>
-    /// Whether a month lists a category: one with movements in it always; otherwise one that existed by then (or has
-    /// a share there), and, when archived, still has a balance (data-model.md, decision 8). Hiding a category doesn't
-    /// change what it carries.
+    /// Whether the last of <paramref name="months"/> lists a category. An active one is listed from the first month it
+    /// holds anything on: from the start when it has an opening balance (by definition, what it had when the budget
+    /// started), else from its first month with a share or movements, so an empty new category appears once it gets
+    /// one, and a category never vanishes and comes back. An archived one is listed while it has a balance or had
+    /// movements that month (data-model.md, decision 8). Hiding a category doesn't change what it carries.
     /// </summary>
-    /// <param name="month">The month (its first day).</param>
-    /// <param name="createdIn">The month the category was created in (its first day).</param>
+    /// <param name="openingBalance">The category's opening balance.</param>
+    /// <param name="months">Each month of the budget up to the one asked about (the last): the category's share in
+    /// force, and whether it had movements.</param>
     /// <param name="archived">Whether the category is archived.</param>
-    /// <param name="share">Its share in force that month.</param>
-    /// <param name="remaining">What it has left at the end of the month.</param>
-    /// <param name="hadMovements">Whether any movement in the month is under it.</param>
-    public static bool Listed(DateOnly month, DateOnly createdIn, bool archived, decimal share, decimal remaining, bool hadMovements) =>
-        hadMovements || ((month >= createdIn || share > 0) && (!archived || remaining != 0));
+    /// <param name="remaining">What it has left at the end of the last month.</param>
+    public static bool Listed(decimal openingBalance, IReadOnlyList<(decimal Share, bool HadMovements)> months, bool archived, decimal remaining)
+    {
+        ArgumentNullException.ThrowIfNull(months);
+        if (months.Count == 0)
+        {
+            throw new ArgumentException("List the months up to the one asked about.", nameof(months));
+        }
+
+        return archived
+            ? months[^1].HadMovements || remaining != 0
+            : openingBalance != 0 || months.Any(m => m.Share > 0 || m.HadMovements);
+    }
 }

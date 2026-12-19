@@ -129,8 +129,11 @@ Test fixtures use made-up amounts and merchants.
   it brought from the month before, what was available, spent (net of refunds) and is left, plus where it was spent
   that month (its concepts and rubros with movements, in the family's order). A category with no share has a target
   of 0 and spends from its balance. Active categories come first in the family's order, then archived ones that
-  still have a balance or had movements in the month; a month before the one a category was created in doesn't list
-  it (unless it had a share or movements there), though it carries its balance through it. Spending counts by the
+  still have a balance or had movements in the month. An active category is listed from the first month it holds
+  anything on: from the start when it has an opening balance (by definition, what it had then), else from its first
+  month with a share or movements; a new, empty one appears once it gets one, and none vanishes and comes back. No
+  dates are read for it (`created_at` is only an audit field), so imports (#27) need nothing special. Hiding a
+  category doesn't change what it carries. Spending counts by the
   rubro's current place in the tree, so moving a concept or rubro to another category moves what it spent since the
   start, and so the carried balance, with it (data-model.md, decision 2). The rules are in Domain (`BudgetMonths`:
   the start, the shares in force each month, which categories a month lists; `CarryOver`), so mutation testing
