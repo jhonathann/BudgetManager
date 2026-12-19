@@ -29,23 +29,22 @@ public static class SendingDialog
     }
 
     /// <summary>
-    /// Places a refused change (the page's own refusals go through <see cref="Changes.ShowRefusalAsync"/>): at one of the form's fields when it is about one (<paramref name="atField"/> says
-    /// whether it showed it), reloading the page behind when the data changed meanwhile; above the buttons when it is
-    /// worth trying again, with what was typed kept; otherwise the dialog closes with it, for the page to say why.
+    /// Places a refused change (the page's own refusals go through <see cref="Changes.ShowRefusalAsync"/>): at one of
+    /// the form's fields when it is about one (<paramref name="atField"/> says whether it showed it; a form without
+    /// such fields passes none), reloading the page behind when the data changed meanwhile; above the buttons when it
+    /// is worth trying again, with what was typed kept; otherwise the dialog closes with it, for the page to say why.
     /// </summary>
     public static async Task PlaceRefusalAsync(
-        this IMudDialogInstance dialog, Refusal refusal, Func<Refusal, bool> atField, Action<string> aboveButtons, Func<Task> reload)
+        this IMudDialogInstance dialog, Refusal refusal, Action<string> aboveButtons, Func<Refusal, bool>? atField = null, Func<Task>? reload = null)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(refusal);
-        ArgumentNullException.ThrowIfNull(atField);
         ArgumentNullException.ThrowIfNull(aboveButtons);
-        ArgumentNullException.ThrowIfNull(reload);
-        if (atField(refusal))
+        if (atField is not null && atField(refusal))
         {
             if (refusal.Then == AfterRefusal.Reload)
             {
-                await reload(); // a clash at a field: the list behind may be out of date
+                await reload!(); // a clash at a field: the list behind may be out of date
             }
         }
         else if (refusal.Then == AfterRefusal.TryAgain)

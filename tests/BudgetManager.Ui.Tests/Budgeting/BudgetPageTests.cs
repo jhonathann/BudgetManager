@@ -1,0 +1,308 @@
+using System.Net;
+using BudgetManager.Contracts.Auth;
+using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Budgeting;
+using BudgetManager.Ui.Shell;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BudgetManager.Ui.Tests.Budgeting;
+
+/// <summary>The budget screen (#23). Today is 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
+public class BudgetPageTests : UiTestContext
+{
+    private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
+    private static readonly DateOnly December = new(2026, 12, 1);
+    private static readonly AllocationResponse Home = new(Guid.CreateVersion7(), "Hogar", false, 0.35m);
+    private static readonly AllocationResponse Food = new(Guid.CreateVersion7(), "Comida", false, 0.3000m);
+    private static readonly AllocationResponse Savings = new(Guid.CreateVersion7(), "Ahorro", false, 0.25m);
+    private static readonly AllocationResponse Fun = new(Guid.CreateVersion7(), "Ocio", false, 0.1m);
+
+    public BudgetPageTests()
+    {
+        Api.Answer("api/me", AdminMe);
+        Api.Answer("api/allocations/2026-12", Month(December, December, 8_520_000m, Home, Food, Savings, Fun));
+        Api.Answer("api/allocations/2026-11", Month(new(2026, 11, 1), new(2026, 11, 1), 0m, Home with { Share = 0.4m }, Food, Savings, Fun with { Share = 0.05m }));
+    }
+
+    // ---- Reading
+
+    [Fact]
+    public void Everyone_sees_each_categorys_share_in_percent_and_pesos_with_the_total()
+    {
+        Api.Answer("api/me", Member);
+
+        var page = Open();
+
+        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
+        Assert.Equal("$ 8.520.000", Spaces(page.Find(".income").TextContent));
+        Assert.Equal("Presupuesto de este mes.", page.Find(".source").TextContent);
+        Assert.Equal(["Hogar", "Comida", "Ahorro", "Ocio"], page.FindAll(".allocation-name").Select(e => e.TextContent));
+        Assert.Equal(["35 %", "30 %", "25 %", "10 %"], page.FindAll(".allocation-percent").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["$ 2.982.000", "$ 2.556.000", "$ 2.130.000", "$ 852.000"], page.FindAll(".allocation-pesos").Select(e => Spaces(e.TextContent)));
+        Assert.Equal("100 %", Spaces(page.Find(".total").TextContent));
+        Assert.Empty(page.FindAll(".not-whole, .edit-budget")); // a member reads it
+        Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Presupuesto");
+    }
+
+    [Fact]
+    public void A_month_that_follows_an_earlier_one_says_so_and_one_without_income_shows_no_pesos()
+    {
+        Api.Answer("api/allocations/2026-12", Month(December, new(2026, 11, 1), 0m, Home, Food, Savings, Fun));
+
+        var page = Open();
+
+        Assert.Equal("Sigue el presupuesto de noviembre de 2026.", page.Find(".source").TextContent);
+        Assert.Empty(page.FindAll(".allocation-pesos"));
+    }
+
+    [Theory]
+    [InlineData(true, "Todavía no hay un presupuesto guardado. Créalo con «Editar».")]
+    [InlineData(false, "Todavía no hay un presupuesto guardado.")]
+    public void A_month_before_any_budget_says_none_was_saved(bool admin, string text)
+    {
+        Api.Answer("api/me", admin ? AdminMe : Member);
+        Api.Answer("api/allocations/2026-12", Month(December, null, 8_520_000m, Home with { Share = 0m }, Food with { Share = 0m }));
+
+        var page = Open();
+
+        Assert.Equal(text, page.Find(".source").TextContent);
+    }
+
+    [Theory]
+    [InlineData(true, "Los porcentajes suman 90 %, no 100 %. Corrígelos con «Editar».")]
+    [InlineData(false, "Los porcentajes suman 90 %, no 100 %.")]
+    public void Shares_that_dont_add_up_to_100_are_pointed_out(bool admin, string text)
+    {
+        Api.Answer("api/me", admin ? AdminMe : Member);
+        Api.Answer("api/allocations/2026-12", Month(December, December, 8_520_000m, Home, Food, Savings));
+
+        var page = Open();
+
+        Assert.Equal(text, Spaces(page.Find(".not-whole").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void An_archived_category_with_a_share_is_marked()
+    {
+        Api.Answer("api/allocations/2026-12", Month(December, December, 0m, Home with { Share = 0.7m }, new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m)));
+
+        var page = Open();
+
+        Assert.Contains("Archivado", page.FindAll(".allocation")[1].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_categories_there_is_nothing_to_edit_yet()
+    {
+        Api.Answer("api/allocations/2026-12", Month(December, null, 0m));
+
+        var page = Navigate();
+
+        page.WaitForAssertion(() => Assert.Equal("Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».", page.Find(".empty").TextContent));
+        Assert.True(page.Find(".edit-budget").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_budget_that_cannot_be_loaded_offers_to_retry()
+    {
+        Api.FailOnce("api/allocations/2026-12", HttpStatusCode.InternalServerError);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Contains("No se pudo cargar el presupuesto.", page.Markup, StringComparison.Ordinal));
+        Assert.True(page.Find(".edit-budget").HasAttribute("disabled"));
+
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(4, page.FindAll(".allocation").Count));
+    }
+
+    [Fact]
+    public void The_arrows_move_between_months_and_one_that_fails_keeps_the_month_shown()
+    {
+        var page = Open();
+        Api.FailOnce("api/allocations/2026-11", HttpStatusCode.InternalServerError);
+
+        page.Find("button[aria-label='Mes anterior']").Click();
+        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
+        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
+        page.Find("button[aria-label='Mes anterior']").Click(); // November again, not October
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Equal(["40 %", "30 %", "25 %", "5 %"], page.FindAll(".allocation-percent").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(2, Api.To("api/allocations/2026-11").Count());
+    }
+
+    [Fact]
+    public void The_budget_reloads_when_the_app_comes_back_to_the_front_and_with_the_refresh_button()
+    {
+        var page = Open();
+
+        page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned());
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
+        page.Find("button[aria-label='Actualizar']").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(3, Api.To("api/allocations/2026-12").Count()));
+    }
+
+    // ---- Editing
+
+    [Fact]
+    public void An_admin_edits_the_shares_seeing_pesos_and_the_total_as_they_type()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => Assert.Equal("Presupuesto de diciembre de 2026", page.Find(".mud-dialog-title").TextContent.Trim()));
+        Assert.Equal(["35", "30", "25", "10"], page.FindAll(".mud-dialog .budget-percent input").Select(i => i.GetAttribute("value")));
+        Assert.Equal("Total: 100 %", Spaces(page.Find(".mud-dialog .budget-total").TextContent));
+        Percent(page, 0, "30");
+        page.WaitForAssertion(() => Assert.Equal("Total: 95 %. Faltan 5 % por asignar.", Spaces(page.Find(".mud-dialog .budget-total").TextContent)));
+        Assert.Contains("$ 2.556.000", Spaces(page.FindAll(".mud-dialog .budget-percent")[0].TextContent), StringComparison.Ordinal);
+        Percent(page, 3, "20,5");
+        page.WaitForAssertion(() => Assert.Equal("Total: 105,5 %. Sobran 5,5 %.", Spaces(page.Find(".mud-dialog .budget-total").TextContent)));
+        DialogButton(page, "Guardar"); // not 100 %: a warning, not a rule
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        var sent = Api.Body<AllocationMonthRequest>(Api.To("api/allocations/2026-12", "PUT").Single());
+        Assert.Equal([(Home.CategoryId, 0.3m), (Food.CategoryId, 0.3m), (Savings.CategoryId, 0.25m), (Fun.CategoryId, 0.205m)], sent.Shares!.Select(s => (s.CategoryId!.Value, s.Share!.Value)));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count())); // reloaded
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Theory]
+    [InlineData("101", BudgetDialog.PercentRule)]
+    [InlineData("-1", BudgetDialog.PercentRule)]
+    [InlineData("12,345", BudgetDialog.PercentRule)]
+    [InlineData("abc", "Escribe un porcentaje, por ejemplo 12,5.")]
+    [InlineData("", "Escribe un porcentaje, por ejemplo 12,5.")]
+    public void A_percentage_that_breaks_the_rules_cant_be_saved(string typed, string message)
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, typed);
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.FindAll(".mud-dialog .budget-percent")[0].TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void An_archived_category_keeps_its_percentage_or_drops_to_0()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var old = new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m);
+        Api.Answer("api/allocations/2026-12", Month(December, December, 0m, Home with { Share = 0.7m }, old));
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => Assert.Equal("Viejo (archivada)", page.FindAll(".mud-dialog .budget-name")[1].TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog .budget-percent")[0].QuerySelectorAll(".mud-input-helper-text"));
+
+        Percent(page, 1, "20");
+        page.WaitForAssertion(() => Assert.Contains(BudgetDialog.ArchivedRule, page.FindAll(".mud-dialog .budget-percent")[1].TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+        Percent(page, 0, "100");
+        Percent(page, 1, "0");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/allocations/2026-12", "PUT")));
+        Assert.Equal([1m, 0m], Api.Body<AllocationMonthRequest>(Api.To("api/allocations/2026-12", "PUT").Single()).Shares!.Select(s => s.Share!.Value));
+    }
+
+    [Fact]
+    public void While_it_saves_the_dialog_cant_save_twice_or_be_closed()
+    {
+        var release = Api.Hold("api/allocations/2026-12", "PUT");
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        page.Find(".mud-overlay-dialog").Click(); // tapped away while it saves: it stays open
+        Assert.Single(page.FindAll(".mud-dialog"));
+        release.SetResult();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Single(Api.To("api/allocations/2026-12", "PUT"));
+    }
+
+    [Fact]
+    public void Categories_changed_while_editing_close_the_dialog_and_reload()
+    {
+        Api.Raw("api/allocations/2026-12", HttpStatusCode.Conflict, FakeApi.Problem("shares"), "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("Las categorías cambiaron mientras tanto", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
+    }
+
+    [Fact]
+    public void A_save_that_gets_no_answer_keeps_the_dialog_to_try_again()
+    {
+        Api.TimesOut("api/allocations/2026-12", "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo guardar el presupuesto. Inténtalo de nuevo.", page.Find(".mud-dialog .general-error").TextContent, StringComparison.Ordinal));
+        Assert.Single(Api.To("api/allocations/2026-12")); // nothing reloaded yet
+    }
+
+    [Fact]
+    public void An_admin_who_was_demoted_meanwhile_is_told_and_nothing_reloads()
+    {
+        Api.Respond("api/allocations/2026-12", HttpStatusCode.Forbidden, "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("Ya no puedes cambiar el presupuesto: tu rol cambió.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        Assert.Single(Api.To("api/allocations/2026-12"));
+    }
+
+    [Fact]
+    public void Cancelling_sends_nothing_and_reloads()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        DialogButton(page, "Cancelar");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Empty(Api.To("api/allocations/2026-12", "PUT"));
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/allocations/2026-12").Count()));
+    }
+
+    // ---- Helpers
+
+    private static AllocationMonthResponse Month(DateOnly month, DateOnly? from, decimal income, params AllocationResponse[] categories) =>
+        new(month, from, income, categories);
+
+    private IRenderedComponent<Routes> Navigate()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/budget");
+        return Render<Routes>();
+    }
+
+    private IRenderedComponent<Routes> Open()
+    {
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".allocation")));
+        return page;
+    }
+
+    private static void Percent(IRenderedComponent<Routes> page, int row, string typed)
+    {
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".mud-dialog .budget-percent input").Count > row));
+        page.FindAll(".mud-dialog .budget-percent input")[row].Input(typed);
+    }
+}

@@ -1,0 +1,136 @@
+@page "/budget"
+@* Presupuesto (#23): one month's budget at a time (‹ › as in Ingresos): each category's share of the month's income,
+   in % and in pesos, and the total, with a warning when it isn't 100 %. A month never saved follows the last saved
+   month before it, and says so. Everyone reads it; admins change it with "Editar" (BudgetDialog). Kept fresh as D29
+   says (Loads, Changes, Refusal, RefreshButton), like the other screens. *@
+@using System.Net
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Ui.Categories
+@using BudgetManager.Ui.Shell
+@inject DeviceSession Session
+@inject ApiClient Api
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject Formats Formats
+
+<PageTitle>Presupuesto · Presupuesto</PageTitle>
+
+<div class="d-flex align-center gap-2 mb-4 flex-wrap">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Presupuesto</MudText>
+    <MudSpacer />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    @if (Session.IsAdmin)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Class="edit-budget"
+                   Disabled="changes.Busy || budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
+    }
+</div>
+
+<Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
+    @{ var shown = budget.Value!; }
+    <MonthArrows Shown="shown.Month" Wanted="wanted" OnGo="GoAsync" />
+    <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
+    <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
+
+    @if (shown.Categories.Count == 0)
+    {
+        <MudText Class="empty">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</MudText>
+    }
+    else
+    {
+        @foreach (var category in shown.Categories)
+        {
+            <div @key="category.CategoryId" class="allocation d-flex align-center gap-3 py-2">
+                <MudText Class="flex-grow-1 allocation-name">@category.Name</MudText>
+                <ArchivedChip Archived="category.Archived" />
+                <MudText Class="allocation-percent">@Formats.Percent(category.Share)</MudText>
+                @if (shown.Income > 0)
+                {
+                    <MudText Class="allocation-pesos" Style="min-width: 8em; text-align: end">@Formats.Money(decimal.Round(shown.Income * category.Share, 2))</MudText>
+                }
+            </div>
+            <MudDivider />
+        }
+        var total = shown.Categories.Sum(c => c.Share);
+        <div class="d-flex align-center gap-3 py-2">
+            <MudText Class="flex-grow-1"><strong>Total</strong></MudText>
+            <MudText Class="total"><strong>@Formats.Percent(total)</strong></MudText>
+        </div>
+        @if (total != 1)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-2 not-whole">
+                Los porcentajes suman @Formats.Percent(total), no 100 %.@(Session.IsAdmin ? " Corrígelos con «Editar»." : "")
+            </MudAlert>
+        }
+    }
+</Loading>
+
+@code {
+    /// <summary>What a refusal means here (D29): the categories changed while the dialog was open.</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.Conflict, ContractJson.FieldName(nameof(AllocationMonthRequest.Shares)))] =
+            "Las categorías cambiaron mientras tanto: el presupuesto se actualizó. Vuelve a editarlo.",
+    };
+
+    private Loads<AllocationMonthResponse> budget = null!;
+    private DateOnly wanted; // the month asked for last (its first day); loads use it
+    private Changes changes = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        budget = new Loads<AllocationMonthResponse>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        wanted = Months.Of(Formats.Today());
+        await ReloadAsync();
+    }
+
+    /// <summary>
+    /// Loads the month asked for (D29's rules: <see cref="Loads{T}"/>). When that fails with a month on screen, what is
+    /// asked for goes back to it, so the arrows move from the month shown.
+    /// </summary>
+    private async Task ReloadAsync()
+    {
+        var asked = wanted;
+        if (!await budget.LoadAsync(() => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}")) && budget.Value is { } current)
+        {
+            wanted = current.Month;
+        }
+    }
+
+    private Task GoAsync(int months)
+    {
+        wanted = wanted.AddMonths(months);
+        return ReloadAsync();
+    }
+
+    /// <summary>Where the month's shares come from: its own, an earlier month's, or none saved yet.</summary>
+    private string Source(AllocationMonthResponse month) => month.SharesFrom switch
+    {
+        null => Session.IsAdmin ? "Todavía no hay un presupuesto guardado. Créalo con «Editar»." : "Todavía no hay un presupuesto guardado.",
+        { } from when from == month.Month => "Presupuesto de este mes.",
+        { } from => $"Sigue el presupuesto de {Formats.MonthInText(from)}.",
+    };
+
+    /// <summary>Opens the dialog, which sends the change; then reloads, or says why it was refused.</summary>
+    private async Task EditAsync()
+    {
+        var shown = budget.Value!;
+        var parameters = new DialogParameters<BudgetDialog>
+        {
+            { d => d.Budget, shown },
+            { d => d.Send, shares => Api.PutAsync($"api/allocations/{Months.Format(shown.Month)}", new AllocationMonthRequest(shares)) },
+            { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },
+        };
+        var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
+        if (result is { Data: Refusal refusal })
+        {
+            await changes.ShowRefusalAsync(refusal);
+        }
+        else
+        {
+            await ReloadAsync(); // after any close (Cancelar, or a tap outside once not saving): what was done shows
+        }
+    }
+}

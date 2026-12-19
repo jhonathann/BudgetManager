@@ -13,6 +13,17 @@ public class FormatsTests
     public void Pesos_read_the_Colombian_way(string amount, string shown) =>
         Assert.Equal(shown, Formats.Money(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
 
+    [Theory]
+    [InlineData("0.35", "35 %")]
+    [InlineData("0.3525", "35,25 %")]
+    [InlineData("0", "0 %")]
+    [InlineData("1", "100 %")]
+    public void Shares_read_as_percentages(string share, string shown) =>
+        Assert.Equal(shown, Formats.Percent(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
+
+    [Fact]
+    public void A_month_within_a_sentence_is_lower_case() => Assert.Equal("noviembre de 2026", Formats.MonthInText(new(2026, 11, 1)));
+
     [Fact]
     public void Months_and_days_read_in_Spanish() =>
         Assert.Equal(("Diciembre de 2026", "Enero de 2027", "15 dic"), (Formats.Month(new(2026, 12, 1)), Formats.Month(new(2027, 1, 1)), Formats.Day(new(2026, 12, 15))));
