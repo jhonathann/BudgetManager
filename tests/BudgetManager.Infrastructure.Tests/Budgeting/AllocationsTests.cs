@@ -23,12 +23,12 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task A_month_before_any_saved_shares_lists_the_active_categories_at_0_with_its_income()
     {
         await using var db = await FreshAsync();
-        var (food, home) = (await CategoryAsync(db, "Comida", 1), await CategoryAsync(db, "Hogar", 0));
-        await CategoryAsync(db, "Viejo", 2, archived: true);
-        await IncomeAsync(db, new(2026, 11, 30), 777m);     // November's
-        await IncomeAsync(db, new(2026, 12, 1), 4_500_000m);
-        await IncomeAsync(db, new(2026, 12, 31), 120_000.5m);
-        await IncomeAsync(db, new(2027, 1, 1), 999m);       // January's
+        var (food, home) = (await TestData.SavedCategoryAsync(db, "Comida", 1, Ct), await TestData.SavedCategoryAsync(db, "Hogar", 0, Ct));
+        await TestData.SavedCategoryAsync(db, "Viejo", 2, Ct, archived: true);
+        await TestData.SavedIncomeAsync(db, new(2026, 11, 30), 777m, Ct);     // November's
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 1), 4_500_000m, Ct);
+        await TestData.SavedIncomeAsync(db, new(2026, 12, 31), 120_000.5m, Ct);
+        await TestData.SavedIncomeAsync(db, new(2027, 1, 1), 999m, Ct);       // January's
 
         var month = await Service(db).MonthAsync(December, Ct);
 
@@ -40,7 +40,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task A_saved_month_has_its_own_shares_and_later_months_follow_it_until_saved()
     {
         await using var db = await FreshAsync();
-        var (food, home) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Hogar", 1));
+        var (food, home) = (await TestData.SavedCategoryAsync(db, "Comida", 0, Ct), await TestData.SavedCategoryAsync(db, "Hogar", 1, Ct));
         var allocations = Service(db);
 
         await allocations.SetAsync(November, [(food, 0.6m), (home, 0.4m)], Ct);
@@ -65,7 +65,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task Saving_replaces_the_months_own_shares_and_a_category_left_out_gets_0()
     {
         await using var db = await FreshAsync();
-        var (food, home) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Hogar", 1));
+        var (food, home) = (await TestData.SavedCategoryAsync(db, "Comida", 0, Ct), await TestData.SavedCategoryAsync(db, "Hogar", 1, Ct));
         var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.6m), (home, 0.4m)], Ct);
 
@@ -81,7 +81,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task A_month_saved_with_every_share_at_0_still_has_its_own()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
         var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.6m)], Ct);
 
@@ -95,10 +95,10 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task A_category_added_after_a_saved_month_is_listed_at_0()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
         var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 1m)], Ct);
-        await CategoryAsync(db, "Salud", 1);
+        await TestData.SavedCategoryAsync(db, "Salud", 1, Ct);
 
         var november = await allocations.MonthAsync(November, Ct);
         var december = await allocations.MonthAsync(December, Ct);
@@ -111,7 +111,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task An_archived_category_keeps_its_share_or_drops_to_0_but_cant_get_another()
     {
         await using var db = await FreshAsync();
-        var (food, old, gone) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Viejo", 1), await CategoryAsync(db, "Otro", 2));
+        var (food, old, gone) = (await TestData.SavedCategoryAsync(db, "Comida", 0, Ct), await TestData.SavedCategoryAsync(db, "Viejo", 1, Ct), await TestData.SavedCategoryAsync(db, "Otro", 2, Ct));
         var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.7m), (old, 0.3m), (gone, 0m)], Ct);
         await db.Categories.Where(c => c.Id == old || c.Id == gone).ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, DateTimeOffset.UtcNow), Ct);
@@ -135,7 +135,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task An_archived_categorys_share_is_the_one_in_force_in_that_month()
     {
         await using var db = await FreshAsync();
-        var (food, old) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Viejo", 1));
+        var (food, old) = (await TestData.SavedCategoryAsync(db, "Comida", 0, Ct), await TestData.SavedCategoryAsync(db, "Viejo", 1, Ct));
         var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.7m), (old, 0.3m)], Ct);
         await allocations.SetAsync(December, [(food, 0.8m), (old, 0.2m)], Ct);
@@ -153,7 +153,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task Shares_that_break_the_rules_are_refused_at_shares(string kind)
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
         (Guid, decimal)[] shares = kind switch
         {
             "none" => [],
@@ -174,7 +174,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task Only_months_from_2000_to_a_year_ahead_can_be_set(int year, int month)
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
 
         var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Service(db).SetAsync(new(year, month, 1), [(food, 1m)], Ct));
 
@@ -194,7 +194,7 @@ public class AllocationsTests(PostgresFixture postgres)
     public async Task A_category_that_isnt_there_is_a_conflict_and_nothing_is_saved()
     {
         await using var db = await FreshAsync();
-        var food = await CategoryAsync(db, "Comida", 0);
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
 
         var refusal = await Assert.ThrowsAsync<ConflictException>(() => Service(db).SetAsync(December, [(food, 0.5m), (Guid.CreateVersion7(), 0.5m)], Ct));
 
@@ -207,7 +207,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         var database = await postgres.CreateDatabaseAsync();
         await using var setup = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var (food, home) = (await CategoryAsync(setup, "Comida", 0), await CategoryAsync(setup, "Hogar", 1));
+        var (food, home) = (await TestData.SavedCategoryAsync(setup, "Comida", 0, Ct), await TestData.SavedCategoryAsync(setup, "Hogar", 1, Ct));
 
         // Another save holds December's lock and has written its shares, not yet committed.
         await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
@@ -231,7 +231,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         var database = await postgres.CreateDatabaseAsync();
         await using var setup = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var (food, health) = (await CategoryAsync(setup, "Comida", 0), await CategoryAsync(setup, "Salud", 1));
+        var (food, health) = (await TestData.SavedCategoryAsync(setup, "Comida", 0, Ct), await TestData.SavedCategoryAsync(setup, "Salud", 1, Ct));
 
         // Another admin is archiving Salud, not yet committed.
         await using var archiving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
@@ -256,31 +256,6 @@ public class AllocationsTests(PostgresFixture postgres)
     }
 
     private Allocations Service(BudgetDbContext db) => new(db, _time);
-
-    private static async Task<Guid> CategoryAsync(BudgetDbContext db, string name, int order, bool archived = false)
-    {
-        var category = new Category { Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
-        db.Categories.Add(category);
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-        return category.Id;
-    }
-
-    private static async Task IncomeAsync(BudgetDbContext db, DateOnly received, decimal amount)
-    {
-        var member = await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(Ct) ?? await MemberAsync(db);
-        db.IncomeEntries.Add(new IncomeEntry { Id = Guid.CreateVersion7(), CreatedBy = member, Kind = IncomeKind.Salary, ReceivedOn = received, Amount = amount });
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-    }
-
-    private static async Task<Guid> MemberAsync(BudgetDbContext db)
-    {
-        var member = new Member { DisplayName = "Ana" };
-        db.Members.Add(member);
-        await db.SaveChangesAsync(Ct);
-        return member.Id;
-    }
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));
 }

@@ -325,7 +325,7 @@ the family's own accounts) and phase 4 (investments, net worth).
 | Month income | Σ `income_entries.amount` where `received_on` is in the month |
 | Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`), to the cent, a half cent rounded up (`AllocationShares.Target`) |
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
-| Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month (D14) |
+| Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month from the first month with saved shares (D14, #26) |
 | XIRR (phase 4) | Cash flows + latest valuation as the final flow, per account and for all accounts together |
 
 At the family's volume (a few thousand movements a year), computing these on every request is fast. If
@@ -335,7 +335,9 @@ it ever isn't, a cache can be added without changing the tables.
 
 1. **Three tables for the tree** instead of one self-referencing table. Fixed depth matches the
    spreadsheet, and foreign keys guarantee movements point at rubros and budgets at categories.
-2. **History follows the current tree.** Renaming or moving a rubro shows in past months too. (In the
+2. **History follows the current tree.** Renaming or moving a rubro shows in past months too. Moving a concept or
+   rubro to another category also moves what it spent since the budget started, and so the carried balance, to
+   its new category (#26); moving money itself comes with budget transfers (after the MVP). (In the
    spreadsheet, each month tab was an independent copy.) Archive instead of delete to keep old items intact.
 3. **Income kinds** `salary` / `bonus` / `other`, with an optional earner.
 4. **"Who paid" isn't stored.** A movement has `created_by` (who logged it) and an optional account.
@@ -344,7 +346,8 @@ it ever isn't, a cache can be added without changing the tables.
 7. **Income counts in the month it's received.** The rare payment split across two months (e.g. a bonus
    split 80/20) is entered as two entries, the second dated the 1st of the next month.
 8. **Archiving a category that still has a remaining balance is allowed (#20).** Nothing is lost: the category
-   keeps its balance, and the monthly view keeps showing it, under "Archivadas", while that balance isn't zero.
+   keeps its balance, and the monthly view keeps showing it, under "Archivadas", while that balance isn't zero
+   (or had movements in the month shown).
    Moving the balance to another category comes with budget transfers (after the MVP).
 
 ## Flexibility and limits
@@ -354,7 +357,7 @@ Rule of thumb: **adding new things is cheap later; changing what existing data m
 | Fixed by this design (expensive to change) | Can be added later without reworking existing data |
 | --- | --- |
 | Tree depth of 3 levels (a 4th level is a migration plus code: moderate) | Any number of categories, concepts and rubros, any time (no code) |
-| Budgets are a % of income, per top-level category | A new category with its own % from any month on (past months unaffected) |
+| Budgets are a % of income, per top-level category | A new category with its own % from any month on (the monthly view lists it from its first share or movement, #26) |
 | Amount sign: + spend, − refund | Fixed-amount budgets next to percentages |
 | Income month = month received | A `budget_month` override on income, if splitting becomes common |
 | One currency | **Budget transfers** between categories (planned after the MVP; workaround: adjust that month's %) |
