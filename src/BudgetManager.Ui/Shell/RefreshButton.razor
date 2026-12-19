@@ -1,0 +1,20 @@
+@* A screen's "Actualizar" (D29): reloads its data when pressed, and when the app comes back to the front. Watching
+   for that is started once, by the app's shell (AuthGate); a screen only puts this button on. *@
+@implements IDisposable
+@inject AppFocus Focus
+
+<MudIconButton Icon="@Icons.Material.Filled.Refresh" aria-label="Actualizar" Disabled="Disabled" OnClick="OnRefresh" />
+
+@code {
+    [Parameter, EditorRequired]
+    public EventCallback OnRefresh { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    protected override void OnInitialized() => Focus.Returned += OnReturned;
+
+    public void Dispose() => Focus.Returned -= OnReturned;
+
+    private void OnReturned() => _ = InvokeAsync(() => OnRefresh.InvokeAsync());
+}

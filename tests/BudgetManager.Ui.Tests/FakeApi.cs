@@ -29,6 +29,10 @@ public sealed class FakeApi : HttpMessageHandler
     public void Respond(string path, HttpStatusCode status, string method = "GET") =>
         _answers[Key(method, path)] = () => new HttpResponseMessage(status);
 
+    /// <summary>Answers this path as HttpClient does when its timeout runs out.</summary>
+    public void TimesOut(string path, string method = "GET") =>
+        _answers[Key(method, path)] = () => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+
     public void Unreachable(string path, string method = "GET") =>
         _answers[Key(method, path)] = () => throw new HttpRequestException("unreachable");
 

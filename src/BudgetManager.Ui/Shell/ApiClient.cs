@@ -22,6 +22,9 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
     /// <summary>Posts a contract (or nothing) to an endpoint that answers with no body (204 when it worked).</summary>
     public async Task<ApiResult> PostAsync(string path, object? body = null) => await SendAsync<object>(HttpMethod.Post, path, body);
 
+    /// <summary>Puts a contract to an endpoint that answers with no body (204 when it worked).</summary>
+    public async Task<ApiResult> PutAsync(string path, object body) => await SendAsync<object>(HttpMethod.Put, path, body);
+
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body)
     {
         using var response = await SendWithRetryAsync(() => new HttpRequestMessage(method, path)
@@ -86,9 +89,9 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
         {
             return await http.SendAsync(request);
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            return null;
+            return null; // no answer: unreachable, or timed out on a slow network (the screens say to try again)
         }
     }
 }

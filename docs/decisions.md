@@ -242,7 +242,7 @@ Test fixtures use made-up amounts and merchants.
   - **The screens follow a role change** without polling: the web app reads the role from each new access token
     (every 15 minutes while in use, or right after the old one is refused), and when it differs from the one
     shown it reloads `/api/me` and rebuilds the screens, in every tab. So a promoted member gets "Familia" and a
-    demoted admin loses it on their next action. How the rest of the data stays fresh is #63.
+    demoted admin loses it on their next action. How the rest of the data stays fresh is D29.
   - The server tool has `set-role "<name>" admin|member`, for example after the only admin lost their devices.
 
 - **Implemented (#19, part 2): browsers keep the device token in a cookie, and devices can sign out.**
@@ -427,7 +427,7 @@ Budget transfers between categories are planned for after the MVP.
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
-  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`);
+  configuration and the migrations; `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names, and `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too;
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need. Namespaces follow folders (IDE0130).
@@ -621,6 +621,38 @@ Budget transfers between categories are planned for after the MVP.
   on a device already signed in says so and takes the code off the address bar. Accepted: the browser's
   history (and the camera app's) can keep a code until it is used or expires, 10 minutes at most.
   Routes stay in English like the code (`/members`, `/devices`, `/pair`); only what the screen shows is Spanish.
+
+
+- **Implemented (#21): Categorías, the category tree screen.** Everyone reads it, in the family's order: an
+  expandable list, each category opening to its concepts and their rubros, with its opening balance in pesos
+  ("Saldo inicial"). Admins add items (name, and a category's opening balance), edit them (renaming and moving are
+  one edit: the dialog picks the new category or concept), move them up or down ("Subir" / "Bajar" in each item's
+  menu, which sends the whole new order), archive them (confirmed first, saying what goes with them) and, with
+  "Mostrar archivadas", restore them. The add/edit dialog sends the change itself: a refused name or balance is
+  shown at that field, and a failure worth retrying above the buttons, with what was typed kept. The balance shows
+  the amount as it will be saved ("Se guardará: $ 1.250,50"; Colombian format, so a dot is a thousands
+  separator) and can't be saved when it breaks `Amounts`.
+
+## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
+
+The family's data changes slowly (a few entries a day) and the app has three users, so there is no polling and
+no push (#63):
+
+- A screen with shared data **loads it when it opens**, **again when the app comes back to the front** (its tab
+  or the installed app becomes visible: `AppFocus`, from a small script, `focus.js`), and **when its refresh
+  button is pressed**.
+- **A change refused because the data changed meanwhile** (404, or a 409 not about a field the person typed)
+  **reloads the screen and says so**: trying again as it was can't work.
+- A reload that fails keeps what was shown and says so, rather than emptying the screen.
+- After the offline outbox (D6) sends queued entries, the screens showing them reload (when the outbox exists).
+- **Implemented (#21):** in `Ui/Shell`, so every screen does the same: `RefreshButton` ("Actualizar", which also
+  reloads when the app returns; watching starts once, in `AuthGate`), `Changes` (one change at a time, the screen
+  busy meanwhile, reloaded after, its result returned) and `Refusal` (what a refusal means and what follows: try
+  again, reload, or stop; at the field it names). A request that gets no answer, or times out, is "try again".
+  Two load rules are still written in each screen (the example is `CategoriesPage.LoadAsync`): only the newest
+  load's answer is shown, so a late, older one can't undo a newer tree; and a failed reload keeps what was shown,
+  with a warning. Categorías follows all of it; Familia and Mis dispositivos load on open only, for now (#67, which
+  moves them onto these pieces and the load rules into Shell).
 
 ---
 

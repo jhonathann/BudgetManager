@@ -80,6 +80,10 @@ hand whenever it changes:
    `devices` in the database) shows one device, not revoked.
 3. "Cerrar sesión" in one tab: after confirming, both tabs show pairing.
 
+`src/BudgetManager.Ui/wwwroot/focus.js` tells screens when the app comes back to the front (D29). Check it by hand
+whenever it changes: open Categorías, add a category from another browser (or the API), switch to another tab and
+back: the new category appears without pressing "Actualizar".
+
 ## Container image
 
 The `Dockerfile` builds one image with the API and the admin tool (D26). The API is the entrypoint

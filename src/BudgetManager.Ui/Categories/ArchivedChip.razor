@@ -1,0 +1,11 @@
+@* "Archivado" next to an archived item (shown only with "Mostrar archivadas"). *@
+
+@if (Archived)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Archivado</MudChip>
+}
+
+@code {
+    [Parameter]
+    public bool Archived { get; set; }
+}
