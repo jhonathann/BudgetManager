@@ -11,7 +11,8 @@ Closes #
 ## Review
 
 <!-- Results of the code-reviewer, security-performance-reviewer and design-reviewer agents:
-     findings fixed, and any left unfixed with the reason. -->
+     findings fixed, and any left unfixed with the reason. An unfixed security finding only in general
+     terms (CLAUDE.md, step 3): the repo is public. -->
 
 - **Code and data integrity:**
 - **Security and performance:**

@@ -388,16 +388,16 @@ Budget transfers between categories are planned for after the MVP.
   results go in the PR's
   Review section. The user decides blockers, majors, decisions, accepted risks, and anything that changes what
   users can do or see, what data is kept, the API contract for valid requests, or who may do what; other minors
-  and nits get the recommended fix, reported in the PR, including fixes for input that already fails or breaks
-  a written rule. If a finding fits both, the user decides. Findings left unfixed are noted in the PR with the
+  and nits get the recommended fix, reported in the PR, when there is one clear best option, including fixes for
+  input that already fails or breaks a rule already written in the docs. If a finding fits both, the user decides. Findings left unfixed are noted in the PR with the
   reason. (Amended 2026-12-12 and 2026-12-19; the exact lists are in `CLAUDE.md`, step 3.)
-- **Amended 2026-12-19 (after one round, the review loop costs more than it finds):** at most one re-review
-  round, only after a redesign or a fix touching data integrity, concurrency or a security-relevant area (the
-  list in `CLAUDE.md`, step 3), by every reviewer whose area the fixes' diff touches, reporting everything but
-  nits; its blockers and majors still go to the user. A later fix touching a security-relevant area always goes
-  back to the security reviewer. A security finding is never described in detail in a public issue or PR.
-  Before the review, each test for a business rule, decided edge case or review fix is checked to fail without
-  it.
+- **Amended 2026-12-19 (after one round, the review loop costs more than it finds):** one re-review round, only
+  after a redesign or a fix touching data integrity, concurrency or a security-relevant area (the list and the
+  routing are in `CLAUDE.md`, step 3), reporting everything but nits; its blockers and majors still go to the
+  user. After it, a fix touching a security-relevant area gets one more security pass on its own diff, whose
+  findings go to the user rather than to another review. An unfixed security finding is never described in
+  detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
+  or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -444,7 +444,8 @@ Budget transfers between categories are planned for after the MVP.
 
 - Work is tracked as **GitHub issues**, grouped in one **milestone per roadmap phase**. PRs close their issue.
 - **Small PRs:** one reviewable slice each.
-- **Docs-only PRs** skip the review agents. Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
+- **Docs-only PRs** skip the review agents; the session scans their diff for real-looking names, amounts, account
+  numbers or secrets (D12) instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
   `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
