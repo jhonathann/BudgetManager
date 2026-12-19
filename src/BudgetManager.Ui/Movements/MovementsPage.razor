@@ -146,7 +146,8 @@
 
     /// <summary>
     /// Adds movements: one dialog per movement, each with its own id (sending it again after no answer saves it once,
-    /// #24), until one closes without "Agregar otro". The next starts on the day of the one before.
+    /// #24), until one closes without "Agregar otro". The next starts on the day of the one before, and opens at once:
+    /// the list reloads behind it, so there is no moment between the two when the page could be tapped.
     /// </summary>
     private async Task AddAsync()
     {
@@ -154,19 +155,28 @@
         var shownMonth = movements.Value!.Month.Month;
         var start = new MovementValues(RubroId: null, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null, null);
         var texts = Texts("No se pudo agregar el movimiento.", conflict: "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta.");
+        var behind = Task.CompletedTask; // the list reloading behind the next dialog
         while (true)
         {
             var id = Guid.CreateVersion7();
             var nextDay = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts,
                 async v => await Api.PostAsync<MovementResponse>(MovementsPath, Request(id, v)), offersAnother: true);
-            if (nextDay is null)
+            if (nextDay is not { } day)
             {
+                await behind;
                 return;
             }
 
-            start = start with { OccurredOn = nextDay.Value };
-            StateHasChanged(); // this handler is still running: the list behind redraws only when asked
+            start = start with { OccurredOn = day };
+            behind = ShowBehindAsync(day);
         }
+    }
+
+    /// <summary>Shows the month of a movement just added, behind the next dialog.</summary>
+    private async Task ShowBehindAsync(DateOnly day)
+    {
+        await GoToAsync(day);
+        StateHasChanged(); // the handler that added it is still running: the list redraws only when asked
     }
 
     private Task EditAsync(MovementResponse movement) =>
@@ -177,7 +187,8 @@
     /// <summary>
     /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the movement was saved in
     /// (<see cref="DialogSaves{TValues}"/>: after a save that got no answer, that save's month) and, for a new one, says
-    /// it was added. After "Agregar otro", returns the day the next movement starts on; otherwise null.
+    /// it was added. After "Agregar otro", returns the day the next movement starts on instead, and the caller shows
+    /// that month; otherwise null.
     /// </summary>
     private async Task<DateOnly?> AskAsync(
         string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send, bool offersAnother)
@@ -211,8 +222,13 @@
             Snackbar.Add("Movimiento agregado.", Severity.Success);
         }
 
-        await GoToAsync(saves.DayToShow(saved) ?? month.Wanted); // after any close: what was done shows
-        return result is { Data: AnotherMovement } ? saved!.OccurredOn : null;
+        if (result is { Data: AnotherMovement })
+        {
+            return saved!.OccurredOn;
+        }
+
+        await GoToAsync(saves.DayToShow(saved) ?? month.Wanted); // after any other close: what was done shows
+        return null;
     }
 
     private async Task DeleteAsync(MovementResponse movement)

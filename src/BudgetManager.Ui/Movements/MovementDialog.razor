@@ -18,7 +18,7 @@
     </TitleContent>
     <DialogContent>
         <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
-                         Label="Rubro" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null" ResetValueOnEmptyText="true"
+                         Label="Rubro" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null" ResetValueOnEmptyText="true" CoerceText="false"
                          AutoFocus="Start.RubroId is null" Class="movement-rubro" Error="RubroError is not null" ErrorText="@RubroError">
             <ItemTemplate Context="choice">
                 <span class="d-block rubro-option-name">@choice.Label</span>
@@ -135,27 +135,32 @@
     /// A refused rubro; text typed but not picked from the list; or, when the one chosen was archived meanwhile and
     /// dropped out, to choose again.
     /// </summary>
-    private string? RubroError => rubroRefused ?? (RubroPicked
-        ? RubroAvailable ? null : "Elige un rubro activo."
-        : string.IsNullOrEmpty(rubroText) ? null : "Elige un rubro de la lista.");
+    private string? RubroError => rubroRefused ?? PickedRubro switch
+    {
+        null => string.IsNullOrEmpty(rubroText) ? null : "Elige un rubro de la lista.",
+        { } picked => Offered(picked) ? null : "Elige un rubro activo.",
+    };
 
-    /// <summary>Whether a rubro is picked and the field still shows it (typing without picking changes nothing yet).</summary>
-    private bool RubroPicked => rubro is { } chosen && rubroText == chosen.Label;
+    /// <summary>
+    /// The rubro picked, while the field still shows it: typing without picking changes nothing (closing the list
+    /// keeps what was typed, CoerceText off), so it isn't saved by mistake.
+    /// </summary>
+    private RubroChoice? PickedRubro => rubro is { } chosen && rubroText == chosen.Label ? chosen : null;
 
     private string? DateError => DateInput.Error(OccurredOn, dateText, today, dateRefused);
 
     private string? AmountError => amount switch
     {
-        null => AmountInput.Unreadable(amount, amountText),
+        null => AmountInput.Unreadable(amountText),
         { } value when value <= 0 || !MovementAmounts.IsValid(value) => MovementLabels.AmountRule,
         _ => amountRefused,
     };
 
-    /// <summary>Whether the rubro picked is still offered (one archived meanwhile drops out when the page reloads).</summary>
-    private bool RubroAvailable => Rubros().Offered(Start.RubroId).Any(r => r.Id == rubro!.Id);
+    /// <summary>Whether a rubro is still offered (one archived meanwhile drops out when the page reloads).</summary>
+    private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
 
     private bool CanSave =>
-        !sending && RubroPicked && RubroAvailable && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
+        !sending && PickedRubro is { } picked && Offered(picked) && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
 
     protected override void OnInitialized()
     {

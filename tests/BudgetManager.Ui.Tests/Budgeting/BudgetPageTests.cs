@@ -177,7 +177,6 @@ public class BudgetPageTests : UiTestContext
     [InlineData("12,345", BudgetDialog.PercentRule)]
     [InlineData("abc", "Escribe un porcentaje, por ejemplo 12,5.")]
     [InlineData("1.250,5", "Escribe un porcentaje, por ejemplo 12,5.")]
-    [InlineData("", "Escribe un porcentaje, por ejemplo 12,5.")]
     public void A_percentage_that_breaks_the_rules_cant_be_saved(string typed, string message)
     {
         var page = Open();
@@ -187,6 +186,18 @@ public class BudgetPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains(message, page.FindAll(".mud-dialog .budget-percent")[0].TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void An_empty_percentage_cant_be_saved_but_isnt_called_wrong()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, " ");
+
+        page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+        Assert.Null(page.FindAll(".mud-dialog .budget-percent")[0].QuerySelector(".mud-input-error")); // as in every number field (AmountInput)
     }
 
     [Theory]

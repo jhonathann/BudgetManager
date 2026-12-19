@@ -325,6 +325,46 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void After_agregar_otro_the_next_dialog_opens_at_once_and_the_list_reloads_behind_it()
+    {
+        Api.Answer("api/movements", Groceries, "POST", HttpStatusCode.Created);
+        var page = Open();
+        var november = Api.Hold(MonthPath("2026-11"));
+        page.Find(".add-movement").Click();
+        Date(page, "30/11/2026");
+        PickRubro(page, "super", "Supermercado");
+        Amount(page, "45000");
+
+        DialogButton(page, "Agregar otro");
+
+        page.WaitForAssertion(() => Assert.Equal("", Input(page, "movement-rubro") ?? "")); // the next dialog, while the list still loads
+        Assert.Single(page.FindAll(".mud-dialog"));
+        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
+        november.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Single(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void Closing_the_list_keeps_what_was_typed_so_the_old_rubro_isnt_saved_by_mistake()
+    {
+        var page = Open();
+        Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
+        page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
+        Search(page, "plaza");
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-popover-open .mud-list-item")));
+
+        page.Find(".mud-overlay[data-modeless-ignore-element-id]").Click(); // a tap away (e.g. on Guardar) closes the list first
+        page.Find(".mud-dialog .movement-rubro input").KeyUp(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        page.Find(".mud-dialog .movement-rubro input").Blur();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-popover-open .mud-list-item")));
+        Assert.Equal("plaza", Input(page, "movement-rubro"));
+        Assert.Contains("Elige un rubro de la lista.", page.Find(".mud-dialog .movement-rubro").TextContent, StringComparison.Ordinal);
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void In_another_month_a_new_movement_starts_on_its_first_day()
     {
         var page = Open();

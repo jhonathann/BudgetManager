@@ -113,7 +113,7 @@
 
     private string? AmountError => amount switch
     {
-        null => AmountInput.Unreadable(amount, amountText),
+        null => AmountInput.Unreadable(amountText),
         { } value when !IncomeAmounts.IsValid(value) => IncomeLabels.AmountRule,
         _ => amountRefused,
     };
