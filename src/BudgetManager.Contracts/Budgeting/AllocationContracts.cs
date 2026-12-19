@@ -16,7 +16,7 @@ public sealed record AllocationMonthResponse(DateOnly Month, DateOnly? SharesFro
 public sealed record AllocationResponse(Guid CategoryId, string Name, bool Archived, decimal Share);
 
 /// <summary>A month's shares, all of them: saving replaces the month's own shares (a category left out gets 0).</summary>
-public sealed record AllocationsRequest(IReadOnlyList<AllocationRequest>? Shares);
+public sealed record AllocationMonthRequest(IReadOnlyList<AllocationRequest>? Shares);
 
 /// <summary>One category's share, from 0 to 1.</summary>
 public sealed record AllocationRequest(Guid? CategoryId, decimal? Share);

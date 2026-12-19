@@ -25,8 +25,8 @@ public static class AllocationShares
     /// <summary>
     /// The shares in force for <paramref name="month"/> (its first day): those of the last month saved at or before it
     /// (its own, when it was saved), by category; and that month, or null when none was saved by then. A category
-    /// that month didn't list has no share (0). <paramref name="saved"/> may hold any saved months, as long as it
-    /// includes all of that one's rows.
+    /// that month didn't list has no share (0). <paramref name="saved"/> is every saved row up to the month (later
+    /// ones are ignored), so a range of months is answered from one read of everything up to its last month.
     /// </summary>
     public static (DateOnly? From, IReadOnlyDictionary<Guid, decimal> Shares) InForce(IReadOnlyCollection<BudgetAllocation> saved, DateOnly month)
     {

@@ -29,7 +29,7 @@ public static class AllocationEndpoints
             : MonthAddress.Problem();
 
     private static async Task<Results<NoContent, ValidationProblem>> SetAsync(
-        string month, AllocationsRequest request, ClaimsPrincipal user, Allocations allocations, AdminAudit audit, TimeProvider time,
+        string month, AllocationMonthRequest request, ClaimsPrincipal user, Allocations allocations, AdminAudit audit, TimeProvider time,
         CancellationToken cancellationToken)
     {
         if (MonthAddress.FirstDay(month, time) is not { } first)
@@ -41,7 +41,7 @@ public static class AllocationEndpoints
         {
             return RequestShape.Problem(new Dictionary<string, string>
             {
-                [nameof(AllocationsRequest.Shares)] = "The shares are required: each with its categoryId and share (0 to 1).",
+                [nameof(AllocationMonthRequest.Shares)] = "The shares are required: each with its categoryId and share (0 to 1).",
             });
         }
 

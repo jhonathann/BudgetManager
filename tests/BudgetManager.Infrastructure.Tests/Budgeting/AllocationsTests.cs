@@ -30,7 +30,7 @@ public class AllocationsTests(PostgresFixture postgres)
         await IncomeAsync(db, new(2026, 12, 31), 120_000.5m);
         await IncomeAsync(db, new(2027, 1, 1), 999m);       // January's
 
-        var month = await Allocate(db).MonthAsync(December, Ct);
+        var month = await Service(db).MonthAsync(December, Ct);
 
         Assert.Equal((December, (DateOnly?)null, 4_620_000.5m), (month.Month, month.SharesFrom, month.Income));
         Assert.Equal([(home, "Hogar", 0m), (food, "Comida", 0m)], month.Categories.Select(c => (c.CategoryId, c.Name, c.Share)));
@@ -41,7 +41,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (food, home) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Hogar", 1));
-        var allocations = Allocate(db);
+        var allocations = Service(db);
 
         await allocations.SetAsync(November, [(food, 0.6m), (home, 0.4m)], Ct);
 
@@ -66,7 +66,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (food, home) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Hogar", 1));
-        var allocations = Allocate(db);
+        var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.6m), (home, 0.4m)], Ct);
 
         await allocations.SetAsync(December, [(food, 1m)], Ct);
@@ -82,7 +82,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var food = await CategoryAsync(db, "Comida", 0);
-        var allocations = Allocate(db);
+        var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.6m)], Ct);
 
         await allocations.SetAsync(December, [(food, 0m)], Ct);
@@ -96,7 +96,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var food = await CategoryAsync(db, "Comida", 0);
-        var allocations = Allocate(db);
+        var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 1m)], Ct);
         await CategoryAsync(db, "Salud", 1);
 
@@ -112,7 +112,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (food, old, gone) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Viejo", 1), await CategoryAsync(db, "Otro", 2));
-        var allocations = Allocate(db);
+        var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.7m), (old, 0.3m), (gone, 0m)], Ct);
         await db.Categories.Where(c => c.Id == old || c.Id == gone).ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, DateTimeOffset.UtcNow), Ct);
 
@@ -121,12 +121,14 @@ public class AllocationsTests(PostgresFixture postgres)
         var raised = await Assert.ThrowsAsync<ConflictException>(() => allocations.SetAsync(December, [(food, 0.5m), (old, 0.5m)], Ct));
         var given = await Assert.ThrowsAsync<ConflictException>(() => allocations.SetAsync(December, [(food, 0.6m), (old, 0.3m), (gone, 0.1m)], Ct));
         await allocations.SetAsync(January, [(food, 1m), (old, 0m)], Ct);                          // dropped to 0, its % handed on
+        await allocations.SetAsync(November, [(food, 1m)], Ct);                                    // left out while it had 30 %: the same
 
         Assert.Equal([("Comida", false), ("Viejo", true)], december.Categories.Select(c => (c.Name, c.Archived))); // an archived one at 0 isn't listed
         Assert.Equal(("An archived category keeps the share it has, or drops to 0; it can't get another one.", "shares"), (raised.Message, raised.Field));
         Assert.Equal("shares", given.Field);
         Assert.Equal([0.6m, 0.3m], (await allocations.MonthAsync(December, Ct)).Categories.Select(c => c.Share));
         Assert.Equal([1m], (await allocations.MonthAsync(January, Ct)).Categories.Select(c => c.Share)); // no longer listed
+        Assert.Equal([1m], (await allocations.MonthAsync(November, Ct)).Categories.Select(c => c.Share));
     }
 
     [Fact]
@@ -134,7 +136,7 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var (food, old) = (await CategoryAsync(db, "Comida", 0), await CategoryAsync(db, "Viejo", 1));
-        var allocations = Allocate(db);
+        var allocations = Service(db);
         await allocations.SetAsync(November, [(food, 0.7m), (old, 0.3m)], Ct);
         await allocations.SetAsync(December, [(food, 0.8m), (old, 0.2m)], Ct);
         await db.Categories.Where(c => c.Id == old).ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, DateTimeOffset.UtcNow), Ct);
@@ -160,7 +162,7 @@ public class AllocationsTests(PostgresFixture postgres)
             _ => [(food, 0.5m), (food, 0.5m)],
         };
 
-        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Allocate(db).SetAsync(December, shares, Ct));
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Service(db).SetAsync(December, shares, Ct));
 
         Assert.Equal("shares", refusal.Field);
         Assert.False(await db.BudgetAllocations.AnyAsync(Ct));
@@ -174,7 +176,7 @@ public class AllocationsTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
         var food = await CategoryAsync(db, "Comida", 0);
 
-        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Allocate(db).SetAsync(new(year, month, 1), [(food, 1m)], Ct));
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Service(db).SetAsync(new(year, month, 1), [(food, 1m)], Ct));
 
         Assert.Equal("month", refusal.Field);
     }
@@ -184,8 +186,8 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Allocate(db).MonthAsync(new(2026, 12, 15), Ct));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Allocate(db).SetAsync(new(2026, 12, 15), [(Guid.CreateVersion7(), 1m)], Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Service(db).MonthAsync(new(2026, 12, 15), Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Service(db).SetAsync(new(2026, 12, 15), [(Guid.CreateVersion7(), 1m)], Ct));
     }
 
     [Fact]
@@ -194,7 +196,7 @@ public class AllocationsTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
         var food = await CategoryAsync(db, "Comida", 0);
 
-        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Allocate(db).SetAsync(December, [(food, 0.5m), (Guid.CreateVersion7(), 0.5m)], Ct));
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Service(db).SetAsync(December, [(food, 0.5m), (Guid.CreateVersion7(), 0.5m)], Ct));
 
         Assert.Equal(("A category listed isn't there any more.", "shares"), (refusal.Message, refusal.Field));
         Assert.False(await db.BudgetAllocations.AnyAsync(Ct));
@@ -215,7 +217,7 @@ public class AllocationsTests(PostgresFixture postgres)
         await other.SaveChangesAsync(Ct);
 
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var save = Allocate(db).SetAsync(December, [(food, 1m)], Ct);
+        var save = Service(db).SetAsync(December, [(food, 1m)], Ct);
         await PostgresFixture.WaitUntilBlockedAsync(database, "pg_advisory_xact_lock", Ct);
         await otherTransaction.CommitAsync(Ct);
         await save;
@@ -237,7 +239,7 @@ public class AllocationsTests(PostgresFixture postgres)
         await archiving.Categories.Where(c => c.Id == health).ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, DateTimeOffset.UtcNow), Ct);
 
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var save = Allocate(db).SetAsync(December, [(food, 0.9m), (health, 0.1m)], Ct); // a new share for Salud
+        var save = Service(db).SetAsync(December, [(food, 0.9m), (health, 0.1m)], Ct); // a new share for Salud
         await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
         await archiveTransaction.CommitAsync(Ct);
 
@@ -250,10 +252,10 @@ public class AllocationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => Allocate(db).SetAsync(December, null!, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Service(db).SetAsync(December, null!, Ct));
     }
 
-    private Allocations Allocate(BudgetDbContext db) => new(db, _time);
+    private Allocations Service(BudgetDbContext db) => new(db, _time);
 
     private static async Task<Guid> CategoryAsync(BudgetDbContext db, string name, int order, bool archived = false)
     {

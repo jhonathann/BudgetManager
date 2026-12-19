@@ -17,14 +17,15 @@ namespace BudgetManager.Infrastructure.Budgeting;
 /// left out gets 0). Nothing is written by reading a month that follows an earlier one.</item>
 /// <item>Two saves of one month at once take turns (a lock per month), so the month ends with one of them whole,
 /// never a mix; the later one wins, even if its form was opened before the other was saved (accepted, D17).</item>
-/// <item>A save holds the categories it lists (a shared lock) until it is saved, so archiving one at the same moment
-/// waits for it, or goes first and the save sees it archived.</item>
+/// <item>A save holds the categories it lists (a shared lock, taken in id order like a reorder's, so the two never
+/// deadlock) until it is saved, so archiving one at the same moment waits for it, or goes first and the save sees it
+/// archived.</item>
 /// </list>
 /// </summary>
 public sealed class Allocations(BudgetDbContext db, TimeProvider time)
 {
     private static readonly string MonthField = "month";
-    private static readonly string SharesField = ContractJson.FieldName(nameof(AllocationsRequest.Shares));
+    private static readonly string SharesField = ContractJson.FieldName(nameof(AllocationMonthRequest.Shares));
 
     /// <summary>The advisory lock's first key: these locks are per month, under this key.</summary>
     private const int LockKey = 0x416C_6C6F; // "Allo"
@@ -35,7 +36,7 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
     /// </summary>
     public async Task<AllocationMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
     {
-        FirstDay(month);
+        MonthArguments.RequireFirstDay(month);
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var (from, shares) = await InForceAsync(month, cancellationToken);
         var categories = await db.Categories.AsNoTracking().InFamilyOrder()
@@ -57,9 +58,9 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
     /// </summary>
     public async Task SetAsync(DateOnly month, IReadOnlyList<(Guid CategoryId, decimal Share)> shares, CancellationToken cancellationToken)
     {
-        FirstDay(month);
+        MonthArguments.RequireFirstDay(month);
         ArgumentNullException.ThrowIfNull(shares);
-        Dates.Valid(month, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime), MonthField);
+        Dates.Valid(month, Dates.Today(time), MonthField);
         if (shares.Count == 0)
         {
             throw new InvalidValueException(SharesField, "List each category's share (0 for none).");
@@ -79,7 +80,7 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey}, {(month.Year * 12) + month.Month})", cancellationToken);
         var archived = (await db.Database.SqlQuery<ListedCategory>(
-                $"SELECT id AS \"Id\", archived_at IS NOT NULL AS \"Archived\" FROM categories WHERE id = ANY({ids}) FOR SHARE")
+                $"SELECT id AS \"Id\", archived_at IS NOT NULL AS \"Archived\" FROM categories WHERE id = ANY({ids}) ORDER BY id FOR SHARE")
             .ToListAsync(cancellationToken)).ToDictionary(c => c.Id, c => c.Archived);
         if (archived.Count != ids.Length)
         {
@@ -106,22 +107,11 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>The shares in force for a month (<see cref="AllocationShares.InForce"/>), reading only the month they come from.</summary>
+    /// <summary>The shares in force for a month (<see cref="AllocationShares.InForce"/>, from every month saved up to it).</summary>
     private async Task<(DateOnly? From, IReadOnlyDictionary<Guid, decimal> Shares)> InForceAsync(DateOnly month, CancellationToken cancellationToken)
     {
-        var saved = await db.BudgetAllocations.AsNoTracking()
-            .Where(a => a.Month == db.BudgetAllocations.Where(b => b.Month <= month).Max(b => (DateOnly?)b.Month))
-            .ToListAsync(cancellationToken);
+        var saved = await db.BudgetAllocations.AsNoTracking().Where(a => a.Month <= month).ToListAsync(cancellationToken);
         return AllocationShares.InForce(saved, month);
-    }
-
-    /// <summary>A month is passed as its first day; anything else is a mistake in the caller.</summary>
-    private static void FirstDay(DateOnly month)
-    {
-        if (month.Day != 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(month), month, "A month is passed as its first day.");
-        }
     }
 
     private sealed record ListedCategory(Guid Id, bool Archived);

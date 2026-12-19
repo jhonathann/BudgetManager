@@ -244,6 +244,14 @@ public class IncomeEntriesTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_month_is_passed_as_its_first_day()
+    {
+        await using var db = await FreshAsync();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Income(db).MonthAsync(new DateOnly(2026, 12, 15), Ct));
+    }
+
+    [Fact]
     public async Task Values_are_required()
     {
         await using var db = await FreshAsync();

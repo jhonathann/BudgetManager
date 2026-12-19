@@ -68,7 +68,7 @@ public class AllocationSharesTests
 
     [Fact]
     public void The_saved_shares_are_required() =>
-        Assert.Throws<ArgumentNullException>(() => AllocationShares.InForce(null!, December));
+        Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => AllocationShares.InForce(null!, December)).ParamName);
 
     private static decimal Parse(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

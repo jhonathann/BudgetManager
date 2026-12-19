@@ -48,7 +48,7 @@ public sealed class AllocationEndpointTests(PostgresFixture postgres) : IAsyncLi
         await IncomeAsync(new DateOnly(2026, 12, 15), 4_000_000m);
 
         using var set = await _admin.Client.PutAsJsonAsync(Uri("/api/allocations/2026-12"),
-            new AllocationsRequest([new(food, 0.65m), new(home, 0.35m)]), ContractJson.Options, Ct);
+            new AllocationMonthRequest([new(food, 0.65m), new(home, 0.35m)]), ContractJson.Options, Ct);
         var december = await _member.Client.GetFromJsonAsync<AllocationMonthResponse>(Uri("/api/allocations/2026-12"), ContractJson.Options, Ct);
         var january = await _member.Client.GetFromJsonAsync<AllocationMonthResponse>(Uri("/api/allocations/2027-01"), ContractJson.Options, Ct);
 
@@ -64,7 +64,7 @@ public sealed class AllocationEndpointTests(PostgresFixture postgres) : IAsyncLi
     {
         var food = await CategoryAsync("Comida");
 
-        using var set = await _member.Client.PutAsJsonAsync(Uri("/api/allocations/2026-12"), new AllocationsRequest([new(food, 1m)]), ContractJson.Options, Ct);
+        using var set = await _member.Client.PutAsJsonAsync(Uri("/api/allocations/2026-12"), new AllocationMonthRequest([new(food, 1m)]), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, set.StatusCode);
         Assert.Empty(_audit.Entries);
@@ -78,7 +78,7 @@ public sealed class AllocationEndpointTests(PostgresFixture postgres) : IAsyncLi
     public async Task A_month_must_be_given_as_year_and_month(string month)
     {
         using var read = await _member.Client.GetAsync(Uri($"/api/allocations/{month}"), Ct);
-        using var set = await _admin.Client.PutAsJsonAsync(Uri($"/api/allocations/{month}"), new AllocationsRequest([]), ContractJson.Options, Ct);
+        using var set = await _admin.Client.PutAsJsonAsync(Uri($"/api/allocations/{month}"), new AllocationMonthRequest([]), ContractJson.Options, Ct);
 
         Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (read.StatusCode, set.StatusCode));
         Assert.Equal(["month"], (await read.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
@@ -104,7 +104,7 @@ public sealed class AllocationEndpointTests(PostgresFixture postgres) : IAsyncLi
     public async Task A_category_that_isnt_there_is_a_conflict_at_shares()
     {
         using var set = await _admin.Client.PutAsJsonAsync(Uri("/api/allocations/2026-12"),
-            new AllocationsRequest([new(Guid.CreateVersion7(), 1m)]), ContractJson.Options, Ct);
+            new AllocationMonthRequest([new(Guid.CreateVersion7(), 1m)]), ContractJson.Options, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, set.StatusCode);
         Assert.Equal(["shares"], (await set.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);

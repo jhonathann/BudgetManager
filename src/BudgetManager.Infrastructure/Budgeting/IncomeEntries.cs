@@ -28,6 +28,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>A month's entries (<paramref name="month"/> is its first day), in the order received, and their total.</summary>
     public async Task<IncomeMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
     {
+        MonthArguments.RequireFirstDay(month);
         var entries = await db.IncomeEntries.AsNoTracking().ReceivedIn(month)
             .OrderBy(i => i.ReceivedOn).ThenBy(i => i.CreatedAt).ThenBy(i => i.Id)
             .ToListAsync(cancellationToken);
@@ -116,8 +117,7 @@ public sealed class IncomeEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>The values with the rules applied (date, amount, note), or a refusal at the field.</summary>
     private IncomeEntryValues Checked(IncomeEntryValues values)
     {
-        // The UTC date on purpose: it is Bogotá's date or the day after, so the server is never stricter than the form.
-        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        var today = Dates.Today(time);
         return values with
         {
             ReceivedOn = Dates.Valid(values.ReceivedOn, today, ReceivedOnField),

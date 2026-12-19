@@ -361,7 +361,8 @@ Budget transfers between categories are planned for after the MVP.
     is a percentage with up to 2 decimals; the shares in force for a month are its own or the last saved month's
     (`InForce`); an archived category keeps the share it has or drops to 0 (left out or sent as 0), never another
     one. The shares should add up to 100 %: the screen warns, nothing refuses it. Any month from 2000 to a year ahead
-    can be set (the service checks it; the address is read by `MonthAddress`, shared with the income API).
+    can be read or set (the address is checked by `MonthAddress`, shared with the income API; the service also checks
+    a save). "Today" is the UTC date for these rules (`Dates.Today`).
   - Two saves of one month at once take turns (an advisory lock per month), so the month ends with one of them
     whole; the later save wins even if its form was opened before the other was saved (accepted: one or two admins,
     like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
