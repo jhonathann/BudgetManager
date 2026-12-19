@@ -1,0 +1,22 @@
+namespace BudgetManager.Domain.Refusals;
+
+/// <summary>
+/// The rule for the dates people type (when an income was received, later when a movement happened): from
+/// <see cref="Earliest"/> (old enough for the spreadsheet's history, #27) to a year after today. Anything else is
+/// almost surely a typo (2062 for 2026) that would file the entry where nobody looks.
+/// </summary>
+public static class Dates
+{
+    public static readonly DateOnly Earliest = new(2000, 1, 1);
+
+    /// <summary>The latest date accepted, a year after <paramref name="today"/>.</summary>
+    public static DateOnly Latest(DateOnly today) => today.AddYears(1);
+
+    public static bool IsValid(DateOnly date, DateOnly today) => date >= Earliest && date <= Latest(today);
+
+    /// <summary>The date as it is, or a refusal naming the request field.</summary>
+    public static DateOnly Valid(DateOnly date, DateOnly today, string field) =>
+        IsValid(date, today)
+            ? date
+            : throw new InvalidValueException(field, $"A date from {Earliest:yyyy-MM-dd} to a year after today ({Latest(today):yyyy-MM-dd}).");
+}

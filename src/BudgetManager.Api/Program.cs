@@ -1,4 +1,5 @@
 using BudgetManager.Api.Auth;
+using BudgetManager.Api.Budgeting;
 using BudgetManager.Api.Categories;
 using BudgetManager.Api.Hosting;
 using BudgetManager.Infrastructure;
@@ -15,6 +16,7 @@ builder.Services.AddBudgetRateLimiting();
 builder.Services.AddBudgetForwardedHeaders(builder.Configuration, builder.Environment);
 builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.ContractJson.Configure(options.SerializerOptions));
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
+builder.Services.AddSingleton<BudgetManager.Api.Budgeting.IncomeAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
@@ -50,6 +52,7 @@ api.MapPairingEndpoints();
 api.MapSessionEndpoints();
 api.MapMemberEndpoints();
 api.MapCategoryEndpoints();
+api.MapIncomeEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();

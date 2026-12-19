@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BudgetManager.Api.Auth;
+using BudgetManager.Api.Hosting;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Categories;
 using BudgetManager.Infrastructure.Categories;
@@ -144,5 +145,5 @@ public static class CategoryEndpoints
     private static ValidationProblem MissingIds() => Missing(nameof(TreeOrderRequest.Ids), "The new order is required: every active item, once.");
 
     private static ValidationProblem Missing(string property, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [ContractJson.FieldName(property)] = [message] });
+        RequestShape.Problem(new Dictionary<string, string> { [property] = message });
 }

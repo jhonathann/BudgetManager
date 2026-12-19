@@ -235,6 +235,19 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Every_member_reads_the_familys_names_and_nothing_more()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+
+        using var response = await member.Client.GetAsync(Uri("/api/members/names"), Ct);
+        var names = await response.Content.ReadFromJsonAsync<List<FamilyMemberResponse>>(ContractJson.Options, Ct);
+
+        Assert.Contains(names!, m => m.Id == member.MemberId && m.DisplayName == member.Name && m.Active);
+        Assert.DoesNotContain("role", await response.Content.ReadAsStringAsync(Ct), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
