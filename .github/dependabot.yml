@@ -31,7 +31,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Bcl.*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "System.Drawing.Common" # QRCoder needs it (#19); it follows .NET's major too (#71)
+      - dependency-name: "System.Drawing.Common" # pinned over QRCoder's unpatched 6.0.0 (#19); follows .NET's major (#71)
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
         update-types: ["version-update:semver-major"]

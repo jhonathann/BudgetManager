@@ -1,7 +1,7 @@
 <Project>
   <!-- Central package management: every NuGet version is set here, once.
-       Stay on the .NET 10 (LTS) line (D16): the .NET-line families (ASP.NET Core, Extensions, Bcl, EF Core,
-       Npgsql) use 10.x, and each has a major-version ignore rule in .github/dependabot.yml. -->
+       Stay on the .NET 10 (LTS) line (D16): the packages that follow .NET's major use 10.x, and each has a
+       major-version ignore rule in .github/dependabot.yml, which is the one list of them. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
