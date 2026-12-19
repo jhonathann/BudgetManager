@@ -27,6 +27,12 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
     /// <summary>A category's opening balance changed. The amount isn't logged (the family's numbers stay in the database).</summary>
     public void OpeningBalanceSet(Guid admin, Guid device, Guid category) => LogOpeningBalanceSet(logger, admin, device, category);
 
+    /// <summary>A month's budget shares were set (they change its targets and the carry-over). The shares aren't logged.</summary>
+    public void AllocationsSet(Guid admin, Guid device, DateOnly month) => LogAllocationsSet(logger, admin, device, month);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) set the budget shares of {Month:yyyy-MM}.")]
+    private static partial void LogAllocationsSet(ILogger logger, Guid adminId, Guid deviceId, DateOnly month);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) added member {MemberId} and issued a pairing code.")]
     private static partial void LogMemberAdded(ILogger logger, Guid adminId, Guid deviceId, Guid memberId);
 

@@ -348,6 +348,26 @@ Budget transfers between categories are planned for after the MVP.
   move to a parent that isn't there (unknown or archived) is a 409 under `categoryId` / `conceptId`, so 404
   always means the item itself. Archives, restores and opening-balance changes go to the admin audit log
   (renames, moves and reorders don't). The rules are in data-model.md, "Category tree".
+- **Implemented (#23, part 1): the budget allocations API.** Everyone signed in reads a month's shares (`GET
+  /api/allocations/2026-12`): the active categories in the family's order (and an archived one that still has a
+  share), each with its share from 0 to 1, the month the shares come from, and the month's income, so the screen
+  can show each share in pesos. Only admins save them (`PUT`, the whole set at once), and each save goes to the
+  admin audit log (`AdminAudit`: member, device, month; no shares), since it changes past targets and the
+  carry-over.
+  - A month never saved follows the last saved month before it ("copied from"), so a new month starts as a copy
+    of the previous plan without anything written by just looking; saving gives the month its own shares (a
+    category left out gets 0). Correcting an old month also changes the later months that were never saved.
+  - The rules are in Domain (`AllocationShares`), so the form and the monthly view (#26) use the same ones: a share
+    is a percentage with up to 2 decimals; the shares in force for a month are its own or the last saved month's
+    (`InForce`); an archived category keeps the share it has or drops to 0 (left out or sent as 0), never another
+    one. The shares should add up to 100 %: the screen warns, nothing refuses it. Any month from 2000 to a year ahead
+    can be read or set (the address is checked by `MonthAddress`, shared with the income API; the service also checks
+    a save). "Today" is the UTC date for these rules (`Dates.Today`).
+  - Two saves of one month at once take turns (an advisory lock per month), so the month ends with one of them
+    whole; the later save wins even if its form was opened before the other was saved (accepted: one or two admins,
+    like income edits). A save holds the categories it lists, so archiving one at the same moment waits for it.
+  - The month is in the address (`/api/allocations/2026-12`): it is what is read and saved, where income's
+    `?month=` filters a list of entries that have their own ids.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 

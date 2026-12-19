@@ -40,6 +40,7 @@ public static class ServiceRegistration
         services.AddScoped<IdleDevices>();
         services.AddScoped<Categories.CategoryTree>();
         services.AddScoped<Budgeting.IncomeEntries>();
+        services.AddScoped<Budgeting.Allocations>();
         services.AddScoped<DatabaseMigrations>();
         return services;
     }

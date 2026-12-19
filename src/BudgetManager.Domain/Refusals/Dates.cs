@@ -9,6 +9,16 @@ public static class Dates
 {
     public static readonly DateOnly Earliest = new(2000, 1, 1);
 
+    /// <summary>
+    /// Today, for these rules: the UTC date on purpose. It is the family's date (Bogotá) or the day after, so the
+    /// server is never stricter than a form on their devices.
+    /// </summary>
+    public static DateOnly Today(TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        return DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+    }
+
     /// <summary>The latest date accepted, a year after <paramref name="today"/>.</summary>
     public static DateOnly Latest(DateOnly today) => today.AddYears(1);
 

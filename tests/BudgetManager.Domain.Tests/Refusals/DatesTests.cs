@@ -35,4 +35,15 @@ public class DatesTests
 
     [Fact]
     public void The_latest_date_follows_today() => Assert.Equal(new DateOnly(2027, 12, 19), Dates.Latest(Today));
+
+    [Fact]
+    public void Today_is_the_UTC_date()
+    {
+        // 03:00 UTC on 20 December is still the 19th in Bogotá: the server's day is the later one.
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 20, 3, 0, 0, TimeSpan.Zero));
+        clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("Bogotá", TimeSpan.FromHours(-5), "Bogotá", "Bogotá"));
+
+        Assert.Equal(new DateOnly(2026, 12, 20), Dates.Today(clock));
+        Assert.Throws<ArgumentNullException>(() => Dates.Today(null!));
+    }
 }

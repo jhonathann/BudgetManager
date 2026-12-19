@@ -3,7 +3,8 @@ using System.Globalization;
 namespace BudgetManager.Contracts.Budgeting;
 
 /// <summary>
-/// A budget month: "yyyy-MM" (e.g. "2026-12") in addresses (<c>?month=</c>), the month's first day in responses,
+/// A budget month: "yyyy-MM" (e.g. "2026-12") in addresses (<c>/api/income?month=2026-12</c>, where it filters a list;
+/// <c>/api/allocations/2026-12</c>, where the month is what is read and saved), the month's first day in responses,
 /// code and the database (as <c>budget_allocations.month</c>). Addresses are read and written here, once, for the
 /// API and the screens.
 /// </summary>
