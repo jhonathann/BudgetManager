@@ -763,6 +763,16 @@ Budget transfers between categories are planned for after the MVP.
   the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
+- **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
+  onto the page can write to the worker's cache (pages served from it already get the security headers again, so
+  an injected inline script can't run; this closes the rest): before serving a cached file, the worker checks its
+  SHA-256 against the manifest the build publishes with it (`service-worker-assets.js`, which comes with the
+  worker's own script, out of a page's reach), every time. A missing or altered file is fetched again, the browser
+  checking it against the same hash, and kept; offline, or if the server doesn't have the published one, the
+  request fails rather than serving what was in the cache. Anything else in the cache is ignored, and a file that
+  wasn't published isn't kept. Checking costs little: 12.7 MB (82 files) hash in about 7 ms on a PC and 57 ms at a
+  slow phone's speed (Chromium with its processor slowed 6×), and a launch from the cache took 0.1 s longer at 4×
+  (2.45 s → 2.55 s). So nothing remembers a check (that would leave a file swapped after it unchecked).
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
@@ -904,10 +914,13 @@ no push (#63):
   once take turns (a sign-in is held until a second one asks, so without the lock they'd overlap; the server's
   record of a repeated sign-in stays empty); signing out in one tab signs out every tab, revokes the device and
   deletes the cookie; a device revoked elsewhere shows pairing in every tab once one of them asks the server (the
-  others are told by it); coming back to a tab reloads the screen.
-- **Not covered:** the tests run the app in Development, so the page gets the development service worker, which does
-  nothing; the published one (it passes `/api` requests straight through) is not exercised. Offline behaviour is
-  #58's.
+  others are told by it); coming back to a tab reloads the screen; and the published offline worker (#58), on a
+  small site of its own with a manifest of real hashes: an altered cached file or page is fetched again and kept as
+  published, offline the published files are served and an altered one isn't, a file the server no longer serves as
+  published is refused, and a file that wasn't published is neither served from the cache nor kept.
+- **Not covered:** the app's own tests run it in Development, so its pages get the development service worker, which
+  does nothing; the published one is tested on its own small site (above), not with the app (its passing `/api`
+  requests straight through is not exercised).
 - **One part is played by the test:** a headless browser never hides a tab (switching tabs or minimizing leaves
   every page "visible"), so the focus test reports the tab hidden and then visible, as a browser does; everything
   after that is the app's own.
@@ -917,8 +930,8 @@ no push (#63):
   after the other tests, so nothing competes with the browser for the machine: run beside them, Chromium slowed
   bUnit's short waits past their limit (the user's choice, over longer waits). Without `BROWSER_TESTS=1` they are
   listed as skipped (`[BrowserFact]`) and nothing starts for them, not the browser nor their database; in their own
-  run a skipped one fails, so they can't stop running unnoticed. Every test there derives from `BrowserTest` and is a
-  `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
+  run a skipped one fails, so they can't stop running unnoticed. Every test there is a `[BrowserFact]` (a test checks
+  it); those of the app derive from `BrowserTest`. Their coverage joins the report (D19). CI installs the browser the Playwright
   package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
   a minute.
 - **bUnit waits up to 10 s** (`UiTestContext`), not its default 1 s: on a busy CI machine a screen test's wait for a

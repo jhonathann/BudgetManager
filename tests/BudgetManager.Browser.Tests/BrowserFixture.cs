@@ -37,10 +37,16 @@ public sealed class BrowserFixture : IAsyncLifetime
     public Task<IBrowserContext> NewContextAsync(LiveApp app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        return NewContextAsync(app.Address);
+    }
+
+    /// <summary>A fresh browser profile for the site at <paramref name="address"/>.</summary>
+    public Task<IBrowserContext> NewContextAsync(string address)
+    {
         var browser = _browser ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
         return browser.NewContextAsync(new BrowserNewContextOptions
         {
-            BaseURL = app.Address,
+            BaseURL = address,
             IgnoreHTTPSErrors = true, // the test's own certificate
             Locale = "es-CO",
             TimezoneId = "America/Bogota",

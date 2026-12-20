@@ -24,15 +24,19 @@ const offlineAssetsExclude = [ /^service-worker\.js$/, /icudt_(?!EFIGS)/ ];
 const base = "/";
 const baseUrl = new URL(base, self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
+const offlineAssets = self.assetsManifest.assets
+    .filter(asset => offlineAssetsInclude.some(pattern => pattern.test(asset.url)))
+    .filter(asset => !offlineAssetsExclude.some(pattern => pattern.test(asset.url)));
+
+// Each file kept for offline use, by its full address, with the hash it was published with (#58). The manifest comes
+// with this script, which the browser keeps itself: a page's script can change the cache, not these hashes.
+const offlineHashes = new Map(offlineAssets.map(asset => [new URL(asset.url, baseUrl).href, asset.hash]));
 
 async function onInstall(event) {
     console.info('Service worker: Install');
 
     // Fetch and cache all matching items from the assets manifest
-    const assetsRequests = self.assetsManifest.assets
-        .filter(asset => offlineAssetsInclude.some(pattern => pattern.test(asset.url)))
-        .filter(asset => !offlineAssetsExclude.some(pattern => pattern.test(asset.url)))
-        .map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
+    const assetsRequests = offlineAssets.map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
     await caches.open(cacheName).then(cache => cache.addAll(assetsRequests));
 }
 
@@ -54,23 +58,52 @@ async function onFetch(event) {
         return fetch(event.request);
     }
 
-    let cachedResponse = null;
-    if (event.request.method === 'GET') {
-        // For all navigation requests, try to serve index.html from cache,
-        // unless that request is for an offline resource.
-        // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
-        const shouldServeIndexHtml = event.request.mode === 'navigate'
-            && !manifestUrlList.some(url => url === event.request.url);
-
-        const request = shouldServeIndexHtml ? 'index.html' : event.request;
-        const cache = await caches.open(cacheName);
-        cachedResponse = await cache.match(request);
-        if (cachedResponse && event.request.mode === 'navigate') {
-            cachedResponse = withSecurityHeaders(cachedResponse);
-        }
+    if (event.request.method !== 'GET') {
+        return fetch(event.request);
     }
 
-    return cachedResponse || fetch(event.request);
+    // For all navigation requests, try to serve index.html from cache,
+    // unless that request is for an offline resource.
+    // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
+    const shouldServeIndexHtml = event.request.mode === 'navigate'
+        && !manifestUrlList.some(url => url === event.request.url);
+
+    // Only the published files are served from the cache (anything else a script put there is ignored), and each
+    // only as it was published: its hash is checked every time (12.7 MB hash in about 50 ms on a slow phone).
+    const url = shouldServeIndexHtml ? new URL('index.html', baseUrl).href : event.request.url;
+    const hash = offlineHashes.get(url);
+    if (hash === undefined) {
+        return fetch(event.request);
+    }
+
+    const cache = await caches.open(cacheName);
+    const response = await asPublished(await cache.match(url), hash) ?? await fetchAgain(cache, url, hash);
+    return event.request.mode === 'navigate' ? withSecurityHeaders(response) : response;
+}
+
+// The cached response if its body is the published one (a new response with the same body), or null.
+async function asPublished(response, hash) {
+    if (!response) {
+        return null;
+    }
+
+    const body = await response.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body));
+    const actual = `sha256-${btoa(String.fromCharCode(...digest))}`;
+    return actual === hash
+        ? new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+        : null;
+}
+
+// A missing or altered file, fetched again and kept: the browser checks it against the published hash, so offline,
+// or with anything else in its place, the request fails rather than serving what was in the cache.
+async function fetchAgain(cache, url, hash) {
+    const response = await fetch(new Request(url, { integrity: hash, cache: 'no-cache' }));
+    if (response.ok) {
+        await cache.put(url, response.clone());
+    }
+
+    return response;
 }
 
 // A page served from the cache carries the API's browser security headers again (SecurityHeaders.cs; a test

@@ -15,6 +15,11 @@
     <Using Include="BudgetManager.Testing" />
   </ItemGroup>
 
+  <!-- The published offline worker, as it ships (#58), for OfflineWorkerTests. -->
+  <ItemGroup>
+    <None Include="..\..\src\BudgetManager.Web\wwwroot\service-worker.published.js" Link="Worker\service-worker.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BudgetManager.Testing\BudgetManager.Testing.csproj" />
     <ProjectReference Include="..\..\src\BudgetManager.Api\BudgetManager.Api.csproj" />
