@@ -78,7 +78,7 @@ only them (Docker must be running):
 
 ```sh
 BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests          # Git Bash
-$env:BROWSER_TESTS=1; dotnet test --project tests/BudgetManager.Browser.Tests    # PowerShell
+$env:BROWSER_TESTS=1; dotnet test --project tests/BudgetManager.Browser.Tests; Remove-Item Env:BROWSER_TESTS    # PowerShell
 ```
 
 A new browser test derives from `BrowserTest` (the app on its own database, a fresh browser profile) and is marked
