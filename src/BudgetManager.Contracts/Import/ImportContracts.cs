@@ -4,9 +4,9 @@ namespace BudgetManager.Contracts.Import;
 
 /// <summary>
 /// The spreadsheet history to import (#27): the request the local reader (BudgetManager.Import) writes to a file and
-/// the admin tool's <c>import apply</c> carries out. Not sent over HTTP, but the same kind of contract: a wire format
+/// the admin tool's <c>import</c> command carries out. Not sent over HTTP, but the same kind of contract: a wire format
 /// two programs share, carrying only plain values. It holds real names and amounts, so the file is written outside
-/// the repository (D12). Like every request, its fields may be missing in a file: <c>import apply</c> checks the shape
+/// the repository (D12). Like every request, its fields may be missing in a file: the <c>import</c> command checks the shape
 /// before anything else, so a hand-edited file fails with a clear message.
 /// </summary>
 /// <param name="FirstMonth">The first month imported (its first day).</param>

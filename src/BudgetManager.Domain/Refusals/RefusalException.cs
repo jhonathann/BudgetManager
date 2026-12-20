@@ -5,7 +5,7 @@ namespace BudgetManager.Domain.Refusals;
 /// problem response in one place, and the server tool prints the message. The message is in English and safe to
 /// show the operator and to log; the screens show their own Spanish text for each kind.
 /// </summary>
-public abstract class RefusalException(string message) : Exception(message);
+public abstract class RefusalException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>What the request names doesn't exist (404).</summary>
 public sealed class NotFoundException(string message) : RefusalException(message);
@@ -15,7 +15,7 @@ public sealed class NotFoundException(string message) : RefusalException(message
 /// last admin. When one request field is the cause (a name already taken), <see cref="Field"/> names it, so a
 /// form can show the message there; otherwise the screen says it couldn't be done.
 /// </summary>
-public sealed class ConflictException(string message, string? field = null) : RefusalException(message)
+public sealed class ConflictException(string message, string? field = null, Exception? inner = null) : RefusalException(message, inner)
 {
     /// <summary>The request field that caused it, as spelled on the wire (camelCase), or null.</summary>
     public string? Field { get; } = field;

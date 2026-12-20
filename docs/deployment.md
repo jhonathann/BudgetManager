@@ -501,6 +501,63 @@ old snapshots from your PC: keep 7 daily, 4 weekly and 12 monthly (D27).
 
 What the prune deletes stays in B2 as hidden versions for 30 days (the lifecycle rule), then goes for good.
 
+## Importing the spreadsheet history (once)
+
+The family's 2026 spreadsheet goes in once, January to November (D30); December on is entered in the app. The
+file holds real names and amounts: keep it out of any git repository, and delete it from the server afterwards.
+
+1. **On your PC**, read the workbook with the local reader. It writes the file and a report (what it noted, and a
+   check of every month against the sheet's own summary). It refuses to write inside a git repository, so point
+   `--out` at a folder outside it. Map each earner row to a member's name, exactly as the app shows it:
+
+   ```sh
+   dotnet run --project src/BudgetManager.Import -- "<workbook>.xlsx" --through 2026-11 \
+     --out "<folder outside the repo>/2026.import.json" \
+     --earner "<earner row>=<member>" --earner "<earner row>=<member>"
+   ```
+
+2. **Copy it to the server**, readable only by you, and go there:
+
+   ```sh
+   scp "<folder outside the repo>/2026.import.json" <you>@<server>:~/
+   ssh <you>@<server>
+   chmod 600 ~/2026.import.json
+   cd /opt/budget
+   ```
+
+3. **Take a backup** first, as step 9 does by hand, and wait for its "done" line. The import changes items already
+   there (their opening balance and order), so restoring this backup is the way back:
+
+   ```sh
+   sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 12 --no-pager
+   ```
+
+4. **Dry run.** It checks everything against the live database, prints what it would import, and saves nothing.
+   `-T` lets the file be piped in. `--by` names the member the imported income and movements are logged by:
+
+   ```sh
+   sudo docker compose run --rm -T admin import --by "<your name>" --dry-run < ~/2026.import.json
+   ```
+
+   It refuses if the app already has income, movements or saved shares dated on or before the last month
+   imported, and says how many. Tree items already there (matched by name, upper and lower case alike) take the
+   sheet's opening balance and order; the output lists each balance it changes.
+
+5. **Import**, the same command without `--dry-run`. It saves everything in one transaction, or nothing. While it
+   runs (about a second) saving in the app waits; if someone saves at that very moment it may say the app was busy:
+   run it again (an edit made in the app right then may need repeating too). Each screen then lists a day's imported
+   rows top-down, as the sheet had them.
+
+   ```sh
+   sudo docker compose run --rm -T admin import --by "<your name>" < ~/2026.import.json
+   ```
+
+6. **Delete the file**, whatever happened (if a run was refused, fix the workbook and start again from step 1):
+
+   ```sh
+   rm ~/2026.import.json
+   ```
+
 ## Everyday operations
 
 All from `/opt/budget`:
@@ -580,6 +637,8 @@ After editing `api.env`, apply it (holding the deploy lock):
     `admin.env` and `db.env` match? On a new server, do the roles exist (next item)?
   - **Exit code 4:** the database is ahead of the image being deployed, typically after a rollback past a
     migration. Deploy that newer version (or a newer one) instead.
+  - **To see which statement failed,** run the step again with EF Core's log on (the admin tool keeps it quiet):
+    `sudo docker compose run --rm -e Logging__LogLevel__Microsoft.EntityFrameworkCore=Warning admin migrate`.
 - **The roles are missing** (`sudo docker compose exec db psql -U postgres -d postgres -c '\du'` lists
   neither `budget_owner` nor `budget_app`): the database's first start failed during setup, for example a
   password missing from `db.env`, and a restart doesn't retry it. **Only on a new server with no data:** fix

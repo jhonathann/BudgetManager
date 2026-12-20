@@ -43,6 +43,7 @@ public static class ServiceRegistration
         services.AddScoped<Budgeting.Allocations>();
         services.AddScoped<Budgeting.MonthOverview>();
         services.AddScoped<Movements.MovementLedger>();
+        services.AddScoped<Import.HistoryImport>();
         services.AddScoped<DatabaseMigrations>();
         return services;
     }
