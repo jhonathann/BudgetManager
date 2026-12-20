@@ -545,7 +545,8 @@ file holds real names and amounts: keep it out of any git repository, and delete
 
 5. **Import**, the same command without `--dry-run`. It saves everything in one transaction, or nothing. While it
    runs (about a second) saving in the app waits; if someone saves at that very moment it may say the app was busy:
-   run it again (an edit made in the app right then may need repeating too).
+   run it again (an edit made in the app right then may need repeating too). Each screen then lists a day's imported
+   rows top-down, as the sheet had them.
 
    ```sh
    sudo docker compose run --rm -T admin import --by "<your name>" < ~/2026.import.json
@@ -636,6 +637,8 @@ After editing `api.env`, apply it (holding the deploy lock):
     `admin.env` and `db.env` match? On a new server, do the roles exist (next item)?
   - **Exit code 4:** the database is ahead of the image being deployed, typically after a rollback past a
     migration. Deploy that newer version (or a newer one) instead.
+  - **To see which statement failed,** run the step again with EF Core's log on (the admin tool keeps it quiet):
+    `sudo docker compose run --rm -e Logging__LogLevel__Microsoft.EntityFrameworkCore=Warning admin migrate`.
 - **The roles are missing** (`sudo docker compose exec db psql -U postgres -d postgres -c '\du'` lists
   neither `budget_owner` nor `budget_app`): the database's first start failed during setup, for example a
   password missing from `db.env`, and a restart doesn't retry it. **Only on a new server with no data:** fix

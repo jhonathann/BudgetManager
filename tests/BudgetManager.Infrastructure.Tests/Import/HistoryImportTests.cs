@@ -11,6 +11,7 @@ using BudgetManager.Infrastructure.Movements;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace BudgetManager.Infrastructure.Tests.Import;
 
@@ -261,7 +262,7 @@ public class HistoryImportTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_day_s_rows_list_in_the_file_s_order()
+    public async Task A_day_s_rows_show_top_down_as_in_the_sheet()
     {
         var (database, _, _) = await FamilyAsync();
         await using var db = Db(database);
@@ -275,7 +276,8 @@ public class HistoryImportTests(PostgresFixture postgres)
 
         await Import(db).ApplyAsync(file, "Ana", dryRun: false, Ct);
 
-        Assert.Equal(amounts, (await new MovementLedger(db, _time).MonthAsync(January, Ct)).Movements.Select(m => m.Amount));
+        // Movimientos shows a day newest first (the list reversed), Ingresos oldest first (as listed).
+        Assert.Equal(amounts, (await new MovementLedger(db, _time).MonthAsync(January, Ct)).Movements.Select(m => m.Amount).Reverse());
         Assert.Equal(amounts, (await new IncomeEntries(db, _time).MonthAsync(January, Ct)).Entries.Select(e => e.Amount));
     }
 
@@ -300,6 +302,7 @@ public class HistoryImportTests(PostgresFixture postgres)
         var refusal = await Assert.ThrowsAsync<ConflictException>(() => Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct));
 
         Assert.Equal("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", refusal.Message);
+        Assert.Equal(PostgresErrorCodes.LockNotAvailable, Assert.IsType<PostgresException>(refusal.InnerException).SqlState);
         await otherTransaction.CommitAsync(Ct);
         Assert.False(await db.Categories.AnyAsync(c => c.Name == "Hogar", Ct));
     }
@@ -311,12 +314,14 @@ public class HistoryImportTests(PostgresFixture postgres)
         await using var setup = Db(database);
         var hogar = await TestData.SavedCategoryAsync(setup, "Hogar", 0, Ct, opening: 0m); // the import will update it
 
-        // An admin's save holds the category's row (as Presupuesto's does, D17) and is about to write.
+        // An admin's save holds the category's row (as Presupuesto's does, D17) and is about to write. Only the import
+        // looks for the deadlock (after 3 s, before its 5 s lock timeout), so it is the one refused, however slow the machine.
         await using var other = Db(database);
         await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SET LOCAL deadlock_timeout = '60s'", Ct);
         await other.Database.ExecuteSqlAsync($"SELECT id FROM categories WHERE id = {hogar} FOR SHARE", Ct);
 
-        await using var db = Db(database);
+        await using var db = Db(new NpgsqlConnectionStringBuilder(database) { Options = "-c deadlock_timeout=3s" }.ConnectionString);
         var import = Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct);
         await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE categories", Ct); // the import waits for the row
         var edit = other.Database.ExecuteSqlAsync($"DELETE FROM budget_allocations WHERE month = {new DateOnly(2027, 1, 1)}", Ct); // and the edit for the import
@@ -326,13 +331,17 @@ public class HistoryImportTests(PostgresFixture postgres)
         await otherTransaction.CommitAsync(Ct);
 
         Assert.Equal("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", refusal.Message);
+        Assert.Equal(PostgresErrorCodes.DeadlockDetected, Assert.IsType<PostgresException>(refusal.InnerException).SqlState);
         Assert.Equal(0m, await db.Categories.Where(c => c.Id == hogar).Select(c => c.OpeningBalance).SingleAsync(Ct));
     }
 
     [Theory]
-    [InlineData("ix_concepts_category_id_name", "A concept name in the file clashes with one already in the app that looks the same but is written differently (an accent typed as a separate mark, say): rename one of them, in Categorías or in the file.")]
+    [InlineData("ix_categories_name", "category")]
+    [InlineData("ix_concepts_category_id_name", "concept")]
+    [InlineData("ix_rubros_concept_id_name", "rubro")]
     [InlineData("pk_concepts", null)]
-    public async Task A_name_the_database_finds_taken_is_refused_clearly(string constraint, string? message)
+    [InlineData("", null)]
+    public async Task A_name_the_database_finds_taken_is_refused_clearly(string constraint, string? level)
     {
         // The database's collation sees two names as one where the import's comparison didn't (a server without ICU):
         // made to happen here by a trigger that fails the way the unique index would.
@@ -341,20 +350,25 @@ public class HistoryImportTests(PostgresFixture postgres)
 #pragma warning disable EF1003 // the constraint name is one of the test's own constants; a function body can't take parameters
         await db.Database.ExecuteSqlRawAsync(
             "CREATE FUNCTION clash_test_names() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
-            $"RAISE unique_violation USING MESSAGE = 'made-up clash', CONSTRAINT = '{constraint}'; END $$; " +
+            $"RAISE unique_violation USING MESSAGE = 'made-up clash'{(constraint.Length > 0 ? $", CONSTRAINT = '{constraint}'" : "")}; END $$; " +
             "CREATE TRIGGER clash_test_names BEFORE INSERT ON concepts FOR EACH ROW EXECUTE FUNCTION clash_test_names();",
             Ct);
 #pragma warning restore EF1003
 
         var import = Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct);
 
-        if (message is null)
+        if (level is null)
         {
             await Assert.ThrowsAsync<DbUpdateException>(() => import); // another clash isn't about names: it stays a database error
         }
         else
         {
-            Assert.Equal(message, (await Assert.ThrowsAsync<ConflictException>(() => import)).Message);
+            var refusal = await Assert.ThrowsAsync<ConflictException>(() => import);
+            Assert.Equal(
+                $"A {level} name in the file clashes with another one under the same parent, in the file or already in the app, that looks " +
+                "the same but is written differently (an accent typed as a separate mark, say): rename one of them.",
+                refusal.Message);
+            Assert.IsType<DbUpdateException>(refusal.InnerException);
         }
 
         Assert.False(await db.Categories.AnyAsync(Ct));

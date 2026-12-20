@@ -34,8 +34,13 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static readonly string CategoryIdField = ContractJson.FieldName(nameof(EditConceptRequest.CategoryId));
     private static readonly string ConceptIdField = ContractJson.FieldName(nameof(EditRubroRequest.ConceptId));
 
-    /// <summary>The unique indexes that keep names apart (data-model.md); no other unique index is a name taken.</summary>
-    internal static readonly string[] NameIndexes = ["ix_categories_name", "ix_concepts_category_id_name", "ix_rubros_concept_id_name"];
+    /// <summary>The unique indexes that keep names apart (data-model.md), and the level each guards; no other unique index is a name taken.</summary>
+    private static readonly Dictionary<string, string> NameIndexes = new(StringComparer.Ordinal)
+    {
+        ["ix_categories_name"] = "category",
+        ["ix_concepts_category_id_name"] = "concept",
+        ["ix_rubros_concept_id_name"] = "rubro",
+    };
 
     /// <summary>The whole tree in the family's order, read as one snapshot: active items only, or archived ones too.</summary>
     public async Task<IReadOnlyList<CategoryResponse>> ListAsync(bool includeArchived, CancellationToken cancellationToken)
@@ -429,8 +434,14 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    private static bool IsNameTaken(Exception? error) =>
-        error is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation && NameIndexes.Contains(violation.ConstraintName);
+    /// <summary>
+    /// The tree level ("category", "concept" or "rubro") whose name <paramref name="error"/> says is taken (a unique
+    /// violation on a name index), or null for any other error.
+    /// </summary>
+    internal static string? NameTaken(PostgresException? error) =>
+        error is { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: { } index } ? NameIndexes.GetValueOrDefault(index) : null;
+
+    private static bool IsNameTaken(Exception? error) => NameTaken(error as PostgresException) is not null;
 
     private static CategoryResponse Response(Category c, IEnumerable<ConceptResponse> concepts) =>
         new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts]);

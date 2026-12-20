@@ -65,9 +65,20 @@ public class ImportCommandTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Nothing_piped_in_says_how_to_run_it()
+    public async Task A_file_saved_with_a_byte_order_mark_is_read()
     {
-        var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, "  \n", "import", "--by", "Ana");
+        var (exitCode, output, _) = await AdminRun.RunAsync(await FamilyAsync(), "\uFEFF" + Sample, "import", "--by", "Ana", "--dry-run");
+
+        Assert.Equal(AdminCli.Success, exitCode);
+        Assert.StartsWith("Dry run:", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("  \n")]
+    [InlineData("\uFEFF")]
+    public async Task Nothing_piped_in_says_how_to_run_it(string piped)
+    {
+        var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, piped, "import", "--by", "Ana");
 
         Assert.Equal((AdminCli.UsageError, ""), (exitCode, output));
         Assert.Equal($"{Reading}Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json", error.TrimEnd());

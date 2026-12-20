@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Import;
@@ -93,7 +94,8 @@ public static class AdminCli
             return await RefuseImportAsync(error, $"That's more than {MaxImportBytes / (1024 * 1024)} MB: not an import file.");
         }
 
-        if (bytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+        var json = WithoutByteOrderMark(bytes);
+        if (json.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
         {
             await error.WriteLineAsync("Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json");
             return UsageError;
@@ -101,7 +103,7 @@ public static class AdminCli
 
         try
         {
-            var request = JsonSerializer.Deserialize<ImportRequest>(bytes, ContractJson.Options)
+            var request = JsonSerializer.Deserialize<ImportRequest>(json, ContractJson.Options)
                 ?? throw new InvalidValueException("$", "The file holds nothing (null).");
             var summary = await services.GetRequiredService<HistoryImport>().ApplyAsync(request, name, dryRun, cancellationToken);
             await WriteSummaryAsync(summary, output);
@@ -134,6 +136,10 @@ public static class AdminCli
 
         return buffer.ToArray();
     }
+
+    /// <summary>The bytes without a leading UTF-8 byte-order mark (Notepad's "UTF-8 with BOM", for a file edited by hand).</summary>
+    private static byte[] WithoutByteOrderMark(byte[] bytes) =>
+        bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? bytes[Encoding.UTF8.Preamble.Length..] : bytes;
 
     private static async Task<int> RefuseImportAsync(TextWriter error, string message)
     {

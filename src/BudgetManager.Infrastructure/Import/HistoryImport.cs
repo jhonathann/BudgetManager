@@ -34,11 +34,12 @@ public sealed record ImportSummary(
 /// takes the file's opening balance; the file's items take its order, any other active item keeps its own, after them.
 /// Nothing is renamed or archived. A name the database finds taken although the match didn't (written differently,
 /// <see cref="TreeNames"/>) is refused clearly.</item>
-/// <item>Income and movements are logged by the member named, now, a microsecond apart in the file's order, so a day's
-/// rows list as the sheet had them; movements are marked as imported (<see cref="MovementSource.Import"/>).</item>
+/// <item>Income and movements are logged by the member named, now, a microsecond apart, so each screen lists a day's rows
+/// top-down as the sheet had them: income in the file's order (Ingresos lists the oldest first), movements in reverse
+/// (Movimientos lists the newest first). Movements are marked as imported (<see cref="MovementSource.Import"/>).</item>
 /// <item>While it runs (about a second), nothing else can write to the tree, the budget, income or movements, nor change
 /// a member: the tables are locked (reads go on), so its check still holds when it saves. It waits at most 5 seconds
-/// for them; that, or a deadlock with an admin's edit at the same moment, is refused as "busy, run it again", with
+/// for each lock; that, or a deadlock with an admin's edit at the same moment, is refused as "busy, run it again", with
 /// nothing imported (the edit may fail once too). A dry run does everything, then rolls back.</item>
 /// </list>
 /// </summary>
@@ -46,9 +47,6 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
 {
     /// <summary>Where a refusal about the member it's logged by points: the admin tool's option.</summary>
     private const string LoggedByField = "--by";
-
-    /// <summary>The tree level each name index guards, in <see cref="CategoryTree.NameIndexes"/>' order.</summary>
-    private static readonly string[] Levels = ["category", "concept", "rubro"];
 
     /// <summary>Applies the file, logged by the member named <paramref name="loggedBy"/>; a dry run then rolls back.</summary>
     public async Task<ImportSummary> ApplyAsync(ImportRequest request, string? loggedBy, bool dryRun, CancellationToken cancellationToken)
@@ -99,7 +97,7 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
                 Amount = m.Amount,
                 Source = MovementSource.Import,
                 CreatedBy = by,
-                CreatedAt = InFileOrder(now, row),
+                CreatedAt = InFileOrder(now, file.Movements.Count - 1 - row), // Movimientos lists a day's newest first
             }));
             await db.SaveChangesAsync(cancellationToken);
 
@@ -113,16 +111,16 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
                 file.Income.Count, file.Income.Sum(i => i.Amount), file.Allocations.Count, file.Movements.Count, file.Movements.Sum(m => m.Amount),
                 Saved: !dryRun);
         }
-        catch (Exception exception) when (Failure(exception)?.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
+        catch (Exception exception) when (Failure(exception) is { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected } busy)
         {
-            throw new ConflictException("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.");
+            throw new ConflictException("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", inner: busy);
         }
-        catch (Exception exception) when (Failure(exception) is { SqlState: PostgresErrorCodes.UniqueViolation } violation
-            && Array.IndexOf(CategoryTree.NameIndexes, violation.ConstraintName) is var level and >= 0)
+        catch (Exception exception) when (CategoryTree.NameTaken(Failure(exception)) is { } level)
         {
             throw new ConflictException(
-                $"A {Levels[level]} name in the file clashes with one already in the app that looks the same but is written differently " +
-                "(an accent typed as a separate mark, say): rename one of them, in Categorías or in the file.");
+                $"A {level} name in the file clashes with another one under the same parent, in the file or already in the app, that looks " +
+                "the same but is written differently (an accent typed as a separate mark, say): rename one of them.",
+                inner: exception);
         }
         finally
         {
@@ -138,8 +136,8 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         _ => Failure(exception.InnerException),
     };
 
-    /// <summary>Now, plus a microsecond per row before it in the file (PostgreSQL keeps microseconds).</summary>
-    private static DateTimeOffset InFileOrder(DateTimeOffset now, int row) => now.AddTicks(10L * row);
+    /// <summary>Now, plus a microsecond per step (PostgreSQL keeps microseconds).</summary>
+    private static DateTimeOffset InFileOrder(DateTimeOffset now, int step) => now.AddTicks(10L * step);
 
     private async Task RefuseIfHistoryAsync(ImportFile file, CancellationToken cancellationToken)
     {
