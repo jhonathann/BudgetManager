@@ -24,6 +24,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, and the job runs downloaded code (the browser tests' Chromium): no token on disk.
+          persist-credentials: false
 
       # Actions are pinned to the commit of their release, images to a digest (D22, D26). It needs only the
       # repository, so it runs first.
@@ -56,9 +59,19 @@ jobs:
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      # The browser tests' Chromium (D31), the version the Playwright package pins, with the system libraries it
+      # needs. Only the headless build: the tests never show a window.
+      - name: Install the browser for the browser tests
+        run: pwsh tests/BudgetManager.Browser.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
+
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate
         run: NO_BUILD=1 ./scripts/coverage.sh
+        env:
+          # No Testcontainers reaper (Ryuk) here: each test project's reaper container went away seconds after its
+          # run, and removing a container changes the runner's network, which makes Chromium drop the browser tests'
+          # requests (net::ERR_NETWORK_CHANGED). The tests remove their own containers, and the runner is thrown away.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
       - name: Coverage summary
         if: always()

@@ -4,7 +4,10 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace BudgetManager.Api.Tests;
 
-/// <summary>Runs the real API in memory, pointed at the given database and pairing code key.</summary>
+/// <summary>
+/// Runs the real API in memory, pointed at the given database and pairing code key. The browser tests' LiveApp gives
+/// the API the same settings: change both when the API needs a new one.
+/// </summary>
 public sealed class ApiFactory(
     string connectionString,
     string pairingCodeKey = TestSettings.PairingCodeKey,

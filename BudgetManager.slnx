@@ -12,6 +12,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/BudgetManager.Admin.Tests/BudgetManager.Admin.Tests.csproj" />
     <Project Path="tests/BudgetManager.Api.Tests/BudgetManager.Api.Tests.csproj" />
+    <Project Path="tests/BudgetManager.Browser.Tests/BudgetManager.Browser.Tests.csproj" />
     <Project Path="tests/BudgetManager.Domain.Tests/BudgetManager.Domain.Tests.csproj" />
     <Project Path="tests/BudgetManager.Import.Tests/BudgetManager.Import.Tests.csproj" />
     <Project Path="tests/BudgetManager.Infrastructure.Tests/BudgetManager.Infrastructure.Tests.csproj" />

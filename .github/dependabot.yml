@@ -9,10 +9,11 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      # Local tools (.config/dotnet-tools.json) run on developer machines: read their release notes
-      # before merging, even for minor versions (D22).
+      # Local tools (.config/dotnet-tools.json), and Playwright (its update makes each developer machine download a
+      # new browser, D31), run on developer machines: read their release notes before merging, even for minor
+      # versions (D22). Listed before "dotnet", since a package joins the first group that matches it.
       developer-tools:
-        patterns: ["dotnet-stryker", "dotnet-reportgenerator-globaltool", "dotnet-ef"]
+        patterns: ["dotnet-stryker", "dotnet-reportgenerator-globaltool", "dotnet-ef", "Microsoft.Playwright"]
       testing:
         patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.AspNetCore.Mvc.Testing", "Testcontainers*"]
       data:

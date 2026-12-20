@@ -84,7 +84,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    `docs/development.md`, "Rules on `main`"). The user merges with a merge commit.
 
 **Dependabot PRs** (D22): patch and minor updates are merged once CI is green, except the developer tools
-in `.config/dotnet-tools.json` (they run on developer machines), whose release notes get a look first.
+in `.config/dotnet-tools.json` and `Microsoft.Playwright` (they run on developer machines; Playwright downloads a
+browser, D31), whose release notes get a look first.
 Major updates need a recorded decision first.
 
 ## Commands

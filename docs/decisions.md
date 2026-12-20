@@ -81,7 +81,7 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
 - **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, merge commits only.
 - **Tests:** xUnit for domain logic and bank parsers (fixtures are anonymized copies of real
   notifications: same format, made-up amounts and merchants, per D12), integration tests against real
-  Postgres via Testcontainers, bUnit/Playwright later.
+  Postgres via Testcontainers, bUnit for the screens, Playwright for what only a browser runs (D31).
 - **CI (every PR):** build, format check, tests, Docker image build.
 - **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
   Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
@@ -355,9 +355,7 @@ Test fixtures use made-up amounts and merchants.
   - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).
   - The only admin signing out of their last active device is warned; if that can't be checked, the dialog
     says so.
-  - **auth.js has no automated test:** bUnit fakes it. It is kept to transport, lock and broadcast, and
-    checked by hand when it changes (docs/development.md, "Checking the web app's sign-in"); browser tests are
-    planned (#57).
+  - **auth.js is tested in a real browser** (D31, #57): bUnit fakes it. It is kept to transport, lock and broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
@@ -524,7 +522,8 @@ Budget transfers between categories are planned for after the MVP.
   instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
-  `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
+  `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef), and `Microsoft.Playwright` (an update makes each
+  developer machine download a new browser that nothing checks against a hash, D31), run on developer machines, so their
   release notes get a look first. **Major updates need a recorded decision first.**
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
@@ -888,6 +887,51 @@ no push (#63):
 
   The admin tool's commands keep no audit log of their own (D15: running them takes server access); the printed
   summary is the record, and imported rows are marked as above.
+
+## D31 — Browser tests: Playwright, Chromium, on every pull request · Decided (2026-12-20)
+
+- **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
+  time signs in, the access token shared, signing out everywhere, the device cookie) and `focus.js` (D29: a screen
+  reloads when the app comes back to the front). Screens stay tested with bUnit; a browser test isn't added for a
+  flow bUnit and the API tests already cover.
+- **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
+  starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port, with a
+  certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and a
+  fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does. What the
+  browser did is checked in the database (the device kept or revoked, and why).
+- **Covered:** pairing lands signed in, with the device cookie as D15 sets it (HttpOnly, Secure, SameSite=Strict,
+  Path=/), and a reload stays signed in; a second tab signs in without revoking the device; two tabs signing in at
+  once take turns (a sign-in is held until a second one asks, so without the lock they'd overlap; the server's
+  record of a repeated sign-in stays empty); signing out in one tab signs out every tab, revokes the device and
+  deletes the cookie; a device revoked elsewhere shows pairing in every tab once one of them asks the server (the
+  others are told by it); coming back to a tab reloads the screen.
+- **Not covered:** the tests run the app in Development, so the page gets the development service worker, which does
+  nothing; the published one (it passes `/api` requests straight through) is not exercised. Offline behaviour is
+  #58's.
+- **One part is played by the test:** a headless browser never hides a tab (switching tabs or minimizing leaves
+  every page "visible"), so the focus test reports the tab hidden and then visible, as a browser does; everything
+  after that is the app's own.
+- **Chromium only** (the engine of Chrome on Android and of Edge/Chrome on a PC), its headless build. WebKit (Safari)
+  can be added if someone in the family uses an iPhone.
+- **When:** in `build-and-test`, on every pull request, as part of `./scripts/coverage.sh`, which runs them apart,
+  after the other tests, so nothing competes with the browser for the machine: run beside them, Chromium slowed
+  bUnit's short waits past their limit (the user's choice, over longer waits). Without `BROWSER_TESTS=1` they are
+  listed as skipped (`[BrowserFact]`) and nothing starts for them, not the browser nor their database; in their own
+  run a skipped one fails, so they can't stop running unnoticed. Every test there derives from `BrowserTest` and is a
+  `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
+  package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
+  a minute.
+- **bUnit waits up to 10 s** (`UiTestContext`), not its default 1 s: on a busy CI machine a screen test's wait for a
+  render outran 1 s even with no browser running (2 of 4 runs; `main` had been lucky). A wait that passes still
+  returns at once.
+- **CI runs without Testcontainers' reaper** (Ryuk): its containers went away seconds after each test project's run,
+  and a container removed while the browser tests run changes the runner's network, which makes Chromium drop their
+  requests (`net::ERR_NETWORK_CHANGED`: 2 of 4 runs failed). The tests remove their own containers; the runner is
+  thrown away. A developer machine keeps the reaper (Docker Desktop's network changes stay inside its VM).
+- **Updates:** a Playwright update makes each developer machine download a new browser that nothing checks against
+  a hash, so it is a developer tool for Dependabot: its release notes get a look before it is merged (D22).
+- **Found on the way:** the account menu's button had no accessible name (the label was on its wrapper, not the
+  button), so a screen reader announced an unnamed button; fixed, and its bUnit test now looks for the button.
 
 ## Open
 

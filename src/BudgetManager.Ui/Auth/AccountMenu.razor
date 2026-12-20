@@ -8,7 +8,7 @@
 @inject ISnackbar Snackbar
 
 <MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" AnchorOrigin="Origin.BottomRight"
-         TransformOrigin="Origin.TopRight" aria-label="Cuenta">
+         TransformOrigin="Origin.TopRight" AriaLabel="Cuenta">
     <MudText Typo="Typo.subtitle2" Class="px-4 py-2">@Session.Me!.DisplayName</MudText>
     <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync">Cerrar sesión</MudMenuItem>
 </MudMenu>

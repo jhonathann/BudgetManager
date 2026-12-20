@@ -2,7 +2,7 @@
 # Runs the tests with code coverage, builds the coverage report, and fails if coverage
 # is below the required minimum. Used by CI and locally (Git Bash on Windows).
 #
-#   ./scripts/coverage.sh                 # build, test, report  -> coverage/index.html
+#   ./scripts/coverage.sh                 # build, test (the browser tests last, apart), report -> coverage/index.html
 #   NO_BUILD=1 ./scripts/coverage.sh      # reuse an existing Release build (CI)
 #   MIN_LINE=90 ./scripts/coverage.sh     # override a threshold (percent)
 set -euo pipefail
@@ -18,9 +18,18 @@ fi
 cd "$(dirname "$0")/.."
 rm -rf TestResults coverage
 
-dotnet test --configuration Release "${no_build[@]}" \
+# BROWSER_TESTS is cleared, even if the shell exported it: this run lists the browser tests as skipped.
+BROWSER_TESTS='' dotnet test --configuration Release "${no_build[@]}" \
   --results-directory TestResults --report-trx \
   --coverage --coverage-output-format cobertura
+
+# The browser tests (D31) run apart, after the others, so nothing competes with the browser for the machine. A
+# skipped one fails here, so they can't stop running unnoticed. Their coverage joins the report below.
+BROWSER_TESTS=1 dotnet test --configuration Release "${no_build[@]}" \
+  --project tests/BudgetManager.Browser.Tests \
+  --results-directory TestResults --report-trx \
+  --coverage --coverage-output-format cobertura \
+  --fail-skips on
 
 # ReportGenerator is a repo-local tool (.config/dotnet-tools.json). Restoring is a no-op when it's installed.
 dotnet tool restore > /dev/null

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Browser tests (#57, D31): the real app (API + web app) in a real headless Chromium. They run apart, after the
+       other tests (scripts/coverage.sh): without BROWSER_TESTS=1 they are skipped (BrowserFactAttribute). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="BudgetManager.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BudgetManager.Testing\BudgetManager.Testing.csproj" />
+    <ProjectReference Include="..\..\src\BudgetManager.Api\BudgetManager.Api.csproj" />
+  </ItemGroup>
+
+</Project>
