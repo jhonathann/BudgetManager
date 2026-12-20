@@ -45,13 +45,14 @@
 src/
   BudgetManager.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
     Categories/  Budgeting/  Movements/  Members/  Accounts/
-  BudgetManager.Contracts/       HTTP requests/responses, shared with apps ≈ DRF serializers (the shape only)
+  BudgetManager.Contracts/       requests/responses (HTTP; import file, D30) ≈ DRF serializers (the shape only)
     Auth/   <feature>/
   BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
     Persistence/ (DbContext, migrations)   Auth/   <feature>/
   BudgetManager.Api/             endpoints                                 ≈ urls.py + views
     Hosting/ (host setup, middleware)   Auth/   <feature>/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
+  BudgetManager.Import/          local reader for the spreadsheet import   ≈ a one-off script (D30), never deployed
   BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
     Shell/ (layout, navigation, routes, the screen pieces of D29)   <feature>/
   BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates

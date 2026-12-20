@@ -30,6 +30,10 @@
     <PackageVersion Include="MudBlazor" Version="9.16.0" />
     <!-- Pairing codes as QR images (PNG, no graphics library): D28. -->
     <PackageVersion Include="QRCoder" Version="1.10.0" />
+    <!-- Reads the family's workbook in the spreadsheet import's local reader (#27); not in the image. -->
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <!-- Pinned: DocumentFormat.OpenXml brings an older 10.0 patch; follows .NET's major. -->
+    <PackageVersion Include="System.IO.Packaging" Version="10.0.16" />
     <!-- Pinned: QRCoder brings 6.0.0 (from 2021, no longer patched) into the server image, unused. -->
     <PackageVersion Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>
