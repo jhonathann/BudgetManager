@@ -9,6 +9,7 @@ namespace BudgetManager.Browser.Tests;
 /// </summary>
 public abstract class BrowserTest(BrowserDatabase database, BrowserFixture browser) : IAsyncLifetime
 {
+    private readonly List<string> _browserLog = [];
     private LiveApp? _app;
     private IBrowserContext? _context;
 
@@ -22,10 +23,25 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
     {
         _app = await LiveApp.StartAsync(database);
         _context = await browser.NewContextAsync(_app);
+
+        // What the browser reports goes to the test's output, which a failed test shows: errors in the page's
+        // console or uncaught, and requests that failed or were answered with an error.
+        _context.Console += (_, message) => Log(message.Type is "error" or "warning" ? $"console {message.Type}: {message.Text}" : null);
+        _context.WebError += (_, error) => Log($"uncaught: {error.Error}");
+        _context.RequestFailed += (_, request) => Log($"request failed: {request.Method} {request.Url} ({request.Failure})");
+        _context.Response += (_, response) => Log(response.Status >= 400 ? $"response {response.Status}: {response.Request.Method} {response.Url}" : null);
     }
 
     public async ValueTask DisposeAsync()
     {
+        lock (_browserLog)
+        {
+            foreach (var line in _browserLog)
+            {
+                TestContext.Current.TestOutputHelper?.WriteLine(line);
+            }
+        }
+
         try
         {
             if (_context is not null)
@@ -41,6 +57,17 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
             }
 
             GC.SuppressFinalize(this);
+        }
+    }
+
+    private void Log(string? line)
+    {
+        if (line is not null)
+        {
+            lock (_browserLog)
+            {
+                _browserLog.Add($"{DateTime.UtcNow:HH:mm:ss.fff} {line}");
+            }
         }
     }
 
