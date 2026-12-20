@@ -25,6 +25,17 @@ internal sealed class TestWorkbook
     /// <summary>An error cell, like #N/A, or a TRUE/FALSE one (<paramref name="Boolean"/>).</summary>
     internal sealed record NotANumber(string Value, bool Boolean = false);
 
+    /// <summary>A text cell pointing at shared text by index, which may not be there (a malformed file).</summary>
+    internal sealed record SharedIndex(string Index);
+
+    /// <summary>A cell written without its reference, or with this one (a malformed file).</summary>
+    internal sealed record Malformed(string? Reference);
+
+    private readonly List<string> _charts = [];
+
+    /// <summary>A tab that holds only a chart.</summary>
+    public void ChartTab(string name) => _charts.Add(name);
+
     /// <summary>Column letters from a number: 1 is A, 27 AA.</summary>
     public static string Letters(int number)
     {
@@ -79,6 +90,13 @@ internal sealed class TestWorkbook
             sheets.Append(new Sheet { Id = workbook.GetIdOfPart(part), SheetId = id++, Name = name });
         }
 
+        foreach (var name in _charts)
+        {
+            var chart = workbook.AddNewPart<ChartsheetPart>();
+            chart.Chartsheet = new Chartsheet(new ChartSheetViews(new ChartSheetView { WorkbookViewId = 0 }), new Drawing { Id = "rIdMissing" });
+            sheets.Append(new Sheet { Id = workbook.GetIdOfPart(chart), SheetId = id++, Name = name });
+        }
+
         if (shared.Count > 0)
         {
             var strings = workbook.AddNewPart<SharedStringTablePart>();
@@ -92,6 +110,8 @@ internal sealed class TestWorkbook
     {
         string text => new Cell { CellReference = reference, DataType = CellValues.SharedString, CellValue = new CellValue(Index(shared, text)) },
         Blank => new Cell { CellReference = reference },
+        SharedIndex index => new Cell { CellReference = reference, DataType = CellValues.SharedString, CellValue = new CellValue(index.Index) },
+        Malformed malformed => new Cell { CellReference = malformed.Reference, CellValue = new CellValue("1") },
         NotANumber bad => new Cell { CellReference = reference, DataType = bad.Boolean ? CellValues.Boolean : CellValues.Error, CellValue = new CellValue(bad.Value) },
         Inline inline => new Cell { CellReference = reference, DataType = CellValues.InlineString, InlineString = new InlineString(new Text(inline.Text)) },
         Formula formula => new Cell { CellReference = reference, CellFormula = new CellFormula(formula.Text), CellValue = new CellValue(Number(formula.Result)) },

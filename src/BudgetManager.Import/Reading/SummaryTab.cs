@@ -27,10 +27,14 @@ public sealed record SummaryTab(
             findings.Add(new Finding(true, tab.Name, "No opening balances (\"Saldos Finales Año Anterior\" in column B)."));
         }
 
+        var balances = new Dictionary<string, decimal>(TreeNames.Comparer);
+        foreach (var (category, row) in opening)
+        {
+            balances.TryAdd(category, Cells.Number(tab["B", row], $"{tab.Name}!B{row}", findings) ?? 0); // a category listed twice is an error already
+        }
+
         return new SummaryTab(
-            new Dictionary<string, decimal>(
-                opening.Select(o => KeyValuePair.Create(o.Category, BudgetWorkbook.Number(tab["B", o.Row], $"{tab.Name}!B{o.Row}", findings) ?? 0)),
-                TreeNames.Comparer),
+            balances,
             Block(tab, "TOTAL DE GASTOS REAL", months, categories, findings),
             Block(tab, "DIFERENCIA VALOR REAL VS OBJETIVO", months, categories, findings));
     }
@@ -47,10 +51,16 @@ public sealed record SummaryTab(
             return [];
         }
 
-        return (from month in months
-                from row in rows
-                let column = columns[month.Month]
-                select (Key: (row.Category, month), Value: BudgetWorkbook.Number(tab[column, row.Row], $"{tab.Name}!{column}{row.Row}", findings) ?? 0))
-            .ToDictionary(x => x.Key, x => x.Value);
+        var figures = new Dictionary<(string, DateOnly), decimal>();
+        foreach (var month in months)
+        {
+            foreach (var (category, row) in rows)
+            {
+                var column = columns[month.Month];
+                figures.TryAdd((category, month), Cells.Number(tab[column, row], $"{tab.Name}!{column}{row}", findings) ?? 0); // a category listed twice is an error already
+            }
+        }
+
+        return figures;
     }
 }

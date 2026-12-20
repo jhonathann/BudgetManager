@@ -42,8 +42,8 @@ public sealed class ImportCliTests : IDisposable
         var code = Run(book.Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis");
 
         Assert.Equal(ImportCli.Success, code);
-        Assert.Contains("DIFFERS  Ahorros 2026-02 remaining: read 3.180.000, the sheet says 3.000.000", _output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("DIFFERS  Hogar 2026-01 spent: read 1.130.000, the sheet says 1.000.000", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("DIFFERS  Ahorros 2026-02 remaining: read 3,180,000, the sheet says 3,000,000", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("DIFFERS  Hogar 2026-01 spent: read 1,130,000, the sheet says 1,000,000", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("2 figures differ from PPTO. MES: review them before applying.", _output.ToString(), StringComparison.Ordinal);
         Assert.True(File.Exists(output));
     }
@@ -136,6 +136,79 @@ public sealed class ImportCliTests : IDisposable
 
         Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_suffix_must_be_exactly_lowercase_as_the_ignore_rules_match_it()
+    {
+        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", Path.Combine(Path.GetTempPath(), $"x-{Guid.NewGuid():N}.IMPORT.JSON")));
+        Assert.Contains("must end in", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_write_that_fails_leaves_no_partial_file()
+    {
+        var output = OutsideTheRepo();
+        Directory.CreateDirectory(output + ".partial"); // the temporary name can't be written
+
+        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_write_blocked_by_a_file_in_use_is_refused()
+    {
+        var output = OutsideTheRepo();
+        using var locked = new FileStream(output + ".partial", FileMode.CreateNew, FileAccess.Write, FileShare.None); // another program has it open
+
+        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_written_file_leaves_no_temporary_one()
+    {
+        var output = OutsideTheRepo();
+
+        Assert.Equal(ImportCli.Success, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.True(File.Exists(output));
+        Assert.False(File.Exists(output + ".partial"));
+    }
+
+    [Theory]
+    [InlineData("shared")]      // a text cell pointing at shared text that isn't there
+    [InlineData("noreference")] // a cell with no reference
+    [InlineData("A99999999999")] // a row number too large
+    [InlineData("12")]          // a reference with no column
+    public void A_malformed_workbook_is_refused_cleanly(string kind)
+    {
+        var book = Family.Workbook();
+        book.Tab("ENERO")[("Z", 99)] = kind switch
+        {
+            "shared" => new TestWorkbook.SharedIndex("999"),
+            "noreference" => new TestWorkbook.Malformed(null),
+            _ => new TestWorkbook.Malformed(kind),
+        };
+
+        Assert.Equal(ImportCli.Refused, Run(book.Save(), "--through", "2026-02", "--out", OutsideTheRepo()));
+        Assert.Contains(kind switch
+        {
+            "shared" => "shared text 999, which isn't there",
+            _ => "isn't a cell reference",
+        }, _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_that_cant_be_moved_into_place_leaves_no_partial_file()
+    {
+        var output = OutsideTheRepo();
+        Directory.CreateDirectory(output); // a folder already has the name: the finished file can't be moved there
+
+        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(output + ".partial"));
     }
 
     private static string OutsideTheRepo() => Path.Combine(Path.GetTempPath(), $"import-{Guid.NewGuid():N}.import.json");

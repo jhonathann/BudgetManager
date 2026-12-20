@@ -24,6 +24,7 @@ public class CellAmountsTests
     [Theory]
     [InlineData("3*15000", "45000")]
     [InlineData("١٢+٣", "15")] // digits that aren't 0-9: not a plain sum
+    [InlineData("123456789012345678901+1", "123456789012345678902")] // a term too long to be an amount: not split
     public void Any_other_formula_keeps_its_result_as_one_amount(string formula, string result)
     {
         var read = CellAmounts.Of(new Cell(formula, result, CellKind.Number));
@@ -76,5 +77,6 @@ public class CellAmountsTests
     {
         Assert.Equal(("AB", 12), ColumnLetters.Split("AB12"));
         Assert.Equal(28, ColumnLetters.Number("AB"));
+        Assert.Throws<InvalidDataException>(() => ColumnLetters.Split(null));
     }
 }

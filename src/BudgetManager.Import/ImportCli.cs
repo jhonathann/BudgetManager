@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Budgeting;
@@ -33,8 +32,6 @@ public static class ImportCli
         Nothing is written to any database: the admin tool applies the file on the server.
         Exit codes: 0 written, 1 refused (something couldn't be read, or the output path), 2 usage.
         """;
-
-    private static readonly CultureInfo Money = CultureInfo.GetCultureInfo("es-CO");
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
@@ -80,7 +77,7 @@ public static class ImportCli
         var check = Check.Compare(request, result.Summary, result.Months);
         foreach (var line in check.Where(l => !l.Matches))
         {
-            output.WriteLine($"DIFFERS  {line.Category} {Months.Format(line.Month)} {Figure(line.Figure)}: read {Amount(line.Read)}, the sheet says {Amount(line.Sheet)}");
+            output.WriteLine($"DIFFERS  {line.Category} {Months.Format(line.Month)} {Figure(line.Figure)}: read {Cells.Amount(line.Read)}, the sheet says {Cells.Amount(line.Sheet)}");
         }
 
         output.WriteLine(
@@ -90,13 +87,17 @@ public static class ImportCli
             (check.All(l => l.Matches)
                 ? "Everything matches PPTO. MES (spent and remaining, per category and month)."
                 : $"{check.Count(l => !l.Matches)} figures differ from PPTO. MES: review them before applying."));
+        // Written whole under a temporary name first, then moved into place (never over a file), so a failure never
+        // leaves half a file with real data behind under the final name.
+        var partial = options.Out + ".partial";
         try
         {
-            using var file = new FileStream(options.Out, FileMode.CreateNew, FileAccess.Write);
-            JsonSerializer.Serialize(file, request, ContractJson.Options);
+            File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(request, ContractJson.Options));
+            File.Move(partial, options.Out, overwrite: false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Remove(partial);
             error.WriteLine($"Couldn't write {options.Out}: {e.Message}");
             return Refused;
         }
@@ -109,7 +110,7 @@ public static class ImportCli
     private static string? OutputProblem(string path)
     {
         var full = Path.GetFullPath(path);
-        if (!full.EndsWith(FileSuffix, StringComparison.OrdinalIgnoreCase))
+        if (!full.EndsWith(FileSuffix, StringComparison.Ordinal)) // exactly, as the ignore rules match it
         {
             return $"The import file's name must end in \"{FileSuffix}\" (gitignored: it holds real names and amounts).";
         }
@@ -130,9 +131,23 @@ public static class ImportCli
         return null;
     }
 
+    /// <summary>Deletes a file, if it can; a failure to write is already being reported.</summary>
+    private static void Remove(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static string Figure(CheckFigure figure) => figure == CheckFigure.Spent ? "spent" : "remaining";
 
-    private static string Amount(decimal amount) => amount.ToString("#,##0.##", Money);
 
     private sealed record Options(string Workbook, DateOnly Through, string Out, IReadOnlyDictionary<string, string> Earners)
     {

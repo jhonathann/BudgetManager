@@ -41,7 +41,8 @@ public sealed class Sheet(string name, IReadOnlyDictionary<(string Column, int R
 
 /// <summary>
 /// A workbook's tabs, read once from an .xlsx file. It expects a well-formed export (Google Sheets writes every part and
-/// cell reference this reads); a file that isn't one fails to open. A part bigger than any sheet of the family's
+/// cell reference this reads); a file that isn't one fails to open, with <see cref="InvalidDataException"/> where a
+/// cell can't be read. Tabs that hold only a chart are skipped. A part bigger than any sheet of the family's
 /// (<see cref="MaxCharactersInPart"/>) is refused, so a crafted file can't fill the memory.
 /// </summary>
 public sealed class Workbook(IReadOnlyDictionary<string, Sheet> sheets)
@@ -60,7 +61,12 @@ public sealed class Workbook(IReadOnlyDictionary<string, Sheet> sheets)
         foreach (var entry in part.Workbook!.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>())
         {
             var name = entry.Name!.Value!;
-            var data = ((WorksheetPart)part.GetPartById(entry.Id!.Value!)).Worksheet!;
+            if (part.GetPartById(entry.Id!.Value!) is not WorksheetPart worksheet)
+            {
+                continue; // a tab with only a chart
+            }
+
+            var data = worksheet.Worksheet!;
             var cells = new Dictionary<(string, int), Cell>();
             foreach (var cell in data.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>())
             {
@@ -68,12 +74,12 @@ public sealed class Workbook(IReadOnlyDictionary<string, Sheet> sheets)
                 var raw = type == CellValues.InlineString ? cell.InlineString!.InnerText : cell.CellValue?.Text;
                 var (value, kind) = true switch
                 {
-                    _ when type == CellValues.SharedString => (shared[int.Parse(raw!, CultureInfo.InvariantCulture)], CellKind.Text),
+                    _ when type == CellValues.SharedString => (Shared(shared, raw), CellKind.Text),
                     _ when type == CellValues.String || type == CellValues.InlineString => (raw, CellKind.Text),
                     _ when type == CellValues.Error || type == CellValues.Boolean => (raw, CellKind.NotANumber),
                     _ => (raw, CellKind.Number),
                 };
-                cells[ColumnLetters.Split(cell.CellReference!.Value!)] = new Cell(cell.CellFormula?.Text, value, kind);
+                cells[ColumnLetters.Split(cell.CellReference)] = new Cell(cell.CellFormula?.Text, value, kind); // none reads as empty: refused
             }
 
             sheets[name] = new Sheet(name, cells);
@@ -81,6 +87,11 @@ public sealed class Workbook(IReadOnlyDictionary<string, Sheet> sheets)
 
         return new Workbook(sheets);
     }
+
+    private static string Shared(List<string> shared, string? index) =>
+        int.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < shared.Count
+            ? shared[i]
+            : throw new InvalidDataException($"A text cell points at shared text {index}, which isn't there.");
 }
 
 /// <summary>Column letters: A is 1, Z 26, AA 27.</summary>
@@ -88,10 +99,13 @@ public static class ColumnLetters
 {
     public static int Number(string column) => column.Aggregate(0, (n, c) => (n * 26) + c - 'A' + 1);
 
-    /// <summary>A reference like "AB12" as its column and row.</summary>
-    public static (string Column, int Row) Split(string reference)
+    /// <summary>A reference like "AB12" as its column and row; anything else (none, no column, a row too large) is refused.</summary>
+    public static (string Column, int Row) Split(string? reference)
     {
+        reference ??= "";
         var letters = new string([.. reference.TakeWhile(char.IsAsciiLetterUpper)]);
-        return (letters, int.Parse(reference[letters.Length..], CultureInfo.InvariantCulture));
+        return int.TryParse(reference[letters.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var row) && letters.Length > 0
+            ? (letters, row)
+            : throw new InvalidDataException($"\"{reference}\" isn't a cell reference.");
     }
 }

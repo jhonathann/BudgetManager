@@ -34,8 +34,6 @@ public static class BudgetWorkbook
     private static readonly string[] MonthTabs =
         ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
 
-    private const string NotANumber = "Not a number (text, an error like #N/A, or TRUE/FALSE).";
-
     /// <summary>Reads January to <paramref name="last"/> (a month's first day) of its year.</summary>
     /// <param name="workbook">The workbook.</param>
     /// <param name="last">The last month to import.</param>
@@ -55,17 +53,17 @@ public static class BudgetWorkbook
             findings.Add(new Finding(true, januaryTab.Name, MonthTab.NoHeader));
         }
 
-        var tree = january?.Places ?? [];
         var movements = new List<ImportMovementRequest>();
         foreach (var month in months)
         {
             if (january is not null && Tab(workbook, MonthTabs[month.Month - 1], findings) is { } tab)
             {
-                movements.AddRange(ReadMovements(tab, month, tree, findings));
+                movements.AddRange(ReadMovements(tab, month, january, findings));
             }
         }
 
-        var categories = tree.Select(t => t.Category).Distinct(TreeNames.Comparer).ToList();
+        var tree = january?.Tree ?? [];
+        var categories = tree.Select(c => c.Name).ToList();
         var budget = Tab(workbook, "BUDGET", findings);
         var income = budget is null ? [] : ReadIncome(budget, months, earners, findings);
         var allocations = budget is null ? [] : ReadShares(budget, months, categories, findings);
@@ -74,17 +72,12 @@ public static class BudgetWorkbook
 
         var request = new ImportRequest(first, last,
             [
-                .. categories.Select(c => new ImportCategoryRequest(c, Opening(summary, c, findings),
-                [
-                    .. tree.Where(t => Same(t.Category, c)).Select(t => t.Concept).Distinct(TreeNames.Comparer)
-                        .Select(n => new ImportConceptRequest(n, [.. tree.Where(t => Same(t.Category, c) && Same(t.Concept, n)).Select(t => t.Rubro)])),
-                ])),
+                .. tree.Select(c => new ImportCategoryRequest(c.Name, Opening(summary, c.Name, findings),
+                    [.. c.Concepts.Select(n => new ImportConceptRequest(n.Name, n.Rubros))])),
             ],
             income, allocations, movements);
         return new ReadResult(findings.Exists(f => f.IsError) ? null : request, findings, summary, months);
     }
-
-    private static bool Same(string a, string b) => TreeNames.Comparer.Equals(a, b);
 
     private static Sheet? Tab(Workbook workbook, string name, List<Finding> findings)
     {
@@ -99,7 +92,7 @@ public static class BudgetWorkbook
 
     // ---- Movements (month tabs)
 
-    private static IEnumerable<ImportMovementRequest> ReadMovements(Sheet tab, DateOnly month, IReadOnlyList<MonthTab.Place> tree, List<Finding> findings)
+    private static IEnumerable<ImportMovementRequest> ReadMovements(Sheet tab, DateOnly month, MonthTab january, List<Finding> findings)
     {
         var read = MonthTab.Read(tab, []); // its names' findings: ENERO's are reported once, and any difference is an error below
         if (read is null)
@@ -108,14 +101,18 @@ public static class BudgetWorkbook
             yield break;
         }
 
-        if (read.Places.Count != tree.Count
-            || !read.Places.Zip(tree).All(p => Same(p.First.Category, p.Second.Category) && Same(p.First.Concept, p.Second.Concept) && Same(p.First.Rubro, p.Second.Rubro)))
+        if (!read.SameTree(january))
         {
             findings.Add(new Finding(true, tab.Name, "Its tree isn't the same as ENERO's (the rows must match, names as the app compares them)."));
             yield break;
         }
 
-        foreach (var (place, named) in read.Places.Zip(tree))
+        foreach (var stray in read.AmountsWithoutRubro)
+        {
+            findings.Add(new Finding(true, stray, "An amount on a row with no rubro: nothing to file it under."));
+        }
+
+        foreach (var (place, named) in read.Places.Zip(january.Places))
         {
             foreach (var column in tab.Columns(place.Row).Where(read.IsDay))
             {
@@ -124,7 +121,7 @@ public static class BudgetWorkbook
                 var amounts = CellAmounts.Of(tab[column, place.Row]);
                 if (amounts.Unreadable)
                 {
-                    findings.Add(new Finding(true, where, NotANumber));
+                    findings.Add(new Finding(true, where, Cells.NotANumber));
                     continue;
                 }
 
@@ -172,14 +169,25 @@ public static class BudgetWorkbook
         foreach (var row in tab.Rows.Where(r => r > header))
         {
             var label = tab.Text("C", row);
-            if (label is null || Labels.Same(label, "TOTAL"))
+            if (Labels.Same(label, "TOTAL"))
             {
                 break;
             }
 
-            string? earner = null;
+            if (label is null)
+            {
+                // a blank row between earners: nothing to read, unless it has amounts with no one to give them to
+                foreach (var month in months.Where(m => Cells.Number(tab[columns[m.Month], row], $"{tab.Name}!{columns[m.Month]}{row}", findings) is not (null or 0)))
+                {
+                    findings.Add(new Finding(true, $"{tab.Name}!{columns[month.Month]}{row}", "An income with no label in column C: no one to give it to."));
+                }
+
+                continue;
+            }
+
             var household = Labels.Same(label, "OTROS INGRESOS");
-            if (!household && !earners.TryGetValue(label, out earner))
+            var earner = earners.FirstOrDefault(e => Labels.Same(e.Key, label)).Value;
+            if (!household && earner is null)
             {
                 findings.Add(new Finding(true, $"{tab.Name}!C{row}", $"\"{label}\": no member given for it (--earner \"{label}=<member>\")."));
                 continue;
@@ -189,7 +197,7 @@ public static class BudgetWorkbook
             {
                 var where = $"{tab.Name}!{columns[month.Month]}{row}";
                 var cell = tab[columns[month.Month], row];
-                if (Number(cell, where, findings) is not { } value || value == 0)
+                if (Cells.Number(cell, where, findings) is not { } value || value == 0)
                 {
                     continue;
                 }
@@ -200,7 +208,7 @@ public static class BudgetWorkbook
                     continue;
                 }
 
-                if (cell!.Formula is { } formula && !CellAmounts.IsPlainSum(formula)) // a cell with a value is there
+                if (cell!.Formula is { } formula && (!CellAmounts.IsPlainSum(formula) || CellAmounts.Of(cell).Values.Count > 1)) // a cell with a value is there
                 {
                     findings.Add(new Finding(false, where, "A formula (e.g. with a prima or vacation pay): imported as one entry with its total."));
                 }
@@ -230,7 +238,7 @@ public static class BudgetWorkbook
             foreach (var (category, row) in rows)
             {
                 var where = $"{tab.Name}!{columns[month.Month]}{row}";
-                if (Number(tab[columns[month.Month], row], where, findings) is not { } read)
+                if (Cells.Number(tab[columns[month.Month], row], where, findings) is not { } read)
                 {
                     continue;
                 }
@@ -264,25 +272,13 @@ public static class BudgetWorkbook
 
     // ---- Values and the app's rules
 
-    /// <summary>A cell's number (0 when empty); null, and an error, when it isn't one.</summary>
-    internal static decimal? Number(Cell? cell, string where, List<Finding> findings)
-    {
-        var value = CellAmounts.Value(cell);
-        if (value is null)
-        {
-            findings.Add(new Finding(true, where, NotANumber));
-        }
-
-        return value;
-    }
-
     /// <summary>An amount to the cent, as the app rounds money (half a cent up); a change is noted.</summary>
     private static decimal Cents(decimal value, string where, List<Finding> findings)
     {
         var cents = decimal.Round(value, 2, MidpointRounding.AwayFromZero);
         if (cents != value)
         {
-            findings.Add(new Finding(false, where, $"Rounded to the cent: {cents.ToString(CultureInfo.InvariantCulture)}."));
+            findings.Add(new Finding(false, where, $"Rounded to the cent: {Cells.Amount(cents)}."));
         }
 
         return cents;

@@ -80,6 +80,11 @@ internal static class Family
         }
 
         tab[(Day(days + 1), 4)] = "TOTAL";
+        for (var row = 5; row <= 8; row++)
+        {
+            tab[(Day(days + 1), row)] = new Formula($"SUM(E{row}:{Day(days)}{row})", 1m); // the real sheet fills it: never a day
+        }
+
         (tab[("A", 5)], tab[("B", 5)], tab[("C", 5)]) = ("Hogar", "Vivienda", "Arriendo");
         tab[("C", 6)] = "Servicios";
         (tab[("B", 7)], tab[("C", 7)]) = ("Comida", "Mercado");

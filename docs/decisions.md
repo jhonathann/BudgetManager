@@ -630,7 +630,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Enforced:** architecture tests (`ArchitectureTests.cs` in `BudgetManager.Api.Tests`,
   `BudgetManager.Admin.Tests` and `BudgetManager.Import.Tests`, rules in `BudgetManager.Testing/ArchitectureRules.cs`) check the mechanical
   rules on the compiled code: Domain and Contracts use only .NET, references point inward, no EF Core or
-  `DbContext` in the API or the admin tool, feature folders, and every request body and response is a
+  `DbContext` in the API, the admin tool or the import reader, feature folders, and every request body and response is a
   contract. If rules ever need type-by-type checks across features, add ArchUnitNET then. A third review
   agent, `design-reviewer`, checks what tests can't see (responsibilities, duplication, naming,
   consistency, needless abstraction), with findings decided by the user like the other two (D18).
@@ -846,7 +846,10 @@ no push (#63):
   (noted), the day by column position from E up to the TOTAL column (the headers' dates are a template's); income
   from BUDGET, one entry per earner row (mapped to a member with `--earner "SALARIO A=<member>"`) and "OTROS
   INGRESOS" for the household, dated the 1st (the sheet has no day; a salary that adds a prima stays one entry,
-  noted); each month's shares; opening balances from PPTO. MES. Amounts beyond the cent are rounded as the app
+  noted); each month's shares; opening balances from PPTO. MES. A category or concept with no rubros yet is kept,
+  empty; an amount on a row with no rubro, or an income with no label, is an error. Names have runs of spaces and
+  line breaks folded into one space (the reader's own rule, noted: the app refuses line breaks and keeps double
+  spaces). Amounts beyond the cent are rounded as the app
   rounds money (half a cent up) and noted. Tree names compare as the app's database does (case ignored, accents
   count): two that clash are an error, and every month's movements take ENERO's spelling. Anything the app's rules
   refuse (a name with hidden characters, an amount too large, a cell that isn't a number, an amount on a day the

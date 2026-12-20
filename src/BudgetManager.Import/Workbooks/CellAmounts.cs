@@ -18,7 +18,8 @@ public sealed partial record CellAmounts(IReadOnlyList<decimal> Values, bool Kep
 
     private static readonly CellAmounts NotANumber = new([], KeptWhole: false, Unreadable: true);
 
-    [GeneratedRegex(@"^\s*[+-]?\s*[0-9]+(\.[0-9]+)?(\s*[+-]\s*[0-9]+(\.[0-9]+)?)*\s*$")]
+    // At most 20 digits a term (more could overflow a decimal; any amount that long is refused anyway).
+    [GeneratedRegex(@"^\s*[+-]?\s*[0-9]{1,20}(\.[0-9]{1,20})?(\s*[+-]\s*[0-9]{1,20}(\.[0-9]{1,20})?)*\s*$")]
     private static partial Regex PlainSum();
 
     [GeneratedRegex(@"[+-]?\s*[0-9]+(\.[0-9]+)?")]

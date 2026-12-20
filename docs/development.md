@@ -113,7 +113,7 @@ src/
   BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes
   BudgetManager.Import/           local reader for the spreadsheet import (D30): never in the image
   BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
-  BudgetManager.Contracts/        HTTP requests and responses, shared with the apps (D25)
+  BudgetManager.Contracts/        requests and responses (HTTP, and the import file, D30), shared with the apps (D25)
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
   BudgetManager.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
   BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later

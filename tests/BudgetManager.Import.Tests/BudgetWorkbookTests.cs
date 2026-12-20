@@ -249,6 +249,114 @@ public class BudgetWorkbookTests
     }
 
     [Fact]
+    public void The_same_concept_or_rubro_name_may_be_used_in_another_category()
+    {
+        var book = Family.Workbook();
+        foreach (var tab in new[] { "ENERO", "FEBRERO" })
+        {
+            book.Tab(tab)[("B", 8)] = "Vivienda";  // Ahorros › Vivienda, like Hogar › Vivienda
+            book.Tab(tab)[("C", 8)] = "Arriendo";  // and its rubro, like Hogar › Vivienda › Arriendo
+        }
+
+        var result = Read(book);
+
+        Assert.DoesNotContain(result.Findings, f => f.IsError);
+        Assert.Contains(result.Request!.Movements!, m => m.Category == "Ahorros" && m.Concept == "Vivienda" && m.Rubro == "Arriendo");
+    }
+
+    [Fact]
+    public void A_rubro_moved_to_another_concept_in_a_later_month_is_an_error()
+    {
+        var book = Family.Workbook();
+        book.Tab("FEBRERO")[("B", 6)] = "Servicios públicos"; // Servicios under a new concept in February only
+
+        Assert.Contains(Read(book).Findings, f => f.IsError && f.Where == "FEBRERO" && f.What.Contains("tree", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_later_months_casing_of_categories_and_concepts_gives_way_to_januarys()
+    {
+        var book = Family.Workbook();
+        book.Tab("FEBRERO")[("A", 5)] = "HOGAR";
+        book.Tab("FEBRERO")[("B", 5)] = "VIVIENDA";
+
+        var movement = Assert.Single(Read(book).Request!.Movements!, m => m.OccurredOn!.Value.Month == 2);
+
+        Assert.Equal(("Hogar", "Vivienda", "Servicios"), (movement.Category, movement.Concept, movement.Rubro));
+    }
+
+    [Fact]
+    public void An_amount_on_a_row_with_no_rubro_is_an_error()
+    {
+        var book = Family.Workbook();
+        foreach (var tab in new[] { "ENERO", "FEBRERO" })
+        {
+            book.Tab(tab).Remove(("C", 6)); // Servicios' row, which has February's movement
+        }
+
+        book.Tab("FEBRERO")[(Family.Day(5), 6)] = "pagado";            // and text there
+        book.Tab("FEBRERO")[(Family.Day(6), 6)] = new TestWorkbook.Blank(); // and an empty cell, which is nothing
+
+        var strays = Read(book).Findings.Where(f => f.IsError && f.What.StartsWith("An amount on a row with no rubro", StringComparison.Ordinal)).Select(f => f.Where);
+
+        Assert.Equal([$"FEBRERO!{Family.Day(3)}6", $"FEBRERO!{Family.Day(5)}6"], strays);
+    }
+
+    [Fact]
+    public void A_category_or_concept_with_no_rubros_yet_is_kept_empty()
+    {
+        var book = Family.Workbook();
+        foreach (var tab in new[] { "ENERO", "FEBRERO" })
+        {
+            book.Tab(tab).Remove(("C", 8)); // Ahorros › Ahorros, no rubro
+        }
+
+        book.Tab("ENERO").Remove((Family.Day(10), 8));
+        foreach (var tab in new[] { "ENERO", "FEBRERO" })
+        {
+            book.Tab(tab).Remove((Family.Day(tab == "ENERO" ? 32 : 30), 8));
+        }
+
+        var result = Read(book);
+
+        Assert.Equal([("Ahorros", "Ahorros", 0)], result.Request!.Categories!.Where(c => c.Name == "Ahorros").SelectMany(c => c.Concepts!.Select(n => (c.Name, n.Name, n.Rubros!.Count))));
+        Assert.Equal([0.4m, 0.5m], result.Request.Allocations!.Where(a => a.Category == "Ahorros").Select(a => a.Share!.Value)); // the shares still line up
+    }
+
+    [Fact]
+    public void A_total_label_before_the_days_isnt_the_total_column()
+    {
+        var book = Family.Workbook();
+        foreach (var tab in new[] { "ENERO", "FEBRERO" })
+        {
+            book.Tab(tab)[("D", 4)] = "TOTAL";
+        }
+
+        Assert.Equal(6, Read(book).Request!.Movements!.Count);
+    }
+
+    [Fact]
+    public void A_concept_or_rubro_with_no_category_above_it_is_an_error()
+    {
+        var book = Family.Workbook();
+        book.Tab("ENERO").Remove(("A", 5));
+
+        var findings = Read(book).Findings;
+
+        Assert.Contains(findings, f => f.IsError && f.Where == "ENERO!B5" && f.What == "A concept with no category above it.");
+        Assert.Contains(findings, f => f.IsError && f.Where == "ENERO!C5" && f.What.Contains("no category or concept", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_tab_with_only_a_chart_is_skipped()
+    {
+        var book = Family.Workbook();
+        book.ChartTab("GRÁFICO");
+
+        Assert.Equal(6, Read(book).Request!.Movements!.Count);
+    }
+
+    [Fact]
     public void A_new_category_starts_with_no_concept()
     {
         var book = Family.Workbook();
@@ -314,7 +422,7 @@ public class BudgetWorkbookTests
     }
 
     [Fact]
-    public void Tables_without_their_total_row_are_read_to_where_they_end()
+    public void A_month_tab_without_its_total_row_is_read_to_its_end()
     {
         var book = Family.Workbook();
         foreach (var tab in new[] { "ENERO", "FEBRERO" })
@@ -322,13 +430,41 @@ public class BudgetWorkbookTests
             book.Tab(tab).Remove(("B", 9));
         }
 
-        book.Tab("BUDGET").Remove(("C", 8));
-        book.Tab("BUDGET")[("E", 8)] = 5_500_000m; // a total with no label: the income table ends there
+        Assert.Equal(6, Read(book).Request!.Movements!.Count);
+    }
 
-        var result = Read(book);
+    [Fact]
+    public void A_blank_row_between_earners_is_skipped_but_an_income_with_no_label_is_an_error()
+    {
+        var blank = Family.Workbook();
+        blank.Tab("BUDGET").Remove(("C", 6));
+        blank.Tab("BUDGET").Remove(("E", 6));
+        blank.Tab("BUDGET")[("D", 6)] = new TestWorkbook.Blank(); // formatted, but empty
 
-        Assert.Equal(6, result.Request!.Movements!.Count);
-        Assert.Equal(4, result.Request.Income!.Count);
+        var read = Read(blank);
+        Assert.Equal(3, read.Request!.Income!.Count); // the household's, below it, is read
+
+        var unlabelled = Family.Workbook();
+        unlabelled.Tab("BUDGET").Remove(("C", 6));
+
+        Assert.Contains(Read(unlabelled).Findings, f => f.IsError && f.Where == "BUDGET!E6" && f.What.StartsWith("An income with no label", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_salary_that_adds_a_prima_by_hand_is_noted_too()
+    {
+        var book = Family.Workbook();
+        book.Tab("BUDGET")[("F", 5)] = new Formula("2500000+500000", 3_000_000m);
+
+        Assert.Contains(Read(book).Findings, f => !f.IsError && f.Where == "BUDGET!F5" && f.What.Contains("prima", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Earner_rows_match_their_labels_ignoring_case_accents_and_spaces()
+    {
+        var result = BudgetWorkbook.Read(Workbook.Open(Family.Workbook().Save()), February, new Dictionary<string, string> { ["salario a"] = "Ana", [" Salário B "] = "Luis" });
+
+        Assert.Equal(4, result.Request!.Income!.Count);
     }
 
     [Fact]
