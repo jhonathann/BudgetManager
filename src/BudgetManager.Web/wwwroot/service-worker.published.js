@@ -124,7 +124,6 @@ const proxyHeaders = {
     'Referrer-Policy': 'no-referrer',
 };
 
-
 function contentType(url) {
     const path = new URL(url).pathname;
     return contentTypes[path.slice(path.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream'; // .dat, .blat, .pdb, .dll
