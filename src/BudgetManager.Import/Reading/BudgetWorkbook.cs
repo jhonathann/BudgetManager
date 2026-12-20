@@ -186,7 +186,14 @@ public static class BudgetWorkbook
             }
 
             var household = Labels.Same(label, "OTROS INGRESOS");
-            var earner = earners.FirstOrDefault(e => Labels.Same(e.Key, label)).Value;
+            var matching = earners.Where(e => Labels.Same(e.Key, label)).Select(e => e.Value).ToList();
+            if (!household && matching.Count > 1)
+            {
+                findings.Add(new Finding(true, $"{tab.Name}!C{row}", $"\"{label}\" matches more than one --earner: give it one."));
+                continue;
+            }
+
+            var earner = matching.FirstOrDefault();
             if (!household && earner is null)
             {
                 findings.Add(new Finding(true, $"{tab.Name}!C{row}", $"\"{label}\": no member given for it (--earner \"{label}=<member>\")."));

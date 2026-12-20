@@ -99,12 +99,19 @@ public static class ColumnLetters
 {
     public static int Number(string column) => column.Aggregate(0, (n, c) => (n * 26) + c - 'A' + 1);
 
-    /// <summary>A reference like "AB12" as its column and row; anything else (none, no column, a row too large) is refused.</summary>
+    /// <summary>The last column a sheet can have (XFD).</summary>
+    public const int LastColumn = 16_384;
+
+    /// <summary>
+    /// A reference like "AB12" as its column and row; anything else (none, no column, a column past XFD, a row too large)
+    /// is refused.
+    /// </summary>
     public static (string Column, int Row) Split(string? reference)
     {
         reference ??= "";
         var letters = new string([.. reference.TakeWhile(char.IsAsciiLetterUpper)]);
-        return int.TryParse(reference[letters.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var row) && letters.Length > 0
+        return int.TryParse(reference[letters.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var row)
+            && letters.Length is > 0 and <= 3 && Number(letters) <= LastColumn
             ? (letters, row)
             : throw new InvalidDataException($"\"{reference}\" isn't a cell reference.");
     }

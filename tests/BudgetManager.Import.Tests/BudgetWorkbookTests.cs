@@ -451,6 +451,16 @@ public class BudgetWorkbookTests
     }
 
     [Fact]
+    public void An_earner_row_that_matches_two_earners_is_an_error()
+    {
+        var result = BudgetWorkbook.Read(Workbook.Open(Family.Workbook().Save()), February,
+            new Dictionary<string, string> { ["SALARIO A"] = "Ana", ["SALARIO Á"] = "Luis", ["SALARIO B"] = "Luis" });
+
+        Assert.Contains(result.Findings, f => f.IsError && f.Where == "BUDGET!C5" && f.What.Contains("more than one --earner", StringComparison.Ordinal));
+        Assert.Null(result.Request);
+    }
+
+    [Fact]
     public void A_salary_that_adds_a_prima_by_hand_is_noted_too()
     {
         var book = Family.Workbook();

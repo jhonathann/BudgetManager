@@ -87,17 +87,32 @@ public static class ImportCli
             (check.All(l => l.Matches)
                 ? "Everything matches PPTO. MES (spent and remaining, per category and month)."
                 : $"{check.Count(l => !l.Matches)} figures differ from PPTO. MES: review them before applying."));
-        // Written whole under a temporary name first, then moved into place (never over a file), so a failure never
-        // leaves half a file with real data behind under the final name.
-        var partial = options.Out + ".partial";
+        // Written whole under a temporary name first (a new file, never over one, still matching the ignore rule), then
+        // moved into place (never over a file): a failure leaves no half file with real data under the final name.
+        var partial = string.Concat(options.Out.AsSpan(0, options.Out.Length - FileSuffix.Length), ".partial", FileSuffix);
+        FileStream stream;
         try
         {
-            File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(request, ContractJson.Options));
+            stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"Couldn't write {options.Out}: {e.Message}"); // the temporary name is taken, or the folder isn't there: nothing of ours to remove
+            return Refused;
+        }
+
+        try
+        {
+            using (stream)
+            {
+                stream.Write(JsonSerializer.SerializeToUtf8Bytes(request, ContractJson.Options));
+            }
+
             File.Move(partial, options.Out, overwrite: false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Remove(partial);
+            File.Delete(partial); // ours: just written
             error.WriteLine($"Couldn't write {options.Out}: {e.Message}");
             return Refused;
         }
@@ -129,21 +144,6 @@ public static class ImportCli
         }
 
         return null;
-    }
-
-    /// <summary>Deletes a file, if it can; a failure to write is already being reported.</summary>
-    private static void Remove(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
     }
 
     private static string Figure(CheckFigure figure) => figure == CheckFigure.Spent ? "spent" : "remaining";

@@ -149,7 +149,7 @@ public sealed class ImportCliTests : IDisposable
     public void A_write_that_fails_leaves_no_partial_file()
     {
         var output = OutsideTheRepo();
-        Directory.CreateDirectory(output + ".partial"); // the temporary name can't be written
+        Directory.CreateDirectory(Partial(output)); // the temporary name can't be written
 
         Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public sealed class ImportCliTests : IDisposable
     public void A_write_blocked_by_a_file_in_use_is_refused()
     {
         var output = OutsideTheRepo();
-        using var locked = new FileStream(output + ".partial", FileMode.CreateNew, FileAccess.Write, FileShare.None); // another program has it open
+        using var locked = new FileStream(Partial(output), FileMode.CreateNew, FileAccess.Write, FileShare.None); // another program has it open
 
         Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
@@ -174,7 +174,7 @@ public sealed class ImportCliTests : IDisposable
 
         Assert.Equal(ImportCli.Success, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.True(File.Exists(output));
-        Assert.False(File.Exists(output + ".partial"));
+        Assert.False(File.Exists(Partial(output)));
     }
 
     [Theory]
@@ -182,6 +182,8 @@ public sealed class ImportCliTests : IDisposable
     [InlineData("noreference")] // a cell with no reference
     [InlineData("A99999999999")] // a row number too large
     [InlineData("12")]          // a reference with no column
+    [InlineData("XFE1")]        // a column past XFD, the last a sheet can have
+    [InlineData("ABCD1")]       // four letters
     public void A_malformed_workbook_is_refused_cleanly(string kind)
     {
         var book = Family.Workbook();
@@ -208,8 +210,22 @@ public sealed class ImportCliTests : IDisposable
 
         Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
-        Assert.False(File.Exists(output + ".partial"));
+        Assert.False(File.Exists(Partial(output)));
     }
+
+    [Fact]
+    public void A_file_already_under_the_temporary_name_is_left_untouched()
+    {
+        var output = OutsideTheRepo();
+        File.WriteAllText(Partial(output), "someone else's");
+
+        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal("someone else's", File.ReadAllText(Partial(output)));
+        Assert.False(File.Exists(output));
+    }
+
+    /// <summary>The temporary name: still ending in .import.json, so the ignore rule covers a leftover.</summary>
+    private static string Partial(string output) => output[..^".import.json".Length] + ".partial.import.json";
 
     private static string OutsideTheRepo() => Path.Combine(Path.GetTempPath(), $"import-{Guid.NewGuid():N}.import.json");
 
