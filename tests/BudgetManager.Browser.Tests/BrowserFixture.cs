@@ -33,18 +33,20 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
     }
 
-    /// <summary>A fresh browser profile for <paramref name="app"/>: its tabs share cookies, locks and broadcasts, like a phone's browser.</summary>
-    public Task<IBrowserContext> NewContextAsync(LiveApp app)
+    /// <summary>
+    /// A fresh browser profile for the site at <paramref name="address"/>: its tabs share cookies, locks and broadcasts,
+    /// like a phone's browser, and what the browser reports shows in a failed test's output (<see cref="LoggedContext"/>).
+    /// </summary>
+    public async Task<LoggedContext> NewContextAsync(string address)
     {
-        ArgumentNullException.ThrowIfNull(app);
         var browser = _browser ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
-        return browser.NewContextAsync(new BrowserNewContextOptions
+        return new LoggedContext(await browser.NewContextAsync(new BrowserNewContextOptions
         {
-            BaseURL = app.Address,
+            BaseURL = address,
             IgnoreHTTPSErrors = true, // the test's own certificate
             Locale = "es-CO",
             TimezoneId = "America/Bogota",
-        });
+        }));
     }
 
     public async ValueTask DisposeAsync()

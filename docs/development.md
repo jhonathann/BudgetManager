@@ -72,7 +72,8 @@ must be running for `dotnet test`.
 ### Browser tests
 
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
-(`src/BudgetManager.Ui/wwwroot/auth.js`, D15) and the screens' reload on return (`focus.js`, D29). They run apart,
+(`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29) and the published
+offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
 only them (Docker must be running):
 
@@ -81,8 +82,8 @@ BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests         
 $env:BROWSER_TESTS=1; dotnet test --project tests/BudgetManager.Browser.Tests; Remove-Item Env:BROWSER_TESTS    # PowerShell
 ```
 
-A new browser test derives from `BrowserTest` (the app on its own database, a fresh browser profile) and is marked
-`[BrowserFact]`; a test in this project without it fails (`ConventionTests`).
+A new browser test of the app derives from `BrowserTest` (the app on its own database, a fresh browser profile); every
+test there is marked `[BrowserFact]`, and one without it fails (`ConventionTests`).
 
 Chromium must be installed once per machine, and again when the Playwright package is updated, after a build:
 

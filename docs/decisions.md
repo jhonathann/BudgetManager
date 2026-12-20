@@ -763,6 +763,23 @@ Budget transfers between categories are planned for after the MVP.
   the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
+- **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
+  onto the page can write to the worker's cache (before #58, the security headers the worker added back to its pages
+  stopped an injected inline script, nothing more): before serving a cached file, the worker checks its
+  SHA-256 against the manifest the build publishes with it (`service-worker-assets.js`, which comes with the
+  worker's own script, out of a page's reach), every time, and serves only that checked body, with status 200, the
+  content type it picks by the file's extension, and the two headers the reverse proxy adds to everything
+  (`nosniff`, `Referrer-Policy: no-referrer`; pages also get the API's security headers): nothing else stored beside
+  it (a script could store a redirect or another type next to a published body) is used. A missing, altered or
+  unreadable file is fetched again, the browser checking it against the same hash, and kept (if it can't be kept,
+  storage full say, it is served anyway and fetched again next time); offline, or if the server doesn't have the
+  published one, the request fails rather than serving what was in the cache. Anything else in the cache is ignored, and a file that
+  wasn't published, or isn't kept for offline use, isn't kept. Checking costs little: 12.7 MB (82 files) hash in
+  about 7 ms on a PC and 57 ms at a slow phone's speed (Chromium with its processor slowed 6×). A launch from the
+  cache took about 0.25 s longer at 4× (2.29 s → 2.55 s, warm), mostly because Chromium keeps compiled code only for
+  responses served straight from its cache, not for rebuilt ones (accepted, the user's choice over checking the
+  stored headers and serving the cached response). Nothing remembers a check (that would leave a file swapped after
+  it unchecked).
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
@@ -891,23 +908,32 @@ no push (#63):
 ## D31 — Browser tests: Playwright, Chromium, on every pull request · Decided (2026-12-20)
 
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
-  time signs in, the access token shared, signing out everywhere, the device cookie) and `focus.js` (D29: a screen
-  reloads when the app comes back to the front). Screens stay tested with bUnit; a browser test isn't added for a
+  time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
+  reloads when the app comes back to the front) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
-  starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port, with a
-  certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and a
-  fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does. What the
-  browser did is checked in the database (the device kept or revoked, and why).
+  opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and
+  whose browser reports (console errors, failed requests) a failed test shows (`LoggedContext`). A test of the app
+  (`BrowserTest`) starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port,
+  with a certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and
+  checks what the browser did in the database (the device kept or revoked, and why). The worker's tests serve the
+  published worker on a small site of their own instead (`WorkerSite`: plain HTTP on 127.0.0.1, which a browser
+  trusts for a service worker without a certificate, and a manifest of real hashes).
 - **Covered:** pairing lands signed in, with the device cookie as D15 sets it (HttpOnly, Secure, SameSite=Strict,
   Path=/), and a reload stays signed in; a second tab signs in without revoking the device; two tabs signing in at
   once take turns (a sign-in is held until a second one asks, so without the lock they'd overlap; the server's
   record of a repeated sign-in stays empty); signing out in one tab signs out every tab, revokes the device and
   deletes the cookie; a device revoked elsewhere shows pairing in every tab once one of them asks the server (the
-  others are told by it); coming back to a tab reloads the screen.
-- **Not covered:** the tests run the app in Development, so the page gets the development service worker, which does
-  nothing; the published one (it passes `/api` requests straight through) is not exercised. Offline behaviour is
-  #58's.
+  others are told by it); coming back to a tab reloads the screen; and the published offline worker (#58), on a
+  small site of its own with a manifest of real hashes: an altered cached file or page is fetched again and kept as
+  published, offline the published files are served and an altered one isn't, a file the server no longer serves as
+  published is refused, and a file that wasn't published is neither served from the cache nor kept; a published file
+  stored with another status or type (a redirect, a script as text) is served as published, each kind of kept file
+  with its own type and the proxy's headers (a WebAssembly module compiling as it downloads), the globalization data
+  of other languages isn't kept, and opening a published file shows that file.
+- **Not covered:** the app's own tests run it in Development, so its pages get the development service worker, which
+  does nothing; the published one is tested on its own small site (above), not with the app (its passing `/api`
+  requests straight through is not exercised).
 - **One part is played by the test:** a headless browser never hides a tab (switching tabs or minimizing leaves
   every page "visible"), so the focus test reports the tab hidden and then visible, as a browser does; everything
   after that is the app's own.
@@ -917,8 +943,8 @@ no push (#63):
   after the other tests, so nothing competes with the browser for the machine: run beside them, Chromium slowed
   bUnit's short waits past their limit (the user's choice, over longer waits). Without `BROWSER_TESTS=1` they are
   listed as skipped (`[BrowserFact]`) and nothing starts for them, not the browser nor their database; in their own
-  run a skipped one fails, so they can't stop running unnoticed. Every test there derives from `BrowserTest` and is a
-  `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
+  run a skipped one fails, so they can't stop running unnoticed. Every test there is a `[BrowserFact]` (a test checks
+  it); those of the app derive from `BrowserTest`. Their coverage joins the report (D19). CI installs the browser the Playwright
   package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
   a minute.
 - **bUnit waits up to 10 s** (`UiTestContext`), not its default 1 s: on a busy CI machine a screen test's wait for a
