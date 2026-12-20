@@ -128,6 +128,11 @@ public class AdminCliTests(PostgresFixture postgres)
     [InlineData("delete-everything", "Ana")]
     [InlineData("add-member", "Ana", "extra")]
     [InlineData("migrate", "now")]
+    [InlineData("import")]
+    [InlineData("import", "--by")]
+    [InlineData("import", "Ana")]
+    [InlineData("import", "--by", "Ana", "--now")]
+    [InlineData("import", "--dry-run", "--by", "Ana")]
     public async Task Wrong_usage_prints_help(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(postgres.ConnectionString, args);
@@ -138,20 +143,15 @@ public class AdminCliTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Arguments_are_required() =>
-        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], null!, TextWriter.Null, TextWriter.Null, Ct));
-
-    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(string connectionString, params string[] args)
+    public async Task Arguments_are_required()
     {
-        await using var services = new ServiceCollection()
-            .AddBudgetInfrastructure(TestSettings.Configuration(connectionString))
-            .BuildServiceProvider();
-        await using var scope = services.CreateAsyncScope();
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        var exitCode = await AdminCli.RunAsync(args, scope.ServiceProvider, output, error, Ct);
-
-        return (exitCode, output.ToString(), error.ToString());
+        var services = new ServiceCollection().BuildServiceProvider();
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], null!, TextReader.Null, TextWriter.Null, TextWriter.Null, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, null!, TextWriter.Null, TextWriter.Null, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, TextReader.Null, null!, TextWriter.Null, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, TextReader.Null, TextWriter.Null, null!, Ct));
     }
+
+    private static Task<(int ExitCode, string Output, string Error)> RunAsync(string connectionString, params string[] args) =>
+        AdminRun.RunAsync(connectionString, input: string.Empty, args);
 }

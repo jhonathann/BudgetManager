@@ -501,6 +501,52 @@ old snapshots from your PC: keep 7 daily, 4 weekly and 12 monthly (D27).
 
 What the prune deletes stays in B2 as hidden versions for 30 days (the lifecycle rule), then goes for good.
 
+## Importing the spreadsheet history (once)
+
+The family's 2026 spreadsheet goes in once, January to November (D30); December on is entered in the app. The
+file holds real names and amounts: keep it out of any git repository, and delete it from the server afterwards.
+
+1. **On your PC**, read the workbook with the local reader. It writes the file and a report (what it noted, and a
+   check of every month against the sheet's own summary). It refuses to write inside a git repository, so point
+   `--out` at a folder outside it. Map each earner row to a member's name, exactly as the app shows it:
+
+   ```sh
+   dotnet run --project src/BudgetManager.Import -- "<workbook>.xlsx" --through 2026-11 \
+     --out "<folder outside the repo>/2026.import.json" \
+     --earner "<earner row>=<member>" --earner "<earner row>=<member>"
+   ```
+
+2. **Copy it to the server** and go there:
+
+   ```sh
+   scp "<folder outside the repo>/2026.import.json" <you>@<server>:~/
+   ssh <you>@<server>
+   cd /opt/budget
+   ```
+
+3. **Dry run.** It checks everything against the live database, prints what it would import, and saves nothing.
+   `-T` lets the file be piped in. `--by` names the member the imported income and movements are logged by:
+
+   ```sh
+   sudo docker compose run --rm -T admin import --by "<your name>" --dry-run < ~/2026.import.json
+   ```
+
+   It refuses if the app already has income, movements or saved shares dated on or before the last month
+   imported, and says how many. Tree items already there (matched by name, upper and lower case alike) take the
+   sheet's opening balance and order; the output lists each balance it changes.
+
+4. **Import**, the same command without `--dry-run`. It saves everything in one transaction, or nothing; while it
+   runs (about a second), saving in the app waits. Then delete the file:
+
+   ```sh
+   sudo docker compose run --rm -T admin import --by "<your name>" < ~/2026.import.json
+   rm ~/2026.import.json
+   ```
+
+   Before importing, take a backup as step 9 does by hand
+   (`sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 12 --no-pager`); the nightly one
+   keeps the imported data from then on.
+
 ## Everyday operations
 
 All from `/opt/budget`:

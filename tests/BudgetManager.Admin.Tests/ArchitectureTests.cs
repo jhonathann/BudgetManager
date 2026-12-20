@@ -10,8 +10,8 @@ public class ArchitectureTests
     private static readonly Assembly Admin = typeof(AdminCli).Assembly;
 
     [Fact]
-    public void The_admin_tool_depends_only_on_infrastructure_and_domain() =>
-        Assert.Empty(ProjectReferences(Admin).Except(["BudgetManager.Domain", "BudgetManager.Infrastructure"]));
+    public void The_admin_tool_depends_only_on_infrastructure_contracts_and_domain() =>
+        Assert.Empty(ProjectReferences(Admin).Except(["BudgetManager.Domain", "BudgetManager.Contracts", "BudgetManager.Infrastructure"]));
 
     [Fact]
     public void The_admin_tool_never_uses_the_database_directly()

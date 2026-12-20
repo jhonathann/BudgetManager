@@ -17,6 +17,6 @@ internal static class Program
 
         using var host = builder.Build();
         await using var scope = host.Services.CreateAsyncScope();
-        return await AdminCli.RunAsync(args, scope.ServiceProvider, Console.Out, Console.Error);
+        return await AdminCli.RunAsync(args, scope.ServiceProvider, Console.In, Console.Out, Console.Error);
     }
 }

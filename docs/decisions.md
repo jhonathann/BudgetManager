@@ -574,9 +574,8 @@ Budget transfers between categories are planned for after the MVP.
   (HTTP and the server tool). Domain and Contracts use nothing but
   .NET itself, so the apps (D4, D5) can share them; the apps (`Ui`, the shared screens, and `Web`, the
   browser app, D28) reference Contracts and Domain, never Infrastructure or Api; the architecture tests check it.
-  The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only (Contracts also
-  holds the import request it writes, which the admin tool reads in #27's second part: the admin tool's allowed
-  references then gain Contracts).
+  The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only. Contracts also
+  holds the import request it writes, which the admin tool reads (#27), so the admin tool references Contracts too.
 - **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
   `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
@@ -858,6 +857,26 @@ no push (#63):
 - **Dependency:** `DocumentFormat.OpenXml` (Microsoft, MIT), in the reader only.
 - **Implemented (#27, part 1):** the reader, tested on a made-up workbook with the real layout. On the family's
   workbook it finds no errors, and every figure matches the summary tab.
+- **Applying it (#27, part 2):** `import --by "<member>" [--dry-run]` in the admin tool, with the file piped in
+  (`docker compose run --rm -T admin import ... < x.import.json`: the container keeps no copy, and compose needs no
+  change). `HistoryImport` (Infrastructure) checks the file first: every field the shape needs, and every value
+  against the app's own rules, the first problem refused by where it is in the file (`movements[12].amount`). Then,
+  in one transaction:
+  - It refuses if anything is dated on or before the last month imported (income, movements or saved shares, even
+    older ones: shares saved earlier would move the budget's start, and the opening balances with it). What comes
+    after (December, entered by hand) stays as it is.
+  - Earners and the member it's logged by must be active members, named exactly (as the app names members).
+  - The tree is matched by name with the active items (as the database compares names): one already there takes the
+    sheet's opening balance (the output shows each change) and the file's items take the sheet's order, with any
+    other active item after them. Nothing is renamed or archived.
+  - Income and movements are logged by that member, now, with no note; movements are marked `import`.
+  - It locks the tree, budget, income and movement tables against writes (and members against changes) while it runs,
+    about a second, so what it checked still holds when it saves: the app's writes wait, reads go on. (A serializable
+    transaction wouldn't do: PostgreSQL only checks serializable transactions against each other.)
+  - `--dry-run` does all of it, prints the same summary, and rolls back.
+
+  The admin tool's commands keep no audit log of their own (D15: running them takes server access); the printed
+  summary is the record, and imported rows are marked as above.
 
 ## Open
 

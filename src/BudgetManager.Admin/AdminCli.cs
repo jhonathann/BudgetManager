@@ -1,7 +1,12 @@
 using System.Data.Common;
+using System.Globalization;
+using System.Text.Json;
+using BudgetManager.Contracts;
+using BudgetManager.Contracts.Import;
 using BudgetManager.Domain.Members;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Auth;
+using BudgetManager.Infrastructure.Import;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,6 +31,10 @@ public static class AdminCli
           pair-device "<name>"       Print a new pairing code for an existing member (e.g. a second device).
           set-role "<name>" admin|member
                                      Make a member an admin, or an ordinary member again (never the last admin).
+          import --by "<name>" [--dry-run]
+                                     Import the spreadsheet history from the file the reader wrote, piped in:
+                                     docker compose run --rm -T admin import --by "<name>" < x.import.json
+                                     Logged by that member. --dry-run checks everything, then saves nothing.
 
         Each code works once and expires after 10 minutes.
 
@@ -33,9 +42,12 @@ public static class AdminCli
         4 the database is ahead of this version (migrate after a rollback: deploy the newer version).
         """;
 
-    public static async Task<int> RunAsync(string[] args, IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+    /// <summary>Runs one command; <paramref name="input"/> is what was piped in (only <c>import</c> reads it).</summary>
+    public static async Task<int> RunAsync(
+        string[] args, IServiceProvider services, TextReader input, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
@@ -49,16 +61,83 @@ public static class AdminCli
                     await IssueCodeAsync(command, name, services, output, error, cancellationToken),
                 ["set-role", var name, "admin"] => await SetRoleAsync(name, MemberRole.Admin, services, output, error, cancellationToken),
                 ["set-role", var name, "member"] => await SetRoleAsync(name, MemberRole.Member, services, output, error, cancellationToken),
+                ["import", "--by", var name] => await ImportAsync(name, dryRun: false, services, input, output, error, cancellationToken),
+                ["import", "--by", var name, "--dry-run"] => await ImportAsync(name, dryRun: true, services, input, output, error, cancellationToken),
                 _ => await UsageAsync(error),
             };
         }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException)
+        catch (Exception exception) when (DatabaseFailure(exception) is { } failure)
         {
             // One clear line for the operator instead of a stack trace. Database messages name the host and
             // user, never the password.
-            await error.WriteLineAsync($"Database error: {exception.Message}");
+            await error.WriteLineAsync($"Database error: {failure.Message}");
             return DatabaseError;
         }
+    }
+
+    /// <summary>A database failure, or the one a save wraps (EF Core's update exception, which the tool can't name).</summary>
+    private static Exception? DatabaseFailure(Exception exception) =>
+        exception is DbException or InvalidOperationException ? exception : exception.InnerException as DbException;
+
+    private static async Task<int> ImportAsync(
+        string name, bool dryRun, IServiceProvider services, TextReader input, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        var text = await input.ReadToEndAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            await error.WriteLineAsync("Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json");
+            return UsageError;
+        }
+
+        ImportRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<ImportRequest>(text, ContractJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            await error.WriteLineAsync($"That isn't an import file: {exception.Message} Nothing was imported.");
+            return Refused;
+        }
+
+        try
+        {
+            var summary = await services.GetRequiredService<HistoryImport>().ApplyAsync(
+                request ?? throw new InvalidValueException("$", "The file holds nothing (null)."), name, dryRun, cancellationToken);
+            await WriteSummaryAsync(summary, output);
+            return Success;
+        }
+        catch (InvalidValueException refusal)
+        {
+            await error.WriteLineAsync($"{refusal.Field}: {refusal.Message} Nothing was imported.");
+            return Refused;
+        }
+        catch (RefusalException refusal)
+        {
+            await error.WriteLineAsync(refusal.Message);
+            return Refused;
+        }
+    }
+
+    private static async Task WriteSummaryAsync(ImportSummary summary, TextWriter output)
+    {
+        static string Amount(decimal amount) => amount.ToString("#,##0.##", CultureInfo.InvariantCulture);
+        static string Count(int count) => count.ToString("#,##0", CultureInfo.InvariantCulture);
+        static string Tally(string what, TreeTally tally) => $"{what}: {Count(tally.Created)} created, {Count(tally.Matched)} already there.";
+
+        await output.WriteLineAsync(summary.Saved
+            ? "Imported."
+            : "Dry run: everything was checked and nothing was saved. Run it again without --dry-run to import.");
+        await output.WriteLineAsync($"Months: {summary.FirstMonth:yyyy-MM} to {summary.LastMonth:yyyy-MM}, logged by {summary.LoggedBy}.");
+        await output.WriteLineAsync($"{Tally("Categories", summary.Categories)} {Tally("Concepts", summary.Concepts)} {Tally("Rubros", summary.Rubros)}");
+        foreach (var change in summary.OpeningBalances)
+        {
+            await output.WriteLineAsync($"Opening balance of {change.Category}: {Amount(change.Before)} -> {Amount(change.After)}.");
+        }
+
+        await output.WriteLineAsync($"Income: {Count(summary.IncomeEntries)} entries, {Amount(summary.IncomeTotal)}.");
+        await output.WriteLineAsync($"Shares: {Count(summary.Shares)}.");
+        await output.WriteLineAsync($"Movements: {Count(summary.Movements)}, {Amount(summary.MovementsTotal)}.");
     }
 
     private static async Task<int> IssueCodeAsync(
