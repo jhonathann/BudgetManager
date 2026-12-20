@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Browser tests (#57, D31): the real app (API + web app) in a real headless Chromium. -->
+  <!-- Browser tests (#57, D31): the real app (API + web app) in a real headless Chromium. They run apart, after the
+       other tests (scripts/coverage.sh): without BROWSER_TESTS=1 they are skipped (BrowserFactAttribute). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Playwright" />

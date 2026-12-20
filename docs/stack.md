@@ -49,7 +49,7 @@ Last reviewed: 2026-12-12.
 | xUnit v3 on Microsoft.Testing.Platform | Tests | `tests/` |
 | Testcontainers | Real PostgreSQL in tests | `tests/BudgetManager.Testing` |
 | bUnit | Rendering the screens in tests, no browser (D28) | `tests/BudgetManager.Ui.Tests` |
-| Playwright for .NET (Chromium) | The real app in a headless browser: sign-in across tabs (D31) | `tests/BudgetManager.Browser.Tests`; CI installs the browser |
+| Playwright for .NET (Chromium) | The real app in a headless browser: sign-in across tabs, reload on return (D31) | `tests/BudgetManager.Browser.Tests`; CI installs the browser |
 | FakeTimeProvider | Testing time-dependent code | Test projects |
 | Microsoft code coverage, ReportGenerator | The 100% coverage gate (D19) | `scripts/coverage.sh` |
 | Stryker.NET | Mutation testing of the Domain (D21) | `tests/BudgetManager.Domain.Tests` |

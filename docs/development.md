@@ -72,18 +72,24 @@ must be running for `dotnet test`.
 ### Browser tests
 
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
-(`src/BudgetManager.Ui/wwwroot/auth.js`, D15) and the screens' reload on return (`focus.js`, D29). They run with the
-other tests (`dotnet test`, `./scripts/coverage.sh`), so Docker must be running, and Chromium must be installed once
-per machine (and again when the Playwright package is updated), after a build:
+(`src/BudgetManager.Ui/wwwroot/auth.js`, D15) and the screens' reload on return (`focus.js`, D29). They run apart,
+after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
+only them (Docker must be running):
+
+```sh
+BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests
+```
+
+Chromium must be installed once per machine, and again when the Playwright package is updated, after a build:
 
 ```sh
 pwsh tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
 # Without PowerShell 7, in Git Bash: powershell -File tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
 ```
 
-If it's missing, the tests stop with a message naming this command. To look into one, run it alone
-(`dotnet test --project tests/BudgetManager.Browser.Tests -- --filter-method "*Signing_out*"`) and take a screenshot
-where you need to see the page (`await tab.ScreenshotAsync(new() { Path = "page.png" })`).
+If it's missing, the tests stop with a message pointing here. To look into one, run it alone (add
+`-- --filter-method "*Signing_out*"`) and take a screenshot where you need to see the page
+(`await tab.ScreenshotAsync(new() { Path = "page.png" })`).
 
 ## Container image
 
@@ -123,7 +129,7 @@ tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
-  BudgetManager.Browser.Tests/          the real app in a headless Chromium (sign-in across tabs, D31)
+  BudgetManager.Browser.Tests/          the real app in a headless Chromium (sign-in across tabs, reload on return, D31)
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
   BudgetManager.Import.Tests/           the import reader, on a made-up workbook it writes itself
   BudgetManager.Ui.Tests/               the screens, rendered by bUnit without a browser

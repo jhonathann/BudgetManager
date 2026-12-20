@@ -3,13 +3,11 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Auth;
-using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Browser.Tests;
@@ -32,43 +30,32 @@ public sealed class LiveApp : WebApplicationFactory<Program>
     /// <summary>Where the browser opens the app, e.g. https://127.0.0.1:53211.</summary>
     public string Address { get; private set; } = string.Empty;
 
-    /// <summary>The app's database, for setting up and checking what the browser did.</summary>
-    public string ConnectionString => _connectionString;
-
     /// <summary>Starts the app on a fresh database.</summary>
     public static async Task<LiveApp> StartAsync(PostgresFixture postgres)
     {
         ArgumentNullException.ThrowIfNull(postgres);
         var app = new LiveApp(await postgres.CreateDatabaseAsync());
-        app.StartServer();
-        app.Address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        return app;
+        try
+        {
+            app.StartServer();
+            app.Address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            return app;
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Creates the first admin, as the admin tool does on the server, and returns their pairing code.</summary>
     public async Task<string> BootstrapAdminAsync(string name)
     {
         await using var scope = Services.CreateAsyncScope();
-        return (await scope.ServiceProvider.GetRequiredService<MemberAdministration>().BootstrapAdminAsync(name, CancellationToken.None)).Code;
+        return (await scope.ServiceProvider.GetRequiredService<MemberAdministration>().BootstrapAdminAsync(name, TestContext.Current.CancellationToken)).Code;
     }
 
-    /// <summary>Revokes the only device, as an admin does from another device (Familia).</summary>
-    public async Task RevokeOnlyDeviceAsync()
-    {
-        await using var scope = Services.CreateAsyncScope();
-        await using var db = Db();
-        var device = await db.Devices.AsNoTracking().SingleAsync();
-        await scope.ServiceProvider.GetRequiredService<MemberAdministration>().RevokeDeviceAsync(device.Id, device.MemberId, actingDeviceId: null, CancellationToken.None);
-    }
-
-    /// <summary>Adds a category, as someone does from another device.</summary>
-    public async Task AddCategoryAsync(string name)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<CategoryTree>().AddCategoryAsync(name, 0m, CancellationToken.None);
-    }
-
-    /// <summary>A new context on the app's database.</summary>
+    /// <summary>A new context on the app's database, for setting up and checking what the browser did.</summary>
     public BudgetDbContext Db() => new(BudgetDatabase.CreateOptions(_connectionString));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

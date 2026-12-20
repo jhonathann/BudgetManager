@@ -2,7 +2,7 @@
 # Runs the tests with code coverage, builds the coverage report, and fails if coverage
 # is below the required minimum. Used by CI and locally (Git Bash on Windows).
 #
-#   ./scripts/coverage.sh                 # build, test, report  -> coverage/index.html
+#   ./scripts/coverage.sh                 # build, test (the browser tests last, apart), report -> coverage/index.html
 #   NO_BUILD=1 ./scripts/coverage.sh      # reuse an existing Release build (CI)
 #   MIN_LINE=90 ./scripts/coverage.sh     # override a threshold (percent)
 set -euo pipefail
@@ -19,6 +19,13 @@ cd "$(dirname "$0")/.."
 rm -rf TestResults coverage
 
 dotnet test --configuration Release "${no_build[@]}" \
+  --results-directory TestResults --report-trx \
+  --coverage --coverage-output-format cobertura
+
+# The browser tests (D31) run apart, after the others, so nothing competes with the browser for the machine (the
+# first run lists them as skipped). Their coverage joins the report below.
+BROWSER_TESTS=1 dotnet test --configuration Release "${no_build[@]}" \
+  --project tests/BudgetManager.Browser.Tests \
   --results-directory TestResults --report-trx \
   --coverage --coverage-output-format cobertura
 

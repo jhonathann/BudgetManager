@@ -522,7 +522,8 @@ Budget transfers between categories are planned for after the MVP.
   instead, and says so in the PR (amended 2026-12-19). Docs-only means every changed file is under `docs/` or is `README.md`. Changes to
   `CLAUDE.md`, `.claude/` (the review agents' own instructions) or `.github/` are always reviewed.
 - **Dependabot:** patch and minor updates merge once CI is green. Exception: developer tools in
-  `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef) run on developer machines, so their
+  `.config/dotnet-tools.json` (Stryker, ReportGenerator, dotnet-ef), and `Microsoft.Playwright` (an update makes each
+  developer machine download a new browser that nothing checks against a hash, D31), run on developer machines, so their
   release notes get a look first. **Major updates need a recorded decision first.**
 - **PR titles** (Conventional Commits, D11) are enforced by the required `pr-title` check
   (`scripts/check-pr-title.sh`), and Dependabot titles its PRs `chore(deps): …` to match.
@@ -898,18 +899,28 @@ no push (#63):
   certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and a
   fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does. What the
   browser did is checked in the database (the device kept or revoked, and why).
-- **Covered:** pairing lands signed in and a reload stays signed in; a second tab signs in without revoking the
-  device; two tabs signing in at once take turns (each sign-in is slowed down so they'd overlap without the lock);
-  signing out in one tab signs out every tab and revokes the device; a device revoked elsewhere shows pairing in
-  every tab at its next request; coming back to a tab reloads the screen.
+- **Covered:** pairing lands signed in, with the device cookie as D15 sets it (HttpOnly, Secure, SameSite=Strict,
+  Path=/), and a reload stays signed in; a second tab signs in without revoking the device; two tabs signing in at
+  once take turns (a sign-in is held until a second one asks, so without the lock they'd overlap; the server's
+  record of a repeated sign-in stays empty); signing out in one tab signs out every tab, revokes the device and
+  deletes the cookie; a device revoked elsewhere shows pairing in every tab once one of them asks the server (the
+  others are told by it); coming back to a tab reloads the screen.
+- **Not covered:** the tests run the app in Development, so the page gets the development service worker, which does
+  nothing; the published one (it passes `/api` requests straight through) is not exercised. Offline behaviour is
+  #58's.
 - **One part is played by the test:** a headless browser never hides a tab (switching tabs or minimizing leaves
   every page "visible"), so the focus test reports the tab hidden and then visible, as a browser does; everything
   after that is the app's own.
 - **Chromium only** (the engine of Chrome on Android and of Edge/Chrome on a PC), its headless build. WebKit (Safari)
   can be added if someone in the family uses an iPhone.
-- **When:** in `build-and-test`, on every pull request, as part of `./scripts/coverage.sh` (they also count toward
-  coverage, D19). CI installs the browser the Playwright package pins; on a developer machine it is installed once
-  (docs/development.md). They add about half a minute to the tests.
+- **When:** in `build-and-test`, on every pull request, as part of `./scripts/coverage.sh`, which runs them apart,
+  after the other tests, so nothing competes with the browser for the machine: run beside them, Chromium slowed
+  bUnit's short waits past their limit (the user's choice, over longer waits). Without `BROWSER_TESTS=1` they are
+  listed as skipped (`[BrowserFact]`). Their coverage joins the report (D19). CI installs the browser the Playwright
+  package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
+  a minute.
+- **Updates:** a Playwright update makes each developer machine download a new browser that nothing checks against
+  a hash, so it is a developer tool for Dependabot: its release notes get a look before it is merged (D22).
 - **Found on the way:** the account menu's button had no accessible name (the label was on its wrapper, not the
   button), so a screen reader announced an unnamed button; fixed, and its bUnit test now looks for the button.
 
