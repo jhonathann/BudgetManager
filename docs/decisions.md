@@ -921,6 +921,9 @@ no push (#63):
   `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
   package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
   a minute.
+- **bUnit waits up to 10 s** (`UiTestContext`), not its default 1 s: on a busy CI machine a screen test's wait for a
+  render outran 1 s even with no browser running (2 of 4 runs; `main` had been lucky). A wait that passes still
+  returns at once.
 - **CI runs without Testcontainers' reaper** (Ryuk): its containers went away seconds after each test project's run,
   and a container removed while the browser tests run changes the runner's network, which makes Chromium drop their
   requests (`net::ERR_NETWORK_CHANGED`: 2 of 4 runs failed). The tests remove their own containers; the runner is

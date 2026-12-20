@@ -19,6 +19,13 @@ public abstract class UiTestContext : BunitContext
 
     protected static readonly MeResponse Member = new(Guid.CreateVersion7(), "Ana", MemberRole.Member, Guid.CreateVersion7());
 
+    static UiTestContext()
+    {
+        // A wait for a render returns as soon as it passes; this only stops a busy CI machine from failing it (bUnit's
+        // default is 1 s, which "while it saves" checks outran there: D31).
+        DefaultWaitTimeout = TimeSpan.FromSeconds(10);
+    }
+
     protected UiTestContext()
     {
         // MudBlazor calls JavaScript (popovers, scroll, resize); these tests check what is rendered, not those calls.
