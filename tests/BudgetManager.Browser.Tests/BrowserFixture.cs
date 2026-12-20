@@ -37,7 +37,7 @@ public sealed class BrowserFixture : IAsyncLifetime
     public Task<IBrowserContext> NewContextAsync(LiveApp app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var browser = _browser ?? throw new InvalidOperationException("The browser hasn't started.");
+        var browser = _browser ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
         return browser.NewContextAsync(new BrowserNewContextOptions
         {
             BaseURL = app.Address,

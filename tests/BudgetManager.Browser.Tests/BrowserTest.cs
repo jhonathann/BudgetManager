@@ -1,0 +1,49 @@
+using Microsoft.Playwright;
+
+namespace BudgetManager.Browser.Tests;
+
+/// <summary>
+/// A browser test (D31): each one runs the real app on its own database (<see cref="App"/>) and opens it in a fresh
+/// browser profile (<see cref="Context"/>), both closed after it. Ana is the first admin (made up, D12). Mark each
+/// test <see cref="BrowserFactAttribute"/>.
+/// </summary>
+public abstract class BrowserTest(BrowserDatabase database, BrowserFixture browser) : IAsyncLifetime
+{
+    private LiveApp? _app;
+    private IBrowserContext? _context;
+
+    protected LiveApp App => _app ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
+
+    protected IBrowserContext Context => _context ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
+
+    protected static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _app = await LiveApp.StartAsync(database);
+        _context = await browser.NewContextAsync(_app);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_context is not null)
+            {
+                await _context.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (_app is not null)
+            {
+                await _app.DisposeAsync();
+            }
+
+            GC.SuppressFinalize(this);
+        }
+    }
+
+    /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
+    protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
+}

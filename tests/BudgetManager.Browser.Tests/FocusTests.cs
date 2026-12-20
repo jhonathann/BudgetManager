@@ -9,47 +9,19 @@ namespace BudgetManager.Browser.Tests;
 /// A screen reloads when the app comes back to the front (D29), through focus.js, in a real browser. A headless
 /// browser never hides a tab (switching tabs or minimizing leaves every page "visible"), so the test plays the
 /// browser's part: it reports the tab hidden, then visible again, as a browser does when you come back to it.
-/// Everything after that (focus.js, AppFocus, the screen's reload) is the app's own. Names are made up (D12).
+/// Everything after that (focus.js, AppFocus, the screen's reload) is the app's own.
 /// </summary>
-public sealed class FocusTests(PostgresFixture postgres, BrowserFixture browser) : IAsyncLifetime
+public sealed class FocusTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
 {
-    private LiveApp? _app;
-    private IBrowserContext? _context;
-
-    public async ValueTask InitializeAsync()
-    {
-        _app = await LiveApp.StartAsync(postgres);
-        _context = await browser.NewContextAsync(_app);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            if (_context is not null)
-            {
-                await _context.DisposeAsync();
-            }
-        }
-        finally
-        {
-            if (_app is not null)
-            {
-                await _app.DisposeAsync();
-            }
-        }
-    }
-
     [BrowserFact]
     public async Task Coming_back_to_the_tab_reloads_the_screen()
     {
-        var (app, context) = (_app!, _context!);
-        var tab = await Screens.PairAsync(context, await app.BootstrapAdminAsync("Ana"), "Ana");
+        var tab = await PairAnaAsync();
         await tab.GotoAsync("/categories");
         await Expect(tab.GetByText("No hay categorías activas")).ToBeVisibleAsync(); // its first load is done
 
         await ReportVisibilityAsync(tab, "hidden");
-        await AddCategoryAsync(app, "Viajes"); // from another device, while this tab is away
+        await AddCategoryAsync("Viajes"); // from another device, while this tab is away
         await ReportVisibilityAsync(tab, "visible");
 
         // Until the app is watching (it starts right after signing in), a report can go unheard: say "visible" again a
@@ -89,9 +61,9 @@ public sealed class FocusTests(PostgresFixture postgres, BrowserFixture browser)
     }
 
     /// <summary>Adds a category, as someone does from another device.</summary>
-    private static async Task AddCategoryAsync(LiveApp app, string name)
+    private async Task AddCategoryAsync(string name)
     {
-        await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<CategoryTree>().AddCategoryAsync(name, 0m, TestContext.Current.CancellationToken);
+        await using var scope = App.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<CategoryTree>().AddCategoryAsync(name, 0m, Ct);
     }
 }

@@ -17,6 +17,10 @@ public sealed class BrowserFactAttribute : FactAttribute
         SkipType = typeof(BrowserFactAttribute);
     }
 
+    /// <summary>Why a browser test's app, browser or database isn't there: a plain [Fact] ran it in the other tests' run.</summary>
+    internal const string NotStarted =
+        "Not started: browser tests are marked [BrowserFact] and run with BROWSER_TESTS=1 (docs/development.md, \"Browser tests\").";
+
     /// <summary>Whether this run is for the browser tests.</summary>
     public static bool Enabled => Environment.GetEnvironmentVariable("BROWSER_TESTS") == "1";
 }

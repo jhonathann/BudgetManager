@@ -31,10 +31,10 @@ public sealed class LiveApp : WebApplicationFactory<Program>
     public string Address { get; private set; } = string.Empty;
 
     /// <summary>Starts the app on a fresh database.</summary>
-    public static async Task<LiveApp> StartAsync(PostgresFixture postgres)
+    public static async Task<LiveApp> StartAsync(BrowserDatabase database)
     {
-        ArgumentNullException.ThrowIfNull(postgres);
-        var app = new LiveApp(await postgres.CreateDatabaseAsync());
+        ArgumentNullException.ThrowIfNull(database);
+        var app = new LiveApp(await database.CreateDatabaseAsync());
         try
         {
             app.StartServer();

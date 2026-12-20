@@ -77,8 +77,12 @@ after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet te
 only them (Docker must be running):
 
 ```sh
-BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests
+BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests          # Git Bash
+$env:BROWSER_TESTS=1; dotnet test --project tests/BudgetManager.Browser.Tests    # PowerShell
 ```
+
+A new browser test derives from `BrowserTest` (the app on its own database, a fresh browser profile) and is marked
+`[BrowserFact]`; a test in this project without it fails (`ConventionTests`).
 
 Chromium must be installed once per machine, and again when the Playwright package is updated, after a build:
 
@@ -202,7 +206,7 @@ The Android app is added in Phase 2.
   the server only when the admin copies the files over ([deployment.md](deployment.md#everyday-operations)).
   New major .NET versions are ignored; upgrading .NET is a deliberate decision. **Patch and minor updates
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
-  machine), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
+  machine, and `Microsoft.Playwright`, whose update downloads a new browser, D31), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
 - **Mutation testing** (`.github/workflows/mutation.yml`), see below.
 - **Deploy** (`.github/workflows/deploy.yml`): after CI passes on `main`, publishes the image and deploys
   it to the server ([deployment.md](deployment.md), step 10).

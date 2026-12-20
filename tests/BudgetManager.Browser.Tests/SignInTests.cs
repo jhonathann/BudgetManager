@@ -9,45 +9,11 @@ namespace BudgetManager.Browser.Tests;
 
 /// <summary>
 /// The web app's sign-in in a real browser (#57, D15): what auth.js does across a browser's tabs, which bUnit fakes,
-/// and the device cookie it relies on. Each test runs the real app on its own database; Ana is the first admin
-/// (made up, D12).
+/// and the device cookie it relies on.
 /// </summary>
-public sealed class SignInTests(PostgresFixture postgres, BrowserFixture browser) : IAsyncLifetime
+public sealed class SignInTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
 {
     private const string CookieName = "__Host-budget-device";
-
-    private LiveApp? _app;
-    private IBrowserContext? _context;
-
-    private LiveApp App => _app!;
-
-    private IBrowserContext Context => _context!;
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
-    {
-        _app = await LiveApp.StartAsync(postgres);
-        _context = await browser.NewContextAsync(_app);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            if (_context is not null)
-            {
-                await _context.DisposeAsync();
-            }
-        }
-        finally
-        {
-            if (_app is not null)
-            {
-                await _app.DisposeAsync();
-            }
-        }
-    }
 
     [BrowserFact]
     public async Task Pairing_lands_signed_in_with_the_device_cookie_and_a_reload_stays_signed_in()
@@ -156,9 +122,6 @@ public sealed class SignInTests(PostgresFixture postgres, BrowserFixture browser
         await Expect(Screens.PairingHeading(first)).ToBeVisibleAsync();
         await Expect(Screens.PairingHeading(second)).ToBeVisibleAsync(); // told by the first tab: it asks nothing itself
     }
-
-    /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
-    private async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
 
     /// <summary>Revokes the only device, as an admin does from another device (Familia).</summary>
     private async Task RevokeTheDeviceAsync()

@@ -916,7 +916,9 @@ no push (#63):
 - **When:** in `build-and-test`, on every pull request, as part of `./scripts/coverage.sh`, which runs them apart,
   after the other tests, so nothing competes with the browser for the machine: run beside them, Chromium slowed
   bUnit's short waits past their limit (the user's choice, over longer waits). Without `BROWSER_TESTS=1` they are
-  listed as skipped (`[BrowserFact]`). Their coverage joins the report (D19). CI installs the browser the Playwright
+  listed as skipped (`[BrowserFact]`) and nothing starts for them, not the browser nor their database; in their own
+  run a skipped one fails, so they can't stop running unnoticed. Every test there derives from `BrowserTest` and is a
+  `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
   package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
   a minute.
 - **Updates:** a Playwright update makes each developer machine download a new browser that nothing checks against
