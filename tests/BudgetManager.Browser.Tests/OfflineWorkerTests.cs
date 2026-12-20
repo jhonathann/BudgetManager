@@ -20,7 +20,7 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _site = await WorkerSite.StartAsync();
-        _context = await LoggedContext.OpenAsync(browser, _site.Address);
+        _context = await browser.NewContextAsync(_site.Address);
     }
 
     public async ValueTask DisposeAsync()
@@ -72,10 +72,13 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
 
         // The published page, with a redirect elsewhere stored beside it.
         await PutInCacheAsync(tab, "/index.html", WorkerSite.Page, status: 302, extraHeader: ["Location", "https://example.invalid/"]);
-        await tab.ReloadAsync();
+        var response = await tab.ReloadAsync();
 
         await Expect(tab).ToHaveTitleAsync("Publicada");
         Assert.StartsWith(Site.Address, tab.Url, StringComparison.Ordinal);
+        var headers = await response!.AllHeadersAsync(); // built by the worker: its own headers, the API's and the proxy's
+        Assert.Equal(("200", "no-referrer", "nosniff"), (response.Status.ToString(System.Globalization.CultureInfo.InvariantCulture), headers["referrer-policy"], headers["x-content-type-options"]));
+        Assert.StartsWith("default-src 'self'", headers["content-security-policy"], StringComparison.Ordinal);
     }
 
     [BrowserFact]
@@ -125,14 +128,29 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
     }
 
     [BrowserFact]
-    public async Task A_published_file_left_out_of_offline_use_comes_from_the_site_and_is_not_kept()
+    public async Task Each_kind_of_kept_file_is_served_with_its_own_type_and_the_proxy_s_headers()
     {
         var tab = await ControlledTabAsync();
 
-        // The worker's own script is in the manifest, but never kept for offline use (in the app, so is the
-        // globalization data of other languages).
-        Assert.Contains("assetsManifest", await ReadAsync(tab, "/service-worker.js"), StringComparison.Ordinal);
-        Assert.Null(await CachedAsync(tab, "/service-worker.js"));
+        foreach (var (path, type) in WorkerSite.Kept)
+        {
+            var headers = await tab.EvaluateAsync<Dictionary<string, string>>(
+                "path => fetch(path).then(r => Object.fromEntries(r.headers.entries()))", path);
+            Assert.Equal((path, type, "nosniff", "no-referrer"), (path, headers["content-type"], headers["x-content-type-options"], headers["referrer-policy"]));
+        }
+
+        // A module compiles as it downloads only with exactly application/wasm.
+        Assert.True(await tab.EvaluateAsync<bool>("WebAssembly.compileStreaming(fetch('/module.wasm')).then(() => true)"));
+    }
+
+    [BrowserFact]
+    public async Task Other_languages_globalization_data_comes_from_the_site_and_is_not_kept()
+    {
+        var tab = await ControlledTabAsync();
+
+        Assert.Equal(WorkerSite.Kept.Count, (await CachedPathsAsync(tab)).Count(WorkerSite.Kept.ContainsKey)); // the kept ones are
+        Assert.Equal("200", await StatusAsync(tab, WorkerSite.NotKept));
+        Assert.DoesNotContain(WorkerSite.NotKept, await CachedPathsAsync(tab));
     }
 
     [BrowserFact]
@@ -184,6 +202,19 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
             }
             """,
             path);
+
+    /// <summary>The paths of everything in the worker's cache.</summary>
+    private static async Task<IReadOnlyList<string>> CachedPathsAsync(IPage tab) =>
+        await tab.EvaluateAsync<string[]>(
+            """
+            async () => {
+                const name = (await caches.keys()).find(key => key.startsWith('offline-cache-'));
+                return (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname);
+            }
+            """);
+
+    private static Task<string> StatusAsync(IPage tab, string path) =>
+        tab.EvaluateAsync<string>("path => fetch(path).then(r => String(r.status), () => 'failed')", path);
 
     /// <summary>The file's text as the page gets it, its status if it isn't there, or "failed" if the request fails.</summary>
     private static Task<string> ReadAsync(IPage tab, string path) =>

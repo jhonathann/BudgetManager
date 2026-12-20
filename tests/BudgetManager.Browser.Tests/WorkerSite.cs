@@ -12,9 +12,9 @@ namespace BudgetManager.Browser.Tests;
 
 /// <summary>
 /// A small site with the published offline worker (#58), as it ships, and a manifest of its files with their real
-/// hashes, as the build writes it: a page, the script that registers the worker, one more script, and the worker
-/// itself (listed, but never kept for offline use, as in the app). Served over plain HTTP on 127.0.0.1, which a browser
-/// trusts for a service worker without a certificate.
+/// hashes, as the build writes it: a page, the script that registers the worker, and one file of each other kind the
+/// worker keeps (made up), plus the globalization data of other languages, which it never keeps (as in the app).
+/// Served over plain HTTP on 127.0.0.1, which a browser trusts for a service worker without a certificate.
 /// </summary>
 public sealed class WorkerSite : IAsyncDisposable
 {
@@ -26,6 +26,20 @@ public sealed class WorkerSite : IAsyncDisposable
 
     public const string Script = "export const origin = 'publicado';";
 
+    /// <summary>The kept files that aren't the page or a script, and the content type the worker must serve each with.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Kept = new Dictionary<string, string>
+    {
+        ["/app.js"] = "text/javascript; charset=utf-8",
+        ["/style.css"] = "text/css; charset=utf-8",
+        ["/module.wasm"] = "application/wasm",
+        ["/icon.png"] = "image/png",
+        ["/manifest.webmanifest"] = "application/manifest+json; charset=utf-8",
+        ["/_framework/icudt_EFIGS.test.dat"] = "application/octet-stream",
+    };
+
+    /// <summary>A published file the worker never keeps: another language's globalization data.</summary>
+    public const string NotKept = "/_framework/icudt_CJK.test.dat";
+
     private readonly DirectoryInfo _folder;
     private readonly WebApplication _server;
 
@@ -36,29 +50,39 @@ public sealed class WorkerSite : IAsyncDisposable
     public static async Task<WorkerSite> StartAsync()
     {
         var folder = Directory.CreateTempSubdirectory("budget-worker-");
-        Dictionary<string, string> files = new()
+        Dictionary<string, byte[]> files = new()
         {
-            ["index.html"] = Page,
-            ["register.js"] = "navigator.serviceWorker.register('service-worker.js');",
-            ["app.js"] = Script,
+            ["index.html"] = Encoding.UTF8.GetBytes(Page),
+            ["register.js"] = Encoding.UTF8.GetBytes("navigator.serviceWorker.register('service-worker.js');"),
+            ["app.js"] = Encoding.UTF8.GetBytes(Script),
+            ["style.css"] = Encoding.UTF8.GetBytes("h1 { color: green; }"),
+            ["module.wasm"] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00], // the smallest valid WebAssembly module
+            ["icon.png"] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+            ["manifest.webmanifest"] = Encoding.UTF8.GetBytes("""{ "name": "Prueba" }"""),
+            ["_framework/icudt_EFIGS.test.dat"] = [1, 2, 3],
+            ["_framework/icudt_CJK.test.dat"] = [4, 5, 6],
         };
-        foreach (var (name, text) in files)
+        foreach (var (name, bytes) in files)
         {
-            await File.WriteAllTextAsync(Path.Combine(folder.FullName, name), text);
+            var path = Path.Combine(folder.FullName, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, bytes);
         }
 
-        var worker = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Worker", "service-worker.js"));
-        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "service-worker.js"), worker);
-        files["service-worker.js"] = worker;
-        var assets = string.Join(",", files.Select(f => $$"""{ "hash": "sha256-{{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value)))}}", "url": "{{f.Key}}" }"""));
+        var assets = string.Join(",", files.Select(f => $$"""{ "hash": "sha256-{{Convert.ToBase64String(SHA256.HashData(f.Value))}}", "url": "{{f.Key}}" }"""));
         await File.WriteAllTextAsync(
             Path.Combine(folder.FullName, "service-worker-assets.js"),
             $$"""self.assetsManifest = { "version": "{{Guid.NewGuid():N}}", "assets": [{{assets}}] };""");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Worker", "service-worker.js"), Path.Combine(folder.FullName, "service-worker.js"));
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
         var server = builder.Build();
-        server.UseFileServer(new FileServerOptions { FileProvider = new PhysicalFileProvider(folder.FullName) });
+        server.UseFileServer(new FileServerOptions
+        {
+            FileProvider = new PhysicalFileProvider(folder.FullName),
+            StaticFileOptions = { ServeUnknownFileTypes = true }, // .dat
+        });
         var site = new WorkerSite(folder, server);
         try
         {

@@ -764,14 +764,16 @@ Budget transfers between categories are planned for after the MVP.
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
 - **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
-  onto the page can write to the worker's cache (pages served from it already get the security headers again, so
-  an injected inline script can't run; this closes the rest): before serving a cached file, the worker checks its
+  onto the page can write to the worker's cache (before #58, the security headers the worker added back to its pages
+  stopped an injected inline script, nothing more): before serving a cached file, the worker checks its
   SHA-256 against the manifest the build publishes with it (`service-worker-assets.js`, which comes with the
-  worker's own script, out of a page's reach), every time, and serves only that checked body, with status 200 and
-  the content type it picks by the file's extension: nothing else stored beside it (a script could store a redirect
-  or another type next to a published body) is used. A missing, altered or unreadable file is fetched again, the
-  browser checking it against the same hash, and kept; offline, or if the server doesn't have the published one, the
-  request fails rather than serving what was in the cache. Anything else in the cache is ignored, and a file that
+  worker's own script, out of a page's reach), every time, and serves only that checked body, with status 200, the
+  content type it picks by the file's extension, and the two headers the reverse proxy adds to everything
+  (`nosniff`, `Referrer-Policy: no-referrer`; pages also get the API's security headers): nothing else stored beside
+  it (a script could store a redirect or another type next to a published body) is used. A missing, altered or
+  unreadable file is fetched again, the browser checking it against the same hash, and kept (if it can't be kept,
+  storage full say, it is served anyway and fetched again next time); offline, or if the server doesn't have the
+  published one, the request fails rather than serving what was in the cache. Anything else in the cache is ignored, and a file that
   wasn't published, or isn't kept for offline use, isn't kept. Checking costs little: 12.7 MB (82 files) hash in
   about 7 ms on a PC and 57 ms at a slow phone's speed (Chromium with its processor slowed 6×). A launch from the
   cache took about 0.25 s longer at 4× (2.29 s → 2.55 s, warm), mostly because Chromium keeps compiled code only for
@@ -925,7 +927,10 @@ no push (#63):
   others are told by it); coming back to a tab reloads the screen; and the published offline worker (#58), on a
   small site of its own with a manifest of real hashes: an altered cached file or page is fetched again and kept as
   published, offline the published files are served and an altered one isn't, a file the server no longer serves as
-  published is refused, and a file that wasn't published is neither served from the cache nor kept.
+  published is refused, and a file that wasn't published is neither served from the cache nor kept; a published file
+  stored with another status or type (a redirect, a script as text) is served as published, each kind of kept file
+  with its own type and the proxy's headers (a WebAssembly module compiling as it downloads), the globalization data
+  of other languages isn't kept, and opening a published file shows that file.
 - **Not covered:** the app's own tests run it in Development, so its pages get the development service worker, which
   does nothing; the published one is tested on its own small site (above), not with the app (its passing `/api`
   requests straight through is not exercised).

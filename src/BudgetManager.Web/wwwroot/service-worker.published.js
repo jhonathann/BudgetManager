@@ -16,6 +16,23 @@ self.addEventListener('message', event => {
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
+// The content type the worker serves each kind of kept file with (#58: it never uses what's stored beside a file).
+// A kind of file added above needs its type here, or it is served as application/octet-stream.
+const contentTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+};
+
 // The screens are in Spanish (D28): of the three globalization data files only icudt_EFIGS (Western
 // languages) is needed. A browser in another language downloads its own file when the app asks for it.
 const offlineAssetsExclude = [ /^service-worker\.js$/, /icudt_(?!EFIGS)/ ];
@@ -98,24 +115,15 @@ async function asPublished(response, url, hash) {
 
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body));
     const actual = `sha256-${btoa(String.fromCharCode(...digest))}`;
-    return actual === hash ? new Response(body, { status: 200, headers: { 'Content-Type': contentType(url) } }) : null;
+    return actual === hash ? new Response(body, { status: 200, headers: { 'Content-Type': contentType(url), ...proxyHeaders } }) : null;
 }
 
-// The content type of a published file, by its extension.
-const contentTypes = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.json': 'application/json; charset=utf-8',
-    '.webmanifest': 'application/manifest+json; charset=utf-8',
-    '.wasm': 'application/wasm',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.gif': 'image/gif',
-    '.ico': 'image/x-icon',
-    '.woff': 'font/woff',
+// What the reverse proxy adds to every response (deploy/Caddyfile), which a response the worker builds would lack.
+const proxyHeaders = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
 };
+
 
 function contentType(url) {
     const path = new URL(url).pathname;
@@ -127,7 +135,11 @@ function contentType(url) {
 async function fetchAgain(cache, url, hash) {
     const response = await fetch(publishedRequest(url, hash));
     if (response.ok) {
-        await cache.put(url, response.clone());
+        try {
+            await cache.put(url, response.clone());
+        } catch {
+            // Not kept (storage full, say): served anyway, and fetched again next time.
+        }
     }
 
     return response;
@@ -138,8 +150,8 @@ function publishedRequest(url, hash) {
     return new Request(url, { integrity: hash, cache: 'no-cache' });
 }
 
-// A page the worker serves carries the API's browser security headers again (SecurityHeaders.cs; a test keeps these
-// the same), so a script someone managed to put in the cache can't run inline.
+// A page the worker builds from its cache has no headers of its own, so it gets the API's browser security headers here
+// (SecurityHeaders.cs; a test keeps these the same); a page it fetched again gets them too.
 const securityHeaders = {
     'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     'Cross-Origin-Opener-Policy': 'same-origin',

@@ -21,7 +21,7 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
     public async ValueTask InitializeAsync()
     {
         _app = await LiveApp.StartAsync(database);
-        _context = await LoggedContext.OpenAsync(browser, _app.Address);
+        _context = await browser.NewContextAsync(_app.Address);
     }
 
     public async ValueTask DisposeAsync()
