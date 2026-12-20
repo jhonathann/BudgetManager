@@ -146,10 +146,10 @@ public class AdminCliTests(PostgresFixture postgres)
     public async Task Arguments_are_required()
     {
         var services = new ServiceCollection().BuildServiceProvider();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], null!, TextReader.Null, TextWriter.Null, TextWriter.Null, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], null!, Stream.Null, TextWriter.Null, TextWriter.Null, Ct));
         await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, null!, TextWriter.Null, TextWriter.Null, Ct));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, TextReader.Null, null!, TextWriter.Null, Ct));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, TextReader.Null, TextWriter.Null, null!, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, Stream.Null, null!, TextWriter.Null, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => AdminCli.RunAsync([], services, Stream.Null, TextWriter.Null, null!, Ct));
     }
 
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(string connectionString, params string[] args) =>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using BudgetManager.Contracts.Import;
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
@@ -6,6 +7,7 @@ using BudgetManager.Domain.Movements;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Budgeting;
 using BudgetManager.Infrastructure.Import;
+using BudgetManager.Infrastructure.Movements;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -55,7 +57,8 @@ public class HistoryImportTests(PostgresFixture postgres)
             [(ana, IncomeKind.Salary, January, 3_000_000m), (luis, IncomeKind.Salary, February, 2_000_000m), (ana, IncomeKind.Bonus, February, 400_000m),
              ((Guid?)null, IncomeKind.Other, February, 100_000m)],
             income.Select(i => (i.MemberId, i.Kind, i.ReceivedOn, i.Amount)));
-        Assert.All(income, i => Assert.Equal((ana, Now, (string?)null, 7), (i.CreatedBy, i.CreatedAt, i.Description, i.Id.Version)));
+        Assert.All(income, i => Assert.Equal((ana, (string?)null, 7), (i.CreatedBy, i.Description, i.Id.Version)));
+        Assert.Equal([Now, Now.AddTicks(10), Now.AddTicks(20), Now.AddTicks(30)], income.Select(i => i.CreatedAt).Order()); // now, a microsecond apart
 
         var rubros = tree.SelectMany(c => c.Concepts).SelectMany(k => k.Rubros).ToDictionary(r => r.Name, r => r.Id);
         var movements = await db.Movements.OrderBy(m => m.OccurredOn).ThenBy(m => m.Amount).ToListAsync(Ct);
@@ -63,28 +66,33 @@ public class HistoryImportTests(PostgresFixture postgres)
             [(rubros["Cuenta"], January, 50m), (rubros["Mercado"], new DateOnly(2026, 1, 5), 85_000m), (rubros["Arriendo"], new DateOnly(2026, 1, 31), -1_000m),
              (rubros["Frutas"], new DateOnly(2026, 2, 28), 12_500.5m)],
             movements.Select(m => (m.RubroId, m.OccurredOn, m.Amount)));
-        Assert.All(movements, m => Assert.Equal((MovementSource.Import, ana, Now, (string?)null, (string?)null, (DateTimeOffset?)null, 7),
-            (m.Source, m.CreatedBy, m.CreatedAt, m.Merchant, m.Note, m.UpdatedAt, m.Id.Version)));
+        Assert.All(movements, m => Assert.Equal((MovementSource.Import, ana, (string?)null, (string?)null, (DateTimeOffset?)null, 7),
+            (m.Source, m.CreatedBy, m.Merchant, m.Note, m.UpdatedAt, m.Id.Version)));
+        Assert.Equal([Now, Now.AddTicks(10), Now.AddTicks(20), Now.AddTicks(30)], movements.Select(m => m.CreatedAt).Order());
     }
 
     [Fact]
     public async Task The_active_tree_is_matched_by_name_and_takes_the_file_s_balances_and_order()
     {
         var (database, _, _) = await FamilyAsync();
-        Guid hogar, comida, mercado, viajes, otros, extra, archivedAhorros;
+        Guid hogar, comida, mercado, viajes, otros, panaderia, archivedAhorros, archivedCasa, archivedFrutas;
         await using (var setup = Db(database))
         {
             var viajesCategory = new Category { Name = "Viajes", SortOrder = 0 };
             var hogarCategory = new Category { Name = "hogar", SortOrder = 1, OpeningBalance = 0m };
             var otrosConcept = new Concept { Category = hogarCategory, Name = "Otros", SortOrder = 0 };
             var comidaConcept = new Concept { Category = hogarCategory, Name = "COMIDA", SortOrder = 1 };
-            var extraRubro = new Rubro { Concept = comidaConcept, Name = "Panadería", SortOrder = 0 };
+            var casaArchived = new Concept { Category = hogarCategory, Name = "Casa", SortOrder = 2, ArchivedAt = Now.AddDays(-1) };
+            var panaderiaRubro = new Rubro { Concept = comidaConcept, Name = "Panadería", SortOrder = 0 };
             var mercadoRubro = new Rubro { Concept = comidaConcept, Name = "mercado", SortOrder = 1 };
-            var archived = new Category { Name = "Ahorros", SortOrder = 2, OpeningBalance = 9m, ArchivedAt = Now.AddDays(-1) };
-            setup.AddRange(viajesCategory, otrosConcept, extraRubro, mercadoRubro, archived);
+            var frutasAccented = new Rubro { Concept = comidaConcept, Name = "Frutás", SortOrder = 3 }; // accents count: not the file's "Frutas"
+            var frutasArchived = new Rubro { Concept = comidaConcept, Name = "Frutas", SortOrder = 4, ArchivedAt = Now.AddDays(-1) };
+            var ahorrosArchived = new Category { Name = "Ahorros", SortOrder = 2, OpeningBalance = 9m, ArchivedAt = Now.AddDays(-1) };
+            setup.AddRange(viajesCategory, otrosConcept, casaArchived, panaderiaRubro, mercadoRubro, frutasAccented, frutasArchived, ahorrosArchived);
             await setup.SaveChangesAsync(Ct);
-            (hogar, comida, mercado, viajes, otros, extra, archivedAhorros) =
-                (hogarCategory.Id, comidaConcept.Id, mercadoRubro.Id, viajesCategory.Id, otrosConcept.Id, extraRubro.Id, archived.Id);
+            (hogar, comida, mercado, viajes, otros, panaderia) =
+                (hogarCategory.Id, comidaConcept.Id, mercadoRubro.Id, viajesCategory.Id, otrosConcept.Id, panaderiaRubro.Id);
+            (archivedAhorros, archivedCasa, archivedFrutas) = (ahorrosArchived.Id, casaArchived.Id, frutasArchived.Id);
         }
 
         await using var db = Db(database);
@@ -95,11 +103,17 @@ public class HistoryImportTests(PostgresFixture postgres)
         var tree = await TreeAsync(db);
         Assert.Equal(["hogar 0 150000.50", "Ahorros 1 0.00", "Viajes 2 0.00"], tree.Select(c => $"{c.Name} {c.SortOrder} {c.OpeningBalance.ToString("F2", CultureInfo.InvariantCulture)}"));
         Assert.Equal((hogar, viajes), (tree[0].Id, tree[2].Id));
-        Assert.NotEqual(archivedAhorros, tree[1].Id); // an archived item isn't matched: it stays as it was
-        Assert.Equal(new { OpeningBalance = 9m, SortOrder = 2 }, await db.Categories.Where(c => c.Id == archivedAhorros).Select(c => new { c.OpeningBalance, c.SortOrder }).SingleAsync(Ct));
-        Assert.Equal(["COMIDA 0: mercado 0, Frutas 1, Panadería 2", "Casa 1: Arriendo 0", "Otros 2: "], Concepts(tree[0]));
-        Assert.Equal((comida, mercado, otros, extra), (tree[0].Concepts[0].Id, tree[0].Concepts[0].Rubros[0].Id, tree[0].Concepts[2].Id, tree[0].Concepts[0].Rubros[2].Id));
+        Assert.Equal(["COMIDA 0: mercado 0, Frutas 1, Panadería 2, Frutás 3", "Casa 1: Arriendo 0", "Otros 2: "], Concepts(tree[0]));
+        Assert.Equal((comida, mercado, panaderia, otros), (tree[0].Concepts[0].Id, tree[0].Concepts[0].Rubros[0].Id, tree[0].Concepts[0].Rubros[2].Id, tree[0].Concepts[2].Id));
         Assert.Equal(85_000m, await db.Movements.Where(m => m.RubroId == mercado).SumAsync(m => m.Amount, Ct));
+
+        // Archived items aren't matched: new ones are made, and the archived ones stay as they were.
+        Assert.DoesNotContain(tree[1].Id, new[] { archivedAhorros });
+        Assert.DoesNotContain(tree[0].Concepts[1].Id, new[] { archivedCasa });
+        Assert.DoesNotContain(tree[0].Concepts[0].Rubros[1].Id, new[] { archivedFrutas });
+        Assert.Equal(new { OpeningBalance = 9m, SortOrder = 2 }, await db.Categories.Where(c => c.Id == archivedAhorros).Select(c => new { c.OpeningBalance, c.SortOrder }).SingleAsync(Ct));
+        Assert.Equal(2, await db.Concepts.Where(c => c.Id == archivedCasa).Select(c => c.SortOrder).SingleAsync(Ct));
+        Assert.Equal(4, await db.Rubros.Where(r => r.Id == archivedFrutas).Select(r => r.SortOrder).SingleAsync(Ct));
     }
 
     [Fact]
@@ -132,42 +146,43 @@ public class HistoryImportTests(PostgresFixture postgres)
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
-    [Theory]
-    [InlineData("income on the last day", 1, 0, 0)]
-    [InlineData("a movement long before", 0, 1, 0)]
-    [InlineData("shares saved for an earlier month", 0, 0, 1)]
-    public async Task Anything_dated_on_or_before_the_last_month_is_refused_and_nothing_changes(string already, int income, int movements, int months)
+    [Fact]
+    public async Task Income_on_the_last_day_imported_is_refused_and_nothing_changes()
+    {
+        var (database, _, _) = await FamilyAsync();
+        await using var db = Db(database);
+        await TestData.SavedIncomeAsync(db, new DateOnly(2026, 2, 28), 1m, Ct);
+
+        await RefusedForHistoryAsync(db, income: 1, movements: 0, months: 0);
+    }
+
+    [Fact]
+    public async Task A_movement_long_before_is_refused_and_nothing_changes()
     {
         var (database, ana, _) = await FamilyAsync();
         await using var db = Db(database);
         var rubro = TestData.Rubro(db);
         await db.SaveChangesAsync(Ct);
-        switch (already)
-        {
-            case "income on the last day":
-                await TestData.SavedIncomeAsync(db, new DateOnly(2026, 2, 28), 1m, Ct);
-                break;
-            case "a movement long before":
-                db.Movements.Add(new Movement { RubroId = rubro.Id, OccurredOn = new DateOnly(2025, 6, 1), Amount = 1m, CreatedBy = ana });
-                break;
-            default:
-                db.BudgetAllocations.AddRange(
-                    new BudgetAllocation { Month = new DateOnly(2025, 1, 1), CategoryId = rubro.Concept.CategoryId, Share = 1m },
-                    new BudgetAllocation { Month = new DateOnly(2025, 1, 1), CategoryId = await TestData.SavedCategoryAsync(db, "Otra", 1, Ct), Share = 0m });
-                break;
-        }
-
+        db.Movements.Add(new Movement { RubroId = rubro.Id, OccurredOn = new DateOnly(2025, 6, 1), Amount = 1m, CreatedBy = ana });
         await db.SaveChangesAsync(Ct);
         db.ChangeTracker.Clear();
 
-        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct));
+        await RefusedForHistoryAsync(db, income: 0, movements: 1, months: 0);
+    }
 
-        Assert.Equal(
-            $"The app already has {income} income entries, {movements} movements and {months} months of saved shares dated on or before 2026-02-28: " +
-            "the import only fills a history that is empty up to there. Nothing was imported.",
-            refusal.Message);
-        Assert.False(await db.Categories.AnyAsync(c => c.Name == "Hogar" || c.Name == "Ahorros", Ct));
-        Assert.Empty(db.ChangeTracker.Entries());
+    [Fact]
+    public async Task Shares_saved_for_an_earlier_month_are_refused_and_nothing_changes()
+    {
+        var (database, _, _) = await FamilyAsync();
+        await using var db = Db(database);
+        var (one, other) = (await TestData.SavedCategoryAsync(db, "Una", 0, Ct), await TestData.SavedCategoryAsync(db, "Otra", 1, Ct));
+        db.BudgetAllocations.AddRange(
+            new BudgetAllocation { Month = new DateOnly(2025, 1, 1), CategoryId = one, Share = 1m },
+            new BudgetAllocation { Month = new DateOnly(2025, 1, 1), CategoryId = other, Share = 0m });
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        await RefusedForHistoryAsync(db, income: 0, movements: 0, months: 1);
     }
 
     [Fact]
@@ -246,11 +261,123 @@ public class HistoryImportTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_day_s_rows_list_in_the_file_s_order()
+    {
+        var (database, _, _) = await FamilyAsync();
+        await using var db = Db(database);
+        var day = new DateOnly(2026, 1, 9);
+        decimal[] amounts = [8m, 3m, 5m, 1m, 7m, 2m, 6m, 4m];
+        var file = ImportSamples.Valid() with
+        {
+            Income = [.. amounts.Select(a => new ImportIncomeRequest(null, IncomeKind.Other, day, a))],
+            Movements = [.. amounts.Select(a => new ImportMovementRequest("Hogar", "Comida", "Mercado", day, a))],
+        };
+
+        await Import(db).ApplyAsync(file, "Ana", dryRun: false, Ct);
+
+        Assert.Equal(amounts, (await new MovementLedger(db, _time).MonthAsync(January, Ct)).Movements.Select(m => m.Amount));
+        Assert.Equal(amounts, (await new IncomeEntries(db, _time).MonthAsync(January, Ct)).Entries.Select(e => e.Amount));
+    }
+
+    [Fact]
+    public async Task An_import_waits_at_most_5_seconds_for_a_write_then_says_run_it_again()
+    {
+        var (database, ana, _) = await FamilyAsync();
+        Guid rubro;
+        await using (var setup = Db(database))
+        {
+            rubro = TestData.Rubro(setup).Id;
+            await setup.SaveChangesAsync(Ct);
+        }
+
+        // Someone's save is still open (a December movement, which wouldn't even stop the import).
+        await using var other = Db(database);
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        other.Movements.Add(new Movement { RubroId = rubro, OccurredOn = new DateOnly(2026, 12, 1), Amount = 1m, CreatedBy = ana });
+        await other.SaveChangesAsync(Ct);
+
+        await using var db = Db(database);
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct));
+
+        Assert.Equal("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", refusal.Message);
+        await otherTransaction.CommitAsync(Ct);
+        Assert.False(await db.Categories.AnyAsync(c => c.Name == "Hogar", Ct));
+    }
+
+    [Fact]
+    public async Task A_deadlock_with_an_edit_in_the_app_is_refused_as_busy_and_the_edit_goes_through()
+    {
+        var (database, _, _) = await FamilyAsync();
+        await using var setup = Db(database);
+        var hogar = await TestData.SavedCategoryAsync(setup, "Hogar", 0, Ct, opening: 0m); // the import will update it
+
+        // An admin's save holds the category's row (as Presupuesto's does, D17) and is about to write.
+        await using var other = Db(database);
+        await using var otherTransaction = await other.Database.BeginTransactionAsync(Ct);
+        await other.Database.ExecuteSqlAsync($"SELECT id FROM categories WHERE id = {hogar} FOR SHARE", Ct);
+
+        await using var db = Db(database);
+        var import = Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE categories", Ct); // the import waits for the row
+        var edit = other.Database.ExecuteSqlAsync($"DELETE FROM budget_allocations WHERE month = {new DateOnly(2027, 1, 1)}", Ct); // and the edit for the import
+
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => import);
+        await edit;
+        await otherTransaction.CommitAsync(Ct);
+
+        Assert.Equal("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", refusal.Message);
+        Assert.Equal(0m, await db.Categories.Where(c => c.Id == hogar).Select(c => c.OpeningBalance).SingleAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("ix_concepts_category_id_name", "A concept name in the file clashes with one already in the app that looks the same but is written differently (an accent typed as a separate mark, say): rename one of them, in Categorías or in the file.")]
+    [InlineData("pk_concepts", null)]
+    public async Task A_name_the_database_finds_taken_is_refused_clearly(string constraint, string? message)
+    {
+        // The database's collation sees two names as one where the import's comparison didn't (a server without ICU):
+        // made to happen here by a trigger that fails the way the unique index would.
+        var (database, _, _) = await FamilyAsync();
+        await using var db = Db(database);
+#pragma warning disable EF1003 // the constraint name is one of the test's own constants; a function body can't take parameters
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE FUNCTION clash_test_names() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
+            $"RAISE unique_violation USING MESSAGE = 'made-up clash', CONSTRAINT = '{constraint}'; END $$; " +
+            "CREATE TRIGGER clash_test_names BEFORE INSERT ON concepts FOR EACH ROW EXECUTE FUNCTION clash_test_names();",
+            Ct);
+#pragma warning restore EF1003
+
+        var import = Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct);
+
+        if (message is null)
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => import); // another clash isn't about names: it stays a database error
+        }
+        else
+        {
+            Assert.Equal(message, (await Assert.ThrowsAsync<ConflictException>(() => import)).Message);
+        }
+
+        Assert.False(await db.Categories.AnyAsync(Ct));
+    }
+
+    [Fact]
     public async Task A_file_is_required()
     {
         await using var db = Db(postgres.ConnectionString);
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => Import(db).ApplyAsync(null!, "Ana", dryRun: false, Ct));
+    }
+
+    private async Task RefusedForHistoryAsync(BudgetDbContext db, int income, int movements, int months)
+    {
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct));
+
+        Assert.Equal(
+            $"The app already has {income} income entries, {movements} movements and {months} months of saved shares dated on or before 2026-02-28: " +
+            "the import only fills a history that is empty up to there.",
+            refusal.Message);
+        Assert.False(await db.Categories.AnyAsync(c => c.Name == "Hogar" || c.Name == "Ahorros", Ct));
+        Assert.Empty(db.ChangeTracker.Entries());
     }
 
     private HistoryImport Import(BudgetDbContext db) => new(db, _time);
@@ -271,7 +398,8 @@ public class HistoryImportTests(PostgresFixture postgres)
     /// <summary>The active tree in the family's order.</summary>
     private static Task<List<Category>> TreeAsync(BudgetDbContext db) =>
         db.Categories.AsNoTracking().Where(c => c.ArchivedAt == null).OrderBy(c => c.SortOrder)
-            .Include(c => c.Concepts.OrderBy(k => k.SortOrder)).ThenInclude(k => k.Rubros.OrderBy(r => r.SortOrder))
+            .Include(c => c.Concepts.Where(k => k.ArchivedAt == null).OrderBy(k => k.SortOrder))
+            .ThenInclude(k => k.Rubros.Where(r => r.ArchivedAt == null).OrderBy(r => r.SortOrder))
             .ToListAsync(Ct);
 
     private static IEnumerable<string> Concepts(Category category) =>

@@ -8,7 +8,7 @@ namespace BudgetManager.Import;
 
 /// <summary>
 /// The import's local reader (#27, D30): reads the workbook, prints what it found and the check against the sheet's own
-/// summary, and writes the import file for the admin tool's <c>import apply</c>, unless something couldn't be read.
+/// summary, and writes the import file for the admin tool's <c>import</c> command, unless something couldn't be read.
 /// The file holds real names and amounts, so it must end in <see cref="FileSuffix"/> (gitignored, left out of the
 /// image's build), be outside any git repository, and not replace a file already there.
 /// </summary>

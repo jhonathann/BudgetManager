@@ -17,6 +17,8 @@ public class ImportCommandTests(PostgresFixture postgres)
 
     private static readonly string Sample = JsonSerializer.Serialize(ImportSamples.Valid(), ContractJson.Options);
 
+    private static readonly string Reading = $"Reading the import file from standard input...{Environment.NewLine}";
+
     [Fact]
     public async Task A_dry_run_prints_what_it_would_import_then_the_import_does_it_once()
     {
@@ -34,10 +36,13 @@ public class ImportCommandTests(PostgresFixture postgres)
             Movements: 4, 96,550.5.
 
             """;
-        Assert.Equal((0, $"Dry run: everything was checked and nothing was saved. Run it again without --dry-run to import.{Environment.NewLine}{Lines(Summary)}", ""), dryRun);
-        Assert.Equal((0, $"Imported.{Environment.NewLine}{Lines(Summary)}", ""), import);
+        Assert.Equal((0, $"Dry run: everything was checked and nothing was saved. Run it again without --dry-run to import.{Environment.NewLine}{Lines(Summary)}", Reading), dryRun);
+        Assert.Equal((0, $"Imported.{Environment.NewLine}{Lines(Summary)}", Reading), import);
         Assert.Equal((AdminCli.Refused, ""), (again.ExitCode, again.Output));
-        Assert.StartsWith("The app already has 4 income entries, 4 movements and 2 months of saved shares dated on or before 2026-02-28", again.Error, StringComparison.Ordinal);
+        Assert.Equal(
+            $"{Reading}The app already has 4 income entries, 4 movements and 2 months of saved shares dated on or before 2026-02-28: the import " +
+            $"only fills a history that is empty up to there. Nothing was imported.{Environment.NewLine}",
+            again.Error);
         await using var db = Db(database);
         Assert.Equal(4, await db.Movements.CountAsync(Ct));
     }
@@ -65,7 +70,19 @@ public class ImportCommandTests(PostgresFixture postgres)
         var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, "  \n", "import", "--by", "Ana");
 
         Assert.Equal((AdminCli.UsageError, ""), (exitCode, output));
-        Assert.Equal("Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json", error.TrimEnd());
+        Assert.Equal($"{Reading}Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json", error.TrimEnd());
+    }
+
+    [Fact]
+    public async Task A_file_too_large_to_be_an_import_file_is_refused_unread()
+    {
+        await using var huge = new Endless(2L * AdminCli.MaxImportBytes);
+
+        var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, huge, "import", "--by", "Ana");
+
+        Assert.Equal(AdminCli.MaxImportBytes + 1, huge.BytesRead); // it stopped reading past the limit
+        Assert.Equal((AdminCli.Refused, ""), (exitCode, output));
+        Assert.Equal($"{Reading}That's more than 16 MB: not an import file. Nothing was imported.", error.TrimEnd());
     }
 
     [Theory]
@@ -78,7 +95,7 @@ public class ImportCommandTests(PostgresFixture postgres)
         var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, piped, "import", "--by", "Ana");
 
         Assert.Equal((AdminCli.Refused, ""), (exitCode, output));
-        Assert.StartsWith(message, error, StringComparison.Ordinal);
+        Assert.StartsWith(Reading + message, error, StringComparison.Ordinal);
         Assert.EndsWith($"Nothing was imported.{Environment.NewLine}", error, StringComparison.Ordinal);
     }
 
@@ -91,7 +108,7 @@ public class ImportCommandTests(PostgresFixture postgres)
         var (exitCode, _, error) = await AdminRun.RunAsync(postgres.ConnectionString, JsonSerializer.Serialize(file, ContractJson.Options), "import", "--by", "Ana");
 
         Assert.Equal(AdminCli.Refused, exitCode);
-        Assert.Equal("movements[0].amount: A movement isn't 0: positive for a purchase, negative for a refund. Nothing was imported.", error.TrimEnd());
+        Assert.Equal($"{Reading}movements[0].amount: A movement isn't 0: positive for a purchase, negative for a refund. Nothing was imported.", error.TrimEnd());
     }
 
     [Fact]
@@ -100,7 +117,7 @@ public class ImportCommandTests(PostgresFixture postgres)
         var (exitCode, _, error) = await AdminRun.RunAsync(await FamilyAsync(), Sample, "import", "--by", "Zed");
 
         Assert.Equal(AdminCli.Refused, exitCode);
-        Assert.Equal("--by: No active member is named 'Zed'. Nothing was imported.", error.TrimEnd());
+        Assert.Equal($"{Reading}--by: No active member is named 'Zed'. Nothing was imported.", error.TrimEnd());
     }
 
     [Fact]
@@ -116,8 +133,42 @@ public class ImportCommandTests(PostgresFixture postgres)
         var (exitCode, output, error) = await AdminRun.RunAsync(database, Sample, "import", "--by", "Ana");
 
         Assert.Equal((AdminCli.DatabaseError, ""), (exitCode, output));
-        Assert.Equal("Database error: P0001: made-up failure", error.TrimEnd());
+        Assert.Equal($"{Reading}Database error: P0001: made-up failure", error.TrimEnd());
         Assert.False(await db.Categories.AnyAsync(Ct) || await db.IncomeEntries.AnyAsync(Ct));
+    }
+
+    /// <summary>A stream of <paramref name="length"/> bytes that are never stored, counting how many were read.</summary>
+    private sealed class Endless(long length) : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position { get => BytesRead; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = (int)Math.Min(count, length - BytesRead);
+            Array.Fill(buffer, (byte)'x', offset, n);
+            BytesRead += n;
+            return n;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private static string Lines(string text) => text.ReplaceLineEndings(Environment.NewLine);

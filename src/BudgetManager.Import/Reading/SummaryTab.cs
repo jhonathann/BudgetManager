@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Categories;
 using BudgetManager.Import.Workbooks;
 
 namespace BudgetManager.Import.Reading;

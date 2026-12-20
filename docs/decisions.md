@@ -866,14 +866,23 @@ no push (#63):
     older ones: shares saved earlier would move the budget's start, and the opening balances with it). What comes
     after (December, entered by hand) stays as it is.
   - Earners and the member it's logged by must be active members, named exactly (as the app names members).
-  - The tree is matched by name with the active items (as the database compares names): one already there takes the
-    sheet's opening balance (the output shows each change) and the file's items take the sheet's order, with any
-    other active item after them. Nothing is renamed or archived.
-  - Income and movements are logged by that member, now, with no note; movements are marked `import`.
+  - The tree is matched by name with the active items: one already there takes the sheet's opening balance (the
+    output shows each change) and the file's items take the sheet's order, with any other active item after them, in
+    its own order (`TreeArrangement`, Domain). Nothing is renamed or archived. Names compare with `TreeNames` (Domain,
+    shared with the reader): case ignored, accents counting. On the server .NET runs without ICU, so a name written
+    with a separate accent mark can look different to it and equal to the database; the database's unique index then
+    refuses it, and the import says so plainly ("rename one of them"), with nothing imported.
+  - Income and movements are logged by that member, now, with no note, a microsecond apart in the file's order so a
+    day's rows list as the sheet had them; movements are marked `import`.
   - It locks the tree, budget, income and movement tables against writes (and members against changes) while it runs,
     about a second, so what it checked still holds when it saves: the app's writes wait, reads go on. (A serializable
-    transaction wouldn't do: PostgreSQL only checks serializable transactions against each other.)
+    transaction wouldn't do: PostgreSQL only checks serializable transactions against each other.) It waits at most
+    5 seconds for the locks. That timeout, or a deadlock with an admin's edit at the same moment (the edit holds a
+    category's row and waits for a table the import holds), is refused as "the app was busy, run it again", with
+    nothing imported; the edit may fail once too (accepted: the import runs once).
   - `--dry-run` does all of it, prints the same summary, and rolls back.
+  - The command reads at most 16 MB (a year is about 150 KB) and says first that it's reading standard input, so a
+    wrong file piped in can't fill the server's memory and a forgotten `< file` isn't a silent wait.
 
   The admin tool's commands keep no audit log of their own (D15: running them takes server access); the printed
   summary is the record, and imported rows are marked as above.

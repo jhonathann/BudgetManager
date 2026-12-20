@@ -35,7 +35,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static readonly string ConceptIdField = ContractJson.FieldName(nameof(EditRubroRequest.ConceptId));
 
     /// <summary>The unique indexes that keep names apart (data-model.md); no other unique index is a name taken.</summary>
-    private static readonly string[] NameIndexes = ["ix_categories_name", "ix_concepts_category_id_name", "ix_rubros_concept_id_name"];
+    internal static readonly string[] NameIndexes = ["ix_categories_name", "ix_concepts_category_id_name", "ix_rubros_concept_id_name"];
 
     /// <summary>The whole tree in the family's order, read as one snapshot: active items only, or archived ones too.</summary>
     public async Task<IReadOnlyList<CategoryResponse>> ListAsync(bool includeArchived, CancellationToken cancellationToken)

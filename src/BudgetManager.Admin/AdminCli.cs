@@ -42,9 +42,12 @@ public static class AdminCli
         4 the database is ahead of this version (migrate after a rollback: deploy the newer version).
         """;
 
+    /// <summary>The largest import file read: far above a year of the family's history (about 150 KB).</summary>
+    public const int MaxImportBytes = 16 * 1024 * 1024;
+
     /// <summary>Runs one command; <paramref name="input"/> is what was piped in (only <c>import</c> reads it).</summary>
     public static async Task<int> RunAsync(
-        string[] args, IServiceProvider services, TextReader input, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+        string[] args, IServiceProvider services, Stream input, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(input);
@@ -80,43 +83,62 @@ public static class AdminCli
         exception is DbException or InvalidOperationException ? exception : exception.InnerException as DbException;
 
     private static async Task<int> ImportAsync(
-        string name, bool dryRun, IServiceProvider services, TextReader input, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+        string name, bool dryRun, IServiceProvider services, Stream input, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
-        var text = await input.ReadToEndAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(text))
+        // Said first, so a forgotten "< file" isn't a silent wait.
+        await error.WriteLineAsync("Reading the import file from standard input...");
+        var bytes = await ReadAtMostAsync(input, MaxImportBytes + 1, cancellationToken);
+        if (bytes.Length > MaxImportBytes)
+        {
+            return await RefuseImportAsync(error, $"That's more than {MaxImportBytes / (1024 * 1024)} MB: not an import file.");
+        }
+
+        if (bytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
         {
             await error.WriteLineAsync("Nothing was piped in. Run it as: docker compose run --rm -T admin import --by \"<name>\" < x.import.json");
             return UsageError;
         }
 
-        ImportRequest? request;
         try
         {
-            request = JsonSerializer.Deserialize<ImportRequest>(text, ContractJson.Options);
-        }
-        catch (JsonException exception)
-        {
-            await error.WriteLineAsync($"That isn't an import file: {exception.Message} Nothing was imported.");
-            return Refused;
-        }
-
-        try
-        {
-            var summary = await services.GetRequiredService<HistoryImport>().ApplyAsync(
-                request ?? throw new InvalidValueException("$", "The file holds nothing (null)."), name, dryRun, cancellationToken);
+            var request = JsonSerializer.Deserialize<ImportRequest>(bytes, ContractJson.Options)
+                ?? throw new InvalidValueException("$", "The file holds nothing (null).");
+            var summary = await services.GetRequiredService<HistoryImport>().ApplyAsync(request, name, dryRun, cancellationToken);
             await WriteSummaryAsync(summary, output);
             return Success;
         }
+        catch (JsonException exception)
+        {
+            return await RefuseImportAsync(error, $"That isn't an import file: {exception.Message}");
+        }
         catch (InvalidValueException refusal)
         {
-            await error.WriteLineAsync($"{refusal.Field}: {refusal.Message} Nothing was imported.");
-            return Refused;
+            return await RefuseImportAsync(error, $"{refusal.Field}: {refusal.Message}");
         }
         catch (RefusalException refusal)
         {
-            await error.WriteLineAsync(refusal.Message);
-            return Refused;
+            return await RefuseImportAsync(error, refusal.Message);
         }
+    }
+
+    /// <summary>Up to <paramref name="limit"/> bytes of the stream, so a wrong file piped in can't fill the server's memory.</summary>
+    private static async Task<byte[]> ReadAtMostAsync(Stream input, int limit, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81_920];
+        int read;
+        while (buffer.Length < limit && (read = await input.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, limit - buffer.Length)), cancellationToken)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static async Task<int> RefuseImportAsync(TextWriter error, string message)
+    {
+        await error.WriteLineAsync($"{message} Nothing was imported.");
+        return Refused;
     }
 
     private static async Task WriteSummaryAsync(ImportSummary summary, TextWriter output)
@@ -136,7 +158,7 @@ public static class AdminCli
         }
 
         await output.WriteLineAsync($"Income: {Count(summary.IncomeEntries)} entries, {Amount(summary.IncomeTotal)}.");
-        await output.WriteLineAsync($"Shares: {Count(summary.Shares)}.");
+        await output.WriteLineAsync($"Shares: {Count(summary.Allocations)}.");
         await output.WriteLineAsync($"Movements: {Count(summary.Movements)}, {Amount(summary.MovementsTotal)}.");
     }
 

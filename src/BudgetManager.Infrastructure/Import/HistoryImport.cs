@@ -6,6 +6,7 @@ using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BudgetManager.Infrastructure.Import;
 
@@ -18,7 +19,7 @@ public sealed record OpeningBalanceChange(string Category, decimal Before, decim
 /// <summary>What an import saved, or would have saved (a dry run, <see cref="Saved"/> false).</summary>
 public sealed record ImportSummary(
     DateOnly FirstMonth, DateOnly LastMonth, string LoggedBy, TreeTally Categories, TreeTally Concepts, TreeTally Rubros,
-    IReadOnlyList<OpeningBalanceChange> OpeningBalances, int IncomeEntries, decimal IncomeTotal, int Shares, int Movements,
+    IReadOnlyList<OpeningBalanceChange> OpeningBalances, int IncomeEntries, decimal IncomeTotal, int Allocations, int Movements,
     decimal MovementsTotal, bool Saved);
 
 /// <summary>
@@ -26,23 +27,28 @@ public sealed record ImportSummary(
 /// transaction, so it all goes in or nothing does.
 /// <list type="bullet">
 /// <item>The file is checked first (<see cref="ImportFile"/>), then against the database: every earner, and the member
-/// it's logged by, is an active member, and nothing is dated on or before the last month imported yet (no income,
-/// movement or saved shares: shares saved earlier would move the budget's start, and the opening balances with it).
-/// Anything from the following months stays as it is.</item>
-/// <item>The tree is matched by name with the active items (as the database compares names): a category already there
-/// takes the file's opening balance. The file's items take its order; any other active item keeps its own order, after
-/// them. Nothing is renamed or archived.</item>
-/// <item>Income and movements are logged by the member named, now; movements are marked as imported
-/// (<see cref="MovementSource.Import"/>).</item>
-/// <item>While it runs, nothing else can write to the tree, the budget, income or movements, nor change a member (the
-/// tables are locked, reads go on), so its check still holds when it saves. A dry run does everything, then rolls
-/// back.</item>
+/// it's logged by, is an active member (named exactly), and nothing is dated on or before the last month imported yet
+/// (no income, movement or saved shares: shares saved earlier would move the budget's start, and the opening balances
+/// with it). Anything from the following months stays as it is.</item>
+/// <item>The tree is matched by name with the active items (<see cref="TreeArrangement"/>): a category already there
+/// takes the file's opening balance; the file's items take its order, any other active item keeps its own, after them.
+/// Nothing is renamed or archived. A name the database finds taken although the match didn't (written differently,
+/// <see cref="TreeNames"/>) is refused clearly.</item>
+/// <item>Income and movements are logged by the member named, now, a microsecond apart in the file's order, so a day's
+/// rows list as the sheet had them; movements are marked as imported (<see cref="MovementSource.Import"/>).</item>
+/// <item>While it runs (about a second), nothing else can write to the tree, the budget, income or movements, nor change
+/// a member: the tables are locked (reads go on), so its check still holds when it saves. It waits at most 5 seconds
+/// for them; that, or a deadlock with an admin's edit at the same moment, is refused as "busy, run it again", with
+/// nothing imported (the edit may fail once too). A dry run does everything, then rolls back.</item>
 /// </list>
 /// </summary>
 public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
 {
     /// <summary>Where a refusal about the member it's logged by points: the admin tool's option.</summary>
-    public const string LoggedByField = "--by";
+    private const string LoggedByField = "--by";
+
+    /// <summary>The tree level each name index guards, in <see cref="CategoryTree.NameIndexes"/>' order.</summary>
+    private static readonly string[] Levels = ["category", "concept", "rubro"];
 
     /// <summary>Applies the file, logged by the member named <paramref name="loggedBy"/>; a dry run then rolls back.</summary>
     public async Task<ImportSummary> ApplyAsync(ImportRequest request, string? loggedBy, bool dryRun, CancellationToken cancellationToken)
@@ -55,38 +61,45 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            await db.Database.ExecuteSqlAsync($"SET LOCAL lock_timeout = '5s'", cancellationToken);
             // Members first, then the rest, always in this order.
             await db.Database.ExecuteSqlAsync($"LOCK TABLE members IN SHARE MODE", cancellationToken);
             await db.Database.ExecuteSqlAsync(
                 $"LOCK TABLE categories, concepts, rubros, budget_allocations, income_entries, movements IN SHARE ROW EXCLUSIVE MODE",
                 cancellationToken);
 
-            var by = await ActiveMemberAsync(byName, cancellationToken)
-                ?? throw new InvalidValueException(LoggedByField, $"No active member is named '{byName}'.");
-            var earners = await EarnersAsync(file, cancellationToken);
-            await RefuseIfHistoryAsync(file, cancellationToken);
-
-            var (categories, rubroIds, tallies, changes) = await ArrangeTreeAsync(file, now, cancellationToken);
-            db.BudgetAllocations.AddRange(file.Shares.Select(s => new BudgetAllocation { Month = s.Month, CategoryId = categories[s.Category].Id, Share = s.Share }));
-            db.IncomeEntries.AddRange(file.Income.Select(i => new IncomeEntry
+            var members = await db.Members.AsNoTracking().Where(m => m.DeactivatedAt == null)
+                .ToDictionaryAsync(m => m.DisplayName, m => m.Id, StringComparer.Ordinal, cancellationToken);
+            if (!members.TryGetValue(byName, out var by))
             {
-                Id = Guid.CreateVersion7(),
-                MemberId = i.Earner is null ? null : earners[i.Earner],
+                throw new InvalidValueException(LoggedByField, $"No active member is named '{byName}'.");
+            }
+
+            if (file.Income.FirstOrDefault(i => i.Earner is not null && !members.ContainsKey(i.Earner)) is { } unknown)
+            {
+                throw new InvalidValueException(unknown.EarnerField, $"No active member is named '{unknown.Earner}'.");
+            }
+
+            await RefuseIfHistoryAsync(file, cancellationToken);
+            var tree = await ArrangeTreeAsync(file, now, cancellationToken);
+            db.BudgetAllocations.AddRange(file.Allocations.Select(a => new BudgetAllocation { Month = a.Month, CategoryId = tree.Categories[a.Category].Id, Share = a.Share }));
+            db.IncomeEntries.AddRange(file.Income.Select((i, row) => new IncomeEntry
+            {
+                MemberId = i.Earner is null ? null : members[i.Earner],
                 Kind = i.Kind,
                 ReceivedOn = i.ReceivedOn,
                 Amount = i.Amount,
-                CreatedBy = by.Id,
-                CreatedAt = now,
+                CreatedBy = by,
+                CreatedAt = InFileOrder(now, row),
             }));
-            db.Movements.AddRange(file.Movements.Select(m => new Movement
+            db.Movements.AddRange(file.Movements.Select((m, row) => new Movement
             {
-                Id = Guid.CreateVersion7(),
-                RubroId = rubroIds[(m.Category, m.Concept, m.Rubro)],
+                RubroId = tree.RubroIds[(m.Category, m.Concept, m.Rubro)],
                 OccurredOn = m.OccurredOn,
                 Amount = m.Amount,
                 Source = MovementSource.Import,
-                CreatedBy = by.Id,
-                CreatedAt = now,
+                CreatedBy = by,
+                CreatedAt = InFileOrder(now, row),
             }));
             await db.SaveChangesAsync(cancellationToken);
 
@@ -96,9 +109,20 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
             }
 
             return new ImportSummary(
-                file.FirstMonth, file.LastMonth, by.DisplayName, tallies[0], tallies[1], tallies[2], changes,
-                file.Income.Count, file.Income.Sum(i => i.Amount), file.Shares.Count, file.Movements.Count, file.Movements.Sum(m => m.Amount),
+                file.FirstMonth, file.LastMonth, byName, tree.CategoryTally, tree.ConceptTally, tree.RubroTally, tree.Changes,
+                file.Income.Count, file.Income.Sum(i => i.Amount), file.Allocations.Count, file.Movements.Count, file.Movements.Sum(m => m.Amount),
                 Saved: !dryRun);
+        }
+        catch (Exception exception) when (Failure(exception)?.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
+        {
+            throw new ConflictException("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.");
+        }
+        catch (Exception exception) when (Failure(exception) is { SqlState: PostgresErrorCodes.UniqueViolation } violation
+            && Array.IndexOf(CategoryTree.NameIndexes, violation.ConstraintName) is var level and >= 0)
+        {
+            throw new ConflictException(
+                $"A {Levels[level]} name in the file clashes with one already in the app that looks the same but is written differently " +
+                "(an accent typed as a separate mark, say): rename one of them, in Categorías or in the file.");
         }
         finally
         {
@@ -106,25 +130,16 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    private Task<Domain.Members.Member?> ActiveMemberAsync(string name, CancellationToken cancellationToken) =>
-        db.Members.AsNoTracking().SingleOrDefaultAsync(m => m.DisplayName == name && m.DeactivatedAt == null, cancellationToken);
-
-    /// <summary>Each earner's member id, by the name in the file; one that isn't an active member is refused where it first appears.</summary>
-    private async Task<Dictionary<string, Guid>> EarnersAsync(ImportFile file, CancellationToken cancellationToken)
+    /// <summary>The failure PostgreSQL reported, directly or wrapped (by EF Core's save, and its execution strategy around it).</summary>
+    private static PostgresException? Failure(Exception? exception) => exception switch
     {
-        var earners = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        foreach (var income in file.Income.Where(i => i.Earner is not null))
-        {
-            var name = income.Earner!;
-            if (!earners.ContainsKey(name))
-            {
-                earners[name] = (await ActiveMemberAsync(name, cancellationToken))?.Id
-                    ?? throw new InvalidValueException($"{income.Field}.earner", $"No active member is named '{name}'.");
-            }
-        }
+        null => null,
+        PostgresException failure => failure,
+        _ => Failure(exception.InnerException),
+    };
 
-        return earners;
-    }
+    /// <summary>Now, plus a microsecond per row before it in the file (PostgreSQL keeps microseconds).</summary>
+    private static DateTimeOffset InFileOrder(DateTimeOffset now, int row) => now.AddTicks(10L * row);
 
     private async Task RefuseIfHistoryAsync(ImportFile file, CancellationToken cancellationToken)
     {
@@ -136,111 +151,85 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         {
             throw new ConflictException(
                 $"The app already has {income} income entries, {movements} movements and {months} months of saved shares dated on or " +
-                $"before {lastDay:yyyy-MM-dd}: the import only fills a history that is empty up to there. Nothing was imported.");
+                $"before {lastDay:yyyy-MM-dd}: the import only fills a history that is empty up to there.");
         }
     }
 
-    /// <summary>
-    /// The file's tree, matched with the active one or added to it, in the file's order; returns the categories in the
-    /// file's order (tracked), each rubro's id by its place in the file, the tallies and the balances changed.
-    /// </summary>
-    private async Task<(IReadOnlyList<Category> Categories, Dictionary<(int, int, int), Guid> RubroIds, TreeTally[] Tallies, IReadOnlyList<OpeningBalanceChange> Changes)> ArrangeTreeAsync(
-        ImportFile file, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>The file's tree, matched with the active one or added to it, every level placed by <see cref="TreeArrangement"/>.</summary>
+    private async Task<ArrangedTree> ArrangeTreeAsync(ImportFile file, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var active = await db.Categories.Where(c => c.ArchivedAt == null).InFamilyOrder()
-            .Include(c => c.Concepts.Where(k => k.ArchivedAt == null).OrderBy(k => k.SortOrder).ThenBy(k => k.Name).ThenBy(k => k.Id))
-            .ThenInclude(k => k.Rubros.Where(r => r.ArchivedAt == null).OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ThenBy(r => r.Id))
-            .AsSplitQuery()
-            .ToListAsync(cancellationToken);
-        var (categories, concepts, rubros) = (new Tally(), new Tally(), new Tally());
+        var active = await db.Categories.Where(c => c.ArchivedAt == null).InFamilyOrder().ToListAsync(cancellationToken);
+        var concepts = (await db.Concepts.Where(c => c.ArchivedAt == null).InFamilyOrder().ToListAsync(cancellationToken)).ToLookup(c => c.CategoryId);
+        var rubros = (await db.Rubros.Where(r => r.ArchivedAt == null).InFamilyOrder().ToListAsync(cancellationToken)).ToLookup(r => r.ConceptId);
+        var (matchedCategories, matchedConcepts, matchedRubros, wantedConcepts, wantedRubros) = (0, 0, 0, 0, 0);
         var changes = new List<OpeningBalanceChange>();
         var rubroIds = new Dictionary<(int, int, int), Guid>();
 
-        var arranged = Arrange(file.Categories, active, c => c.Name, c => c.Name, c =>
+        var categories = Place(
+            [.. file.Categories.Select(c => c.Name)], active, c => c.Name, (c, order) => c.SortOrder = order,
+            w => db.Categories.Add(new Category { Name = file.Categories[w].Name, OpeningBalance = file.Categories[w].OpeningBalance, CreatedAt = now }).Entity,
+            ref matchedCategories);
+        for (var c = 0; c < categories.Count; c++)
         {
-            var category = new Category { Name = c.Name, OpeningBalance = c.OpeningBalance, CreatedAt = now };
-            db.Categories.Add(category);
-            return category;
-        }, (c, order) => c.SortOrder = order, categories);
-
-        foreach (var (category, wanted, c) in arranged.Zip(file.Categories, Enumerable.Range(0, arranged.Count)))
-        {
+            var (category, wanted) = (categories[c], file.Categories[c]);
             if (category.OpeningBalance != wanted.OpeningBalance)
             {
                 changes.Add(new OpeningBalanceChange(category.Name, category.OpeningBalance, wanted.OpeningBalance));
                 category.OpeningBalance = wanted.OpeningBalance;
             }
 
-            var keptConcepts = category.Concepts.ToList();
-            var arrangedConcepts = Arrange(wanted.Concepts, keptConcepts, k => k.Name, k => k.Name, k =>
+            wantedConcepts += wanted.Concepts.Count;
+            var placedConcepts = Place(
+                [.. wanted.Concepts.Select(k => k.Name)], [.. concepts[category.Id]], k => k.Name, (k, order) => k.SortOrder = order,
+                w => db.Concepts.Add(new Concept { CategoryId = category.Id, Name = wanted.Concepts[w].Name, CreatedAt = now }).Entity,
+                ref matchedConcepts);
+            for (var k = 0; k < placedConcepts.Count; k++)
             {
-                var concept = new Concept { Name = k.Name, CreatedAt = now };
-                category.Concepts.Add(concept);
-                return concept;
-            }, (k, order) => k.SortOrder = order, concepts);
-
-            foreach (var (concept, wantedConcept, k) in arrangedConcepts.Zip(wanted.Concepts, Enumerable.Range(0, arrangedConcepts.Count)))
-            {
-                var arrangedRubros = Arrange(wantedConcept.Rubros, concept.Rubros.ToList(), r => r, r => r.Name, r =>
+                var (concept, wantedConcept) = (placedConcepts[k], wanted.Concepts[k]);
+                wantedRubros += wantedConcept.Rubros.Count;
+                var placedRubros = Place(
+                    wantedConcept.Rubros, [.. rubros[concept.Id]], r => r.Name, (r, order) => r.SortOrder = order,
+                    w => db.Rubros.Add(new Rubro { ConceptId = concept.Id, Name = wantedConcept.Rubros[w], CreatedAt = now }).Entity,
+                    ref matchedRubros);
+                for (var r = 0; r < placedRubros.Count; r++)
                 {
-                    var rubro = new Rubro { Name = r, CreatedAt = now };
-                    concept.Rubros.Add(rubro);
-                    return rubro;
-                }, (r, order) => r.SortOrder = order, rubros);
-                foreach (var (rubro, r) in arrangedRubros.Select((rubro, r) => (rubro, r)))
-                {
-                    rubroIds[(c, k, r)] = rubro.Id;
+                    rubroIds[(c, k, r)] = placedRubros[r].Id;
                 }
             }
         }
 
-        return (arranged, rubroIds, [categories.Result, concepts.Result, rubros.Result], changes);
+        return new ArrangedTree(
+            categories, rubroIds, new(categories.Count - matchedCategories, matchedCategories), new(wantedConcepts - matchedConcepts, matchedConcepts),
+            new(wantedRubros - matchedRubros, matchedRubros), changes);
     }
 
     /// <summary>
-    /// One parent's children: each of the file's, in its order, matched by name with an existing one or created; then
-    /// the other existing ones, in their order. Every one's position becomes its place in that list. Returns the file's,
-    /// in its order.
+    /// One parent's children placed (<see cref="TreeArrangement"/>): the file's, matched or created, and every one's
+    /// position set. Returns the file's, in its order, and adds how many matched to <paramref name="matched"/>.
     /// </summary>
-    private static List<T> Arrange<TWanted, T>(
-        IEnumerable<TWanted> wanted, IReadOnlyList<T> existing, Func<TWanted, string> wantedName, Func<T, string> name,
-        Func<TWanted, T> create, Action<T, int> place, Tally tally)
-        where T : class
+    private static List<T> Place<T>(
+        IReadOnlyList<string> wanted, List<T> existing, Func<T, string> name, Action<T, int> place, Func<int, T> create, ref int matched)
     {
-        var matched = new List<T>();
-        foreach (var item in wanted)
+        var arrangement = TreeArrangement.Of(wanted, [.. existing.Select(name)]);
+        for (var e = 0; e < existing.Count; e++)
         {
-            var found = existing.FirstOrDefault(e => ImportFile.NameComparer.Equals(name(e), wantedName(item)));
-            tally.Count(found is not null);
-            matched.Add(found ?? create(item));
+            place(existing[e], arrangement.ExistingPositions[e]);
         }
 
-        var order = 0;
-        foreach (var item in matched.Concat(existing.Except(matched)))
+        var placed = new List<T>();
+        for (var w = 0; w < wanted.Count; w++)
         {
-            place(item, order++);
+            var item = arrangement.Matches[w] is { } m ? existing[m] : create(w);
+            place(item, w);
+            placed.Add(item);
         }
 
-        return matched;
+        matched += arrangement.Matched;
+        return placed;
     }
 
-    private sealed class Tally
-    {
-        private int _created;
-        private int _matched;
-
-        public TreeTally Result => new(_created, _matched);
-
-        public void Count(bool matched)
-        {
-            if (matched)
-            {
-                _matched++;
-            }
-            else
-            {
-                _created++;
-            }
-        }
-    }
+    /// <summary>The tree as the file wants it: its categories (tracked), each rubro's id by its place in the file, the tallies and the balances changed.</summary>
+    private sealed record ArrangedTree(
+        IReadOnlyList<Category> Categories, IReadOnlyDictionary<(int, int, int), Guid> RubroIds, TreeTally CategoryTally, TreeTally ConceptTally,
+        TreeTally RubroTally, IReadOnlyList<OpeningBalanceChange> Changes);
 }

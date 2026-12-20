@@ -1,6 +1,7 @@
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Import;
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 
 namespace BudgetManager.Import.Reading;
 

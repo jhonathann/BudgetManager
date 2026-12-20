@@ -24,10 +24,10 @@ public class ImportFileTests
         Assert.Equal(["Mercado", "Frutas"], file.Categories[0].Concepts[0].Rubros);
         Assert.Empty(file.Categories[1].Concepts[1].Rubros); // an empty concept is kept
         Assert.Equal(
-            [new CheckedIncome("income[0]", "Ana", IncomeKind.Salary, new(2026, 1, 1), 3_000_000m), new CheckedIncome("income[1]", "Luis", IncomeKind.Salary, new(2026, 2, 1), 2_000_000m),
-             new CheckedIncome("income[2]", null, IncomeKind.Other, new(2026, 2, 1), 100_000m), new CheckedIncome("income[3]", "Ana", IncomeKind.Bonus, new(2026, 2, 1), 400_000m)],
+            [new CheckedIncome("income[0].earner", "Ana", IncomeKind.Salary, new(2026, 1, 1), 3_000_000m), new CheckedIncome("income[1].earner", "Luis", IncomeKind.Salary, new(2026, 2, 1), 2_000_000m),
+             new CheckedIncome("income[2].earner", null, IncomeKind.Other, new(2026, 2, 1), 100_000m), new CheckedIncome("income[3].earner", "Ana", IncomeKind.Bonus, new(2026, 2, 1), 400_000m)],
             file.Income);
-        Assert.Equal([new CheckedShare(new(2026, 1, 1), 0, 0.8m), new CheckedShare(new(2026, 1, 1), 1, 0.2m), new CheckedShare(new(2026, 2, 1), 0, 0.75m), new CheckedShare(new(2026, 2, 1), 1, 0.25m)], file.Shares);
+        Assert.Equal([new CheckedAllocation(new(2026, 1, 1), 0, 0.8m), new CheckedAllocation(new(2026, 1, 1), 1, 0.2m), new CheckedAllocation(new(2026, 2, 1), 0, 0.75m), new CheckedAllocation(new(2026, 2, 1), 1, 0.25m)], file.Allocations);
         Assert.Equal(
             [new CheckedMovement(0, 0, 0, new(2026, 1, 5), 85_000m), new CheckedMovement(0, 0, 1, new(2026, 2, 28), 12_500.5m), new CheckedMovement(0, 1, 0, new(2026, 1, 31), -1_000m),
              new CheckedMovement(1, 0, 0, new(2026, 1, 1), 50m)],
@@ -41,6 +41,7 @@ public class ImportFileTests
     [InlineData("last month before the first", "lastMonth", "The last month can't come before the first.")]
     [InlineData("first month before 2000", "firstMonth", "A date from 2000-01-01 to a year after today (2027-12-19).")]
     [InlineData("last month ends past a year from today", "lastMonth", "A date from 2000-01-01 to a year after today (2027-12-19).")]
+    [InlineData("last month at the end of the calendar", "lastMonth", "A date from 2000-01-01 to a year after today (2027-12-19).")]
     [InlineData("categories missing", "categories", "Missing.")]
     [InlineData("no categories", "categories", "List at least one category.")]
     [InlineData("a category missing", "categories[1]", "Missing.")]
@@ -112,6 +113,7 @@ public class ImportFileTests
             "last month before the first" => valid with { LastMonth = new DateOnly(2025, 12, 1) },
             "first month before 2000" => valid with { FirstMonth = new DateOnly(1999, 12, 1) },
             "last month ends past a year from today" => valid with { LastMonth = new DateOnly(2027, 12, 1) },
+            "last month at the end of the calendar" => valid with { LastMonth = new DateOnly(9999, 12, 1) },
             "categories missing" => valid with { Categories = null },
             "no categories" => valid with { Categories = [] },
             "a category missing" => valid with { Categories = Set(valid.Categories, 1, null) },

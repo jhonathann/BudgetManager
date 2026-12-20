@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Import.Workbooks;
 
 namespace BudgetManager.Import.Reading;
@@ -55,13 +56,4 @@ public static class Labels
     private static string Key(string text) =>
         new string([.. text.Trim().Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)])
             .ToUpperInvariant();
-}
-
-/// <summary>
-/// How the tree's names compare: as the app's database does (case ignored, accents count; data-model.md), so a name
-/// the app would take as a duplicate is one here too, and one it accepts ("Café" next to "Cafe") is accepted.
-/// </summary>
-public static class TreeNames
-{
-    public static readonly StringComparer Comparer = StringComparer.InvariantCultureIgnoreCase;
 }

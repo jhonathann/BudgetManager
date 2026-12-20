@@ -516,15 +516,23 @@ file holds real names and amounts: keep it out of any git repository, and delete
      --earner "<earner row>=<member>" --earner "<earner row>=<member>"
    ```
 
-2. **Copy it to the server** and go there:
+2. **Copy it to the server**, readable only by you, and go there:
 
    ```sh
    scp "<folder outside the repo>/2026.import.json" <you>@<server>:~/
    ssh <you>@<server>
+   chmod 600 ~/2026.import.json
    cd /opt/budget
    ```
 
-3. **Dry run.** It checks everything against the live database, prints what it would import, and saves nothing.
+3. **Take a backup** first, as step 9 does by hand, and wait for its "done" line. The import changes items already
+   there (their opening balance and order), so restoring this backup is the way back:
+
+   ```sh
+   sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 12 --no-pager
+   ```
+
+4. **Dry run.** It checks everything against the live database, prints what it would import, and saves nothing.
    `-T` lets the file be piped in. `--by` names the member the imported income and movements are logged by:
 
    ```sh
@@ -535,17 +543,19 @@ file holds real names and amounts: keep it out of any git repository, and delete
    imported, and says how many. Tree items already there (matched by name, upper and lower case alike) take the
    sheet's opening balance and order; the output lists each balance it changes.
 
-4. **Import**, the same command without `--dry-run`. It saves everything in one transaction, or nothing; while it
-   runs (about a second), saving in the app waits. Then delete the file:
+5. **Import**, the same command without `--dry-run`. It saves everything in one transaction, or nothing. While it
+   runs (about a second) saving in the app waits; if someone saves at that very moment it may say the app was busy:
+   run it again (an edit made in the app right then may need repeating too).
 
    ```sh
    sudo docker compose run --rm -T admin import --by "<your name>" < ~/2026.import.json
-   rm ~/2026.import.json
    ```
 
-   Before importing, take a backup as step 9 does by hand
-   (`sudo systemctl start budget-backup.service && journalctl -t backup-budget -n 12 --no-pager`); the nightly one
-   keeps the imported data from then on.
+6. **Delete the file**, whatever happened (if a run was refused, fix the workbook and start again from step 1):
+
+   ```sh
+   rm ~/2026.import.json
+   ```
 
 ## Everyday operations
 

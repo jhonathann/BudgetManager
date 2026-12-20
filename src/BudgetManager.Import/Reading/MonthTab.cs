@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Import.Workbooks;
 

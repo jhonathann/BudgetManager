@@ -1,6 +1,7 @@
 using System.Globalization;
 using BudgetManager.Contracts.Import;
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Movements;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Import.Workbooks;
