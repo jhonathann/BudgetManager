@@ -767,12 +767,17 @@ Budget transfers between categories are planned for after the MVP.
   onto the page can write to the worker's cache (pages served from it already get the security headers again, so
   an injected inline script can't run; this closes the rest): before serving a cached file, the worker checks its
   SHA-256 against the manifest the build publishes with it (`service-worker-assets.js`, which comes with the
-  worker's own script, out of a page's reach), every time. A missing or altered file is fetched again, the browser
-  checking it against the same hash, and kept; offline, or if the server doesn't have the published one, the
+  worker's own script, out of a page's reach), every time, and serves only that checked body, with status 200 and
+  the content type it picks by the file's extension: nothing else stored beside it (a script could store a redirect
+  or another type next to a published body) is used. A missing, altered or unreadable file is fetched again, the
+  browser checking it against the same hash, and kept; offline, or if the server doesn't have the published one, the
   request fails rather than serving what was in the cache. Anything else in the cache is ignored, and a file that
-  wasn't published isn't kept. Checking costs little: 12.7 MB (82 files) hash in about 7 ms on a PC and 57 ms at a
-  slow phone's speed (Chromium with its processor slowed 6×), and a launch from the cache took 0.1 s longer at 4×
-  (2.45 s → 2.55 s). So nothing remembers a check (that would leave a file swapped after it unchecked).
+  wasn't published, or isn't kept for offline use, isn't kept. Checking costs little: 12.7 MB (82 files) hash in
+  about 7 ms on a PC and 57 ms at a slow phone's speed (Chromium with its processor slowed 6×). A launch from the
+  cache took about 0.25 s longer at 4× (2.29 s → 2.55 s, warm), mostly because Chromium keeps compiled code only for
+  responses served straight from its cache, not for rebuilt ones (accepted, the user's choice over checking the
+  stored headers and serving the cached response). Nothing remembers a check (that would leave a file swapped after
+  it unchecked).
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
@@ -901,14 +906,17 @@ no push (#63):
 ## D31 — Browser tests: Playwright, Chromium, on every pull request · Decided (2026-12-20)
 
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
-  time signs in, the access token shared, signing out everywhere, the device cookie) and `focus.js` (D29: a screen
-  reloads when the app comes back to the front). Screens stay tested with bUnit; a browser test isn't added for a
+  time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
+  reloads when the app comes back to the front) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
-  starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port, with a
-  certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and a
-  fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does. What the
-  browser did is checked in the database (the device kept or revoked, and why).
+  opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and
+  whose browser reports (console errors, failed requests) a failed test shows (`LoggedContext`). A test of the app
+  (`BrowserTest`) starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port,
+  with a certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and
+  checks what the browser did in the database (the device kept or revoked, and why). The worker's tests serve the
+  published worker on a small site of their own instead (`WorkerSite`: plain HTTP on 127.0.0.1, which a browser
+  trusts for a service worker without a certificate, and a manifest of real hashes).
 - **Covered:** pairing lands signed in, with the device cookie as D15 sets it (HttpOnly, Secure, SameSite=Strict,
   Path=/), and a reload stays signed in; a second tab signs in without revoking the device; two tabs signing in at
   once take turns (a sign-in is held until a second one asks, so without the lock they'd overlap; the server's

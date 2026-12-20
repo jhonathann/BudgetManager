@@ -12,8 +12,9 @@ namespace BudgetManager.Browser.Tests;
 
 /// <summary>
 /// A small site with the published offline worker (#58), as it ships, and a manifest of its files with their real
-/// hashes, as the build writes it: a page, the script that registers the worker, and one more script. Served over
-/// plain HTTP on 127.0.0.1, which a browser trusts for a service worker without a certificate.
+/// hashes, as the build writes it: a page, the script that registers the worker, one more script, and the worker
+/// itself (listed, but never kept for offline use, as in the app). Served over plain HTTP on 127.0.0.1, which a browser
+/// trusts for a service worker without a certificate.
 /// </summary>
 public sealed class WorkerSite : IAsyncDisposable
 {
@@ -46,11 +47,13 @@ public sealed class WorkerSite : IAsyncDisposable
             await File.WriteAllTextAsync(Path.Combine(folder.FullName, name), text);
         }
 
+        var worker = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Worker", "service-worker.js"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "service-worker.js"), worker);
+        files["service-worker.js"] = worker;
         var assets = string.Join(",", files.Select(f => $$"""{ "hash": "sha256-{{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value)))}}", "url": "{{f.Key}}" }"""));
         await File.WriteAllTextAsync(
             Path.Combine(folder.FullName, "service-worker-assets.js"),
             $$"""self.assetsManifest = { "version": "{{Guid.NewGuid():N}}", "assets": [{{assets}}] };""");
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Worker", "service-worker.js"), Path.Combine(folder.FullName, "service-worker.js"));
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));

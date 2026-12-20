@@ -15,7 +15,7 @@
     <Using Include="BudgetManager.Testing" />
   </ItemGroup>
 
-  <!-- The published offline worker, as it ships (#58), for OfflineWorkerTests. -->
+  <!-- The published offline worker, as it ships (#58), for WorkerSite (OfflineWorkerTests). -->
   <ItemGroup>
     <None Include="..\..\src\BudgetManager.Web\wwwroot\service-worker.published.js" Link="Worker\service-worker.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

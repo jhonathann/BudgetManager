@@ -36,7 +36,7 @@ async function onInstall(event) {
     console.info('Service worker: Install');
 
     // Fetch and cache all matching items from the assets manifest
-    const assetsRequests = offlineAssets.map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
+    const assetsRequests = offlineAssets.map(asset => publishedRequest(asset.url, asset.hash));
     await caches.open(cacheName).then(cache => cache.addAll(assetsRequests));
 }
 
@@ -69,7 +69,7 @@ async function onFetch(event) {
         && !manifestUrlList.some(url => url === event.request.url);
 
     // Only the published files are served from the cache (anything else a script put there is ignored), and each
-    // only as it was published: its hash is checked every time (12.7 MB hash in about 50 ms on a slow phone).
+    // only as it was published: its hash is checked every time (cheap: measured in D28).
     const url = shouldServeIndexHtml ? new URL('index.html', baseUrl).href : event.request.url;
     const hash = offlineHashes.get(url);
     if (hash === undefined) {
@@ -77,28 +77,55 @@ async function onFetch(event) {
     }
 
     const cache = await caches.open(cacheName);
-    const response = await asPublished(await cache.match(url), hash) ?? await fetchAgain(cache, url, hash);
+    const response = await asPublished(await cache.match(url), url, hash) ?? await fetchAgain(cache, url, hash);
     return event.request.mode === 'navigate' ? withSecurityHeaders(response) : response;
 }
 
-// The cached response if its body is the published one (a new response with the same body), or null.
-async function asPublished(response, hash) {
-    if (!response) {
+// The file as published, if the cached body is the published one, or null (missing, altered or unreadable). Only
+// the checked body is served: its status and content type are the worker's own, since a script could have put any
+// headers (a redirect, another type) beside a published body.
+async function asPublished(response, url, hash) {
+    let body;
+    try {
+        body = response ? await response.arrayBuffer() : null;
+    } catch {
+        body = null; // the entry can't be read: fetch it again
+    }
+
+    if (body === null) {
         return null;
     }
 
-    const body = await response.arrayBuffer();
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body));
     const actual = `sha256-${btoa(String.fromCharCode(...digest))}`;
-    return actual === hash
-        ? new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
-        : null;
+    return actual === hash ? new Response(body, { status: 200, headers: { 'Content-Type': contentType(url) } }) : null;
+}
+
+// The content type of a published file, by its extension.
+const contentTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+};
+
+function contentType(url) {
+    const path = new URL(url).pathname;
+    return contentTypes[path.slice(path.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream'; // .dat, .blat, .pdb, .dll
 }
 
 // A missing or altered file, fetched again and kept: the browser checks it against the published hash, so offline,
 // or with anything else in its place, the request fails rather than serving what was in the cache.
 async function fetchAgain(cache, url, hash) {
-    const response = await fetch(new Request(url, { integrity: hash, cache: 'no-cache' }));
+    const response = await fetch(publishedRequest(url, hash));
     if (response.ok) {
         await cache.put(url, response.clone());
     }
@@ -106,8 +133,13 @@ async function fetchAgain(cache, url, hash) {
     return response;
 }
 
-// A page served from the cache carries the API's browser security headers again (SecurityHeaders.cs; a test
-// keeps these the same), so a script someone managed to put in the cache can't run inline.
+// A request for a published file: checked by the browser against its hash, and revalidated with the server.
+function publishedRequest(url, hash) {
+    return new Request(url, { integrity: hash, cache: 'no-cache' });
+}
+
+// A page the worker serves carries the API's browser security headers again (SecurityHeaders.cs; a test keeps these
+// the same), so a script someone managed to put in the cache can't run inline.
 const securityHeaders = {
     'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     'Cross-Origin-Opener-Policy': 'same-origin',

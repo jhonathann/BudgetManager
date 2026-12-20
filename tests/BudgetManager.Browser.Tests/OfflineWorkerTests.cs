@@ -4,22 +4,23 @@ using static Microsoft.Playwright.Assertions;
 namespace BudgetManager.Browser.Tests;
 
 /// <summary>
-/// The published offline worker (#58) serves only the files it was published with: a script on the page can write to
-/// its cache, so each cached file is checked against the manifest's hash before it is served.
+/// The published offline worker (#58) serves only the files it was published with, as published: a script on the page
+/// can write to its cache, so each cached file's contents are checked against the manifest's hash before it is served,
+/// and nothing else stored with them is used.
 /// </summary>
 public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
 {
     private WorkerSite? _site;
-    private IBrowserContext? _context;
+    private LoggedContext? _context;
 
     private WorkerSite Site => _site ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
 
-    private IBrowserContext Context => _context ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted);
+    private IBrowserContext Context => (_context ?? throw new InvalidOperationException(BrowserFactAttribute.NotStarted)).Context;
 
     public async ValueTask InitializeAsync()
     {
         _site = await WorkerSite.StartAsync();
-        _context = await browser.NewContextAsync(_site.Address);
+        _context = await LoggedContext.OpenAsync(browser, _site.Address);
     }
 
     public async ValueTask DisposeAsync()
@@ -48,11 +49,11 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
         await PutInCacheAsync(tab, "/app.js", "alert('cambiado');");
 
         Assert.Equal(WorkerSite.Script, await ReadAsync(tab, "/app.js"));
-        Assert.Equal(WorkerSite.Script, await tab.EvaluateAsync<string>("path => caches.keys().then(k => caches.open(k[0])).then(c => c.match(path)).then(r => r.text())", "/app.js"));
+        Assert.Equal(WorkerSite.Script, await CachedAsync(tab, "/app.js"));
     }
 
     [BrowserFact]
-    public async Task An_altered_page_is_not_served_and_the_published_one_keeps_its_security_headers()
+    public async Task An_altered_page_is_not_served_the_published_one_is_kept_and_keeps_its_security_headers()
     {
         var tab = await ControlledTabAsync();
 
@@ -61,6 +62,30 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
 
         await Expect(tab).ToHaveTitleAsync("Publicada");
         Assert.StartsWith("default-src 'self'", (await response!.AllHeadersAsync())["content-security-policy"], StringComparison.Ordinal);
+        Assert.Equal(WorkerSite.Page, await CachedAsync(tab, "/index.html"));
+    }
+
+    [BrowserFact]
+    public async Task A_published_page_stored_with_a_redirect_is_served_without_it()
+    {
+        var tab = await ControlledTabAsync();
+
+        // The published page, with a redirect elsewhere stored beside it.
+        await PutInCacheAsync(tab, "/index.html", WorkerSite.Page, status: 302, extraHeader: ["Location", "https://example.invalid/"]);
+        await tab.ReloadAsync();
+
+        await Expect(tab).ToHaveTitleAsync("Publicada");
+        Assert.StartsWith(Site.Address, tab.Url, StringComparison.Ordinal);
+    }
+
+    [BrowserFact]
+    public async Task A_published_script_stored_as_another_type_is_served_as_a_script()
+    {
+        var tab = await ControlledTabAsync();
+
+        await PutInCacheAsync(tab, "/app.js", WorkerSite.Script, contentType: "text/plain");
+
+        Assert.Equal("publicado", await tab.EvaluateAsync<string>("import('/app.js').then(module => module.origin, () => 'failed')"));
     }
 
     [BrowserFact]
@@ -87,7 +112,7 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
     }
 
     [BrowserFact]
-    public async Task A_file_that_was_not_published_is_not_served_from_the_cache()
+    public async Task A_file_that_was_not_published_is_neither_served_from_the_cache_nor_kept()
     {
         var tab = await ControlledTabAsync();
 
@@ -96,7 +121,28 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
 
         Assert.Equal("404", await ReadAsync(tab, "/extra.js")); // the site's answer, not what was put in the cache
         Assert.Equal("export const other = 1;", await ReadAsync(tab, "/other.js"));
-        Assert.False(await tab.EvaluateAsync<bool>("path => caches.keys().then(k => caches.open(k[0])).then(c => c.match(path)).then(r => r !== undefined)", "/other.js")); // and it isn't kept
+        Assert.Null(await CachedAsync(tab, "/other.js"));
+    }
+
+    [BrowserFact]
+    public async Task A_published_file_left_out_of_offline_use_comes_from_the_site_and_is_not_kept()
+    {
+        var tab = await ControlledTabAsync();
+
+        // The worker's own script is in the manifest, but never kept for offline use (in the app, so is the
+        // globalization data of other languages).
+        Assert.Contains("assetsManifest", await ReadAsync(tab, "/service-worker.js"), StringComparison.Ordinal);
+        Assert.Null(await CachedAsync(tab, "/service-worker.js"));
+    }
+
+    [BrowserFact]
+    public async Task Opening_a_published_file_itself_shows_that_file_not_the_page()
+    {
+        var tab = await ControlledTabAsync();
+
+        await tab.GotoAsync("/app.js");
+
+        await Expect(tab.Locator("body")).ToContainTextAsync("publicado");
     }
 
     /// <summary>A tab the worker serves: opened, the worker installed (it caches the files), and reloaded under it.</summary>
@@ -110,17 +156,34 @@ public sealed class OfflineWorkerTests(BrowserFixture browser) : IAsyncLifetime
         return tab;
     }
 
-    /// <summary>What a script on the page could do: replace or add a file in the worker's cache.</summary>
-    private static async Task PutInCacheAsync(IPage tab, string path, string body) =>
+    /// <summary>What a script on the page could do: replace or add a file in the worker's cache, with any status and headers.</summary>
+    private static async Task PutInCacheAsync(
+        IPage tab, string path, string body, int status = 200, string? contentType = null, string[]? extraHeader = null) =>
         await tab.EvaluateAsync(
             """
-            async ([path, body]) => {
+            async ([path, body, status, type, extra]) => {
+                const headers = { 'Content-Type': type ?? (path.endsWith('.html') ? 'text/html' : 'text/javascript') };
+                if (extra) {
+                    headers[extra[0]] = extra[1];
+                }
+
                 const name = (await caches.keys()).find(key => key.startsWith('offline-cache-'));
-                const type = path.endsWith('.html') ? 'text/html' : 'text/javascript';
-                await (await caches.open(name)).put(path, new Response(body, { headers: { 'Content-Type': type } }));
+                await (await caches.open(name)).put(path, new Response(body, { status, headers }));
             }
             """,
-            new[] { path, body });
+            new object?[] { path, body, status, contentType, extraHeader });
+
+    /// <summary>The text the worker's cache holds for <paramref name="path"/>, or null.</summary>
+    private static Task<string?> CachedAsync(IPage tab, string path) =>
+        tab.EvaluateAsync<string?>(
+            """
+            async path => {
+                const name = (await caches.keys()).find(key => key.startsWith('offline-cache-'));
+                const response = await (await caches.open(name)).match(path);
+                return response ? await response.text() : null;
+            }
+            """,
+            path);
 
     /// <summary>The file's text as the page gets it, its status if it isn't there, or "failed" if the request fails.</summary>
     private static Task<string> ReadAsync(IPage tab, string path) =>
