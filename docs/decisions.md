@@ -81,7 +81,7 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
 - **Ruleset on `main`:** PR required, CI checks must pass, no force-push or deletion, merge commits only.
 - **Tests:** xUnit for domain logic and bank parsers (fixtures are anonymized copies of real
   notifications: same format, made-up amounts and merchants, per D12), integration tests against real
-  Postgres via Testcontainers, bUnit/Playwright later.
+  Postgres via Testcontainers, bUnit for the screens, Playwright for what only a browser runs (D31).
 - **CI (every PR):** build, format check, tests, Docker image build.
 - **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
   Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
@@ -355,9 +355,7 @@ Test fixtures use made-up amounts and merchants.
   - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).
   - The only admin signing out of their last active device is warned; if that can't be checked, the dialog
     says so.
-  - **auth.js has no automated test:** bUnit fakes it. It is kept to transport, lock and broadcast, and
-    checked by hand when it changes (docs/development.md, "Checking the web app's sign-in"); browser tests are
-    planned (#57).
+  - **auth.js is tested in a real browser** (D31, #57): bUnit fakes it. It is kept to transport, lock and broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
@@ -888,6 +886,32 @@ no push (#63):
 
   The admin tool's commands keep no audit log of their own (D15: running them takes server access); the printed
   summary is the record, and imported rows are marked as above.
+
+## D31 — Browser tests: Playwright, Chromium, on every pull request · Decided (2026-12-20)
+
+- **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
+  time signs in, the access token shared, signing out everywhere, the device cookie) and `focus.js` (D29: a screen
+  reloads when the app comes back to the front). Screens stay tested with bUnit; a browser test isn't added for a
+  flow bUnit and the API tests already cover.
+- **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
+  starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port, with a
+  certificate made for the test, since the device cookie is always Secure) on its own throwaway database, and a
+  fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does. What the
+  browser did is checked in the database (the device kept or revoked, and why).
+- **Covered:** pairing lands signed in and a reload stays signed in; a second tab signs in without revoking the
+  device; two tabs signing in at once take turns (each sign-in is slowed down so they'd overlap without the lock);
+  signing out in one tab signs out every tab and revokes the device; a device revoked elsewhere shows pairing in
+  every tab at its next request; coming back to a tab reloads the screen.
+- **One part is played by the test:** a headless browser never hides a tab (switching tabs or minimizing leaves
+  every page "visible"), so the focus test reports the tab hidden and then visible, as a browser does; everything
+  after that is the app's own.
+- **Chromium only** (the engine of Chrome on Android and of Edge/Chrome on a PC), its headless build. WebKit (Safari)
+  can be added if someone in the family uses an iPhone.
+- **When:** in `build-and-test`, on every pull request, as part of `./scripts/coverage.sh` (they also count toward
+  coverage, D19). CI installs the browser the Playwright package pins; on a developer machine it is installed once
+  (docs/development.md). They add about half a minute to the tests.
+- **Found on the way:** the account menu's button had no accessible name (the label was on its wrapper, not the
+  button), so a screen reader announced an unnamed button; fixed, and its bUnit test now looks for the button.
 
 ## Open
 

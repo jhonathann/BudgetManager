@@ -173,7 +173,7 @@ public class AccountMenuTests : UiTestContext
 
     private static void OpenSignOut(IRenderedComponent<Routes> app)
     {
-        app.Find("[aria-label='Cuenta'] button, button[aria-label='Cuenta']").Click();
+        app.Find("button[aria-label='Cuenta']").Click(); // the button itself is named, for screen readers
         app.WaitForAssertion(() => app.FindAll(".mud-menu-item").Single(e => e.TextContent.Contains("Cerrar sesión", StringComparison.Ordinal)).Click());
     }
 

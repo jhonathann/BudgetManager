@@ -69,20 +69,21 @@ access token key) are for local use only and never published; production reads `
 Tests don't use this database: they start their own throwaway PostgreSQL with Testcontainers, so Docker
 must be running for `dotnet test`.
 
-### Checking the web app's sign-in
+### Browser tests
 
-`src/BudgetManager.Ui/wwwroot/auth.js` keeps one tab at a time signing in (D15); bUnit fakes it, so check it by
-hand whenever it changes:
+`tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
+(`src/BudgetManager.Ui/wwwroot/auth.js`, D15) and the screens' reload on return (`focus.js`, D29). They run with the
+other tests (`dotnet test`, `./scripts/coverage.sh`), so Docker must be running, and Chromium must be installed once
+per machine (and again when the Playwright package is updated), after a build:
 
-1. Run the API (`dotnet run --project src/BudgetManager.Api`), print a code (`pair-device`), open
-   https://localhost:7050 and pair. The app greets you by name.
-2. Open a second tab: it is signed in too. Reload both: still signed in, and the device list (or
-   `devices` in the database) shows one device, not revoked.
-3. "Cerrar sesión" in one tab: after confirming, both tabs show pairing.
+```sh
+pwsh tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+# Without PowerShell 7, in Git Bash: powershell -File tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+```
 
-`src/BudgetManager.Ui/wwwroot/focus.js` tells screens when the app comes back to the front (D29). Check it by hand
-whenever it changes: open Categorías, add a category from another browser (or the API), switch to another tab and
-back: the new category appears without pressing "Actualizar".
+If it's missing, the tests stop with a message naming this command. To look into one, run it alone
+(`dotnet test --project tests/BudgetManager.Browser.Tests -- --filter-method "*Signing_out*"`) and take a screenshot
+where you need to see the page (`await tab.ScreenshotAsync(new() { Path = "page.png" })`).
 
 ## Container image
 
@@ -122,6 +123,7 @@ tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
   BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
+  BudgetManager.Browser.Tests/          the real app in a headless Chromium (sign-in across tabs, D31)
   BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
   BudgetManager.Import.Tests/           the import reader, on a made-up workbook it writes itself
   BudgetManager.Ui.Tests/               the screens, rendered by bUnit without a browser

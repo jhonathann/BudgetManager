@@ -56,6 +56,11 @@ jobs:
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+      # The browser tests' Chromium (D31), the version the Playwright package pins, with the system libraries it
+      # needs. Only the headless build: the tests never show a window.
+      - name: Install the browser for the browser tests
+        run: pwsh tests/BudgetManager.Browser.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
+
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate
         run: NO_BUILD=1 ./scripts/coverage.sh

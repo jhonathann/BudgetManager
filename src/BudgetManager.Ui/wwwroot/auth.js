@@ -5,8 +5,7 @@
 // Two tabs signing in at once could otherwise leave a replaced token in the cookie, which revokes the device.
 //
 // It is transport only: requests and responses pass through as JSON text, and DeviceSession (C#, tested)
-// reads them. No automated test runs this file: check it by hand (docs/development.md, "Checking the web app's
-// sign-in") whenever it changes, and keep it this small.
+// reads them. The browser tests run it (tests/BudgetManager.Browser.Tests, D31); keep it this small.
 
 const lockName = 'budget-device';
 const channel = new BroadcastChannel('budget-session');

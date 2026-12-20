@@ -1,6 +1,6 @@
 // Tells the app when it comes back to the front (its tab, or the installed app, becomes visible again), so the
-// screen showing shared data can reload it (D29). Transport only: AppFocus (C#, tested) decides what happens. No
-// automated test runs this file: check it by hand (docs/development.md) whenever it changes.
+// screen showing shared data can reload it (D29). Transport only: AppFocus (C#, tested) decides what happens. The
+// browser tests run it (tests/BudgetManager.Browser.Tests, D31).
 
 let listener = null;
 
