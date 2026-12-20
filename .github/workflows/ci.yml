@@ -67,6 +67,11 @@ jobs:
       # Runs the tests and fails if line or branch coverage drops below 100% (see docs/development.md).
       - name: Test with coverage gate
         run: NO_BUILD=1 ./scripts/coverage.sh
+        env:
+          # No Testcontainers reaper (Ryuk) here: each test project's reaper container went away seconds after its
+          # run, and removing a container changes the runner's network, which makes Chromium drop the browser tests'
+          # requests (net::ERR_NETWORK_CHANGED). The tests remove their own containers, and the runner is thrown away.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
       - name: Coverage summary
         if: always()

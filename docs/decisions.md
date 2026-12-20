@@ -921,6 +921,10 @@ no push (#63):
   `[BrowserFact]` (a test checks it). Their coverage joins the report (D19). CI installs the browser the Playwright
   package pins; on a developer machine it is installed once (docs/development.md). They add about half a minute to
   a minute.
+- **CI runs without Testcontainers' reaper** (Ryuk): its containers went away seconds after each test project's run,
+  and a container removed while the browser tests run changes the runner's network, which makes Chromium drop their
+  requests (`net::ERR_NETWORK_CHANGED`: 2 of 4 runs failed). The tests remove their own containers; the runner is
+  thrown away. A developer machine keeps the reaper (Docker Desktop's network changes stay inside its VM).
 - **Updates:** a Playwright update makes each developer machine download a new browser that nothing checks against
   a hash, so it is a developer tool for Dependabot: its release notes get a look before it is merged (D22).
 - **Found on the way:** the account menu's button had no accessible name (the label was on its wrapper, not the
