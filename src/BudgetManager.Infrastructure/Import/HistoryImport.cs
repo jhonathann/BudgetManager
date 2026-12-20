@@ -115,12 +115,12 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         {
             throw new ConflictException("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", inner: busy);
         }
-        catch (Exception exception) when (CategoryTree.NameTaken(Failure(exception)) is { } level)
+        catch (Exception exception) when (Failure(exception) is { } clash && CategoryTree.NameTaken(clash) is { } level)
         {
             throw new ConflictException(
                 $"A {level} name in the file clashes with another one under the same parent, in the file or already in the app, that looks " +
                 "the same but is written differently (an accent typed as a separate mark, say): rename one of them.",
-                inner: exception);
+                inner: clash); // the database's error only, not the save's tracked rows (the file's names and amounts)
         }
         finally
         {

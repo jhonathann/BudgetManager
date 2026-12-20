@@ -368,7 +368,7 @@ public class HistoryImportTests(PostgresFixture postgres)
                 $"A {level} name in the file clashes with another one under the same parent, in the file or already in the app, that looks " +
                 "the same but is written differently (an accent typed as a separate mark, say): rename one of them.",
                 refusal.Message);
-            Assert.IsType<DbUpdateException>(refusal.InnerException);
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(refusal.InnerException).SqlState);
         }
 
         Assert.False(await db.Categories.AnyAsync(Ct));
