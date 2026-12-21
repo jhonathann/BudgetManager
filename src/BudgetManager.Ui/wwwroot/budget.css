@@ -3,10 +3,13 @@
    stylesheet, so its rules win over MudBlazor's at the same specificity.
 
    Each colour is written once (D28, #91): a token MudBlazor also has reads MudBlazor's variable, which
-   MudThemeProvider writes from BudgetTheme. Only the design's own colours (the lighter purples, tints, scrims) and
-   the few the page needs before the app starts (the loading ring and bar, css/app.css) have their value here;
-   ThemeTokensTests checks those match BudgetTheme. The overrides below name MudBlazor's own classes, so a MudBlazor
-   update that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
+   MudThemeProvider writes from BudgetTheme. Two kinds have their own value here instead: the design's own colours
+   (the lighter purples, tints, scrims), which the theme doesn't have, and the seven the page shows before the app
+   starts, when MudBlazor's variables don't exist yet (css/app.css: the loading screen, the new-version bar and the
+   unexpected-error bar), which repeat BudgetTheme's. ThemeTokensTests checks that those seven match the theme, that
+   no other token repeats a theme colour, that every MudBlazor variable read exists, and that css/app.css reads only
+   tokens that exist before the app starts. The overrides below name MudBlazor's own classes, so a MudBlazor update
+   that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
 
 /* Fonts (D28): served with the app, never from another site (the security policy allows this origin only).
    Fontsource's variable builds, Latin subset (Spanish, the peso and the symbols the screens use):
@@ -33,12 +36,12 @@
     color-scheme: dark;
 
     /* Surfaces, darkest first */
-    --bg-page: #07120A; /* before the app starts too: BudgetTheme.Page */
+    --bg-page: #07120A; /* before the app starts: BudgetTheme's Background */
     --bg-nav: var(--mud-palette-drawer-background);
     --bg-surface: var(--mud-palette-surface);
-    --bg-raised: var(--mud-palette-background-gray);
+    --bg-raised: #142917; /* before the app starts (the error bar): BudgetTheme's BackgroundGray */
     --bg-nav-hover: var(--mud-palette-table-hover);
-    --bg-track: #1C331F; /* before the app starts too (the loading ring): BudgetTheme's ActionDisabledBackground */
+    --bg-track: #1C331F; /* before the app starts (the loading ring): BudgetTheme's ActionDisabledBackground */
     --bg-danger-icon: #1C1414;
 
     /* Borders and dividers */
@@ -55,10 +58,10 @@
     --on-brand-inset: rgba(7, 18, 10, .4);
 
     /* Text */
-    --text: var(--mud-palette-text-primary);
+    --text: #E8F0EB; /* before the app starts (the page, the error bar): BudgetTheme's TextPrimary */
     --text-2: var(--mud-palette-action-default);
     --text-3: var(--mud-palette-drawer-text);
-    --text-muted: #95A897; /* before the app starts too (the loading text): BudgetTheme's TextSecondary */
+    --text-muted: #95A897; /* before the app starts (the loading text): BudgetTheme's TextSecondary */
     --text-faint: var(--mud-palette-text-disabled);
     --text-placeholder: #7A8F7D; /* a little lighter than the design's, for 4.5:1 on cards */
     --text-disabled: var(--mud-palette-action-disabled);
@@ -66,7 +69,7 @@
     /* Primary (purple): the fill is for buttons with white text; text and borders use the lighter ones, which read on
        the dark surfaces (the fill alone is 3:1 there). The tints are of the design's brighter purple (#8B5CF6), not the
        fill: on these surfaces a tint of the fill hardly shows. */
-    --primary: #7346E0; /* before the app starts too (the loading ring, the new-version bar): BudgetTheme.Primary */
+    --primary: #7346E0; /* before the app starts (the loading ring, the new-version bar): BudgetTheme's Primary */
     --on-primary: var(--mud-palette-primary-text);
     --primary-on-light: #5B36B8; /* purple text on white (the new-version bar's button) */
     --primary-border: #9B7BFF;
@@ -85,7 +88,7 @@
     --success: var(--mud-palette-success);
     --success-text: #7EE08A;
     --warning: var(--mud-palette-warning);
-    --danger: var(--mud-palette-error);
+    --danger: #FF8B7B; /* before the app starts (the error bar): BudgetTheme's Error */
     --danger-text: #FF9B8C;
     --danger-tint: rgba(255, 139, 123, .14);
     --idle: var(--mud-palette-text-disabled);
@@ -122,7 +125,7 @@
 html, body {
     background: var(--bg-page);
     color: var(--text);
-    font-family: var(--font-body);
+    font-family: var(--font-body, system-ui, sans-serif); /* the device's font until the app starts */
 }
 
 /* Amounts, percentages and dates line up in columns. Only digits change, so it applies everywhere. */
@@ -140,6 +143,14 @@ body {
 }
 
 .mud-expand-panel .mud-expand-panel-header:focus-visible {
+    outline: 2px solid var(--primary-focus);
+    outline-offset: -2px;
+}
+
+/* A switch's or radio's input is invisible (MudBlazor draws the control around it), so the ring goes on the round
+   button around the knob or circle. */
+.mud-icon-button:has(> .mud-switch-button > input:focus-visible),
+.mud-icon-button:has(> input:focus-visible) {
     outline: 2px solid var(--primary-focus);
     outline-offset: -2px;
 }
@@ -240,9 +251,12 @@ body {
     color: var(--primary-text);
 }
 
-.mud-input input::placeholder,
-.mud-input textarea::placeholder {
+/* MudBlazor draws a placeholder in the text's colour at 42% (too faint here); same selectors, so this one wins. */
+.mud-input > input.mud-input-root::placeholder,
+.mud-input > textarea.mud-input-root::placeholder,
+div.mud-input-slot.mud-input-root::placeholder {
     color: var(--text-placeholder);
+    opacity: 1;
 }
 
 /* Menus and popovers sit on a raised surface with a border and their own shadow; dialogs get theirs and the design's

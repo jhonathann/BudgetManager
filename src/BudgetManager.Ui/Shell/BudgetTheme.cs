@@ -8,22 +8,27 @@ namespace BudgetManager.Ui.Shell;
 /// theme provider is always in dark mode. Both fonts come with the app (wwwroot/fonts, D28), so nothing is downloaded
 /// from another site (the browser security policy allows this origin only). What a theme can't say (the fonts' files,
 /// the design's tokens for the screens, focus and scrollbars, the lighter purples for text) is in wwwroot/budget.css,
-/// whose tokens read these colours from MudBlazor's variables (ThemeTokensTests).
+/// whose tokens read these colours from MudBlazor's variables (ThemeTokensTests). Tertiary and Info aren't set: no
+/// screen uses them, and their purples are budget.css's own (--primary-text, --primary-focus).
 /// </summary>
 internal static class BudgetTheme
 {
-    // Named after budget.css's tokens, so one search finds a colour's uses. budget.css and the web app's static files
-    // (index.html's theme-color, manifest.webmanifest, css/app.css) repeat Page, Primary, Track and TextMuted: the page
-    // shows them before the app starts, when MudBlazor's variables don't exist yet.
+    // Named after budget.css's tokens, so one search finds a colour's uses: where one fills two of MudBlazor's slots,
+    // changing it changes both. budget.css repeats Page, Raised, Track, Text, TextMuted, Primary and Error (the page
+    // shows them before the app starts, when MudBlazor's variables don't exist yet; ThemeTokensTests checks them), and
+    // index.html's theme-color and manifest.webmanifest repeat Page.
     private const string Page = "#07120A";
-    private const string Nav = "#0A170D";
-    private const string Raised = "#142917";
-    private const string Track = "#1C331F";
-    private const string Divider = "#1B2E1F";
-    private const string Text = "#E8F0EB";
-    private const string Text3 = "#A5B8A7";
-    private const string TextMuted = "#95A897";
-    private const string TextFaint = "#819683";
+    private const string Nav = "#0A170D"; // --bg-nav
+    private const string NavHover = "#132617"; // --bg-nav-hover
+    private const string Raised = "#142917"; // --bg-raised
+    private const string Track = "#1C331F"; // --bg-track
+    private const string Divider = "#1B2E1F"; // --divider
+    private const string Text = "#E8F0EB"; // --text
+    private const string Text2 = "#C6D4C8"; // --text-2
+    private const string Text3 = "#A5B8A7"; // --text-3
+    private const string TextMuted = "#95A897"; // --text-muted
+    private const string TextFaint = "#819683"; // --text-faint and --idle ("Sin gastos")
+    private const string Error = "#FF8B7B"; // --danger
 
     // The purple of buttons and the selected option, always with white text on it. As text on the dark surfaces it is
     // too dark to read, so budget.css gives text and borders lighter purples.
@@ -41,15 +46,11 @@ internal static class BudgetTheme
             PrimaryContrastText = "#FFFFFF",
             Secondary = "#104416",
             SecondaryContrastText = Text,
-            Tertiary = "#C4B0FF",
-            TertiaryContrastText = Page,
-            Info = "#B69CFF",
-            InfoContrastText = Page,
             Success = "#5BD46A",
             SuccessContrastText = Page,
             Warning = "#F5C451",
             WarningContrastText = Page,
-            Error = "#FF8B7B",
+            Error = Error,
             ErrorContrastText = Page,
             Dark = Nav,
             DarkContrastText = Text,
@@ -66,7 +67,7 @@ internal static class BudgetTheme
             TextPrimary = Text,
             TextSecondary = TextMuted,
             TextDisabled = TextFaint,
-            ActionDefault = "#C6D4C8",
+            ActionDefault = Text2,
             ActionDisabled = "#4E6553",
             ActionDisabledBackground = Track,
             LinesDefault = "#1F3A24",
@@ -74,7 +75,7 @@ internal static class BudgetTheme
             LinesInputs = "#4A7351",
             TableLines = Divider,
             TableStriped = Nav,
-            TableHover = "#132617",
+            TableHover = NavHover,
             Divider = Divider,
             DividerLight = Divider,
             Skeleton = Track,

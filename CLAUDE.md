@@ -35,26 +35,35 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR.
    Two lighter tiers (D18), where "docs" means as for docs-only PRs (never `CLAUDE.md`, `.claude/` or `.github/`):
    - **Cosmetic PRs** (only the look): every changed file is a `.css` file under `src/BudgetManager.Ui` or
-     `src/BudgetManager.Web/wwwroot/css`, a `.razor` file under `src/BudgetManager.Ui` whose `@code` doesn't change,
-     `Shell/BudgetTheme.cs`, their tests, or docs; nothing under an `Auth/` folder; no file added from outside (a
-     font, an image, an icon set, a package); nothing in a security-relevant area below; and nothing a screen shows,
-     says, checks, links to or saves changes. They skip the review agents too: check the diff yourself against those
+     `src/BudgetManager.Web/wwwroot/css`, a `.razor` file under `src/BudgetManager.Ui` whose C# doesn't change (not its
+     `@code`, nor any `@` expression, event handler, binding, condition, loop or `@key` in its markup: only elements,
+     classes, styles and look parameters such as `Variant`, `Size`, `Class` or `Typo`), `Shell/BudgetTheme.cs`, their
+     tests, or docs; nothing under an `Auth/` folder; no file added from outside (a font, an image, an icon set, a
+     package); nothing in a security-relevant area below; and nothing a screen shows, says, checks, links to or saves
+     changes. They skip the review agents too: check the diff yourself against those
      limits, for text contrast of at least 4.5:1 (3:1 for a field's outline or an icon), for focus outlines and
      `aria-label`s kept, and for real-looking data and secrets as above, and write "Cosmetic: self-checked, no review
      agents" in the PR's Review section.
    - **Screen PRs** (what a screen does, not what the app trusts): every changed file is under `src/BudgetManager.Ui`
-     (or is a cosmetic file), its tests, or docs; none is under `Auth/`, a script or anything else in `wwwroot` but
-     `budget.css`, `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `_Imports.razor` or the
-     `.csproj`; and the change adds no raw HTML (`MarkupString`), no JavaScript call from C# (`IJSRuntime`) and no
-     link or navigation built from data. A field's check on a screen counts as screen work (the API checks again).
+     (or is a cosmetic file), its tests, or docs, and:
+     - none is under `Auth/`;
+     - none is `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `_Imports.razor` or a `.csproj`;
+     - none is a script, nor any file in `wwwroot` other than `budget.css`;
+     - the change adds or changes no raw HTML (`MarkupString`), no JavaScript call from C# (`IJSRuntime`), no link or
+       navigation built from data, no use of `DeviceSession` beyond `Me`, `IsAdmin`, `State` and `Changed` (the rest
+       reads or changes the device's sign-in), no direct `HttpClient`, and nothing written to the console or a log;
+     - nothing else is in a security-relevant area below. Changing what a role sees or may do (`Session.IsAdmin`) is
+       authorization; a field's check on a screen is not "input validation" here, it counts as screen work (the API
+       checks again).
+
      They run `code-reviewer` and `design-reviewer` only.
    - **Any other PR** runs the `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in
      parallel on the branch.
 
    A PR's tier is judged on its final diff (`git diff main...HEAD --stat`), and when unsure, the larger tier
-   applies. If fixes take a PR into a larger tier, that tier's missing agents review the whole branch, and its
-   re-review rules apply from then on. Present every finding (severity, location, scenario, recommendation) in one
-   table.
+   applies. If fixes take a PR into a larger tier, that tier's missing agents review the whole branch (their first
+   review: the re-review round and the security pass then follow the rules below as usual). Present every finding
+   (severity, location, scenario, recommendation) in one table.
    - **The user decides, and you wait,** for:
      - blockers and majors;
      - anything that needs a decision: a design choice, a trade-off, an accepted risk, a repo or settings change;
@@ -82,8 +91,9 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      `security-performance-reviewer` once more, on that fix's diff only; what that pass finds goes to the user
      instead of another review. Nothing else is reviewed again; list the fixes made after that pass in the PR's
      Review section as "not reviewed by an agent" (in general terms), so the user can read those lines before
-     merging. In a screen PR, re-review only after fixing a blocker or major: `code-reviewer`, plus
-     `design-reviewer` when the finding was its own.
+     merging. In a screen PR this rule is replaced: re-review only after fixing a blocker or major, with
+     `code-reviewer`, plus `design-reviewer` when the finding was its own; the fixes not re-reviewed are listed the
+     same way.
    - **Security-relevant areas** (used above): authentication and authorization (roles, tokens, pairing,
      devices; any file under an `Auth/` folder, the Ui's `Shell/ApiClient.cs` (it sends the device's token),
      `Shell/UiServices.cs` and `Shell/Routes.razor`, and any query that filters by role, member or device), secrets
