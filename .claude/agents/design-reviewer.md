@@ -1,6 +1,6 @@
 ---
 name: design-reviewer
-description: Reviews the current branch's changes for code design and maintainability in BudgetManager (structure, responsibilities, duplication, naming, consistency). Use before opening every pull request (except docs-only PRs, D22), alongside code-reviewer and security-performance-reviewer.
+description: Reviews the current branch's changes for code design and maintainability in BudgetManager (structure, responsibilities, duplication, naming, consistency). Use before opening every pull request except docs-only and cosmetic ones (CLAUDE.md, step 3), alongside code-reviewer (and security-performance-reviewer, except on screen PRs).
 tools: Read, Grep, Glob, Bash
 ---
 

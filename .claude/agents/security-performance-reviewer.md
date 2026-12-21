@@ -1,6 +1,6 @@
 ---
 name: security-performance-reviewer
-description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request, and always for changes to authentication, API endpoints, configuration, deployment, or database queries.
+description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request except docs-only, cosmetic and screen ones (CLAUDE.md, step 3), and always for changes to authentication, API endpoints, configuration, deployment, or database queries.
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -457,7 +457,7 @@ Budget transfers between categories are planned for after the MVP.
 
 - Three project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity),
   `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
-  branch before its PR (except docs-only PRs, D22);
+  branch before its PR (except docs-only PRs, D22, and the lighter tiers of the 2026-12-21 amendment below);
   results go in the PR's
   Review section. The user decides blockers, majors, decisions, accepted risks, and anything that changes what
   users can do or see, what data is kept, the API contract for valid requests, or who may do what; other minors
@@ -472,6 +472,18 @@ Budget transfers between categories are planned for after the MVP.
   reviewed by an agent. An unfixed security finding is never described in
   detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
   or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
+- **Amended 2026-12-21 (#91, a redesign of every screen; most of it is look, not logic):** two lighter tiers.
+  A **cosmetic** PR (styles, the theme, and markup whose C# doesn't change, not even an expression in it; nothing under `Auth/`, no file taken
+  from outside, nothing security-relevant, nothing a screen shows, says, checks, links to or saves changes) gets no
+  review agents: it is checked by hand against those limits, for contrast, focus and labels, and for real-looking
+  data. A **screen** PR (only `BudgetManager.Ui`, outside `Auth/`, with no scripts, and not the files that send the
+  device's token or wire up the app; no raw HTML, JavaScript calls, links built from data, direct HTTP or logging, nor
+  anything that reads or changes the device's sign-in (beyond who is signed in and their role); no change to what a
+  role sees or may do; no Contracts, API, data or other security-relevant area; a field's check on a screen counts as
+  screen work only when the API already enforces the same rule) gets `code-reviewer` and `design-reviewer`, and a re-review only after fixing a
+  blocker or major. Anything else gets all three, as above. The tier is judged on the final diff, the larger one
+  when unsure, and a fix that moves a PR into a larger tier brings that tier's missing agents onto the whole branch.
+  The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -760,7 +772,7 @@ Budget transfers between categories are planned for after the MVP.
   a new version is ready the app shows "Hay una versión nueva · Actualizar", and tapping it switches and
   reloads. It checks for one whenever the app comes back to the screen.
 - **Implemented (#19, part 1): the shell.** `BudgetManager.Ui` (layout, menu, home and "page not found",
-  the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
+  the theme, with the device's own fonts until #91) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
 - **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
@@ -780,6 +792,25 @@ Budget transfers between categories are planned for after the MVP.
   responses served straight from its cache, not for rebuilt ones (accepted, the user's choice over checking the
   stored headers and serving the cached response). Nothing remembers a check (that would leave a file swapped after
   it unchecked).
+- **Amended 2026-12-21 (#91): the dark redesign brings its own fonts.** The theme is the redesign's dark palette
+  (`BudgetTheme`, MudBlazor's dark mode), with Inter for text and Space Grotesk for headings and money, instead of the
+  device's fonts: the money figures and headings are much of the design. Both are served with the app from the Ui
+  library (`wwwroot/fonts`, so the Android app gets them too), never from another site (the security policy keeps
+  `font-src 'self'`): Fontsource's variable builds, Latin subset only (Spanish, the peso and the symbols the screens
+  use), 70 KB for both, SIL Open Font License 1.1 (the licence files sit next to them). They are preloaded and kept
+  for offline use like the rest of the app (the worker keeps `.woff2` files and checks their hashes, #58). The
+  design's tokens the screens use (colours, radius, layout sizes), focus outlines, thin scrollbars, aligned digits,
+  reduced motion and lighter purples for text (the button purple is too dark to read on the dark surfaces) are in
+  the Ui library's `budget.css`. The app is dark only (no light palette; a light one later is a second palette).
+  Each colour is written once: a token MudBlazor also has reads MudBlazor's variable, written from `BudgetTheme`,
+  and only the design's own colours and the seven the page shows before the app starts (the loading screen, the
+  new-version bar and the error bar of a failed start) have their value in `budget.css` (tests check those match the
+  theme, that no other token repeats a theme colour, that every MudBlazor variable read exists, and that the web
+  app's own styles read only tokens that exist before the start). Two colours
+  are a little lighter than the design's, for contrast: a field's outline (3:1) and placeholders (4.5:1). The
+  overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
+  the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
+  placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").

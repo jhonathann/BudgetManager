@@ -15,7 +15,7 @@ self.addEventListener('message', event => {
 
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
-const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
+const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
 // The content type the worker serves each kind of kept file with (#58: it never uses what's stored beside a file).
 // A kind of file added above needs its type here, or it is served as application/octet-stream.
 const contentTypes = {
@@ -31,6 +31,7 @@ const contentTypes = {
     '.gif': 'image/gif',
     '.ico': 'image/x-icon',
     '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
 };
 
 // The screens are in Spanish (D28): of the three globalization data files only icudt_EFIGS (Western
