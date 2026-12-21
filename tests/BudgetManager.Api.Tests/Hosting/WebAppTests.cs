@@ -58,6 +58,23 @@ public class WebAppTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData("/_content/BudgetManager.Ui/budget.css", "text/css")]
+    [InlineData("/_content/BudgetManager.Ui/fonts/inter-latin-wght-normal.woff2", "font/woff2")]
+    [InlineData("/_content/BudgetManager.Ui/fonts/space-grotesk-latin-wght-normal.woff2", "font/woff2")]
+    public async Task The_look_s_files_named_by_the_page_are_served(string path, string type)
+    {
+        // index.html names these (D28, #91): a missing one only shows as the device's font or MudBlazor's colours.
+        await using var factory = Factory("Production");
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains($"href=\"{path.TrimStart('/')}\"", await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("/favicon.ico")]
     [InlineData("/missing.js")]
     [InlineData("/members/a.b")]

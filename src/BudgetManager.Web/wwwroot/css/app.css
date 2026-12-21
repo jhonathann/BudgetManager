@@ -1,12 +1,13 @@
 /* Only what MudBlazor doesn't cover, before and around the app: the loading indicator, the new-version bar and the
-   unexpected-error bar. The colours repeat BudgetTheme's palette and budget.css's tokens (budget.css loads first, so
-   its fonts can be used here). */
+   unexpected-error bar. Colours and fonts are budget.css's tokens (it loads first). The loading screen shows before
+   the app starts, when only the tokens budget.css writes itself exist (--primary, --bg-track, --text-muted), so it
+   uses only those; the fonts fall back to the device's until then. */
 
 #update-bar {
-    background: #7346E0;
+    background: var(--primary);
     bottom: 0;
     box-sizing: border-box;
-    color: white;
+    color: var(--on-primary, white);
     font-family: var(--font-body, system-ui, sans-serif);
     left: 0;
     padding: 0.6rem 1.25rem;
@@ -23,7 +24,7 @@
         background: white;
         border: none;
         border-radius: 8px;
-        color: #5B36B8;
+        color: var(--primary-on-light);
         cursor: pointer;
         font-family: inherit;
         font-weight: 600;
@@ -32,12 +33,12 @@
     }
 
 #blazor-error-ui {
-    background: #142917;
-    border-top: 2px solid #FF8B7B;
+    background: var(--bg-raised);
+    border-top: 2px solid var(--danger);
     bottom: 0;
     box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
     box-sizing: border-box;
-    color: #E8F0EB;
+    color: var(--text);
     display: none;
     font-family: var(--font-body, system-ui, sans-serif);
     left: 0;
@@ -48,7 +49,7 @@
 }
 
     #blazor-error-ui .reload {
-        color: #C4B0FF;
+        color: var(--primary-text);
     }
 
     #blazor-error-ui .dismiss {
@@ -69,14 +70,14 @@
 
     .loading-progress circle {
         fill: none;
-        stroke: #1C331F;
+        stroke: var(--bg-track);
         stroke-width: 0.6rem;
         transform-origin: 50% 50%;
         transform: rotate(-90deg);
     }
 
         .loading-progress circle:last-child {
-            stroke: #7346E0;
+            stroke: var(--primary);
             stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
             transition: stroke-dasharray 0.05s ease-in-out;
         }
@@ -84,7 +85,7 @@
 .loading-progress-text {
     position: absolute;
     text-align: center;
-    color: #95A897;
+    color: var(--text-muted);
     font-family: var(--font-body, system-ui, sans-serif);
     font-weight: 600;
     inset: calc(20vh + 3.25rem) 0 auto 0.2rem;

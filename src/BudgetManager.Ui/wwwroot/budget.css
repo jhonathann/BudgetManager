@@ -1,7 +1,12 @@
-/* The app's look beyond what MudTheme (Shell/BudgetTheme.cs) can say: the fonts, the design tokens the screens
-   use, and the few MudBlazor rules the dark theme needs changed. Linked by each host's index.html after
-   MudBlazor's own stylesheet, so its rules win over MudBlazor's at the same specificity. Colours here repeat
-   BudgetTheme's palette: change both together. */
+/* The app's look beyond what MudTheme (Shell/BudgetTheme.cs) can say: the fonts, the design tokens the screens use,
+   and the few MudBlazor rules the dark theme needs changed. Linked by each host's index.html after MudBlazor's own
+   stylesheet, so its rules win over MudBlazor's at the same specificity.
+
+   Each colour is written once (D28, #91): a token MudBlazor also has reads MudBlazor's variable, which
+   MudThemeProvider writes from BudgetTheme. Only the design's own colours (the lighter purples, tints, scrims) and
+   the few the page needs before the app starts (the loading ring and bar, css/app.css) have their value here;
+   ThemeTokensTests checks those match BudgetTheme. The overrides below name MudBlazor's own classes, so a MudBlazor
+   update that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
 
 /* Fonts (D28): served with the app, never from another site (the security policy allows this origin only).
    Fontsource's variable builds, Latin subset (Spanish, the peso and the symbols the screens use):
@@ -23,76 +28,82 @@
     src: url(fonts/space-grotesk-latin-wght-normal.woff2) format('woff2');
 }
 
+/* The names are the design spec's, so a screen maps one to one to its mock-up. Unused ones go in #91's last PR. */
 :root {
     color-scheme: dark;
 
     /* Surfaces, darkest first */
-    --bg-page: #07120A;
-    --bg-nav: #0A170D;
-    --bg-surface: #0F1F13;
-    --bg-raised: #142917;
-    --bg-nav-hover: #132617;
-    --bg-track: #1C331F;
+    --bg-page: #07120A; /* before the app starts too: BudgetTheme.Page */
+    --bg-nav: var(--mud-palette-drawer-background);
+    --bg-surface: var(--mud-palette-surface);
+    --bg-raised: var(--mud-palette-background-gray);
+    --bg-nav-hover: var(--mud-palette-table-hover);
+    --bg-track: #1C331F; /* before the app starts too (the loading ring): BudgetTheme's ActionDisabledBackground */
     --bg-danger-icon: #1C1414;
 
     /* Borders and dividers */
-    --border: #1F3A24;
+    --border: var(--mud-palette-lines-default);
+    --border-input: var(--mud-palette-lines-inputs); /* a field's outline: lighter than the design's, for 3:1 */
     --border-strong: #2A4A30;
-    --divider: #1B2E1F;
+    --border-strong-hover: #3C6644;
+    --divider: var(--mud-palette-divider);
     --border-nav: #173020;
 
     /* Brand */
-    --brand: #104416;
+    --brand: var(--mud-palette-secondary);
     --on-brand-muted: #CFE8D2;
     --on-brand-inset: rgba(7, 18, 10, .4);
 
     /* Text */
-    --text: #E8F0EB;
-    --text-2: #C6D4C8;
-    --text-3: #A5B8A7;
-    --text-muted: #95A897;
-    --text-faint: #819683;
-    --text-placeholder: #6F8572;
-    --text-disabled: #4E6553;
+    --text: var(--mud-palette-text-primary);
+    --text-2: var(--mud-palette-action-default);
+    --text-3: var(--mud-palette-drawer-text);
+    --text-muted: #95A897; /* before the app starts too (the loading text): BudgetTheme's TextSecondary */
+    --text-faint: var(--mud-palette-text-disabled);
+    --text-placeholder: #7A8F7D; /* a little lighter than the design's, for 4.5:1 on cards */
+    --text-disabled: var(--mud-palette-action-disabled);
 
-    /* Primary (purple): the fill is for buttons with white text; text and borders use the lighter ones, which
-       read on the dark surfaces (the fill alone is under 3:1 there). */
-    --primary: #7346E0;
-    --on-primary: #FFFFFF;
+    /* Primary (purple): the fill is for buttons with white text; text and borders use the lighter ones, which read on
+       the dark surfaces (the fill alone is 3:1 there). The tints are of the design's brighter purple (#8B5CF6), not the
+       fill: on these surfaces a tint of the fill hardly shows. */
+    --primary: #7346E0; /* before the app starts too (the loading ring, the new-version bar): BudgetTheme.Primary */
+    --on-primary: var(--mud-palette-primary-text);
+    --primary-on-light: #5B36B8; /* purple text on white (the new-version bar's button) */
     --primary-border: #9B7BFF;
     --primary-focus: #B69CFF;
     --primary-text: #C4B0FF;
     --primary-text-strong: #D4C5FF;
     --primary-text-pale: #DCCFFF;
     --primary-outline: #4B3A86;
-    --primary-tint-10: rgba(139, 92, 246, .10);
-    --primary-tint-16: rgba(139, 92, 246, .16);
-    --primary-tint-20: rgba(139, 92, 246, .20);
-    --primary-tint-22: rgba(139, 92, 246, .22);
+    --primary-tint-rgb: 139, 92, 246;
+    --primary-tint-10: rgba(var(--primary-tint-rgb), .10);
+    --primary-tint-16: rgba(var(--primary-tint-rgb), .16);
+    --primary-tint-20: rgba(var(--primary-tint-rgb), .20);
+    --primary-tint-22: rgba(var(--primary-tint-rgb), .22);
 
     /* Status */
-    --success: #5BD46A;
+    --success: var(--mud-palette-success);
     --success-text: #7EE08A;
-    --warning: #F5C451;
-    --danger: #FF8B7B;
+    --warning: var(--mud-palette-warning);
+    --danger: var(--mud-palette-error);
     --danger-text: #FF9B8C;
     --danger-tint: rgba(255, 139, 123, .14);
-    --idle: #819683;
+    --idle: var(--mud-palette-text-disabled);
 
     /* Overlays and shadows */
-    --scrim-dialog: rgba(4, 10, 6, .92);
+    --scrim-dialog: var(--mud-palette-overlay-dark);
     --scrim-sheet: rgba(4, 10, 6, .70);
     --shadow-menu: 0 12px 32px rgba(0, 0, 0, .5);
     --shadow-dialog: 0 30px 80px rgba(0, 0, 0, .6);
 
     /* Type */
-    --font-body: 'Inter', system-ui, sans-serif;
-    --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    --font-body: var(--mud-typography-default-family);
+    --font-display: var(--mud-typography-h1-family);
 
     /* Radius */
     --r-8: 8px;
     --r-10: 10px;
-    --r-12: 12px;
+    --r-12: var(--mud-default-borderradius);
     --r-14: 14px;
     --r-16: 16px;
     --r-18: 18px;
@@ -101,9 +112,9 @@
     --r-24: 24px;
     --r-pill: 99px;
 
-    /* Layout: under --breakpoint-tabs the sidebar gives way to bottom tabs (media queries can't read a variable,
-       so they repeat 860px) */
-    --sidebar-w: 232px;
+    /* Layout. Under 860px wide the sidebar gives way to bottom tabs (#91's shell PR; a media query can't read a
+       variable, so each one writes 860px). */
+    --sidebar-w: var(--mud-drawer-width-left);
     --tabbar-h: 84px;
     --touch-min: 44px;
 }
@@ -119,10 +130,18 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
-/* Keyboard focus is always visible. A text field shows it with its own border instead. */
-:focus-visible {
+/* Keyboard focus is always visible. MudBlazor takes the outline off links, buttons and panel headers (a:focus-visible,
+   button:focus); this rule is more specific than those (the :not counts) and loads later, so it wins them back. What
+   only gets focus from code (a dialog, a page's heading: tabindex -1) shows none, and a text field shows focus with
+   its own border instead. */
+:focus-visible:not([tabindex="-1"]) {
     outline: 2px solid var(--primary-focus);
     outline-offset: 2px;
+}
+
+.mud-expand-panel .mud-expand-panel-header:focus-visible {
+    outline: 2px solid var(--primary-focus);
+    outline-offset: -2px;
 }
 
 .mud-input input:focus-visible,
@@ -130,7 +149,8 @@ body {
     outline: none;
 }
 
-/* Thin scrollbars on desktop browsers; phones keep their own. */
+/* Thin scrollbars. Browsers that know scrollbar-width (Chromium, Firefox) use the first rule; the others (Safari)
+   the -webkit- ones. Phones draw their own overlay scrollbars either way. */
 * {
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
@@ -153,12 +173,15 @@ body {
 }
 
     *::-webkit-scrollbar-thumb:hover {
-        background: #3C6644;
+        background: var(--border-strong-hover);
         background-clip: padding-box;
     }
 
+/* Reduced motion: no transitions or animations, except a spinner's, which would otherwise look frozen. */
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *),
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *)::before,
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *)::after {
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: .01ms !important;
@@ -166,18 +189,18 @@ body {
     }
 }
 
-/* Page titles: 32px on wide screens, 24px on a phone. */
+/* Page titles (Typo.h4 as the page's h1): 32px on wide screens, 24px on a phone. */
 @media (max-width: 859.98px) {
-    .mud-typography-h4 {
+    h1.mud-typography-h4 {
         font-size: 1.5rem;
     }
 }
 
-/* MudBlazor colours text, icons and borders with the primary fill; on these surfaces that purple is too dark to
-   read, so they take the lighter purples instead. Fills (filled buttons, the switch's track) keep it. */
+/* MudBlazor colours text, icons and borders with the primary fill; on these surfaces that purple is too dark to read,
+   so they take the lighter purples instead. Fills (filled buttons, the switch's track) keep it. */
 .mud-primary-text {
     color: var(--primary-text) !important;
-    --mud-ripple-color: var(--primary-text);
+    --mud-ripple-color: var(--primary-text) !important;
 }
 
 .mud-button-text.mud-button-text-primary,
@@ -202,9 +225,15 @@ body {
         background-color: var(--primary-tint-10);
     }
 
+/* A focused field: the outlined ones' border, the others' underline (an error keeps its red: MudBlazor's error rules
+   are more specific), and the label. */
 .mud-input.mud-input-outlined:focus-within > .mud-input-outlined-border,
 .mud-input.mud-input-outlined:focus-within .mud-shrink > .mud-input-outlined-border {
     border-color: var(--primary-border);
+}
+
+.mud-input.mud-input-underline:after {
+    border-bottom-color: var(--primary-border);
 }
 
 .mud-input:focus-within ~ label.mud-input-label.mud-input-label-inputcontrol {
@@ -216,8 +245,8 @@ body {
     color: var(--text-placeholder);
 }
 
-/* Menus and popovers sit on a raised surface with a border and their own shadow; dialogs get theirs and the
-   design's radius. */
+/* Menus and popovers sit on a raised surface with a border and their own shadow; dialogs get theirs and the design's
+   radius. */
 .mud-popover.mud-paper {
     background-color: var(--bg-raised);
     border: 1px solid var(--border-strong);

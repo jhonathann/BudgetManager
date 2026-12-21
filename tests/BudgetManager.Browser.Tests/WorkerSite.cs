@@ -12,8 +12,8 @@ namespace BudgetManager.Browser.Tests;
 
 /// <summary>
 /// A small site with the published offline worker (#58), as it ships, and a manifest of its files with their real
-/// hashes, as the build writes it: a page, the script that registers the worker, and one file of each other kind the
-/// worker keeps (made up), plus the globalization data of other languages, which it never keeps (as in the app).
+/// hashes, as the build writes it: a page, the script that registers the worker, and one file of each kind the app
+/// publishes and the worker keeps (made up: a script, styles, WebAssembly, an image, a font, the manifest, data), plus the globalization data of other languages, which it never keeps (as in the app).
 /// Served over plain HTTP on 127.0.0.1, which a browser trusts for a service worker without a certificate.
 /// </summary>
 public sealed class WorkerSite : IAsyncDisposable

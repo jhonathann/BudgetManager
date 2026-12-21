@@ -18,4 +18,9 @@
     <ProjectReference Include="..\..\src\BudgetManager.Ui\BudgetManager.Ui.csproj" />
   </ItemGroup>
 
+  <!-- ThemeTokensTests reads the stylesheet the theme's colours are shared with. -->
+  <ItemGroup>
+    <None Include="..\..\src\BudgetManager.Ui\wwwroot\budget.css" Link="Theme\budget.css" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

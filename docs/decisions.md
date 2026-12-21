@@ -457,7 +457,7 @@ Budget transfers between categories are planned for after the MVP.
 
 - Three project review agents (`.claude/agents/`): `code-reviewer` (correctness and data integrity),
   `security-performance-reviewer`, and `design-reviewer` (code design, added by D25). All run on every
-  branch before its PR (except docs-only PRs, D22);
+  branch before its PR (except docs-only PRs, D22, and the lighter tiers of the 2026-12-21 amendment below);
   results go in the PR's
   Review section. The user decides blockers, majors, decisions, accepted risks, and anything that changes what
   users can do or see, what data is kept, the API contract for valid requests, or who may do what; other minors
@@ -473,12 +473,15 @@ Budget transfers between categories are planned for after the MVP.
   detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
   or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
 - **Amended 2026-12-21 (#91, a redesign of every screen; most of it is look, not logic):** two lighter tiers.
-  A **cosmetic** PR (markup, styles and the theme only, nothing under `Auth/`, no script or other C#, nothing a
-  screen shows, says, checks, links to or saves changes) gets no review agents: it is checked by hand against those
-  limits, for contrast, focus and labels, and for real-looking data. A **screen** PR (only `BudgetManager.Ui` outside
-  `Auth/` and its scripts, with no Contracts, API, data or other security-relevant area) gets `code-reviewer` and
-  `design-reviewer`, and a re-review only after fixing a major. Anything else gets all three, as above; when unsure,
-  the larger tier. The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
+  A **cosmetic** PR (styles, the theme, and markup whose code doesn't change; nothing under `Auth/`, no file taken
+  from outside, nothing security-relevant, nothing a screen shows, says, checks, links to or saves changes) gets no
+  review agents: it is checked by hand against those limits, for contrast, focus and labels, and for real-looking
+  data. A **screen** PR (only `BudgetManager.Ui`, outside `Auth/`, with no scripts, and not the files that send the
+  device's token or wire up the app; no raw HTML, JavaScript calls or links built from data; no Contracts, API, data
+  or other security-relevant area) gets `code-reviewer` and `design-reviewer`, and a re-review only after fixing a
+  blocker or major. Anything else gets all three, as above. The tier is judged on the final diff, the larger one
+  when unsure, and a fix that moves a PR into a larger tier brings that tier's missing agents onto the whole branch.
+  The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -796,7 +799,13 @@ Budget transfers between categories are planned for after the MVP.
   for offline use like the rest of the app (the worker keeps `.woff2` files and checks their hashes, #58). The
   design's tokens the screens use (colours, radius, layout sizes), focus outlines, thin scrollbars, aligned digits,
   reduced motion and lighter purples for text (the button purple is too dark to read on the dark surfaces) are in
-  the Ui library's `budget.css`.
+  the Ui library's `budget.css`. The app is dark only (no light palette; a light one later is a second palette).
+  Each colour is written once: a token MudBlazor also has reads MudBlazor's variable, written from `BudgetTheme`,
+  and only the design's own colours and the four the page needs before the app starts have their value in
+  `budget.css` (a test checks those match the theme, and that every MudBlazor variable it reads exists). Two colours
+  are a little lighter than the design's, for contrast: a field's outline (3:1) and placeholders (4.5:1). The
+  overrides name MudBlazor's classes, so browser tests check the focus ring, the lighter purples and the field
+  colours after every MudBlazor update. Tokens no screen uses by the end of #91 are removed then.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
