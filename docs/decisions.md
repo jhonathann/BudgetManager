@@ -472,6 +472,13 @@ Budget transfers between categories are planned for after the MVP.
   reviewed by an agent. An unfixed security finding is never described in
   detail anywhere public (issue, PR, commit, comment, `docs/`). Each test for a business rule, decided edge case
   or review fix is checked to fail without it, and fixes repeat the build, coverage and mutation checks.
+- **Amended 2026-12-21 (#91, a redesign of every screen; most of it is look, not logic):** two lighter tiers.
+  A **cosmetic** PR (markup, styles and the theme only, nothing under `Auth/`, no script or other C#, nothing a
+  screen shows, says, checks, links to or saves changes) gets no review agents: it is checked by hand against those
+  limits, for contrast, focus and labels, and for real-looking data. A **screen** PR (only `BudgetManager.Ui` outside
+  `Auth/` and its scripts, with no Contracts, API, data or other security-relevant area) gets `code-reviewer` and
+  `design-reviewer`, and a re-review only after fixing a major. Anything else gets all three, as above; when unsure,
+  the larger tier. The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
@@ -760,7 +767,7 @@ Budget transfers between categories are planned for after the MVP.
   a new version is ready the app shows "Hay una versión nueva · Actualizar", and tapping it switches and
   reloads. It checks for one whenever the app comes back to the screen.
 - **Implemented (#19, part 1): the shell.** `BudgetManager.Ui` (layout, menu, home and "page not found",
-  the theme with the device's own fonts) and `BudgetManager.Web` (the installable PWA that mounts it).
+  the theme, with the device's own fonts until #91) and `BudgetManager.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
 - **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
@@ -780,6 +787,16 @@ Budget transfers between categories are planned for after the MVP.
   responses served straight from its cache, not for rebuilt ones (accepted, the user's choice over checking the
   stored headers and serving the cached response). Nothing remembers a check (that would leave a file swapped after
   it unchecked).
+- **Amended 2026-12-21 (#91): the dark redesign brings its own fonts.** The theme is the redesign's dark palette
+  (`BudgetTheme`, MudBlazor's dark mode), with Inter for text and Space Grotesk for headings and money, instead of the
+  device's fonts: the money figures and headings are much of the design. Both are served with the app from the Ui
+  library (`wwwroot/fonts`, so the Android app gets them too), never from another site (the security policy keeps
+  `font-src 'self'`): Fontsource's variable builds, Latin subset only (Spanish, the peso and the symbols the screens
+  use), 70 KB for both, SIL Open Font License 1.1 (the licence files sit next to them). They are preloaded and kept
+  for offline use like the rest of the app (the worker keeps `.woff2` files and checks their hashes, #58). The
+  design's tokens the screens use (colours, radius, layout sizes), focus outlines, thin scrollbars, aligned digits,
+  reduced motion and lighter purples for text (the button purple is too dark to read on the dark surfaces) are in
+  the Ui library's `budget.css`.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").

@@ -32,9 +32,18 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    surviving mutants as findings (step 3); don't add tests for them before the user decides.
 3. **Review before the PR** (D18). **Docs-only PRs** (every changed file is under `docs/` or is `README.md`, D22;
    changes to `CLAUDE.md`, `.claude/` or `.github/` never count) skip the review agents: scan their diff yourself
-   for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR. Otherwise run the
-   `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in parallel on the branch, then
-   present every finding (severity, location, scenario, recommendation) in one table.
+   for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR.
+   **Cosmetic PRs** (only the look: every changed file is markup or styles under `src/BudgetManager.Ui` or
+   `src/BudgetManager.Web/wwwroot/css`, `Shell/BudgetTheme.cs`, their tests, or docs; nothing under an `Auth/` folder,
+   no `.js`, no other C# and no `@code` logic; nothing a screen shows, says, checks, links to or saves changes) skip
+   them too: check the diff yourself against those limits, for text contrast of at least 4.5:1, for focus outlines and
+   `aria-label`s kept, and for real-looking data and secrets as above, and write "Cosmetic: self-checked, no review
+   agents" in the PR's Review section. **Screen PRs** (every changed file is under `src/BudgetManager.Ui`, outside
+   `Auth/` and not `.js`, its tests, or docs; no Contracts, API, data or other security-relevant area below) run
+   `code-reviewer` and `design-reviewer` only, and re-review (`code-reviewer`, on the fix) only after fixing a major.
+   Any other PR runs the `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in parallel on
+   the branch. Then present every finding (severity, location, scenario, recommendation) in one table. When unsure
+   of a PR's tier, use the larger one.
    - **The user decides, and you wait,** for:
      - blockers and majors;
      - anything that needs a decision: a design choice, a trade-off, an accepted risk, a repo or settings change;

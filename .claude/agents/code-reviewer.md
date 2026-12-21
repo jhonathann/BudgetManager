@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews the current branch's changes for correctness bugs and data-integrity risks in BudgetManager. Use before opening every pull request, and whenever a change touches the database schema, migrations, money or date handling, or business rules.
+description: Reviews the current branch's changes for correctness bugs and data-integrity risks in BudgetManager. Use before opening every pull request except docs-only and cosmetic ones (CLAUDE.md, step 3), and whenever a change touches the database schema, migrations, money or date handling, or business rules.
 tools: Read, Grep, Glob, Bash
 ---
 

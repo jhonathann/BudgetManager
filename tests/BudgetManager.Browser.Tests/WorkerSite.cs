@@ -33,6 +33,7 @@ public sealed class WorkerSite : IAsyncDisposable
         ["/style.css"] = "text/css; charset=utf-8",
         ["/module.wasm"] = "application/wasm",
         ["/icon.png"] = "image/png",
+        ["/font.woff2"] = "font/woff2",
         ["/manifest.webmanifest"] = "application/manifest+json; charset=utf-8",
         ["/_framework/icudt_EFIGS.test.dat"] = "application/octet-stream",
     };
@@ -58,6 +59,7 @@ public sealed class WorkerSite : IAsyncDisposable
             ["style.css"] = Encoding.UTF8.GetBytes("h1 { color: green; }"),
             ["module.wasm"] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00], // the smallest valid WebAssembly module
             ["icon.png"] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+            ["font.woff2"] = "wOF2"u8.ToArray(),
             ["manifest.webmanifest"] = Encoding.UTF8.GetBytes("""{ "name": "Prueba" }"""),
             ["_framework/icudt_EFIGS.test.dat"] = [1, 2, 3],
             ["_framework/icudt_CJK.test.dat"] = [4, 5, 6],
