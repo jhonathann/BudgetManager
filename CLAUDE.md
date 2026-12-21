@@ -48,13 +48,14 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      (or is a cosmetic file), its tests, or docs, and:
      - none is under `Auth/`;
      - none is `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `_Imports.razor` or a `.csproj`;
-     - none is a script, nor any file in `wwwroot` other than `budget.css`;
+     - none is a script, nor any file in the Ui library's `wwwroot` other than `budget.css` (the web app's
+       `wwwroot/css` files are cosmetic files);
      - the change adds or changes no raw HTML (`MarkupString`), no JavaScript call from C# (`IJSRuntime`), no link or
        navigation built from data, no use of `DeviceSession` beyond `Me`, `IsAdmin`, `State` and `Changed` (the rest
        reads or changes the device's sign-in), no direct `HttpClient`, and nothing written to the console or a log;
      - nothing else is in a security-relevant area below. Changing what a role sees or may do (`Session.IsAdmin`) is
-       authorization; a field's check on a screen is not "input validation" here, it counts as screen work (the API
-       checks again).
+       authorization. A field's check on a screen counts as screen work, not "input validation", only when the API
+       already enforces the same rule (check it); a check the API lacks is input validation.
 
      They run `code-reviewer` and `design-reviewer` only.
    - **Any other PR** runs the `code-reviewer`, `security-performance-reviewer` and `design-reviewer` agents in

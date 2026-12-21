@@ -477,9 +477,10 @@ Budget transfers between categories are planned for after the MVP.
   from outside, nothing security-relevant, nothing a screen shows, says, checks, links to or saves changes) gets no
   review agents: it is checked by hand against those limits, for contrast, focus and labels, and for real-looking
   data. A **screen** PR (only `BudgetManager.Ui`, outside `Auth/`, with no scripts, and not the files that send the
-  device's token or wire up the app; no raw HTML, JavaScript calls, links built from data, token reads, direct HTTP or
-  logging; no change to what a role sees or may do; no Contracts, API, data or other security-relevant area; a
-  field's check on a screen counts as screen work) gets `code-reviewer` and `design-reviewer`, and a re-review only after fixing a
+  device's token or wire up the app; no raw HTML, JavaScript calls, links built from data, direct HTTP or logging, nor
+  anything that reads or changes the device's sign-in (beyond who is signed in and their role); no change to what a
+  role sees or may do; no Contracts, API, data or other security-relevant area; a field's check on a screen counts as
+  screen work only when the API already enforces the same rule) gets `code-reviewer` and `design-reviewer`, and a re-review only after fixing a
   blocker or major. Anything else gets all three, as above. The tier is judged on the final diff, the larger one
   when unsure, and a fix that moves a PR into a larger tier brings that tier's missing agents onto the whole branch.
   The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
