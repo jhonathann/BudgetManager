@@ -46,7 +46,7 @@ public class CategoriesPageTests : UiTestContext
         Expand(page, "Comida");
 
         Assert.Equal(["Comida", "Hogar"], page.FindAll(".category h2").Select(h => h.TextContent));
-        Assert.Equal(["$ 150.000", "-$ 20.000,50"], page.FindAll(".category .balance").Select(b => Spaces(b.TextContent)));
+        Assert.Equal(["$ 150.000", "-$ 20.001"], page.FindAll(".category .balance").Select(b => Spaces(b.TextContent)));
         Assert.Equal(["Mercado", "Restaurantes"], page.FindAll(".category")[0].QuerySelectorAll(".concept h3").Select(h => h.TextContent));
         Assert.Equal(["Frutas", "Carnes"], page.FindAll(".category")[0].QuerySelectorAll(".rubro").Select(r => r.TextContent.Trim()));
     }

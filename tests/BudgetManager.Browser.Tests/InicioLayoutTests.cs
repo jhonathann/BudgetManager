@@ -31,6 +31,15 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
         Assert.Equal("rgb(182, 156, 255)", await tab.Locator(".overview-cards .meter-fill").First
             .EvaluateAsync<string>("bar => getComputedStyle(bar).backgroundColor")); // the design's purple (--primary-focus)
 
+        var greeting = await tab.Locator(".screen-header h1").BoundingBoxAsync();
+        var month = await tab.Locator(".screen-header .month-switcher").BoundingBoxAsync();
+        Assert.True(month!.Y < greeting!.Y + greeting.Height && month.X > greeting.X + greeting.Width); // beside the greeting, not under it
+        var content = await tab.Locator(".shell-content").BoundingBoxAsync();
+        Assert.True(content!.Width > 960); // Inicio uses more of a wide screen, up to 1440px
+        Assert.Equal("none", await tab.Locator(".shell-logo").EvaluateAsync<string>("e => getComputedStyle(e, '::after').display")); // no new version waits
+        await tab.EvaluateAsync("() => document.documentElement.classList.add('update-ready')"); // as register-service-worker.js does
+        Assert.Equal("block", await tab.Locator(".shell-logo").EvaluateAsync<string>("e => getComputedStyle(e, '::after').display"));
+
         await tab.Locator(".overview-wide button.overview-card", new() { HasText = "Hogar" }).ClickAsync();
 
         await Expect(tab.Locator("#category-panel-name")).ToHaveTextAsync("Hogar");
@@ -77,6 +86,14 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
 
     private static Task<string> StyleAsync(ILocator element, string property) =>
         element.EvaluateAsync<string>($"e => getComputedStyle(e).{property}");
+
+    [BrowserFact]
+    public async Task On_a_big_screen_inicio_stops_at_1440px()
+    {
+        var tab = await OpenWithAMonthAsync(2400, 1200);
+
+        Assert.Equal(1440, (await tab.Locator(".shell-content").BoundingBoxAsync())!.Width, precision: 0);
+    }
 
     private async Task<IPage> OpenWithAMonthAsync(int width, int height)
     {

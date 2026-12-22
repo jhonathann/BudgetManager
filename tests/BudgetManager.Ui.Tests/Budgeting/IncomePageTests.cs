@@ -37,10 +37,10 @@ public class IncomePageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
-        Assert.Equal("$ 8.520.000,50", Spaces(page.Find(".total").TextContent));
+        Assert.Equal("$ 8.520.001", Spaces(page.Find(".total").TextContent));
         Assert.Equal(["Salario · Luis", "Salario · Ana", "Otro · Hogar"], page.FindAll(".entry-what").Select(e => e.TextContent));
         Assert.Equal(["1 dic", "15 dic", "31 dic"], page.FindAll(".entry-day").Select(e => e.TextContent));
-        Assert.Equal(["$ 3.900.000", "$ 4.500.000", "$ 120.000,50"], page.FindAll(".entry-amount").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["$ 3.900.000", "$ 4.500.000", "$ 120.001"], page.FindAll(".entry-amount").Select(e => Spaces(e.TextContent)));
         Assert.Equal(["Intereses"], page.FindAll(".entry-note").Select(e => e.TextContent));
         Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Ingresos"); // in everyone's menu
     }

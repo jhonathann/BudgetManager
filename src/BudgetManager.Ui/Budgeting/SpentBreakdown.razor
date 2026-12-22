@@ -2,7 +2,8 @@
    split by concept, then each concept with its share and its total, and its rubros under it, both from most to least
    spent (ties in the family's order). Shares and the bar are of what was spent, the concepts with spending (a refund
    concept lists its amount, with no share), so they add up to 100 % before rounding and match. The concepts take
-   budget.css's series colours in turn; the bar repeats the list, so screen readers skip it. *@
+   budget.css's series colours in turn; the bar repeats the list, so screen readers skip it, and on a computer each
+   segment names its concept, amount and share when the pointer rests on it (#91). *@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
@@ -24,7 +25,8 @@ else
                 {
                     @if (concepts[i].Spent > 0)
                     {
-                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {Width(concepts[i].Spent, spent)}")"></span>
+                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {Width(concepts[i].Spent, spent)}")"
+                              title="@($"{concepts[i].Name}: {Formats.Money(concepts[i].Spent)} · {Share(concepts[i].Spent, spent)}")"></span>
                     }
                 }
             </div>

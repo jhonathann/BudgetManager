@@ -180,6 +180,22 @@ Test fixtures use made-up amounts and merchants.
     inicial"; after it, "Traías $X de {mes anterior}".
 
   The «Ver movimientos de {categoría}» link comes with Movimientos' category filter (#91, PR 5).
+- **Amended 2026-12-22 (#91): Inicio's summary by kind, whole pesos, a wider Inicio.**
+  - **The summary** sums by kind (D17), so funds you may not spend this month don't swell "what is left":
+    - «Disponible del mes»: every category's available, with the income and what was brought under it, and "Solo N %
+      asignado a categorías" when the shares don't add up to 100 %.
+    - «Gastos del mes · te quedan»: what is left of the «Del mes» categories, with what they spent of what they had,
+      and the overspent count.
+    - «En fondos»: what the funds have; «Ahorrado»: what was put away of the savings targets. Each shows only when
+      the month lists such a category.
+    - Phones: one card, «Te quedan para gastos del mes», for «Del mes» only.
+  - **Whole pesos:** every amount on screen is rounded to the peso, half away from zero (`Formats.Money`); what is
+    stored keeps its centavos, and a form's «Se guardará» preview shows the exact amount it will save. Less than a
+    peso over is not overspent (`CategoryStatuses.OverBy`), nor red.
+  - **Layout:** the month switcher sits in the header on wide screens (its own row on phones), and Inicio is up to
+    1440px wide (the other screens stay at 960px until their redesign). Each segment of «¿En qué se fue?» names its
+    concept, amount and share on hover. The logo's dot shows only when a new version waits, with the «Actualizar»
+    bar.
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
