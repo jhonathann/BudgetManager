@@ -199,23 +199,23 @@
 
     // ---- Adding and editing (the dialog sends; see TreeItemDialog)
 
-    // A new category starts on the first colour no active category has (the server's rule too), not a savings one: so
+    // A new category starts on the first colour no active category has (the server's rule too), as «Del mes»: so
     // its button waits for the tree.
     private Task AddCategoryAsync() =>
         AskAsync("Nueva categoría", "Agregar", "",
-            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), IsSavings: false),
+            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), CategoryKind.Monthly),
             parent: null, "No se pudo agregar la categoría.",
-            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.IsSavings)));
+            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.Kind)));
 
-    // The colour and the savings flag are sent only when changed (null keeps them): an untouched one doesn't undo another
+    // The colour and the kind are sent only when changed (null keeps them): an untouched one doesn't undo another
     // admin's change meanwhile, nor block a rename when its colour has left the palette.
     private Task EditCategoryAsync(CategoryResponse category) =>
-        AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, new CategoryFields(category.OpeningBalance, category.Color, category.IsSavings),
+        AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, new CategoryFields(category.OpeningBalance, category.Color, category.Kind),
             parent: null, "No se pudo guardar.",
             v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(
                 v.Name, v.Category!.Balance,
                 v.Category.Color == category.Color ? null : v.Category.Color,
-                v.Category.IsSavings == category.IsSavings ? null : v.Category.IsSavings)));
+                v.Category.Kind == category.Kind ? null : v.Category.Kind)));
 
     private Task AddConceptAsync(CategoryResponse category) =>
         AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el concepto.",

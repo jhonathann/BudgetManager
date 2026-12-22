@@ -1,5 +1,5 @@
-@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and whether it
-   is a savings category (#91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
+@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and kind (del
+   mes, fondo or ahorro, #91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
    #20). The dialog sends the change itself,
    held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
    changes, and a failure worth retrying (no answer, a server error) above the buttons, with what was typed kept;
@@ -35,8 +35,18 @@
                     }
                 </div>
             </fieldset>
-            <MudSwitch T="bool" @bind-Value="isSavings" Label="Es ahorro" Color="Color.Primary" Class="item-savings mt-2" />
-            <MudText Typo="Typo.caption" Class="savings-help">Al llegar a su meta, Inicio la muestra como «Meta cumplida».</MudText>
+            <fieldset class="item-kind mt-4">
+                <legend class="mud-typography mud-typography-caption">Tipo</legend>
+                <MudRadioGroup T="CategoryKind" @bind-Value="kind">
+                    @foreach (var (value, label, hint) in Kinds)
+                    {
+                        <div @key="value" class="kind-option">
+                            <MudRadio T="CategoryKind" Value="value" Color="Color.Primary">@label</MudRadio>
+                            <MudText Typo="Typo.caption" Class="kind-hint">@hint</MudText>
+                        </div>
+                    }
+                </MudRadioGroup>
+            </fieldset>
         }
         @if (generalError is not null)
         {
@@ -67,7 +77,15 @@
     private string? balanceText;
     private Guid parentId;
     private string color = "";
-    private bool isSavings;
+    private CategoryKind kind;
+
+    /// <summary>The kinds a category can be, with what each means on Inicio (#91).</summary>
+    private static readonly (CategoryKind Value, string Label, string Hint)[] Kinds =
+    [
+        (CategoryKind.Monthly, "Del mes", "Para gastar cada mes: avisa al acercarse al límite."),
+        (CategoryKind.Fund, "Fondo", "Se acumula de un mes a otro: gastarlo o no está bien."),
+        (CategoryKind.Savings, "Ahorro", "Dinero guardado: al llegar a su meta, «Meta cumplida»."),
+    ];
     private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
@@ -85,7 +103,7 @@
     [Parameter]
     public string Name { get; set; } = "";
 
-    /// <summary>A category's opening balance, colour and savings flag to start from; null to not ask (concepts and rubros).</summary>
+    /// <summary>A category's opening balance, colour and kind to start from; null to not ask (concepts and rubros).</summary>
     [Parameter]
     public CategoryFields? Category { get; set; }
 
@@ -114,8 +132,8 @@
     private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
     protected override void OnInitialized() =>
-        (name, balance, parentId, color, isSavings) =
-            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.IsSavings ?? false);
+        (name, balance, parentId, color, kind) =
+            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Monthly);
 
     private async Task SaveAsync()
     {
@@ -123,7 +141,7 @@
         try
         {
             var values = new TreeItemValues(
-                name, Category is null ? null : new CategoryFields(balance!.Value, color, isSavings), Parent is null ? null : parentId);
+                name, Category is null ? null : new CategoryFields(balance!.Value, color, kind), Parent is null ? null : parentId);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {

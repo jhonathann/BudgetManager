@@ -1,6 +1,7 @@
 using System.Data;
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Movements;
 using BudgetManager.Infrastructure.Persistence;
@@ -65,7 +66,7 @@ public sealed class MonthOverview(BudgetDbContext db)
                 var concepts = where.GetValueOrDefault(c.Id, []);
                 listed.Add(new CategoryOverviewResponse(
                     c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id), balance.Target, balance.CarryIn, balance.Available, balance.Spent, balance.Remaining, concepts,
-                    c.Color, c.IsSavings));
+                    c.Color, c.Kind));
             }
         }
 
@@ -78,7 +79,7 @@ public sealed class MonthOverview(BudgetDbContext db)
     private async Task<Tree> TreeAsync(CancellationToken cancellationToken)
     {
         var categories = await db.Categories.AsNoTracking().InFamilyOrder()
-            .Select(c => new TreeCategory(c.Id, c.Name, c.ArchivedAt != null, c.OpeningBalance, c.Color, c.IsSavings))
+            .Select(c => new TreeCategory(c.Id, c.Name, c.ArchivedAt != null, c.OpeningBalance, c.Color, c.Kind))
             .ToListAsync(cancellationToken);
         var concepts = await db.Concepts.AsNoTracking().InFamilyOrder()
             .Select(c => new TreeItem(c.Id, c.Name, c.CategoryId))
@@ -105,7 +106,7 @@ public sealed class MonthOverview(BudgetDbContext db)
 
     private sealed record Tree(IReadOnlyList<TreeCategory> Categories, IReadOnlyList<TreeItem> Concepts, IReadOnlyList<TreeItem> Rubros, IReadOnlyDictionary<Guid, Guid> CategoryOf);
 
-    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, string Color, bool IsSavings);
+    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, string Color, CategoryKind Kind);
 
     private sealed record TreeItem(Guid Id, string Name, Guid ParentId);
 }

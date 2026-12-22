@@ -1,4 +1,5 @@
 using BudgetManager.Contracts.Categories;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Persistence;
@@ -154,30 +155,30 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         await tree.ArchiveCategoryAsync(food.Id, Ct); // its colour is free again
         var travel = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
-        var savings = await tree.AddCategoryAsync(new("Ahorros", 0m, Color: "#b69cff", IsSavings: true), Ct);
+        var savings = await tree.AddCategoryAsync(new("Ahorros", 0m, Color: "#b69cff", Kind: CategoryKind.Savings), Ct);
 
         Assert.Equal(("#5BD46A", "#8FA3B8", "#5BD46A"), (food.Color, home.Color, travel.Color));
-        Assert.Equal(("#B69CFF", true), (savings.Color, savings.IsSavings));
-        Assert.False(travel.IsSavings);
+        Assert.Equal(("#B69CFF", CategoryKind.Savings), (savings.Color, savings.Kind));
+        Assert.Equal(CategoryKind.Monthly, travel.Kind); // left out: «Del mes»
         var listed = await tree.ListAsync(includeArchived: true, Ct);
         Assert.Equal(["#5BD46A", "#8FA3B8", "#5BD46A", "#B69CFF"], listed.Select(c => c.Color)); // as kept
-        Assert.Equal([false, false, false, true], listed.Select(c => c.IsSavings));
+        Assert.Equal([CategoryKind.Monthly, CategoryKind.Monthly, CategoryKind.Monthly, CategoryKind.Savings], listed.Select(c => c.Kind));
     }
 
     [Fact]
-    public async Task An_edit_sets_the_colour_and_savings_flag_when_given_and_keeps_them_otherwise()
+    public async Task An_edit_sets_the_colour_and_kind_when_given_and_keeps_them_otherwise()
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
         var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
 
-        await tree.UpdateCategoryAsync(food.Id, new("Comida", 0m, Color: "#FF7FA8", IsSavings: true), Ct);
+        await tree.UpdateCategoryAsync(food.Id, new("Comida", 0m, Color: "#FF7FA8", Kind: CategoryKind.Fund), Ct);
         var changed = (await tree.ListAsync(includeArchived: false, Ct)).Single();
         await tree.UpdateCategoryAsync(food.Id, new("Alimentación", 10m), Ct); // an app that doesn't send them
         var kept = (await tree.ListAsync(includeArchived: false, Ct)).Single();
 
-        Assert.Equal(("#FF7FA8", true), (changed.Color, changed.IsSavings));
-        Assert.Equal(("Alimentación", "#FF7FA8", true), (kept.Name, kept.Color, kept.IsSavings));
+        Assert.Equal(("#FF7FA8", CategoryKind.Fund), (changed.Color, changed.Kind));
+        Assert.Equal(("Alimentación", "#FF7FA8", CategoryKind.Fund), (kept.Name, kept.Color, kept.Kind));
     }
 
     [Fact]

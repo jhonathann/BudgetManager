@@ -13,6 +13,7 @@
    "Archivadas". Months before the budget starts say when it starts. Read only; kept fresh as D29 says (Loads,
    RefreshButton). *@
 @using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Domain.Categories
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Movements
 @using BudgetManager.Ui.Shell
@@ -241,7 +242,7 @@
                 @Meter(measured, of)
                 <span class="overview-used">@(used is { } u ? Formats.Percent(u) : "")</span>
             </span>
-            <span class="overview-spent">@(c.IsSavings ? "Ahorrado" : "Gastado") @Formats.Money(measured) de @Formats.Money(of)</span>
+            <span class="overview-spent">@(c.Kind == CategoryKind.Savings ? "Ahorrado" : "Gastado") @Formats.Money(measured) de @Formats.Money(of)</span>
         </text>;
     }
 }

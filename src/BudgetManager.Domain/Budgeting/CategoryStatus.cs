@@ -9,7 +9,7 @@ public enum CategoryStatus
     /// <summary>Spending, below the near-the-limit line: «En curso».</summary>
     OnTrack,
 
-    /// <summary>At least <see cref="CategoryStatuses.NearLimitShare"/> of what was available is spent, none of it over: «Casi al límite».</summary>
+    /// <summary>A «Del mes» category with at least <see cref="CategoryStatuses.NearLimitShare"/> of what was available spent, none of it over: «Casi al límite».</summary>
     NearLimit,
 
     /// <summary>More was spent than was available (what is left is negative): «Excedido».</summary>

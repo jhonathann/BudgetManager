@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -59,7 +60,7 @@ public class MigrationTests(PostgresFixture postgres)
         await migrator.MigrateAsync(cancellationToken: Ct);
 
         var colors = await db.Categories.AsNoTracking().OrderBy(c => c.ArchivedAt != null).ThenBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new { c.Name, c.Color, c.IsSavings }).ToListAsync(Ct);
+            .Select(c => new { c.Name, c.Color, c.Kind }).ToListAsync(Ct);
         string[] palette = // as on 2026-12-21, like the migration's own copy: a later change to the palette doesn't move it
         [
             "#5BD46A", "#8FA3B8", "#A6EBAE", "#7FB2FF", "#F49AC1", "#5FD4D0", "#B69CFF",
@@ -68,12 +69,34 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Equal(
             [.. palette.Select((color, order) => ("Categoría " + order, color)), ("Categoría 14", palette[0]), ("Zeta", palette[1]), ("Archivada", palette[2])],
             colors.Select(c => (c.Name, c.Color))); // the archived one last
-        Assert.All(colors, c => Assert.False(c.IsSavings));
+        Assert.All(colors, c => Assert.Equal(CategoryKind.Monthly, c.Kind)); // none was a savings one
         Assert.Null(await ColumnDefaultAsync(db, "color")); // only for the rows there: a new one is given its colour
 
         await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
 
-        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name IN ('color', 'is_savings')").SingleAsync(Ct));
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name IN ('color', 'is_savings', 'kind')").SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_savings_category_becomes_of_the_savings_kind_and_the_rest_del_mes_and_back()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("CategoryColorAndSavings", cancellationToken: Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order, color, is_savings) VALUES ({Guid.CreateVersion7()}, 'Ahorros', 0, '#5BD46A', true)", Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order, color) VALUES ({Guid.CreateVersion7()}, 'Comida', 1, '#8FA3B8')", Ct);
+
+        await migrator.MigrateAsync(cancellationToken: Ct);
+
+        Assert.Equal([("Ahorros", CategoryKind.Savings), ("Comida", CategoryKind.Monthly)],
+            (await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder).ToListAsync(Ct)).Select(c => (c.Name, c.Kind)));
+        await db.Database.ExecuteSqlAsync($"UPDATE categories SET kind = 'fund' WHERE name = 'Comida'", Ct);
+
+        await migrator.MigrateAsync("CategoryColorAndSavings", cancellationToken: Ct);
+
+        Assert.Equal([true, false], await db.Database.SqlQuery<bool>($"SELECT is_savings AS \"Value\" FROM categories ORDER BY sort_order").ToListAsync(Ct)); // a fund can't be said: ordinary
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name = 'kind'").SingleAsync(Ct));
     }
 
     private static async Task<string?> ColumnDefaultAsync(BudgetDbContext db, string column) =>

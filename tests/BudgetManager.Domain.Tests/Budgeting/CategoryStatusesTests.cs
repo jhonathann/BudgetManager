@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 
 namespace BudgetManager.Domain.Tests.Budgeting;
 
@@ -16,8 +17,8 @@ public class CategoryStatusesTests
     [InlineData("0", "0", "10000", CategoryStatus.Over)] // nothing available, something spent
     [InlineData("0", "0", "0", CategoryStatus.Idle)]
     [InlineData("100000", "120000", "100000", CategoryStatus.OnTrack)] // 83 % of what was available, though the target is reached
-    public void An_ordinary_category_is_over_near_its_limit_on_track_or_idle(string target, string available, string spent, CategoryStatus expected) =>
-        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), isSavings: false));
+    public void A_del_mes_category_is_over_near_its_limit_on_track_or_idle(string target, string available, string spent, CategoryStatus expected) =>
+        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), CategoryKind.Monthly));
 
     [Theory]
     [InlineData("500000", "500000", "0", CategoryStatus.Idle)]
@@ -28,7 +29,18 @@ public class CategoryStatusesTests
     [InlineData("500000", "-100000", "200000", CategoryStatus.OnTrack)] // came in short: over what was available, below its target
     [InlineData("0", "0", "10000", CategoryStatus.GoalMet)] // no target: anything put away meets it
     public void A_savings_category_meets_its_goal_at_its_target_and_is_never_over(string target, string available, string spent, CategoryStatus expected) =>
-        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), isSavings: true));
+        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), CategoryKind.Savings));
+
+    [Theory]
+    [InlineData("100000", "100000", "0", CategoryStatus.Idle)]
+    [InlineData("100000", "100000", "-5000", CategoryStatus.Idle)]
+    [InlineData("100000", "100000", "99000", CategoryStatus.OnTrack)] // 99 %: never near a limit
+    [InlineData("100000", "100000", "100000", CategoryStatus.OnTrack)] // all it had
+    [InlineData("100000", "100000", "100000.01", CategoryStatus.Over)] // more than it had: still overspent
+    [InlineData("0", "-50000", "0", CategoryStatus.Over)] // came in overspent
+    [InlineData("100000", "600000", "500000", CategoryStatus.OnTrack)] // spending what it built up
+    public void A_fund_is_over_only_once_it_spends_more_than_it_has(string target, string available, string spent, CategoryStatus expected) =>
+        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), CategoryKind.Fund));
 
     private static decimal Parse(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

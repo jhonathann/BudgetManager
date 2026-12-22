@@ -16,8 +16,8 @@ public class Category
     /// theirs (<see cref="CategoryColors.FirstFree"/>); this default only stands in where none was given.</summary>
     public string Color { get; set; } = CategoryColors.Palette[0];
 
-    /// <summary>A savings category (#91): reaching its target is a goal met, not a budget used up.</summary>
-    public bool IsSavings { get; set; }
+    /// <summary>What its money is for (#91): spent each month, a fund that builds up, or savings.</summary>
+    public CategoryKind Kind { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

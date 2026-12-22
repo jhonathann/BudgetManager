@@ -1,4 +1,5 @@
 using System.Net;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Ui.Categories;
 using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +15,7 @@ public class TreeItemDialogTests : UiTestContext
     [InlineData(true)] // a category: what it starts from
     public async Task The_values_carry_a_category_s_fields_only_when_it_asked_for_them(bool category)
     {
-        var fields = category ? new CategoryFields(-5m, "#B69CFF", IsSavings: true) : null;
+        var fields = category ? new CategoryFields(-5m, "#B69CFF", CategoryKind.Fund) : null;
         var dialogs = Render<MudDialogProvider>();
         TreeItemValues? sent = null;
         var parameters = new DialogParameters<TreeItemDialog>

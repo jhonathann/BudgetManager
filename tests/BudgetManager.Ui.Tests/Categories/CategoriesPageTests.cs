@@ -1,6 +1,7 @@
 using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Categories;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
@@ -26,8 +27,8 @@ public class CategoriesPageTests : UiTestContext
         [
             new(MarketId, FoodId, "Mercado", null, [new(FruitId, MarketId, "Frutas", null), new(MeatId, MarketId, "Carnes", null)]),
             new(OutsideId, FoodId, "Restaurantes", null, []),
-        ], "#5BD46A", false),
-        new(HomeId, "Hogar", -20_000.5m, null, [new(CleaningId, HomeId, "Aseo", null, [])], "#8FA3B8", false),
+        ], "#5BD46A", CategoryKind.Monthly),
+        new(HomeId, "Hogar", -20_000.5m, null, [new(CleaningId, HomeId, "Aseo", null, [])], "#8FA3B8", CategoryKind.Monthly),
     ];
 
     public CategoriesPageTests()
@@ -133,7 +134,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void An_admin_adds_a_category_with_its_opening_balance()
     {
-        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 50_000m, null, [], "#A6EBAE", false), "POST", HttpStatusCode.Created);
+        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 50_000m, null, [], "#A6EBAE", CategoryKind.Monthly), "POST", HttpStatusCode.Created);
         var page = Open();
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
@@ -141,7 +142,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
-        Assert.Equal(new CategoryRequest("Viajes", 50_000m, "#A6EBAE", false), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single())); // the first colour free
+        Assert.Equal(new CategoryRequest("Viajes", 50_000m, "#A6EBAE", CategoryKind.Monthly), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single())); // the first colour free
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded
     }
 
@@ -242,7 +243,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void Archived_categories_don_t_hold_a_colour_for_a_new_one()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", false);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Monthly);
         var page = Open();
         Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
         page.Find(".show-archived input").Change(true);
@@ -254,44 +255,46 @@ public class CategoriesPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_new_category_starts_on_the_first_free_colour_and_an_admin_picks_another_and_makes_it_a_savings_one()
+    public void A_new_category_starts_on_the_first_free_colour_and_del_mes_and_an_admin_picks_another_and_makes_it_a_savings_one()
     {
-        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Ahorros", 0m, null, [], "#B69CFF", true), "POST", HttpStatusCode.Created);
+        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Ahorros", 0m, null, [], "#B69CFF", CategoryKind.Savings), "POST", HttpStatusCode.Created);
         var page = Open();
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog .item-color"));
 
         Assert.Equal(14, page.FindAll(".mud-dialog .swatch input[type=radio]").Count);
         Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label")); // #A6EBAE: the first not used
-        Assert.False(Input(page.Find(".mud-dialog .item-savings input")).IsChecked);
+        Assert.Equal("Del mes", CheckedKind(page));
+        Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .item-kind .mud-radio").Select(r => r.TextContent.Trim()));
+        Assert.Equal(3, page.FindAll(".mud-dialog .item-kind .kind-hint").Count); // what each means on Inicio
         Fill(page, "Ahorros");
         page.FindAll(".mud-dialog .swatch input").Single(i => i.GetAttribute("aria-label") == "Lila").Change(true);
-        page.Find(".mud-dialog .item-savings input").Change(true);
+        PickKind(page, "Ahorro");
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
-        Assert.Equal(new CategoryRequest("Ahorros", 0m, "#B69CFF", true), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single()));
+        Assert.Equal(new CategoryRequest("Ahorros", 0m, "#B69CFF", CategoryKind.Savings), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single()));
     }
 
     [Fact]
-    public void Editing_a_category_starts_from_its_colour_and_savings_flag()
+    public void Editing_a_category_starts_from_its_colour_and_kind_and_sends_only_what_changed()
     {
-        Api.Answer("api/categories", new List<CategoryResponse> { Tree[0] with { Color = "#FF7FA8", IsSavings = true }, Tree[1] });
+        Api.Answer("api/categories", new List<CategoryResponse> { Tree[0] with { Color = "#FF7FA8", Kind = CategoryKind.Savings }, Tree[1] });
         Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
         var page = Open();
 
         Action(page, "Comida", "Editar");
         page.WaitForAssertion(() => Assert.Equal("Fucsia", Checked(page).GetAttribute("aria-label")));
-        Assert.True(Input(page.Find(".mud-dialog .item-savings input")).IsChecked);
-        page.Find(".mud-dialog .item-savings input").Change(false);
+        Assert.Equal("Ahorro", CheckedKind(page));
+        PickKind(page, "Fondo");
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
-        Assert.Equal(new CategoryRequest("Comida", 150_000m, null, false), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single())); // only what changed
+        Assert.Equal(new CategoryRequest("Comida", 150_000m, null, CategoryKind.Fund), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single())); // only what changed
     }
 
     [Fact]
-    public void Editing_a_category_s_colour_sends_the_new_one_and_keeps_the_savings_flag()
+    public void Editing_a_category_s_colour_sends_the_new_one_and_keeps_its_kind()
     {
         Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
         var page = Open();
@@ -306,7 +309,7 @@ public class CategoriesPageTests : UiTestContext
     }
 
     [Fact]
-    public void Concepts_and_rubros_have_no_colour_nor_savings_flag()
+    public void Concepts_and_rubros_have_no_colour_nor_kind()
     {
         var page = Open();
         Expand(page, "Comida");
@@ -315,8 +318,14 @@ public class CategoriesPageTests : UiTestContext
         page.WaitForAssertion(() => page.Find(".mud-dialog .item-name"));
 
         Assert.Empty(page.FindAll(".mud-dialog .item-color"));
-        Assert.Empty(page.FindAll(".mud-dialog .item-savings"));
+        Assert.Empty(page.FindAll(".mud-dialog .item-kind"));
     }
+
+    private static string CheckedKind(IRenderedComponent<Routes> page) =>
+        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => Input(r.QuerySelector("input")!).IsChecked).TextContent.Trim();
+
+    private static void PickKind(IRenderedComponent<Routes> page, string kind) =>
+        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => r.TextContent.Trim() == kind).QuerySelector("input")!.Click();
 
     private static AngleSharp.Dom.IElement Checked(IRenderedComponent<Routes> page) =>
         page.FindAll(".mud-dialog .swatch input").Single(i => Input(i).IsChecked);
@@ -421,7 +430,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void Archived_items_show_on_request_and_can_be_restored()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [new(Guid.CreateVersion7(), Guid.Empty, "Hoteles", Now, [])], "#A6EBAE", false);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [new(Guid.CreateVersion7(), Guid.Empty, "Hoteles", Now, [])], "#A6EBAE", CategoryKind.Monthly);
         var withArchived = new List<CategoryResponse>(Tree) { travel };
         var page = Open();
         Api.Answer("api/categories", withArchived);
@@ -563,7 +572,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void A_refused_restore_says_what_to_do()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", false);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Monthly);
         Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
         Api.Raw($"api/categories/{travel.Id}/restore", HttpStatusCode.Conflict, "{}", "POST");
         var page = Open();
@@ -632,7 +641,7 @@ public class CategoriesPageTests : UiTestContext
     [InlineData("1250.5", "12505", "$ 12.505")] // a dot is a thousands separator here: the preview shows it before saving
     public void A_balance_is_read_the_Colombian_way_and_shown_as_it_will_be_saved(string typed, string saved, string shown)
     {
-        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, null, [], "#A6EBAE", false), "POST", HttpStatusCode.Created);
+        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, null, [], "#A6EBAE", CategoryKind.Monthly), "POST", HttpStatusCode.Created);
         var page = Open();
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();

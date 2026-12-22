@@ -1,5 +1,6 @@
 using System.Net;
 using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
@@ -79,7 +80,7 @@ public class OverviewPageTests : UiTestContext
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 1_000_000m,
         [
-            Category("Ahorros", target: 500_000m, carryIn: 0m, spent: 600_000m) with { IsSavings = true },
+            Category("Ahorros", target: 500_000m, carryIn: 0m, spent: 600_000m) with { Kind = CategoryKind.Savings },
             Category("Ocio", target: 100_000m, carryIn: 0m, spent: 40_000m),
         ]));
 
@@ -99,8 +100,8 @@ public class OverviewPageTests : UiTestContext
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 1_000_000m,
         [
-            Category("Ahorros", target: 500_000m, carryIn: -200_000m, spent: 0m) with { IsSavings = true },  // came in short, nothing yet
-            Category("Fondo", target: 500_000m, carryIn: -200_000m, spent: 400_000m) with { IsSavings = true }, // more than available, below its target
+            Category("Ahorros", target: 500_000m, carryIn: -200_000m, spent: 0m) with { Kind = CategoryKind.Savings },  // came in short, nothing yet
+            Category("Fondo", target: 500_000m, carryIn: -200_000m, spent: 400_000m) with { Kind = CategoryKind.Savings }, // more than available, below its target
         ]));
 
         var page = Open();
@@ -112,6 +113,23 @@ public class OverviewPageTests : UiTestContext
         Assert.Equal(["Ahorrado $ 0 de $ 500.000", "Ahorrado $ 400.000 de $ 500.000"], Texts(page, ".overview-wide .overview-spent"));
         Assert.Equal(["Meta", "Ahorrado", "Te falta"], Texts(page, ".overview-panel-stat span"));
         Assert.Equal(["$ 500.000", "$ 0", "$ 500.000"], Texts(page, ".overview-panel-stat strong"));
+    }
+
+    [Fact]
+    public void A_fund_says_what_it_has_is_never_near_its_limit_and_is_overspent_only_past_what_it_has()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 1_000_000m,
+        [
+            Category("Viajes", target: 100_000m, carryIn: 900_000m, spent: 920_000m) with { Kind = CategoryKind.Fund },  // 92 % of what it built up
+            Category("Lujos", target: 100_000m, carryIn: 0m, spent: 150_000m) with { Kind = CategoryKind.Fund },     // more than it has
+        ]));
+
+        var page = Open();
+
+        Assert.Equal(["En curso", "Excedido"], Texts(page, ".overview-wide .status-tag"));
+        Assert.Equal(["En el fondo $ 80.000", "Excedido por $ 50.000"], Texts(page, ".overview-wide .overview-headline"));
+        Assert.Equal(["Meta", "Gastado", "En el fondo"], Texts(page, ".overview-panel-stat span"));
+        Assert.Equal("1 categoría excedida", Text(page.Find(".overview-cards"), ".overview-overspent-count"));
     }
 
     [Fact]
@@ -410,7 +428,7 @@ public class OverviewPageTests : UiTestContext
     }
 
     private static CategoryOverviewResponse Category(string name, decimal target, decimal carryIn, decimal spent, params ConceptSpentResponse[] concepts) =>
-        new(Guid.CreateVersion7(), name, false, 0.35m, target, carryIn, target + carryIn, spent, target + carryIn - spent, concepts, "#5BD46A", false);
+        new(Guid.CreateVersion7(), name, false, 0.35m, target, carryIn, target + carryIn, spent, target + carryIn - spent, concepts, "#5BD46A", CategoryKind.Monthly);
 
     private static string Text(AngleSharp.Dom.IElement scope, string selector) => Spaces(scope.QuerySelector(selector)!.TextContent.Trim());
 

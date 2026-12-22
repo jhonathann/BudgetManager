@@ -4,6 +4,7 @@ using BudgetManager.Api.Auth;
 using BudgetManager.Api.Tests.Auth;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Categories;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -185,18 +186,29 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_category_s_colour_and_savings_flag_are_set_and_kept_when_an_edit_leaves_them_out()
+    public async Task A_category_s_colour_and_kind_are_set_and_kept_when_an_edit_leaves_them_out()
     {
-        var food = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Comida", 0m)); // no colour: the first free
-        var savings = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Ahorros", 0m, "#a6ebae", IsSavings: true));
-        using var edited = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{food.Id}"), new CategoryRequest("Comida", 0m, "#FF7FA8", true), ContractJson.Options, Ct);
-        using var older = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{savings.Id}"), new { name = "Ahorro", openingBalance = 0m }, ContractJson.Options, Ct);
+        var food = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Comida", 0m)); // no colour: the first free; «Del mes»
+        var savings = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Ahorros", 0m, "#a6ebae", CategoryKind.Savings));
+        using var edited = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{food.Id}"), new CategoryRequest("Comida", 0m, "#FF7FA8", CategoryKind.Fund), ContractJson.Options, Ct);
+        // An app not yet updated sends the old savings flag and no kind: it is ignored, and the kind kept.
+        using var older = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{savings.Id}"), new { name = "Ahorro", openingBalance = 0m, isSavings = false }, ContractJson.Options, Ct);
 
         var tree = await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories"), ContractJson.Options, Ct);
+        var raw = await _member.Client.GetStringAsync(Uri("/api/categories"), Ct);
 
-        Assert.Equal(("#5BD46A", false, "#A6EBAE", true), (food.Color, food.IsSavings, savings.Color, savings.IsSavings));
+        Assert.Equal(("#5BD46A", CategoryKind.Monthly, "#A6EBAE", CategoryKind.Savings), (food.Color, food.Kind, savings.Color, savings.Kind));
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (edited.StatusCode, older.StatusCode));
-        Assert.Equal([("Comida", "#FF7FA8", true), ("Ahorro", "#A6EBAE", true)], tree!.Select(c => (c.Name, c.Color, c.IsSavings)));
+        Assert.Equal([("Comida", "#FF7FA8", CategoryKind.Fund), ("Ahorro", "#A6EBAE", CategoryKind.Savings)], tree!.Select(c => (c.Name, c.Color, c.Kind)));
+        Assert.Contains("\"kind\":\"fund\"", raw, StringComparison.Ordinal); // on the wire as in the database
+    }
+
+    [Fact]
+    public async Task An_unknown_kind_is_refused()
+    {
+        using var response = await _admin.Client.PostAsJsonAsync(Uri("/api/categories"), new { name = "Comida", openingBalance = 0m, kind = "weekly" }, ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

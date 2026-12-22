@@ -1,3 +1,5 @@
+using BudgetManager.Domain.Categories;
+
 namespace BudgetManager.Contracts.Budgeting;
 
 /// <summary>
@@ -15,12 +17,12 @@ public sealed record MonthOverviewResponse(DateOnly Month, DateOnly? BudgetStart
 /// the month before (<see cref="CarryIn"/>: its opening balance in the first month), <see cref="Available"/> (target
 /// plus carry-in), <see cref="Spent"/> (net of refunds) and <see cref="Remaining"/> (available minus spent, carried
 /// to the next month; negative when overspent). <see cref="Concepts"/> lists where it was spent this month: the
-/// concepts and rubros with movements in it, in the family's order. <see cref="Color"/> and <see cref="IsSavings"/>
-/// are the category's own (#91): how Inicio colours it, and whether its spending is money put away.
+/// concepts and rubros with movements in it, in the family's order. <see cref="Color"/> and <see cref="Kind"/>
+/// are the category's own (#91): how Inicio colours it, and what its money is for.
 /// </summary>
 public sealed record CategoryOverviewResponse(
     Guid CategoryId, string Name, bool Archived, decimal Share, decimal Target, decimal CarryIn, decimal Available, decimal Spent, decimal Remaining,
-    IReadOnlyList<ConceptSpentResponse> Concepts, string Color, bool IsSavings);
+    IReadOnlyList<ConceptSpentResponse> Concepts, string Color, CategoryKind Kind);
 
 /// <summary>What was spent in a concept this month, and in each of its rubros that had movements.</summary>
 public sealed record ConceptSpentResponse(Guid ConceptId, string Name, decimal Spent, IReadOnlyList<RubroSpentResponse> Rubros);
