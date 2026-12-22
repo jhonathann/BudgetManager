@@ -151,7 +151,7 @@
     private async Task DeleteAsync(IncomeEntryResponse entry)
     {
         var confirmed = await Dialogs.ShowMessageBoxAsync(
-            "¿Eliminar este ingreso?", $"{Describe(entry)}, {Formats.Money(entry.Amount)}. Se elimina para siempre.", yesText: "Eliminar", cancelText: "Cancelar");
+            "¿Eliminar este ingreso?", $"{Describe(entry)}, {Formats.ExactMoney(entry.Amount)}. Se elimina para siempre.", yesText: "Eliminar", cancelText: "Cancelar");
         if (confirmed == true)
         {
             await changes.SendAsync(async () =>

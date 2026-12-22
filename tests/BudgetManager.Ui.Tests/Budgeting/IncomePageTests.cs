@@ -574,6 +574,16 @@ public class IncomePageTests : UiTestContext
     // ---- Deleting
 
     [Fact]
+    public void A_delete_names_the_exact_amount_with_its_centavos()
+    {
+        var page = Open();
+
+        Action(page, "Otro · Hogar · 31 dic", "Eliminar");
+
+        page.WaitForAssertion(() => Assert.Contains("$ 120.000,50. Se elimina para siempre.", Spaces(page.Find(".mud-dialog").TextContent), StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Deleting_is_confirmed_first()
     {
         Api.Respond($"api/income/{AnaSalary.Id}", HttpStatusCode.NoContent, "DELETE");

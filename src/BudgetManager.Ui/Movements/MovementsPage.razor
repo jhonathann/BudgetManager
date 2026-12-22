@@ -294,8 +294,9 @@
     private static string Where(RubroChoice rubro, MovementResponse movement) =>
         string.Join(" · ", new[] { rubro.Path, movement.Merchant }.Where(part => !string.IsNullOrEmpty(part)));
 
+    // The exact amount, centavos too: it names one movement (to act on, to delete), where whole pesos could name two.
     private string Describe(MovementResponse movement) =>
-        $"{movements.Value!.Rubro(movement.RubroId).Name} · {Formats.Day(movement.OccurredOn)} · {Formats.Money(movement.Amount)}";
+        $"{movements.Value!.Rubro(movement.RubroId).Name} · {Formats.Day(movement.OccurredOn)} · {Formats.ExactMoney(movement.Amount)}";
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

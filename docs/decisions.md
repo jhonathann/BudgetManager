@@ -152,7 +152,8 @@ Test fixtures use made-up amounts and merchants.
   start asks first (the dialog checks it).
 - **Amended 2026-12-21 (#91, PR 4): Inicio redesigned.** The overview carries each category's colour and kind
   (a savings flag until 2026-12-22, D17). Each card has a status (Domain's `CategoryStatuses`, so mutation testing covers it):
-  - **Excedido:** a "Del mes" or fund category with what is left below 0 (also one that came in overspent and spent
+  - **Excedido:** a "Del mes" or fund category with what is left below 0 (since 2026-12-22: by half a peso or more,
+    below) (also one that came in overspent and spent
     nothing yet).
   - **Casi al límite:** a "Del mes" category from 85 % of what was available spent. A fund is judged like "Del mes"
     but is never "Casi al límite", and its figure reads "En el fondo" (since the kinds of 2026-12-22, D17).
@@ -166,13 +167,12 @@ Test fixtures use made-up amounts and merchants.
   target: its figure is always "Ahorrado" (also $0, and whatever its balance, so never a negative "Te quedan"), and
   its bar and percentage are of its target (full at "Meta cumplida", above 100 % when it put away more); its panel
   reads Meta, Ahorrado and "Te falta" (what is still missing, $0 once met). Any other card's (Del mes or fund) bar and
-  percentage are of what was available. The month's totals (available, spent and its share, left, what was brought, the share of
-  income given to categories, the overspent count) are sums over every category listed, savings included,
-  calculated on the screen.
-  - **Wide screens:** four summary cards, and the cards beside a panel with where the selected one went (the first
-    until another is picked).
-  - **Phones:** one card with what is left, a banner naming the overspent, and the cards as an accordion, one open at
-    a time.
+  percentage are of what was available. The month's totals are sums over the categories listed,
+  calculated on the screen (by kind since 2026-12-22, below).
+  - **Wide screens:** the summary cards (by kind since 2026-12-22, below), and the cards beside a panel with where the
+    selected one went (the first until another is picked).
+  - **Phones:** one summary card (for «Del mes» only since 2026-12-22), a banner naming the overspent, and the cards
+    as an accordion, one open at a time.
   - **Where a category went:** its concepts and rubros from most to least spent, each concept with its share of what
     was spent (the concepts with spending: a refund concept lists its amount with no share), so the shares add up to
     100 % before rounding and match the bar split by concept.
@@ -182,16 +182,19 @@ Test fixtures use made-up amounts and merchants.
   The «Ver movimientos de {categoría}» link comes with Movimientos' category filter (#91, PR 5).
 - **Amended 2026-12-22 (#91): Inicio's summary by kind, whole pesos, a wider Inicio.**
   - **The summary** sums by kind (D17), so funds you may not spend this month don't swell "what is left":
-    - «Disponible del mes»: every category's available, with the income and what was brought under it, and "Solo N %
-      asignado a categorías" when the shares don't add up to 100 %.
+    - «Disponible del mes»: every category's available, with the income and what was brought under it, and «Los
+      porcentajes suman N %, no 100 %.» (as Presupuesto says it, `AllocationShares.AddUpToWhole`) when they don't.
     - «Gastos del mes · te quedan»: what is left of the «Del mes» categories, with what they spent of what they had,
-      and the overspent count.
+      and how many categories of any kind are overspent (an overspent fund counts too).
     - «En fondos»: what the funds have; «Ahorrado»: what was put away of the savings targets. Each shows only when
       the month lists such a category.
     - Phones: one card, «Te quedan para gastos del mes», for «Del mes» only.
+    - The sums by kind are calculated on the screen (`MonthTotals`, `KindTotals`) from the figures the server sends.
   - **Whole pesos:** every amount on screen is rounded to the peso, half away from zero (`Formats.Money`); what is
-    stored keeps its centavos, and a form's «Se guardará» preview shows the exact amount it will save. Less than a
-    peso over is not overspent (`CategoryStatuses.OverBy`), nor red.
+    stored keeps its centavos. A form's «Se guardará» preview, and the texts that name one entry (a delete's question,
+    a row's «Acciones» label), show the exact amount. Overspent starts at half a peso over (`CategoryStatuses.OverBy`,
+    `Overspent`, `IsShort`), exactly where what is left shows as at least «-$ 1»; less shows «$ 0», isn't red, and a
+    card not overspent never reads more than «100 %». Rounded parts can differ from their rounded total by a peso.
   - **Layout:** the month switcher sits in the header on wide screens (its own row on phones), and Inicio is up to
     1440px wide (the other screens stay at 960px until their redesign). Each segment of «¿En qué se fue?» names its
     concept, amount and share on hover. The logo's dot shows only when a new version waits, with the «Actualizar»
@@ -435,7 +438,7 @@ Budget transfers between categories are planned for after the MVP.
   not) or "Ahorro" (`savings`). Admins choose it in the category dialog, with a line saying what each means. The
   migration made savings categories `savings` and every other one `spending`, with no category names in it; funds
   are marked by hand. On Inicio a fund is never "Casi al límite" (spending what it built up is its purpose) but is
-  "Excedido" past what it has, and its figure is what it has now ("En el fondo"). The request's `kind` may be left
+  "Excedido" past what it has (by half a peso or more, D14), and its figure is what it has now ("En el fondo"). The request's `kind` may be left
   out like the colour (an edit keeps it, a new category is "Del mes"); an app not yet updated sends the old savings
   flag, which is ignored, and reads savings categories as ordinary until it updates. Accepted: this migration drops
   the savings column the running version still reads, so for the seconds between the migration and the new version

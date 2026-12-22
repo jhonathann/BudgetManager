@@ -63,7 +63,7 @@ public class OverviewPageTests : UiTestContext
         var cards = page.Find(".overview-cards");
 
         Assert.Equal("$ 1.900.000", Text(cards, ".overview-available"));
-        Assert.Equal("Solo 90 % asignado a categorías", Text(cards, ".overview-share"));
+        Assert.Equal("Los porcentajes suman 90 %, no 100 %.", Text(cards, ".overview-share"));
         Assert.Equal("$ 100.000", Text(cards, ".overview-remaining")); // «Del mes» only
         Assert.Equal("Gastado $ 300.000 de $ 400.000 · 75 %", Text(cards, ".overview-month-spent"));
         Assert.Equal("$ 800.000", Text(cards, ".overview-funds")); // what Viajes and Lujos have
@@ -76,6 +76,34 @@ public class OverviewPageTests : UiTestContext
         Assert.Equal("$ 100.000", Text(hero, ".overview-remaining"));
         Assert.Equal("de $ 400.000 disponible", Text(hero, ".overview-available"));
         Assert.Equal("$ 300.000", Text(hero, ".overview-hero-spent"));
+    }
+
+    [Theory]
+    [InlineData("0.4", "Te quedan $ 0", "100 %", false)]   // less than half a peso over: no money owed, never past 100 %
+    [InlineData("0.5", "Excedido por $ 1", "101 %", true)] // shows as a peso over: overspent, in red
+    public void Overspent_starts_where_it_shows_as_a_peso(string over, string headline, string used, bool red)
+    {
+        var amount = decimal.Parse(over, System.Globalization.CultureInfo.InvariantCulture);
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
+            [Category("Comida", target: 100_000m, carryIn: 0m, spent: 100_000m + amount)]));
+
+        var page = Open();
+
+        Assert.Equal([headline], Texts(page, ".overview-wide .overview-headline"));
+        Assert.Equal([used], Texts(page, ".overview-wide .overview-used"));
+        Assert.Equal(red, page.Find(".overview-cards .overview-remaining").ClassList.Contains("danger"));
+        Assert.Equal(red, page.Find(".overview-hero .overview-remaining").ClassList.Contains("danger"));
+    }
+
+    [Fact]
+    public void Shares_past_100_percent_say_so_as_presupuesto_does()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
+            [Category("Comida", target: 0m, carryIn: 0m, spent: 0m) with { Share = 0.6m }, Category("Hogar", target: 0m, carryIn: 0m, spent: 0m) with { Share = 0.5m }]));
+
+        var page = Open();
+
+        Assert.Equal("Los porcentajes suman 110 %, no 100 %.", Text(page.Find(".overview-cards"), ".overview-share"));
     }
 
     [Fact]
@@ -503,6 +531,33 @@ public class OverviewPageTests : UiTestContext
         var page = Render<Routes>();
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        page.WaitForAssertion(() => Assert.NotEmpty(Api.To("api/overview/2026-11"))); // and that month is the one asked for
+    }
+
+    [Fact]
+    public void While_the_first_month_loads_the_header_names_it_and_its_arrows_work()
+    {
+        var release = Api.Hold("api/overview/2026-12");
+        var page = Navigate();
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".screen-header .month").TextContent));
+        Assert.False(page.Find("button[aria-label='Mes anterior']").HasAttribute("disabled"));
+        release.SetResult();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".overview-cards")));
+    }
+
+    [Fact]
+    public void After_a_failed_first_load_the_header_s_arrows_load_another_month()
+    {
+        Api.FailOnce("api/overview/2026-12", HttpStatusCode.InternalServerError);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Contains("Reintentar", page.Markup, StringComparison.Ordinal));
+
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.NotEmpty(Api.To("api/overview/2026-11")));
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".screen-header .month").TextContent));
     }
 
     private IRenderedComponent<Routes> Navigate()
@@ -514,7 +569,7 @@ public class OverviewPageTests : UiTestContext
     private IRenderedComponent<Routes> Open()
     {
         var page = Navigate();
-        page.WaitForAssertion(() => Assert.NotNull(page.Find(".month")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".overview-cards, .empty"))); // the month loaded, not just the header
         return page;
     }
 

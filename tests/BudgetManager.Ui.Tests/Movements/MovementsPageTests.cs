@@ -350,7 +350,7 @@ public class MovementsPageTests : UiTestContext
     public void Closing_the_list_keeps_what_was_typed_so_the_old_rubro_isnt_saved_by_mistake()
     {
         var page = Open();
-        Action(page, "Supermercado · 13 dic · -$ 5.001", "Editar");
+        Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
         page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
         Search(page, "plaza");
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-popover-open .mud-list-item")));
@@ -610,7 +610,7 @@ public class MovementsPageTests : UiTestContext
         Api.Respond($"api/movements/{Refund.Id}", HttpStatusCode.NoContent, "PUT");
         var page = Open();
 
-        Action(page, "Supermercado · 13 dic · -$ 5.001", "Editar");
+        Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
         page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
         Assert.Equal(("5000,5", "13/12/2026", "Éxito"), (Input(page, "movement-amount"), Input(page, "movement-date"), Input(page, "movement-merchant")));
         Assert.True(Radio(page, "Devolución").IsChecked);
@@ -648,7 +648,7 @@ public class MovementsPageTests : UiTestContext
     public void A_rubro_typed_but_not_picked_from_the_list_cant_be_saved()
     {
         var page = Open();
-        Action(page, "Supermercado · 13 dic · -$ 5.001", "Editar");
+        Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
         page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
 
         Search(page, "plaza"); // listed, but not picked

@@ -67,7 +67,8 @@ public static class OverviewFigures
 
     /// <summary>
     /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
-    /// above it up, so "100 %" never shows with money left or overspent. None when nothing was available, or refunds
+    /// above it up, so "100 %" never shows with money left or overspent; and never above 100 % when not overspent (less
+    /// than half a peso over, <see cref="CategoryStatuses.Overspent"/>). None when nothing was available, or refunds
     /// outweigh what was spent.
     /// </summary>
     public static decimal? Used(decimal spent, decimal available)
@@ -78,7 +79,7 @@ public static class OverviewFigures
         }
 
         var percent = spent / available * 100;
-        return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
+        return percent <= 100 || !CategoryStatuses.Overspent(available, spent) ? Math.Min(Math.Floor(percent), 100) / 100 : Math.Ceiling(percent) / 100;
     }
 
     /// <summary>
@@ -87,9 +88,6 @@ public static class OverviewFigures
     /// </summary>
     public static double Bar(decimal spent, decimal available) =>
         spent > available ? 100 : available > 0 && spent > 0 ? (double)(spent / available * 100) : 0;
-
-    /// <summary>Whether an amount left is short by a peso or more, so it shows in red (less is no money, as for statuses).</summary>
-    public static bool Owes(decimal remaining) => -remaining >= CategoryStatuses.OverBy;
 
     private static ArgumentOutOfRangeException Unknown(CategoryStatus status) =>
         new(nameof(status), status, "A status Inicio doesn't know how to show.");
