@@ -99,15 +99,18 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Published \`$image@$digest\` (commit \`$sha\`)." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Warn when deploy/ changed
+      # A held deploy fails the run (red, and GitHub emails whoever merged), after the image is published: a
+      # warning on a green run went unseen for four merges (2026-12-20 to 22). Releasing it is unchanged.
+      - name: Stop when deploy/ changed
         if: steps.check.outputs.deploy-files-changed == 'true' && github.event_name == 'workflow_run'
         run: |
-          echo "::warning::deploy/ changed since the last deploy: not deploying automatically. Copy the files to the server, then run this workflow by hand (docs/deployment.md, Everyday operations)."
           {
             echo
-            echo "**Not deployed automatically: \`deploy/\` changed since the last deploy.** Copy the files to the"
-            echo "server (docs/deployment.md, Everyday operations), then Actions → Deploy → Run workflow."
+            echo "**Not deployed: \`deploy/\` changed since the last deploy.** The image is published. Copy the files to the"
+            echo "server (docs/deployment.md, step 6a with this commit), then Actions → Deploy → Run workflow."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::deploy/ changed since the last deploy: not deployed. Copy the files to the server (docs/deployment.md, step 6a), then run this workflow by hand."
+          exit 1
 
   deploy:
     name: deploy

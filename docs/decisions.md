@@ -717,7 +717,8 @@ Budget transfers between categories are planned for after the MVP.
   needs no registry login), then connects to the server and deploys it by digest. One deploy at a time,
   only the latest commit on `main` (re-running an old CI run can't roll production back), and not
   automatically when `deploy/` changed since the last deploy: the server's copy of those files is updated
-  by hand first, then the deploy is run by hand. The user chose this over the server pulling images with SSH only over Tailscale
+  by hand first, then the deploy is run by hand. Such a held deploy fails the run once the image is published
+  (amended 2026-12-22: it only warned on a green run, and four merges went undeployed unseen). The user chose this over the server pulling images with SSH only over Tailscale
   (immediate deploys, no extra service), accepting port 22 open to the internet. Mitigations:
   - The deploy job uses a GitHub environment (`production`) that only `main` can deploy from, so the SSH key
     and the pinned host key are secrets no other branch's workflow can read. Every merge deploys without

@@ -421,9 +421,10 @@ Once this is set up, every merge to `main` deploys itself: after CI passes, the 
 `deploy-budget <digest>` on the server over SSH. It only deploys the latest commit on `main` (re-running an
 old CI run won't put an older version back), one deploy at a time.
 
-**When a merge changed `deploy/`, it isn't deployed automatically:** the run publishes the image, warns,
-and stops, because the server needs those files first. Copy them (step 6a), then Actions → **Deploy** →
-**Run workflow** (see "Everyday operations").
+**When a merge changed `deploy/`, it isn't deployed automatically:** the run publishes the image, then fails
+(red, and GitHub emails you) with what to do, because the server needs those files first. Copy them (step 6a,
+with the commit the run names), then Actions → **Deploy** → **Run workflow** (see "Everyday operations"). A
+Dependabot update to `deploy/compose.yaml` (Caddy, PostgreSQL) does this too.
 
 On your PC (Git Bash, with `gh` signed in):
 
