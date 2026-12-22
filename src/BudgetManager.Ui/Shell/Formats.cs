@@ -16,10 +16,18 @@ public sealed class Formats(TimeProvider time)
     public string When(DateTimeOffset moment) => Local(moment).ToString("d MMM yyyy, h:mm tt", Spanish);
 
     /// <summary>
-    /// An amount in pesos (COP, D17), e.g. "$ 150.000", with cents only when it has them ("-$ 1.250,50"). Built from
-    /// the number format, not the currency one: the browser's trimmed culture data writes "150.000 COP" instead.
+    /// An amount as the screens show it: in whole pesos (COP, D17), e.g. "$ 150.000", rounded half away from zero
+    /// (#91: centavos say nothing to the family; what is stored keeps them). Less than half a peso either way is "$ 0".
     /// </summary>
-    public static string Money(decimal amount) =>
+    public static string Money(decimal amount) => Pesos(Math.Round(amount, 0, MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// An amount exactly, with cents only when it has them ("-$ 1.250,50"): what a form will save. Built from the number
+    /// format, not the currency one: the browser's trimmed culture data writes "150.000 COP" instead.
+    /// </summary>
+    public static string ExactMoney(decimal amount) => Pesos(amount);
+
+    private static string Pesos(decimal amount) =>
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
     /// <summary>A budget month as a title, e.g. "Diciembre de 2026".</summary>

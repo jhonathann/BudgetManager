@@ -50,6 +50,12 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// <summary>The month the arrows move from: the one asked for last, or, while <see cref="Behind"/>, the one shown.</summary>
     protected DateOnly ArrowsFrom => Behind ? _shown!.Value : Month.Wanted;
 
+    /// <summary>
+    /// The month the switcher names: the one on screen, or, before anything loaded, the one asked for. For a switcher in
+    /// the screen's header, outside its <c>Loading</c> (#91).
+    /// </summary>
+    protected DateOnly ArrowsShown => _shown ?? Month.Wanted;
+
     protected override async Task OnParametersSetAsync()
     {
         var asked = Month.FollowAddress(MonthInAddress);

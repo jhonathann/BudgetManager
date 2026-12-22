@@ -1,19 +1,19 @@
 @page "/"
 @inherits MonthScreen
-@* Inicio, the monthly view (#26, redesigned in #91): one month at a time (the month switcher, as in Ingresos), how the
+@* Inicio, the monthly view (#26, redesigned in #91): one month at a time (the month switcher in the header), how the
    month is going, and a card per top-level category: its status (Domain's CategoryStatuses), the figure beside it
    (what is left, what a fund has, how much it overspent, or what a savings category put away), its target and what it
-   brought,
-   what was spent of what was available, and a bar.
-   - Wide screens: four summary cards (income, available, spent, left), then the cards beside a panel with where the
-     selected one went (the first until another is picked; SpentBreakdown).
-   - Phones: one card with what is left of what was available, a banner naming the overspent categories, and the
+   brought, what was spent of what was available, and a bar.
+   - Wide screens: the summary by kind (what was available, the «Del mes» spending, the funds, the savings; Summary),
+     then the cards beside a panel with where the selected one went (the first until another is picked; SpentBreakdown).
+   - Phones: one card with what is left for «Del mes» spending, a banner naming the overspent categories, and the
      cards as an accordion: a tapped card opens where it went, one at a time.
    Both layouts are rendered, and CSS shows one (as in the shell), so the hidden one is out of reach of the keyboard and
    screen readers. Archived categories that still have a balance (or movements that month) come after, under
    "Archivadas". Months before the budget starts say when it starts. Read only; kept fresh as D29 says (Loads,
    RefreshButton). *@
 @using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Movements
 @using BudgetManager.Ui.Shell
@@ -26,12 +26,15 @@
 
 <PageTitle>Inicio · Presupuesto</PageTitle>
 
+<div class="screen-wide">
 <div class="screen-header">
     <div>
         <MudText Typo="Typo.h4" HtmlTag="h1">Hola, @Session.Me!.DisplayName</MudText>
         <MudText Typo="Typo.body2" Class="screen-subtitle">Así va tu presupuesto este mes</MudText>
     </div>
     <MudSpacer />
+    @* In the header on wide screens, as the design has it; on phones its own row under the greeting (budget.css). *@
+    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <RefreshButton OnRefresh="ReloadAsync" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                OnClick="() => Shortcut.Open(Navigation)" Class="wide-only new-movement">Nuevo movimiento</MudButton>
@@ -39,7 +42,6 @@
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">
     @{ var shown = overview.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
 
     @switch (shown.BudgetStartsOn)
     {
@@ -94,6 +96,7 @@
             break;
     }
 </Loading>
+</div>
 
 @code {
     private Loads<MonthOverviewResponse> overview = null!;
@@ -165,49 +168,63 @@
         @<MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(month.Income)</strong></MudText>;
 
     /// <summary>
-    /// The month in figures: four cards on wide screens (income and how much of it is given to categories, available
-    /// and what was brought, spent and its share, what is left and how many overspent), one on phones (what is left of
-    /// what was available, income and spent). In the month the budget starts, what was brought is the opening balances.
+    /// The month in figures, by kind (#91, D14). Wide screens: what was available this month (with the income and what
+    /// was brought), the «Del mes» spending (what is left of it, and how many overspent), what the funds hold, and what
+    /// was put away (those two only when there are such categories). Phones: one card with what is left for «Del mes»
+    /// spending. In the month the budget starts, what was brought is the opening balances.
     /// </summary>
     private RenderFragment Summary(MonthOverviewResponse month, DateOnly start, MonthTotals totals)
     {
-        var used = OverviewFigures.Used(totals.Spent, totals.Available);
+        var spending = totals.Spending;
+        var used = OverviewFigures.Used(spending.Spent, spending.Available);
         var carried = month.Month == start
-            ? $"Saldo inicial {Formats.Money(totals.CarryIn)}"
-            : $"Traías {Formats.Money(totals.CarryIn)} de {Formats.MonthInText(month.Month.AddMonths(-1))}";
-        var negative = totals.Remaining < 0;
+            ? $"saldo inicial {Formats.Money(totals.CarryIn)}"
+            : $"traías {Formats.Money(totals.CarryIn)} de {Formats.MonthInText(month.Month.AddMonths(-1))}";
+        var owes = CategoryStatuses.IsShort(spending.Remaining);
         return @<text>
             <section class="stat-cards overview-cards" aria-label="Resumen del mes">
                 <div class="stat-card brand">
-                    <span class="stat-label">Ingresos del mes</span>
-                    <strong class="stat-amount overview-income">@Formats.Money(month.Income)</strong>
-                    <span class="stat-caption overview-share">@Formats.Percent(totals.Share) asignado a categorías</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Disponible (meta + saldo anterior)</span>
+                    <span class="stat-label">Disponible del mes</span>
                     <strong class="stat-amount overview-available">@Formats.Money(totals.Available)</strong>
-                    <span class="stat-caption overview-carry-in">@carried</span>
+                    <span class="stat-caption overview-income">Ingresos @Formats.Money(month.Income) · @carried</span>
+                    @if (!AllocationShares.AddUpToWhole([totals.Share]))
+                    {
+                        <span class="stat-caption overview-share">Los porcentajes suman @Formats.Percent(totals.Share), no 100 %.</span>
+                    }
                 </div>
                 <div class="stat-card">
-                    <span class="stat-label">Gastado</span>
-                    <strong class="stat-amount overview-spent-total">@Formats.Money(totals.Spent)</strong>
-                    @Meter(totals.Spent, totals.Available, "thin")
-                    <span class="stat-caption overview-spent-share">@(used is { } u ? $"{Formats.Percent(u)} del disponible" : "")</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Te quedan</span>
-                    <strong class="@($"stat-amount overview-remaining {(negative ? "danger" : "success")}")">@Formats.Money(totals.Remaining)</strong>
+                    <span class="stat-label">Gastos del mes · te quedan</span>
+                    <strong class="@($"stat-amount overview-remaining {(owes ? "danger" : "success")}")">@Formats.Money(spending.Remaining)</strong>
+                    @Meter(spending.Spent, spending.Available, "thin")
+                    <span class="stat-caption overview-month-spent">Gastado @Formats.Money(spending.Spent) de @Formats.Money(spending.Available)@(used is { } u ? $" · {Formats.Percent(u)}" : "")</span>
                     <span class="@($"stat-caption overview-overspent-count{(totals.Overspent.Count > 0 ? " danger" : "")}")">@OverCount(totals.Overspent.Count)</span>
                 </div>
+                @if (totals.Funds.Count > 0)
+                {
+                    <div class="stat-card">
+                        <span class="stat-label">En fondos</span>
+                        <strong class="stat-amount overview-funds">@Formats.Money(totals.Funds.Remaining)</strong>
+                        <span class="stat-caption overview-funds-spent">Gastado este mes @Formats.Money(totals.Funds.Spent)</span>
+                    </div>
+                }
+                @if (totals.Savings.Count > 0)
+                {
+                    <div class="stat-card">
+                        <span class="stat-label">Ahorrado</span>
+                        <strong class="stat-amount overview-saved">@Formats.Money(totals.Savings.Spent)</strong>
+                        @Meter(totals.Savings.Spent, totals.Savings.Target, "thin")
+                        <span class="stat-caption overview-saved-target">de @Formats.Money(totals.Savings.Target) de meta</span>
+                    </div>
+                }
             </section>
             <section class="hero-card overview-hero" aria-label="Resumen del mes">
-                <span class="stat-label">Te quedan este mes</span>
-                <strong class="@($"stat-amount overview-remaining{(negative ? " danger" : "")}")">@Formats.Money(totals.Remaining)</strong>
-                <span class="stat-caption overview-available">de @Formats.Money(totals.Available) disponible</span>
-                @Meter(totals.Spent, totals.Available, "thin")
+                <span class="stat-label">Te quedan para gastos del mes</span>
+                <strong class="@($"stat-amount overview-remaining{(owes ? " danger" : "")}")">@Formats.Money(spending.Remaining)</strong>
+                <span class="stat-caption overview-available">de @Formats.Money(spending.Available) disponible</span>
+                @Meter(spending.Spent, spending.Available, "thin")
                 <div class="hero-insets">
                     <div><span>Ingresos</span><strong class="overview-income">@Formats.Money(month.Income)</strong></div>
-                    <div><span>Gastado@(used is { } share ? $" · {Formats.Percent(share)}" : "")</span><strong class="overview-spent-total">@Formats.Money(totals.Spent)</strong></div>
+                    <div><span>Gastado@(used is { } share ? $" · {Formats.Percent(share)}" : "")</span><strong class="overview-hero-spent">@Formats.Money(spending.Spent)</strong></div>
                 </div>
             </section>
         </text>;

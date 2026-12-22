@@ -66,27 +66,35 @@ public static class OverviewFigures
     }
 
     /// <summary>
-    /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
-    /// above it up, so "100 %" never shows with money left or overspent. None when nothing was available, or refunds
-    /// outweigh what was spent.
+    /// The share of what a card measures against that was spent (or put away), in whole percent rounded toward what is
+    /// left: below 100 % down, above it up, so "100 %" shows exactly when what is left (or missing) shows as «$ 0»
+    /// (<see cref="CategoryStatuses.ShowsAsNone"/>). A savings card goes past 100 % once it puts away half a peso or
+    /// more beyond its target. None when there was nothing to measure against, or refunds outweigh what was spent.
     /// </summary>
-    public static decimal? Used(decimal spent, decimal available)
+    public static decimal? Used(decimal spent, decimal of)
     {
-        if (available <= 0 || spent < 0)
+        if (of <= 0 || spent < 0)
         {
             return null;
         }
 
-        var percent = spent / available * 100;
+        if (spent > 0 && CategoryStatuses.ShowsAsNone(of - spent))
+        {
+            return 1m;
+        }
+
+        var percent = spent / of * 100;
         return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
     }
 
     /// <summary>
-    /// How full a bar is, 0 to 100: full once more was spent than it is measured against (also when that is below 0 and
-    /// nothing was spent), empty when nothing was spent of something above 0.
+    /// How full a bar is, 0 to 100: full once overspent (half a peso or more past what it measures against, also when that
+    /// is below 0 and nothing was spent) or when what is left shows as «$ 0»; empty when nothing was spent.
     /// </summary>
-    public static double Bar(decimal spent, decimal available) =>
-        spent > available ? 100 : available > 0 && spent > 0 ? (double)(spent / available * 100) : 0;
+    public static double Bar(decimal spent, decimal of) =>
+        CategoryStatuses.Overspent(of, spent) ? 100
+        : of > 0 && spent > 0 ? (CategoryStatuses.ShowsAsNone(of - spent) ? 100 : (double)Math.Min(spent / of * 100, 100))
+        : 0;
 
     private static ArgumentOutOfRangeException Unknown(CategoryStatus status) =>
         new(nameof(status), status, "A status Inicio doesn't know how to show.");
@@ -94,13 +102,26 @@ public static class OverviewFigures
 
 /// <summary>
 /// The month's totals over the categories listed (#91), each named after the field it sums: what was available
-/// (targets plus what each brought), spent and is left, what they brought from the month before, the share of income
-/// given to categories, and the names of the overspent ones (savings categories never are).
+/// (targets plus what each brought) and what they brought from the month before, the share of income given to
+/// categories, the same sums for each kind (<see cref="Spending"/>, <see cref="Funds"/>, <see cref="Savings"/>), and the
+/// names of the overspent ones (savings categories never are).
 /// </summary>
-public sealed record MonthTotals(decimal Available, decimal Spent, decimal Remaining, decimal CarryIn, decimal Share, IReadOnlyList<string> Overspent)
+public sealed record MonthTotals(
+    decimal Available, decimal CarryIn, decimal Share, KindTotals Spending, KindTotals Funds, KindTotals Savings, IReadOnlyList<string> Overspent)
 {
     public static MonthTotals Of(IReadOnlyList<CategoryOverviewResponse> categories) =>
         new(
-            categories.Sum(c => c.Available), categories.Sum(c => c.Spent), categories.Sum(c => c.Remaining), categories.Sum(c => c.CarryIn),
-            categories.Sum(c => c.Share), [.. categories.Where(c => OverviewFigures.Status(c) == CategoryStatus.Over).Select(c => c.Name)]);
+            categories.Sum(c => c.Available), categories.Sum(c => c.CarryIn), categories.Sum(c => c.Share),
+            KindTotals.Of(categories, CategoryKind.Spending), KindTotals.Of(categories, CategoryKind.Fund), KindTotals.Of(categories, CategoryKind.Savings),
+            [.. categories.Where(c => OverviewFigures.Status(c) == CategoryStatus.Over).Select(c => c.Name)]);
+}
+
+/// <summary>The categories of one kind, summed: how many, their targets, what was available, spent and is left.</summary>
+public sealed record KindTotals(int Count, decimal Target, decimal Available, decimal Spent, decimal Remaining)
+{
+    public static KindTotals Of(IReadOnlyList<CategoryOverviewResponse> categories, CategoryKind kind)
+    {
+        var ofKind = categories.Where(c => c.Kind == kind).ToList();
+        return new(ofKind.Count, ofKind.Sum(c => c.Target), ofKind.Sum(c => c.Available), ofKind.Sum(c => c.Spent), ofKind.Sum(c => c.Remaining));
+    }
 }

@@ -7,11 +7,20 @@ public class FormatsTests
 {
     [Theory]
     [InlineData("150000", "$ 150.000")]
-    [InlineData("1250.5", "$ 1.250,50")]   // cents only when there are some
-    [InlineData("-20000.5", "-$ 20.000,50")]
+    [InlineData("1250.5", "$ 1.251")]     // whole pesos, half away from zero
+    [InlineData("1250.49", "$ 1.250")]
+    [InlineData("-20000.5", "-$ 20.001")]
+    [InlineData("-0.12", "$ 0")]          // less than half a peso is no money either way
     [InlineData("0", "$ 0")]
-    public void Pesos_read_the_Colombian_way(string amount, string shown) =>
+    public void Pesos_read_the_Colombian_way_in_whole_pesos(string amount, string shown) =>
         Assert.Equal(shown, Formats.Money(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
+
+    [Theory]
+    [InlineData("150000", "$ 150.000")]
+    [InlineData("1250.5", "$ 1.250,50")]   // cents only when there are some: what a form saves
+    [InlineData("-20000.5", "-$ 20.000,50")]
+    public void An_exact_amount_keeps_its_cents(string amount, string shown) =>
+        Assert.Equal(shown, Formats.ExactMoney(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
 
     [Theory]
     [InlineData("0.35", "35 %")]

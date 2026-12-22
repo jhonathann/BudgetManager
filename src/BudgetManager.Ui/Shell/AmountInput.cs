@@ -19,5 +19,5 @@ public static class AmountInput
     public static string? Unreadable(string? text) => string.IsNullOrWhiteSpace(text) ? null : NotANumber;
 
     /// <summary>The amount as it will be saved ("Se guardará: $ 1.250,50."), so a misread one shows before it is saved.</summary>
-    public static string Preview(decimal? amount) => amount is { } value ? $"Se guardará: {Formats.Money(value)}." : "";
+    public static string Preview(decimal? amount) => amount is { } value ? $"Se guardará: {Formats.ExactMoney(value)}." : "";
 }

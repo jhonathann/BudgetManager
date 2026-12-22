@@ -57,14 +57,14 @@ public class MovementsPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
-        Assert.Equal("$ 122.999,50", Spaces(page.Find(".total").TextContent));
+        Assert.Equal("$ 123.000", Spaces(page.Find(".total").TextContent));
         Assert.Equal(["Domingo 13 de diciembre", "Sábado 5 de diciembre", "Martes 1 de diciembre"], page.FindAll(".day-heading").Select(e => e.TextContent));
-        Assert.Equal(["$ 17.999,50", "$ 60.000", "$ 45.000"], page.FindAll(".day-total").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["$ 18.000", "$ 60.000", "$ 45.000"], page.FindAll(".day-total").Select(e => Spaces(e.TextContent)));
         Assert.Equal(["Supermercado", "Almuerzos", "Gas", "Supermercado"], page.FindAll(".movement-rubro").Select(e => e.TextContent)); // newest logged first
         Assert.Equal(["Comida › Mercado · Éxito", "Comida › Restaurantes", "Hogar › Servicios", "Comida › Mercado · Éxito"], page.FindAll(".movement-where").Select(e => e.TextContent));
         Assert.Equal(["Con Luis"], page.FindAll(".movement-note").Select(e => e.TextContent));
-        Assert.Equal(["-$ 5.000,50", "$ 23.000", "$ 60.000", "$ 45.000"], page.FindAll(".movement-amount").Select(e => Spaces(e.TextContent)));
-        Assert.Equal(["-$ 5.000,50"], page.FindAll(".movement-amount.refund").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["-$ 5.001", "$ 23.000", "$ 60.000", "$ 45.000"], page.FindAll(".movement-amount").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["-$ 5.001"], page.FindAll(".movement-amount.refund").Select(e => Spaces(e.TextContent)));
         Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Movimientos"); // in everyone's menu
     }
 
@@ -885,7 +885,7 @@ public class MovementsPageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Equal(5, ListRows(page))); // drawn again, not only loaded
-        Assert.Equal("$ 125.999,50", Spaces(page.Find(".total").TextContent));
+        Assert.Equal("$ 126.000", Spaces(page.Find(".total").TextContent));
     }
 
     [Fact]

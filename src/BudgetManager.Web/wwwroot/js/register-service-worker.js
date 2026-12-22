@@ -40,5 +40,7 @@ if ('serviceWorker' in navigator) {
 function offer(worker) {
     const bar = document.getElementById('update-bar');
     bar.hidden = false;
+    // The logo's dot too (budget.css): a new version waits.
+    document.documentElement.classList.add('update-ready');
     bar.querySelector('button').addEventListener('click', () => worker.postMessage('skip-waiting'), { once: true });
 }

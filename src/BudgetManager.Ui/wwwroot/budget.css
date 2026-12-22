@@ -340,8 +340,11 @@ div.mud-input-slot.mud-input-root::placeholder {
         height: 18px;
     }
 
+    /* The dot means a new version is waiting (#91): register-service-worker.js marks the page when it offers one,
+       with the «Actualizar» bar, which is what says it and updates. */
     .shell-logo::after {
         content: "";
+        display: none;
         position: absolute;
         top: -3px;
         right: -3px;
@@ -350,6 +353,10 @@ div.mud-input-slot.mud-input-root::placeholder {
         border-radius: 50%;
         background: var(--primary-border);
         border: 2px solid var(--bg-nav);
+    }
+
+    .update-ready .shell-logo::after {
+        display: block;
     }
 
 .shell-brand-name {
@@ -771,10 +778,12 @@ div.mud-input-slot.mud-input-root::placeholder {
     font-size: 13px;
 }
 
+/* Shrinks a little on narrower cards, so a large amount never spills out of its card. */
 .stat-amount {
     font-family: var(--font-display);
-    font-size: 26px;
+    font-size: clamp(20px, 0.9vw + 12px, 26px);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
     .stat-amount.success {
@@ -863,7 +872,23 @@ div.mud-input-slot.mud-input-root::placeholder {
     .composition-segment {
         flex-basis: 0;
         background: var(--swatch);
+        cursor: default;
     }
+
+        .composition-segment:hover {
+            filter: brightness(1.2);
+        }
+
+/* In a screen's header the switcher sits with the buttons; on phones it takes its own row under the title. */
+.screen-header .month-switcher {
+    margin-bottom: 0;
+}
+
+/* A redesigned screen uses more of a wide screen (the user's choice, #91): up to 1440px, the rest stay at 960px. The
+   last redesign makes this the shell's width and drops the opt-in. */
+.shell-content:has(.screen-wide) {
+    max-width: 1440px;
+}
 
 /* Wide screens only (under 860px, the shell's breakpoint, they're gone, out of reach of the keyboard too). */
 @media (max-width: 859.98px) {
@@ -876,6 +901,11 @@ div.mud-input-slot.mud-input-root::placeholder {
         justify-content: space-between;
     }
 
+    .screen-header .month-switcher {
+        flex-basis: 100%;
+        order: 1;
+    }
+
         .month-switcher .mud-icon-button {
             width: 44px;
             height: 40px;
@@ -883,6 +913,7 @@ div.mud-input-slot.mud-input-root::placeholder {
 }
 
 /* ---- Inicio (#91): its cards and panel (wide screens) or accordion (phones), and where a category went. ---- */
+
 .overview-wide {
     display: flex;
     flex-wrap: wrap;
