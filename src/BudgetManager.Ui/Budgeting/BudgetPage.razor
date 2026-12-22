@@ -13,6 +13,8 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject ShownMonth Month
+@inject NavigationManager Navigation
 
 <PageTitle>Presupuesto · Presupuesto</PageTitle>
 
@@ -29,7 +31,7 @@
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
     @{ var shown = budget.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
     <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
 
@@ -78,23 +80,43 @@
     };
 
     private Loads<AllocationMonthResponse> budget = null!;
-    private ShownMonth month = null!;
+    private bool opened;
+
+    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
+    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
+    public string? MonthInAddress { get; set; }
     private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         budget = new Loads<AllocationMonthResponse>(Snackbar);
-        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await ReloadAsync();
     }
 
-    private Task ReloadAsync() =>
-        month.LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
+    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var asked = Month.Take(MonthInAddress, Formats.Today());
+        if (!opened || asked)
+        {
+            opened = true;
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
+    private async Task ReloadAsync()
+    {
+        await LoadMonthAsync();
+        Month.ShowIn(Navigation);
+    }
+
+    private Task LoadMonthAsync() =>
+        Month.LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
     private Task GoAsync(int months)
     {
-        month.Go(months);
+        Month.Go(months);
         return ReloadAsync();
     }
 
@@ -120,7 +142,7 @@
         var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
         if (result is not { Data: Refusal { Then: AfterRefusal.Stop } })
         {
-            month.GoTo(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
+            Month.GoTo(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
         }
 
         await changes.AfterDialogAsync(result);

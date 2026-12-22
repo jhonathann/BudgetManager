@@ -1,4 +1,5 @@
-@* A list screen's loading states: a spinner while it loads, what failed with "Reintentar", then the content. *@
+@* A list screen's loading states: placeholders in the shape of a list while it loads (#91), what failed with
+   "Reintentar", then the content. *@
 
 @if (Loaded)
 {
@@ -11,7 +12,12 @@ else if (Failed)
 }
 else
 {
-    <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
+    <div class="loading" role="status" aria-label="Cargando">
+        @for (var row = 0; row < 3; row++)
+        {
+            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="64px" Class="loading-row" />
+        }
+    </div>
 }
 
 @code {

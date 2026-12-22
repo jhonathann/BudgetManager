@@ -1,9 +1,10 @@
 @* A screen's "Actualizar" (D29): reloads its data when pressed, and when the app comes back to the front. Watching
-   for that is started once, by the app's shell (AuthGate); a screen only puts this button on. *@
+   for that is started once, by the app's shell (AuthGate); a screen only puts this button on. On a phone the button
+   itself is hidden (budget.css, #91): the screen still reloads on return. *@
 @implements IDisposable
 @inject AppFocus Focus
 
-<MudIconButton Icon="@Icons.Material.Filled.Refresh" aria-label="Actualizar" Disabled="Disabled" OnClick="OnRefresh" />
+<MudIconButton Icon="@Icons.Material.Outlined.Refresh" aria-label="Actualizar" Disabled="Disabled" OnClick="OnRefresh" Class="refresh-button" />
 
 @code {
     [Parameter, EditorRequired]

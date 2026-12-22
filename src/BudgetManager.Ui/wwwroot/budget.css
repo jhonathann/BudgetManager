@@ -218,8 +218,7 @@ body {
 .mud-chip-text.mud-chip-color-primary,
 .mud-fab-text.mud-fab-text-primary,
 .mud-tab.mud-tab-active,
-.mud-alert-text-primary .mud-alert-icon,
-.mud-navmenu.mud-navmenu-default .mud-nav-link.active:not(.mud-nav-link-disabled) {
+.mud-alert-text-primary .mud-alert-icon {
     color: var(--primary-text);
     --mud-ripple-color: var(--primary-text);
 }
@@ -278,3 +277,293 @@ div.mud-input-slot.mud-input-root::placeholder {
 .mud-card.mud-paper-outlined {
     border-color: var(--border);
 }
+
+/* ---- The shell (#91, MainLayout): a sidebar on wide screens; under 860px bottom tabs instead (TabBar). Each is
+   display: none where it isn't used, so it is out of reach of the keyboard and screen readers too. ---- */
+.shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.shell-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: var(--sidebar-w);
+    flex: none;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 24px 16px;
+    overflow-y: auto;
+    background: var(--bg-nav);
+    border-right: 1px solid var(--border-nav);
+}
+
+.shell-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px;
+}
+
+.shell-logo {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--r-10);
+    background: var(--brand);
+    color: var(--text);
+}
+
+    .shell-logo .mud-icon-root {
+        width: 18px;
+        height: 18px;
+    }
+
+    .shell-logo::after {
+        content: "";
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--primary-border);
+        border: 2px solid var(--bg-nav);
+    }
+
+.shell-brand-name {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.shell-side-nav {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* A link to a screen (ShellNavLink), or "Más": in the sidebar (side), the bottom tabs (tab) or the "Más" sheet. */
+.shell-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+    .shell-link .mud-icon-root {
+        width: 18px;
+        height: 18px;
+    }
+
+    .shell-link.active {
+        color: var(--primary-text-strong);
+        font-weight: 600;
+    }
+
+    .shell-link.side,
+    .shell-link.sheet {
+        min-height: var(--touch-min);
+        padding: 10px 12px;
+        border-radius: var(--r-10);
+    }
+
+        .shell-link.side:hover,
+        .shell-link.sheet:hover {
+            background: var(--bg-nav-hover);
+            color: var(--text);
+        }
+
+        .shell-link.side.active,
+        .shell-link.sheet.active {
+            background: var(--primary-tint-16);
+            color: var(--primary-text-strong);
+        }
+
+    .shell-link.sheet {
+        min-height: 52px;
+        font-size: 15px;
+    }
+
+    .shell-link.tab {
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        min-height: 52px;
+        font-size: 11px;
+    }
+
+        .shell-link.tab .mud-icon-root {
+            width: 22px;
+            height: 22px;
+        }
+
+/* Who is signed in, at the foot of the sidebar (AccountChip), and in the "Más" sheet. */
+.shell-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-12);
+    background: var(--bg-surface);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.shell-user-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shell-avatar {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+}
+
+.shell-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.shell-content {
+    box-sizing: border-box;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 40px 48px;
+}
+
+.shell-tabbar {
+    display: none;
+}
+
+/* The "+" in the bottom tabs: a new movement. */
+.shell-fab {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    margin-top: -28px;
+    border: 4px solid var(--bg-nav);
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--on-primary);
+    cursor: pointer;
+}
+
+    .shell-fab .mud-icon-root {
+        width: 24px;
+        height: 24px;
+    }
+
+@media (max-width: 859.98px) {
+    .shell-sidebar {
+        display: none;
+    }
+
+    .shell-content {
+        padding: 20px 16px calc(var(--tabbar-h) + 20px);
+    }
+
+    .shell-tabbar {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: var(--mud-zindex-appbar);
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+        box-sizing: border-box;
+        min-height: var(--tabbar-h);
+        padding: 8px 12px calc(14px + env(safe-area-inset-bottom));
+        background: var(--bg-nav);
+        border-top: 1px solid var(--border);
+    }
+
+    /* Screens reload when the app comes back to the front; the button is for wide screens (#91, D29). */
+    .refresh-button {
+        display: none !important;
+    }
+}
+
+/* ---- A sheet from the bottom (#91): a MudDialog at the bottom of the screen ("Más"). ---- */
+.mud-dialog-container:has(> .bottom-sheet) {
+    padding: 0;
+}
+
+.mud-dialog.bottom-sheet {
+    width: 100%;
+    margin: 0;
+    border-bottom: 0;
+    border-radius: var(--r-24) var(--r-24) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.sheet-handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: var(--r-pill);
+    background: var(--border-strong);
+}
+
+.sheet-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sheet-account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 16px 0 8px;
+    border-top: 1px solid var(--divider);
+}
+
+    .sheet-account .mud-button-root {
+        margin-left: auto;
+    }
+
+/* Placeholders while a list loads (Loading). */
+.loading {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+    .loading .loading-row {
+        border-radius: var(--r-14);
+    }

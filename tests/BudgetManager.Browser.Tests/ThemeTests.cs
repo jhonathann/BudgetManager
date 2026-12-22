@@ -14,6 +14,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
 {
     private const string FocusRing = "rgb(182, 156, 255)"; // --primary-focus
     private const string PrimaryText = "rgb(196, 176, 255)"; // --primary-text
+    private const string PrimaryTextStrong = "rgb(212, 197, 255)"; // --primary-text-strong
     private const string PrimaryBorder = "rgb(155, 123, 255)"; // --primary-border
     private const string Placeholder = "rgb(122, 143, 125)"; // --text-placeholder
 
@@ -63,11 +64,10 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
     }
 
     [BrowserFact]
-    public async Task Links_and_the_current_menu_item_read_in_the_lighter_purple()
+    public async Task Links_and_the_current_screen_in_the_sidebar_read_in_the_lighter_purples()
     {
         var tab = await PairAnaAsync();
-        await tab.GetByRole(AriaRole.Button, new() { Name = "Menú" }).ClickAsync();
-        await Expect(tab.Locator(".mud-nav-link.active")).ToHaveCSSAsync("color", PrimaryText); // Inicio
+        await Expect(tab.Locator(".shell-sidebar a[aria-current='page']")).ToHaveCSSAsync("color", PrimaryTextStrong); // Inicio
 
         await tab.GotoAsync("/no-such-screen");
         await Expect(tab.GetByRole(AriaRole.Link, new() { Name = "Volver al inicio" })).ToHaveCSSAsync("color", PrimaryText);

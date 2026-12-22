@@ -1,0 +1,48 @@
+@* A link to a screen in the sidebar, the bottom tabs or "Más" (#91): marked as the current page while on it (or a page
+   under it), for the eye (the "active" look) and for screen readers (aria-current). *@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<a href="@Link.Href" class="shell-link @Look @(active ? "active" : "")" aria-current="@(active ? "page" : null)" @onclick="OnClick">
+    <MudIcon Icon="@Link.Icon" aria-hidden="true" />
+    <span>@Link.Text</span>
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShellLink Link { get; set; } = null!;
+
+    /// <summary>Where it shows: "side", "tab" or "sheet" (budget.css styles each).</summary>
+    [Parameter, EditorRequired]
+    public string Look { get; set; } = "";
+
+    /// <summary>Called when it is tapped (the sheet closes); the browser follows the link either way.</summary>
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    private bool active;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    protected override void OnParametersSet() => active = Link.IsAt(CurrentPath(Navigation));
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var now = Link.IsAt(CurrentPath(Navigation));
+        if (now != active)
+        {
+            active = now;
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    /// <summary>The app's path now, without query or fragment ("" for Inicio).</summary>
+    internal static string CurrentPath(NavigationManager navigation)
+    {
+        var path = navigation.ToBaseRelativePath(navigation.Uri);
+        var end = path.IndexOfAny(['?', '#']);
+        return (end < 0 ? path : path[..end]).TrimEnd('/');
+    }
+}

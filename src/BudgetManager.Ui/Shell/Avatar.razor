@@ -1,0 +1,7 @@
+@* A member's initial in a round tile (#91): the sidebar's account and the "Más" sheet. Decorative: the name is beside it. *@
+<span class="shell-avatar" aria-hidden="true">@Name[..1].ToUpperInvariant()</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

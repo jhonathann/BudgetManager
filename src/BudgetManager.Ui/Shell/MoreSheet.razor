@@ -1,0 +1,38 @@
+@* "Más" on a phone (#91): the screens the bottom tabs don't hold, then who is signed in and "Cerrar sesión" (SignOut).
+   Tapping a screen goes there and closes the sheet. *@
+@using BudgetManager.Ui.Auth
+@inject DeviceSession Session
+@inject SignOut SignOut
+
+<MudDialog Class="bottom-sheet">
+    <TitleContent>
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <MudText Typo="Typo.h6" HtmlTag="h2">Más</MudText>
+    </TitleContent>
+    <DialogContent>
+        <nav class="sheet-nav" aria-label="Más">
+            @foreach (var link in ShellLinks.More.For(Session.IsAdmin))
+            {
+                <ShellNavLink @key="link.Href" Link="link" Look="sheet" OnClick="Close" />
+            }
+        </nav>
+        <div class="sheet-account">
+            <Avatar Name="@Session.Me!.DisplayName" />
+            <span class="shell-user-name">@Session.Me!.DisplayName</span>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Logout" OnClick="SignOutAsync">Cerrar sesión</MudButton>
+        </div>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    private void Close() => Dialog.Close();
+
+    private async Task SignOutAsync()
+    {
+        Dialog.Close();
+        await SignOut.AskAsync();
+    }
+}

@@ -9,6 +9,13 @@ namespace BudgetManager.Ui.Tests.Auth;
 public class DeviceSessionTests : UiTestContext
 {
     [Fact]
+    public void Before_signing_in_nobody_counts_as_an_admin()
+    {
+        Assert.Null(Session.Me);
+        Assert.False(Session.IsAdmin); // so the admin-only screens stay out of the menus
+    }
+
+    [Fact]
     public async Task The_access_token_comes_from_auth_js_each_time()
     {
         await Session.StartAsync();

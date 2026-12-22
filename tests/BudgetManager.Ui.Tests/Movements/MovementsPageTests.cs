@@ -744,6 +744,92 @@ public class MovementsPageTests : UiTestContext
     private static MovementResponse Movement(RubroResponse rubro, DateOnly occurred, decimal amount, string? merchant, string? note, Guid loggedBy) =>
         new(Guid.CreateVersion7(), rubro.Id, occurred, amount, merchant, note, MovementSource.Manual, loggedBy, Now, null);
 
+    // ---- The month in the address, shared by the month screens, and the phone's "+" (#91)
+
+    [Fact]
+    public void The_month_shown_is_kept_in_the_address()
+    {
+        var page = Open();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        Assert.EndsWith("/movements?mes=2026-12", navigation.Uri, StringComparison.Ordinal);
+
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.EndsWith("/movements?mes=2026-11", navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("2026-11", "Noviembre de 2026", "2026-11")]
+    [InlineData("2028-01", "Diciembre de 2026", "2026-12")] // more than a year ahead: no entry can be there
+    [InlineData("1999-12", "Diciembre de 2026", "2026-12")] // before 2000
+    [InlineData("noviembre", "Diciembre de 2026", "2026-12")]
+    public void An_address_opens_on_its_month_when_entries_may_be_in_it_and_is_set_right_otherwise(string asked, string shown, string after)
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/movements?mes={asked}");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal(shown, page.Find(".month").TextContent));
+        Assert.EndsWith($"/movements?mes={after}", navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Another_month_screen_opens_on_the_month_picked_here()
+    {
+        var page = Open();
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/"); // the sidebar's «Inicio»: no month in its link
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/overview/2026-11")));
+        Assert.Empty(Api.To("api/overview/2026-12"));
+    }
+
+    [Fact]
+    public void The_phone_s_plus_opens_a_new_movement_from_another_screen_once_movimientos_has_loaded()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Nuevo movimiento", page.Find(".mud-dialog-title").TextContent, StringComparison.Ordinal));
+        Assert.EndsWith("/movements?mes=2026-12", navigation.Uri, StringComparison.Ordinal);
+        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent); // the list is behind it
+    }
+
+    [Fact]
+    public void The_phone_s_plus_on_movimientos_opens_the_form_there_once()
+    {
+        var page = Open();
+
+        page.Find(".shell-fab").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        DialogButton(page, "Cancelar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/movements?mes=2026-11"); // the request was taken
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void The_phone_s_plus_opens_nothing_without_a_rubro_to_log_it_under()
+    {
+        Api.Answer(TreePath, new List<CategoryResponse>());
+        var page = Open();
+
+        page.Find(".shell-fab").Click();
+
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        Assert.Contains("Para registrar movimientos", page.Find(".empty").TextContent, StringComparison.Ordinal); // says why
+    }
+
     private static string MonthPath(string month) => $"api/movements?month={month}";
 
     /// <summary>The months loaded, in order.</summary>

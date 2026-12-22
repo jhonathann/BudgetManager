@@ -1,11 +1,17 @@
+using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Shell;
 
+/// <summary>The app's frame (#91): the sidebar on wide screens, the bottom tabs and "Más" on phones (budget.css shows one).</summary>
 public class ShellTests : UiTestContext
 {
+    private static readonly MeResponse Admin = Member with { Role = MemberRole.Admin };
+
     [Fact]
     public void The_not_found_page_links_back_home()
     {
@@ -16,26 +22,118 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
-    public void The_layout_shows_the_app_bar_and_the_menu()
+    public async Task The_layout_has_the_sidebar_the_screen_and_the_bottom_tabs()
     {
+        await Session.StartAsync();
+
         var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(b => b.AddContent(0, "Contenido"))));
 
-        Assert.Contains("Presupuesto", layout.Find("header").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Contenido", layout.Find(".mud-main-content").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Inicio", layout.Find("nav").TextContent, StringComparison.Ordinal); // the monthly view (#26)
+        Assert.Equal("Presupuesto", layout.Find(".shell-brand").TextContent.Trim());
+        Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Categorías", "Mis dispositivos"], Texts(layout, ".shell-sidebar nav a"));
+        Assert.Equal("Ana", layout.Find(".shell-sidebar .shell-user-name").TextContent);
+        Assert.NotNull(layout.Find(".shell-sidebar .shell-user button[aria-label='Cerrar sesión']"));
+        Assert.Equal("Contenido", layout.Find("main .shell-content").TextContent.Trim());
+        Assert.Equal(["Inicio", "Movimientos", "", "Presupuesto", "Más"], Texts(layout, ".shell-tabbar > *"));
+        Assert.Equal("Nuevo movimiento", layout.Find(".shell-tabbar .shell-fab").GetAttribute("aria-label"));
+        Assert.Equal("dialog", layout.Find(".shell-tabbar button.shell-link").GetAttribute("aria-haspopup")); // «Más»
     }
 
     [Fact]
-    public void The_menu_button_opens_and_closes_the_menu()
+    public async Task Admins_also_see_familia()
     {
-        var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(_ => { })));
-        bool MenuOpen() => layout.Find(".mud-drawer").ClassList.Contains("mud-drawer--open");
+        Api.Answer("api/me", Admin);
+        await Session.StartAsync();
 
-        Assert.False(MenuOpen());
-        layout.Find("button[aria-label='Menú']").Click();
-        Assert.True(MenuOpen());
-        layout.Find("button[aria-label='Menú']").Click();
-        Assert.False(MenuOpen());
+        var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(_ => { })));
+
+        Assert.Equal("Familia", Texts(layout, ".shell-sidebar nav a")[^1]);
+    }
+
+    [Theory]
+    [InlineData("/", "Inicio")]
+    [InlineData("/movements?mes=2026-11", "Movimientos")]
+    [InlineData("/budget", "Presupuesto")]
+    public void The_screen_on_view_is_marked_current_in_the_sidebar_and_the_tabs(string path, string current)
+    {
+        var app = Open(path);
+
+        Assert.Equal([current], Texts(app, ".shell-sidebar a[aria-current='page']"));
+        Assert.Equal([current], Texts(app, ".shell-tabbar a[aria-current='page']"));
+        Assert.Equal([current, current], Texts(app, ".shell-link.active"));
+    }
+
+    [Theory]
+    [InlineData("/income", true)]
+    [InlineData("/categories", true)]
+    [InlineData("/devices", true)]
+    [InlineData("/", false)]
+    [InlineData("/budget", false)]
+    public void Mas_looks_current_on_the_screens_it_holds(string path, bool current)
+    {
+        var app = Open(path);
+
+        Assert.Equal(current, app.Find(".shell-tabbar button.shell-link").ClassList.Contains("active"));
+        Assert.DoesNotContain(app.FindAll(".shell-tabbar [aria-current]"), e => e.TextContent.Contains("Más", StringComparison.Ordinal)); // a button, not a page
+    }
+
+    [Fact]
+    public void Moving_to_another_screen_moves_the_mark()
+    {
+        var app = Open("/");
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/income");
+
+        app.WaitForAssertion(() => Assert.Equal(["Ingresos"], Texts(app, ".shell-sidebar a[aria-current='page']")));
+        Assert.True(app.Find(".shell-tabbar button.shell-link").ClassList.Contains("active"));
+    }
+
+    [Fact]
+    public void Mas_opens_a_sheet_with_the_other_screens_and_who_is_signed_in()
+    {
+        var app = Open("/");
+
+        OpenMore(app);
+
+        Assert.Equal(["Ingresos", "Categorías", "Mis dispositivos"], Texts(app, ".bottom-sheet nav a")); // Familia: admins only
+        Assert.Equal("Ana", app.Find(".bottom-sheet .shell-user-name").TextContent);
+        Assert.Contains("Cerrar sesión", app.Find(".bottom-sheet .sheet-account button").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_admin_s_sheet_also_has_familia()
+    {
+        Api.Answer("api/me", Admin);
+        var app = Open("/");
+
+        OpenMore(app);
+
+        Assert.Equal(["Ingresos", "Categorías", "Mis dispositivos", "Familia"], Texts(app, ".bottom-sheet nav a"));
+    }
+
+    [Fact]
+    public void Picking_a_screen_in_the_sheet_closes_it()
+    {
+        var app = Open("/");
+        OpenMore(app);
+
+        app.FindAll(".bottom-sheet nav a").Single(a => a.TextContent.Trim() == "Categorías").Click(); // the browser follows the link
+
+        app.WaitForAssertion(() => Assert.Empty(app.FindAll(".bottom-sheet")));
+    }
+
+    [Fact]
+    public void Signing_out_from_the_sheet_closes_it_and_asks_first()
+    {
+        var app = Open("/");
+        OpenMore(app);
+
+        app.Find(".bottom-sheet .sheet-account button").Click();
+
+        app.WaitForAssertion(() => Assert.Contains("¿Cerrar sesión?", app.Find(".mud-dialog").TextContent, StringComparison.Ordinal));
+        Assert.Empty(app.FindAll(".bottom-sheet"));
+        DialogButton(app, "Cancelar");
+        app.WaitForAssertion(() => Assert.Empty(app.FindAll(".mud-dialog")));
+        Assert.Equal(BudgetManager.Ui.Auth.SessionState.SignedIn, Session.State);
     }
 
     [Theory]
@@ -43,11 +141,50 @@ public class ShellTests : UiTestContext
     [InlineData("/no-existe", "Página no encontrada")]
     public void The_router_shows_each_path_inside_the_layout(string path, string heading)
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo(path);
+        var app = Open(path);
 
-        var app = Render<Routes>();
-
-        Assert.Equal(heading, app.Find("h1").TextContent);
-        Assert.Contains("Presupuesto", app.Find("header").TextContent, StringComparison.Ordinal);
+        Assert.Equal(heading, app.Find(".shell-content h1").TextContent);
+        Assert.NotNull(app.Find(".shell-sidebar"));
     }
+
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("", "movements", false)]
+    [InlineData("members", "members", true)]
+    [InlineData("members", "members/x", true)]
+    [InlineData("members", "membersx", false)]
+    [InlineData("members", "", false)]
+    public void A_link_is_current_on_its_screen_and_the_ones_under_it(string href, string path, bool current) =>
+        Assert.Equal(current, new ShellLink(href, "", "").IsAt(path));
+
+    [Fact]
+    public void A_new_movement_request_is_taken_once()
+    {
+        var request = new AddMovementRequest();
+        var raised = 0;
+        request.Asked += () => raised++;
+
+        request.Ask();
+
+        Assert.Equal(1, raised);
+        Assert.True(request.Take());
+        Assert.False(request.Take());
+    }
+
+    private IRenderedComponent<Routes> Open(string path)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(path);
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => app.Find(".shell-content h1"));
+        return app;
+    }
+
+    private static void OpenMore(IRenderedComponent<Routes> app)
+    {
+        app.Find(".shell-tabbar button.shell-link").Click();
+        app.WaitForAssertion(() => app.Find(".bottom-sheet"));
+    }
+
+    private static List<string> Texts(IRenderedComponent<IComponent> component, string css) =>
+        [.. component.FindAll(css).Select(e => e.TextContent.Trim())];
 }

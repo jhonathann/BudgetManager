@@ -19,6 +19,10 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject ShownMonth Month
+@inject NavigationManager Navigation
+@inject AddMovementRequest AddMovement
+@implements IDisposable
 
 <PageTitle>Movimientos · Presupuesto</PageTitle>
 
@@ -32,7 +36,7 @@
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
     @{ var shownMonth = movements.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shownMonth.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Gastado en el mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (!movements.Value.Rubros.AnyActive)
@@ -93,7 +97,11 @@
     };
 
     private Loads<ShownMovements> movements = null!;
-    private ShownMonth month = null!;
+    private bool opened;
+
+    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
+    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
+    public string? MonthInAddress { get; set; }
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's movements, the family's rubros, and who logged each movement.</summary>
@@ -107,17 +115,58 @@
         public RubroChoice Rubro(Guid id) => Rubros.Find(id) ?? new RubroChoice(id, "—", "", Archived: false);
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
+        AddMovement.Asked += OnAddAsked;
         movements = new Loads<ShownMovements>(Snackbar);
-        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await ReloadAsync();
+    }
+
+    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var asked = Month.Take(MonthInAddress, Formats.Today());
+        if (!opened || asked)
+        {
+            opened = true;
+            await ReloadAsync();
+        }
+
+        await AddIfAskedAsync();
+    }
+
+    public void Dispose() => AddMovement.Asked -= OnAddAsked;
+
+    private void OnAddAsked() => _ = InvokeAsync(AddIfAskedAsync);
+
+    /// <summary>
+    /// The phone's "+" (<see cref="AddMovementRequest"/>): once the screen has loaded and nothing else is being changed,
+    /// opens "Nuevo movimiento" as the "Movimiento" button does. With no rubro to log it under it opens nothing: the
+    /// screen already says how to get one. A request made while loading waits for the load.
+    /// </summary>
+    private async Task AddIfAskedAsync()
+    {
+        if (movements.Value is not { } shown || changes.Busy || !AddMovement.Take())
+        {
+            return;
+        }
+
+        if (shown.Rubros.AnyActive)
+        {
+            await AddAsync();
+        }
+    }
+
+    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
+    private async Task ReloadAsync()
+    {
+        await LoadMonthAsync();
+        Month.ShowIn(Navigation);
     }
 
     /// <summary>Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>).</summary>
-    private Task ReloadAsync() =>
-        month.LoadAsync(movements, async asked =>
+    private Task LoadMonthAsync() =>
+        Month.LoadAsync(movements, async asked =>
         {
             var monthLoad = Api.GetAsync<MovementMonthResponse>($"{MovementsPath}?month={Months.Format(asked)}");
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
@@ -132,13 +181,13 @@
 
     private Task GoAsync(int months)
     {
-        month.Go(months);
+        Month.Go(months);
         return ReloadAsync();
     }
 
     private Task GoToAsync(DateOnly date)
     {
-        month.GoTo(date);
+        Month.GoTo(date);
         return ReloadAsync();
     }
 
@@ -227,7 +276,7 @@
             return saved!.OccurredOn;
         }
 
-        await GoToAsync(saves.DayToShow(saved) ?? month.Wanted); // after any other close: what was done shows
+        await GoToAsync(saves.DayToShow(saved) ?? Month.Wanted); // after any other close: what was done shows
         return null;
     }
 

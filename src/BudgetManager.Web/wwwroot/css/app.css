@@ -21,6 +21,13 @@
         display: none;
     }
 
+/* On a phone the bottom tabs are there (#91): the bar sits on top of them. */
+@media (max-width: 859.98px) {
+    #update-bar {
+        bottom: var(--tabbar-h);
+    }
+}
+
     #update-bar button {
         background: white;
         border: none;

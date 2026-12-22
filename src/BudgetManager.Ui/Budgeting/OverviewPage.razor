@@ -10,6 +10,8 @@
 @inject ApiClient Api
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject ShownMonth Month
+@inject NavigationManager Navigation
 
 <PageTitle>Inicio · Presupuesto</PageTitle>
 
@@ -21,7 +23,7 @@
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">
     @{ var shown = overview.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
 
     @switch (shown.BudgetStartsOn)
@@ -61,21 +63,41 @@
 
 @code {
     private Loads<MonthOverviewResponse> overview = null!;
-    private ShownMonth month = null!;
+    private bool opened;
 
-    protected override async Task OnInitializedAsync()
+    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
+    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
+    public string? MonthInAddress { get; set; }
+
+    protected override void OnInitialized()
     {
         overview = new Loads<MonthOverviewResponse>(Snackbar);
-        month = new ShownMonth(Formats.Today());
-        await ReloadAsync();
     }
 
-    private Task ReloadAsync() =>
-        month.LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
+    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var asked = Month.Take(MonthInAddress, Formats.Today());
+        if (!opened || asked)
+        {
+            opened = true;
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
+    private async Task ReloadAsync()
+    {
+        await LoadMonthAsync();
+        Month.ShowIn(Navigation);
+    }
+
+    private Task LoadMonthAsync() =>
+        Month.LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
 
     private Task GoAsync(int months)
     {
-        month.Go(months);
+        Month.Go(months);
         return ReloadAsync();
     }
 

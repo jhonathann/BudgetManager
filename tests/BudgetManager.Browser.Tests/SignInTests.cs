@@ -98,8 +98,7 @@ public sealed class SignInTests(BrowserDatabase database, BrowserFixture browser
         var second = await Screens.OpenAsync(Context);
         await Expect(Screens.Greeting(second, "Ana")).ToBeVisibleAsync();
 
-        await first.GetByRole(AriaRole.Button, new() { Name = "Cuenta" }).ClickAsync();
-        await first.GetByText("Cerrar sesión").ClickAsync();
+        await first.Locator(".shell-sidebar").GetByRole(AriaRole.Button, new() { Name = "Cerrar sesión" }).ClickAsync();
         await first.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Cerrar sesión" }).ClickAsync();
 
         await Expect(Screens.PairingHeading(first)).ToBeVisibleAsync();

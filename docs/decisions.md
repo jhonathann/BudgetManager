@@ -811,9 +811,23 @@ Budget transfers between categories are planned for after the MVP.
   overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
   placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
+- **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
+  the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
+  asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:
+  Inicio, Movimientos, "+", Presupuesto and "Más". "+" opens Movimientos with "Nuevo movimiento" open, on the month
+  being looked at, so it is the same add flow as the screen's own button ("Agregar otro", the list filling in
+  behind); with no rubro it opens nothing and the screen says why. "Más" is a sheet from the bottom (a MudDialog
+  at the bottom: focus kept inside, Escape and the backdrop close it) with Ingresos, Categorías, Mis dispositivos,
+  Familia, and who is signed in with "Cerrar sesión"; it looks current while on one of its screens. The current
+  screen is marked for screen readers too (`aria-current`). Both navigations are always rendered and CSS shows one,
+  so the hidden one is out of reach of the keyboard and screen readers. **One month for every month screen**
+  (Inicio, Ingresos, Presupuesto, Movimientos): picking a month on one keeps it on the others, and each keeps it in
+  its address (`?mes=2026-10`), so a reload or a link opens that month; the app starts on the current month. An
+  address with a month no entry can have (before 2000, more than a year ahead) or that isn't a month is ignored and
+  set right after the load. Lists load with placeholders in their shape instead of a spinner.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
-  "Cerrar sesión"; how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
+  "Cerrar sesión" (since #91, beside the name at the foot of the sidebar, and in "Más" on a phone); how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
 - **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
   adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
   not yourself, not the device you're using), one action at a time; making a member an admin or not came with
@@ -860,6 +874,8 @@ no push (#63):
   Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
+- **Amended 2026-12-21 (#91):** the refresh button shows only on wide screens. On a phone the screens reload as
+  above, when they open and when the app comes back to the front; pull-to-refresh may come later.
 - **Implemented (#22, part 2):** a dialog that sends its own change uses `SendingDialog`: held open while it
   sends, and a refusal shown at its field, above its buttons, or by the page once it closes. The Spanish wording
   of the shared rules (`Domain/Refusals`) is in `RuleTexts`, built from their limits where those are values; an amount field's keyboard,
