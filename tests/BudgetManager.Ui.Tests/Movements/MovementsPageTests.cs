@@ -45,8 +45,8 @@ public class MovementsPageTests : UiTestContext
     {
         Api.Answer("api/members/names", Family);
         Api.Answer(TreePath, Tree);
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 122_999.5m, [Groceries, GasBill, Lunch, Refund]));
-        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, []));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 122_999.5m, [Groceries, GasBill, Lunch, Refund], []));
+        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, [], []));
     }
 
     // ---- Reading
@@ -87,7 +87,7 @@ public class MovementsPageTests : UiTestContext
     {
         Api.Answer("api/me", Member with { Role = role });
         Api.Answer(TreePath, new List<CategoryResponse> { Category("Hogar", Concept("Servicios", Gas)) });
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 60_000m, [GasBill]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 60_000m, [GasBill], []));
 
         var page = Open();
 
@@ -100,7 +100,7 @@ public class MovementsPageTests : UiTestContext
     public void A_movement_in_a_rubro_not_in_the_tree_read_shows_as_unknown()
     {
         var unknown = Movement(Rubro("Nuevo"), new(2026, 12, 2), 1_000m, null, null, AnaId);
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 1_000m, [unknown]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 1_000m, [unknown], []));
 
         var page = Open();
 
@@ -877,7 +877,7 @@ public class MovementsPageTests : UiTestContext
         var tinto = Movement(Tinto, new(2026, 12, 13), 3_000m, null, null, AnaId);
         Api.Answer("api/movements", tinto, "POST", HttpStatusCode.Created);
         var page = Open();
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto], []));
 
         page.Find(".shell-fab").Click();
         PickRubro(page, "tinto", "Tinto");
@@ -891,7 +891,7 @@ public class MovementsPageTests : UiTestContext
     [Fact]
     public void The_phone_s_plus_after_the_month_turned_catches_up_and_starts_on_today()
     {
-        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, []));
+        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, [], []));
         var page = Open(); // December, left open
         Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
 
@@ -939,7 +939,7 @@ public class MovementsPageTests : UiTestContext
 
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
         Assert.Equal(4, ListRows(page)); // drawn behind the form
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto], []));
         PickRubro(page, "tinto", "Tinto");
         Amount(page, "3000");
         DialogButton(page, "Agregar");

@@ -279,7 +279,7 @@ public class HistoryImportTests(PostgresFixture postgres)
         await Import(db).ApplyAsync(file, "Ana", dryRun: false, Ct);
 
         // Movimientos shows a day newest first (the list reversed), Ingresos oldest first (as listed).
-        Assert.Equal(amounts, (await new MovementLedger(db, _time).MonthAsync(January, Ct)).Movements.Select(m => m.Amount).Reverse());
+        Assert.Equal(amounts, (await new MovementLedger(db, _time).MonthAsync(January, Guid.Empty, Ct)).Movements.Select(m => m.Amount).Reverse());
         Assert.Equal(amounts, (await new IncomeEntries(db, _time).MonthAsync(January, Ct)).Entries.Select(e => e.Amount));
     }
 

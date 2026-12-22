@@ -6,9 +6,10 @@ namespace BudgetManager.Contracts.Movements;
 /// <summary>
 /// A month's movements (D17, #24), in the order they happened (a day's in the order they were logged), and their total
 /// (what was spent, net of refunds). <see cref="Month"/> is the month's first day (<see cref="Months"/>). Each names
-/// its rubro by id; the screens read the names from the category tree.
+/// its rubro by id; the screens read the names from the category tree. <see cref="RecentRubros"/> are the last rubros
+/// the member asking logged movements in, in any month, the most recent first (#91: the form's «Recientes»).
 /// </summary>
-public sealed record MovementMonthResponse(DateOnly Month, decimal Total, IReadOnlyList<MovementResponse> Movements);
+public sealed record MovementMonthResponse(DateOnly Month, decimal Total, IReadOnlyList<MovementResponse> Movements, IReadOnlyList<Guid> RecentRubros);
 
 /// <summary>A purchase (positive amount) or refund (negative), in a rubro. <see cref="UpdatedAt"/> is null until it is first edited.</summary>
 public sealed record MovementResponse(

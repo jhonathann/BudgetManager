@@ -26,9 +26,9 @@ public static class MovementEndpoints
 
     /// <summary>A month's movements: <c>?month=2026-12</c> (<see cref="MonthAddress"/>).</summary>
     private static async Task<Results<Ok<MovementMonthResponse>, ValidationProblem>> MonthAsync(
-        string? month, MovementLedger movements, TimeProvider time, CancellationToken cancellationToken) =>
+        string? month, ClaimsPrincipal user, MovementLedger movements, TimeProvider time, CancellationToken cancellationToken) =>
         MonthAddress.FirstDay(month, time) is { } first
-            ? TypedResults.Ok(await movements.MonthAsync(first, cancellationToken))
+            ? TypedResults.Ok(await movements.MonthAsync(first, AccessTokens.MemberId(user), cancellationToken))
             : MonthAddress.Problem();
 
     /// <summary>Logs a movement: 201 when new, 200 with the movement saved before when it is a retry.</summary>
