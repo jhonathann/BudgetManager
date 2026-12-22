@@ -26,9 +26,10 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     private bool _opened;
     private bool _left;
     private DateOnly? _shown;
+    private string? _written;
 
     [Inject]
-    protected ShownMonth Month { get; set; } = null!;
+    private ShownMonth Month { get; set; } = null!;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
@@ -40,6 +41,9 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// <summary>Whether the screen is still on view (not left).</summary>
     protected bool OnView => !_left;
 
+    /// <summary>The month asked for last (its first day): what the screen loads.</summary>
+    protected DateOnly Wanted => Month.Wanted;
+
     /// <summary>Following the date, the screen shows a month that is no longer the current one: it should load again.</summary>
     protected bool Behind => Month.Following && _shown is { } shown && shown != Month.Wanted;
 
@@ -49,7 +53,8 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     protected override async Task OnParametersSetAsync()
     {
         var asked = Month.FollowAddress(MonthInAddress);
-        if (!_opened || asked || Behind)
+        var ownWrite = MonthInAddress is not null && MonthInAddress == _written; // the address this screen just set
+        if (!_opened || asked || (Behind && !ownWrite))
         {
             _opened = true;
             await ReloadAsync();
@@ -78,8 +83,18 @@ public abstract class MonthScreen : ComponentBase, IDisposable
             return Task.CompletedTask;
         }
 
-        Month.GoTo(date);
+        Pick(date);
         return ReloadAsync();
+    }
+
+    /// <summary>Asks for the month of <paramref name="date"/> without loading it (what the caller does next reloads).
+    /// Nothing once the screen was left (a dialog of it can outlive it). Screens change the month only so.</summary>
+    protected void Pick(DateOnly date)
+    {
+        if (!_left)
+        {
+            Month.GoTo(date);
+        }
     }
 
     /// <summary>Loads the month asked for (<see cref="ShownMonth.Wanted"/>), through <see cref="LoadAsync"/>. The base
@@ -109,9 +124,9 @@ public abstract class MonthScreen : ComponentBase, IDisposable
         }
 
         _shown = monthOf(current);
-        if (!newest && picked && !_left)
+        if (!newest && picked)
         {
-            Month.GoTo(_shown.Value);
+            Pick(_shown.Value);
         }
     }
 
@@ -132,7 +147,8 @@ public abstract class MonthScreen : ComponentBase, IDisposable
             return;
         }
 
-        var address = Navigation.GetUriWithQueryParameter(ShownMonth.Parameter, Months.Format(Month.Wanted));
+        _written = Months.Format(Month.Wanted); // so that its own write doesn't count as asking to catch up (a failed load)
+        var address = Navigation.GetUriWithQueryParameter(ShownMonth.Parameter, _written);
         if (address != Navigation.Uri)
         {
             Navigation.NavigateTo(address, replace: true);

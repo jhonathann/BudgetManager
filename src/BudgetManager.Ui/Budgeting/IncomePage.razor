@@ -145,7 +145,7 @@
             Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
 
-        await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? Month.Wanted); // after any close: what was done shows
+        await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? Wanted); // after any close: what was done shows
     }
 
     private async Task DeleteAsync(IncomeEntryResponse entry)

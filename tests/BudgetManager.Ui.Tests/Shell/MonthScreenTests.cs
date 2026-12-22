@@ -194,7 +194,8 @@ public class MonthScreenTests : UiTestContext
 
         screen.InvokeAsync(() => screen.Instance.ReloadAsync()); // the app back to the front, offline: January fails
 
-        screen.WaitForAssertion(() => Assert.Equal(Months("2027-01"), screen.Instance.Asked[^1]));
+        screen.WaitForAssertion(() => Assert.Equal([Months("2026-12"), Months("2027-01")], screen.Instance.Asked)); // once
+        Assert.EndsWith("/mes?mes=2027-01", Navigation.Uri, StringComparison.Ordinal); // its own write: no second try
         Assert.True(Shared.Following);
         Clock.SetUtcNow(new DateTimeOffset(2027, 2, 3, 9, 0, 0, TimeSpan.Zero));
         Assert.Equal(Months("2027-02"), Shared.Wanted);
@@ -209,6 +210,7 @@ public class MonthScreenTests : UiTestContext
 
         await screen.GoAsync(-1);
         await screen.GoToAsync(new DateOnly(2026, 10, 5));
+        screen.Pick(new DateOnly(2026, 9, 1)); // Presupuesto's edit, closed after leaving
 
         Assert.True(Shared.Following);
         Assert.Equal([Months("2026-12")], screen.Asked);
@@ -241,6 +243,8 @@ public class MonthScreenTests : UiTestContext
         public new Task GoToAsync(DateOnly date) => base.GoToAsync(date);
 
         public new Task ReloadAsync() => base.ReloadAsync();
+
+        public new void Pick(DateOnly date) => base.Pick(date);
 
         protected override void OnInitialized() => _loads = new Loads<Shown>(Snackbar);
 

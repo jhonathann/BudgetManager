@@ -112,7 +112,7 @@
         var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
         if (result is not { Data: Refusal { Then: AfterRefusal.Stop } })
         {
-            Month.GoTo(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
+            Pick(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
         }
 
         await changes.AfterDialogAsync(result);
