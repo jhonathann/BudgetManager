@@ -1,5 +1,6 @@
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 
 namespace BudgetManager.Ui.Budgeting;
 
@@ -9,7 +10,10 @@ namespace BudgetManager.Ui.Budgeting;
 /// </summary>
 public static class OverviewFigures
 {
-    public static CategoryStatus Status(CategoryOverviewResponse c) => CategoryStatuses.Of(c.Target, c.Available, c.Spent, c.IsSavings);
+    /// <summary>What a savings category put away, wherever Inicio names it.</summary>
+    private const string Saved = "Ahorrado";
+
+    public static CategoryStatus Status(CategoryOverviewResponse c) => CategoryStatuses.Of(c.Target, c.Available, c.Spent, c.Kind);
 
     public static string StatusText(CategoryStatus status) => status switch
     {
@@ -34,29 +38,32 @@ public static class OverviewFigures
 
     /// <summary>
     /// The figure beside a category: for a savings category what it put away this month ("Ahorrado", whatever its
-    /// balance); for an ordinary one what it overspent, as a positive amount ("Excedido por"), or else what is left
-    /// ("Te quedan").
+    /// balance); for one overspent what it overspent, as a positive amount ("Excedido por"); else for a fund what it
+    /// has now ("En el fondo"), and for a «Del mes» one what is left ("Te quedan").
     /// </summary>
     public static (string Label, decimal Amount) Headline(CategoryOverviewResponse c) =>
-        c.IsSavings ? ("Ahorrado", c.Spent)
+        c.Kind == CategoryKind.Savings ? (Saved, c.Spent)
         : Status(c) == CategoryStatus.Over ? ("Excedido por", -c.Remaining)
+        : c.Kind == CategoryKind.Fund ? ("En el fondo", c.Remaining)
         : ("Te quedan", c.Remaining);
 
     /// <summary>
-    /// What a card's bar and percentage measure: for a savings category what it put away of its target, for an ordinary
-    /// one what it spent of what was available.
+    /// What a card's bar and percentage measure, and how its line names it: for a savings category what it put away of
+    /// its target ("Ahorrado"), for any other (del mes or a fund) what it spent of what was available ("Gastado").
     /// </summary>
-    public static (decimal Amount, decimal Of) Measured(CategoryOverviewResponse c) =>
-        c.IsSavings ? (c.Spent, c.Target) : (c.Spent, c.Available);
+    public static (string Label, decimal Amount, decimal Of) Measured(CategoryOverviewResponse c) =>
+        c.Kind == CategoryKind.Savings ? (Saved, c.Spent, c.Target) : ("Gastado", c.Spent, c.Available);
 
     /// <summary>
     /// The panel's three figures for a category: its target, then for a savings category what it put away and what is
-    /// still missing for its target («Te falta», 0 once met), for an ordinary one what it spent and its headline.
+    /// still missing for its target («Te falta», 0 once met), for any other (del mes or a fund) what it spent and its
+    /// headline.
     /// </summary>
-    public static IReadOnlyList<(string Label, decimal Amount)> PanelFigures(CategoryOverviewResponse c) =>
-        c.IsSavings
-            ? [("Meta", c.Target), ("Ahorrado", c.Spent), ("Te falta", Math.Max(c.Target - c.Spent, 0))]
-            : [("Meta", c.Target), ("Gastado", c.Spent), Headline(c)];
+    public static IReadOnlyList<(string Label, decimal Amount)> PanelFigures(CategoryOverviewResponse c)
+    {
+        var (label, amount, _) = Measured(c);
+        return [("Meta", c.Target), (label, amount), c.Kind == CategoryKind.Savings ? ("Te falta", Math.Max(c.Target - c.Spent, 0)) : Headline(c)];
+    }
 
     /// <summary>
     /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,

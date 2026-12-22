@@ -52,7 +52,7 @@ public static class CategoryEndpoints
         request.OpeningBalance is not { } balance
             ? Missing(nameof(CategoryRequest.OpeningBalance), "The opening balance is required (0 for a new category).")
             : TypedResults.Created((string?)null, await tree.AddCategoryAsync(
-                new(request.Name, balance, request.Color, request.IsSavings), cancellationToken));
+                new(request.Name, balance, request.Color, request.Kind), cancellationToken));
 
     private static async Task<Results<NoContent, ValidationProblem>> UpdateCategoryAsync(
         Guid categoryId, CategoryRequest request, ClaimsPrincipal user, CategoryTree tree, AdminAudit audit, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ public static class CategoryEndpoints
             return Missing(nameof(CategoryRequest.OpeningBalance), "The opening balance is required.");
         }
 
-        if (await tree.UpdateCategoryAsync(categoryId, new(request.Name, balance, request.Color, request.IsSavings), cancellationToken))
+        if (await tree.UpdateCategoryAsync(categoryId, new(request.Name, balance, request.Color, request.Kind), cancellationToken))
         {
             audit.OpeningBalanceSet(AccessTokens.MemberId(user), AccessTokens.DeviceId(user), categoryId);
         }

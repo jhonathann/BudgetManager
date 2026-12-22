@@ -596,14 +596,31 @@ div.mud-input-slot.mud-input-root::placeholder {
     border: 0;
 }
 
-/* ---- A category's colour (#91): the swatches to pick it in its dialog (its dot is a screen piece). ---- */
-.item-color {
+/* ---- A category's colour and kind (#91): the swatches and the kind to pick in its dialog (its dot is a screen
+   piece). Each kind's hint sits under its radio, lined up with the label. ---- */
+.kind-label,
+.kind-hint {
+    display: block;
+}
+
+.kind-option {
+    padding-block: 4px;
+}
+
+.kind-hint {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.item-color,
+.item-kind {
     margin-inline: 0;
     padding: 0;
     border: 0;
 }
 
-    .item-color legend {
+    .item-color legend,
+    .item-kind legend {
         margin-bottom: 8px;
         padding: 0;
         color: var(--text-muted);

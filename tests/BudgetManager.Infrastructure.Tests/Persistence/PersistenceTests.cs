@@ -1,5 +1,6 @@
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Budgeting;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Domain.Movements;
 using Microsoft.EntityFrameworkCore;
@@ -157,7 +158,7 @@ public class PersistenceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Opening_balance_and_savings_default_to_zero_and_off_in_the_database()
+    public async Task Opening_balance_and_kind_default_to_zero_and_del_mes_in_the_database()
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
@@ -165,8 +166,8 @@ public class PersistenceTests(PostgresFixture postgres)
 
         await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order, color) VALUES ({id}, {TestData.Unique("Raw")}, 0, '#5BD46A')", Ct);
 
-        var stored = await db.Categories.Where(c => c.Id == id).Select(c => new { c.OpeningBalance, c.IsSavings }).SingleAsync(Ct);
+        var stored = await db.Categories.Where(c => c.Id == id).Select(c => new { c.OpeningBalance, c.Kind }).SingleAsync(Ct);
         Assert.Equal(0m, stored.OpeningBalance);
-        Assert.False(stored.IsSavings);
+        Assert.Equal(CategoryKind.Spending, stored.Kind);
     }
 }

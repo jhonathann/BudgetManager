@@ -60,8 +60,8 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     // ---- Categories
 
     /// <summary>
-    /// Adds a category, last. Without a colour it gets the first one no active category uses, and it isn't a savings
-    /// category unless asked (#91).
+    /// Adds a category, last. Without a colour it gets the first one no active category uses, and without a kind it
+    /// is «Del mes» (#91).
     /// </summary>
     public async Task<CategoryResponse> AddCategoryAsync(CategoryValues values, CancellationToken cancellationToken)
     {
@@ -72,7 +72,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
             Color = values.Color is null
                 ? CategoryColors.FirstFree(await ActiveColorsAsync(cancellationToken))
                 : CategoryColors.Valid(values.Color, ColorField),
-            IsSavings = values.IsSavings ?? false,
+            Kind = values.Kind ?? CategoryKind.Spending,
             SortOrder = await NextCategoryOrderAsync(cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
@@ -81,8 +81,8 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     }
 
     /// <summary>
-    /// Renames an active category and sets its opening balance, and its colour and whether it is a savings category when
-    /// given (null keeps them). Returns whether the balance changed.
+    /// Renames an active category and sets its opening balance, and its colour and kind when given (null keeps
+    /// them). Returns whether the balance changed.
     /// </summary>
     public async Task<bool> UpdateCategoryAsync(Guid id, CategoryValues values, CancellationToken cancellationToken)
     {
@@ -103,9 +103,9 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
                             set.SetProperty(c => c.Color, newColor);
                         }
 
-                        if (values.IsSavings is { } savings)
+                        if (values.Kind is { } kind)
                         {
-                            set.SetProperty(c => c.IsSavings, savings);
+                            set.SetProperty(c => c.Kind, kind);
                         }
                     },
                     cancellationToken),
@@ -471,7 +471,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static bool IsNameTaken(Exception? error) => NameTaken(error as PostgresException) is not null;
 
     private static CategoryResponse Response(Category c, IEnumerable<ConceptResponse> concepts) =>
-        new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts], c.Color, c.IsSavings);
+        new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts], c.Color, c.Kind);
 
     // The colours the active categories have (a new one takes the first none has).
     private Task<List<string>> ActiveColorsAsync(CancellationToken cancellationToken) =>

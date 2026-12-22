@@ -1,5 +1,5 @@
-@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and whether it
-   is a savings category (#91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
+@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and kind (del
+   mes, fondo or ahorro, #91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
    #20). The dialog sends the change itself,
    held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
    changes, and a failure worth retrying (no answer, a server error) above the buttons, with what was typed kept;
@@ -35,8 +35,19 @@
                     }
                 </div>
             </fieldset>
-            <MudSwitch T="bool" @bind-Value="isSavings" Label="Es ahorro" Color="Color.Primary" Class="item-savings mt-2" />
-            <MudText Typo="Typo.caption" Class="savings-help">Al llegar a su meta, Inicio la muestra como «Meta cumplida».</MudText>
+            <fieldset class="item-kind mt-4">
+                <legend class="mud-typography mud-typography-caption">Tipo</legend>
+                <MudRadioGroup T="CategoryKind" @bind-Value="kind">
+                    @* The hint sits inside the radio's label, so screen readers hear what each kind means. *@
+                    @foreach (var option in Enum.GetValues<CategoryKind>())
+                    {
+                        <MudRadio @key="option" T="CategoryKind" Value="option" Color="Color.Primary" Class="kind-option">
+                            <span class="kind-label">@CategoryLabels.Kind(option)</span>
+                            <span class="kind-hint">@CategoryLabels.KindHint(option)</span>
+                        </MudRadio>
+                    }
+                </MudRadioGroup>
+            </fieldset>
         }
         @if (generalError is not null)
         {
@@ -67,7 +78,7 @@
     private string? balanceText;
     private Guid parentId;
     private string color = "";
-    private bool isSavings;
+    private CategoryKind kind;
     private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
@@ -85,7 +96,7 @@
     [Parameter]
     public string Name { get; set; } = "";
 
-    /// <summary>A category's opening balance, colour and savings flag to start from; null to not ask (concepts and rubros).</summary>
+    /// <summary>A category's opening balance, colour and kind to start from; null to not ask (concepts and rubros).</summary>
     [Parameter]
     public CategoryFields? Category { get; set; }
 
@@ -114,8 +125,8 @@
     private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
     protected override void OnInitialized() =>
-        (name, balance, parentId, color, isSavings) =
-            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.IsSavings ?? false);
+        (name, balance, parentId, color, kind) =
+            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Spending);
 
     private async Task SaveAsync()
     {
@@ -123,7 +134,7 @@
         try
         {
             var values = new TreeItemValues(
-                name, Category is null ? null : new CategoryFields(balance!.Value, color, isSavings), Parent is null ? null : parentId);
+                name, Category is null ? null : new CategoryFields(balance!.Value, color, kind), Parent is null ? null : parentId);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {

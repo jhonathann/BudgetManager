@@ -178,11 +178,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
-                    b.Property<bool>("IsSavings")
+                    b.Property<string>("Kind")
+                        .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("is_savings");
+                        .HasColumnType("text")
+                        .HasDefaultValue("spending")
+                        .HasColumnName("kind");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -212,6 +213,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     b.ToTable("categories", null, t =>
                         {
                             t.HasCheckConstraint("ck_categories_color", "color ~ '^#[0-9A-F]{6}$'");
+
+                            t.HasCheckConstraint("ck_categories_kind", "kind IN ('spending', 'fund', 'savings')");
                         });
                 });
 

@@ -2,7 +2,8 @@
 @inherits MonthScreen
 @* Inicio, the monthly view (#26, redesigned in #91): one month at a time (the month switcher, as in Ingresos), how the
    month is going, and a card per top-level category: its status (Domain's CategoryStatuses), the figure beside it
-   (what is left, or how much it overspent, or what a savings category put away), its target and what it brought,
+   (what is left, what a fund has, how much it overspent, or what a savings category put away), its target and what it
+   brought,
    what was spent of what was available, and a bar.
    - Wide screens: four summary cards (income, available, spent, left), then the cards beside a panel with where the
      selected one went (the first until another is picked; SpentBreakdown).
@@ -221,7 +222,7 @@
     {
         var status = OverviewFigures.Status(c);
         var (label, amount) = OverviewFigures.Headline(c);
-        var (measured, of) = OverviewFigures.Measured(c);
+        var (measuredAs, measured, of) = OverviewFigures.Measured(c);
         var used = OverviewFigures.Used(measured, of);
         return @<text>
             <span class="overview-card-top">
@@ -241,7 +242,7 @@
                 @Meter(measured, of)
                 <span class="overview-used">@(used is { } u ? Formats.Percent(u) : "")</span>
             </span>
-            <span class="overview-spent">@(c.IsSavings ? "Ahorrado" : "Gastado") @Formats.Money(measured) de @Formats.Money(of)</span>
+            <span class="overview-spent">@measuredAs @Formats.Money(measured) de @Formats.Money(of)</span>
         </text>;
     }
 }
