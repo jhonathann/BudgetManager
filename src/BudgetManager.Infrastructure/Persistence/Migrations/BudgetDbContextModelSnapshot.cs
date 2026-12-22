@@ -166,11 +166,23 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_at");
 
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("IsSavings")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_savings");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -197,7 +209,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_categories_name")
                         .HasFilter("archived_at IS NULL");
 
-                    b.ToTable("categories", (string)null);
+                    b.ToTable("categories", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_categories_color", "color ~ '^#[0-9A-F]{6}$'");
+                        });
                 });
 
             modelBuilder.Entity("BudgetManager.Domain.Categories.Concept", b =>

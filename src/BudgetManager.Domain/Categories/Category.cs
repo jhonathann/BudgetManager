@@ -12,6 +12,13 @@ public class Category
     /// <summary>Carry-over balance when tracking starts.</summary>
     public decimal OpeningBalance { get; set; }
 
+    /// <summary>Its colour on the screens (#91): one of <see cref="CategoryColors.Palette"/>. New categories are given
+    /// theirs (<see cref="CategoryColors.FirstFree"/>); this default only stands in where none was given.</summary>
+    public string Color { get; set; } = CategoryColors.Palette[0];
+
+    /// <summary>A savings category (#91): reaching its target is a goal met, not a budget used up.</summary>
+    public bool IsSavings { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? ArchivedAt { get; set; }

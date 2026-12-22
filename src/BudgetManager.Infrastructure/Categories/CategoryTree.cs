@@ -31,6 +31,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 {
     private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
     private static readonly string OpeningBalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
+    private static readonly string ColorField = ContractJson.FieldName(nameof(CategoryRequest.Color));
     private static readonly string CategoryIdField = ContractJson.FieldName(nameof(EditConceptRequest.CategoryId));
     private static readonly string ConceptIdField = ContractJson.FieldName(nameof(EditRubroRequest.ConceptId));
 
@@ -58,12 +59,16 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
     // ---- Categories
 
-    public async Task<CategoryResponse> AddCategoryAsync(string? name, decimal openingBalance, CancellationToken cancellationToken)
+    /// <summary>Adds a category, last. Without a colour it gets the first one no active category uses (#91).</summary>
+    public async Task<CategoryResponse> AddCategoryAsync(
+        string? name, decimal openingBalance, CancellationToken cancellationToken, string? color = null, bool isSavings = false)
     {
         var category = new Category
         {
             Name = Names.Valid(name, field: NameField, what: "category name"),
             OpeningBalance = Amounts.Valid(openingBalance, field: OpeningBalanceField),
+            Color = color is null ? CategoryColors.FirstFree(await ActiveColorsAsync(cancellationToken)) : CategoryColors.Valid(color, ColorField),
+            IsSavings = isSavings,
             SortOrder = await NextCategoryOrderAsync(cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
@@ -71,17 +76,36 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         return Response(category, []);
     }
 
-    /// <summary>Renames an active category and sets its opening balance. Returns whether the balance changed.</summary>
-    public async Task<bool> UpdateCategoryAsync(Guid id, string? name, decimal openingBalance, CancellationToken cancellationToken)
+    /// <summary>
+    /// Renames an active category and sets its opening balance, and its colour and whether it is a savings category when
+    /// given (null keeps them). Returns whether the balance changed.
+    /// </summary>
+    public async Task<bool> UpdateCategoryAsync(
+        Guid id, string? name, decimal openingBalance, CancellationToken cancellationToken, string? color = null, bool? isSavings = null)
     {
         var newName = Names.Valid(name, field: NameField, what: "category name");
         var balance = Amounts.Valid(openingBalance, field: OpeningBalanceField);
+        var newColor = color is null ? null : CategoryColors.Valid(color, ColorField);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var before = await db.Database.SqlQuery<decimal>(
             $"SELECT opening_balance AS \"Value\" FROM categories WHERE id = {id} FOR NO KEY UPDATE").ToListAsync(cancellationToken);
         var updated = await NamedAsync(
             () => db.Categories.Where(c => c.Id == id && c.ArchivedAt == null)
-                .ExecuteUpdateAsync(set => set.SetProperty(c => c.Name, newName).SetProperty(c => c.OpeningBalance, balance), cancellationToken),
+                .ExecuteUpdateAsync(
+                    set =>
+                    {
+                        set.SetProperty(c => c.Name, newName).SetProperty(c => c.OpeningBalance, balance);
+                        if (newColor is not null)
+                        {
+                            set.SetProperty(c => c.Color, newColor);
+                        }
+
+                        if (isSavings is { } savings)
+                        {
+                            set.SetProperty(c => c.IsSavings, savings);
+                        }
+                    },
+                    cancellationToken),
             $"There's already a category named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category");
         await transaction.CommitAsync(cancellationToken);
@@ -444,7 +468,11 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static bool IsNameTaken(Exception? error) => NameTaken(error as PostgresException) is not null;
 
     private static CategoryResponse Response(Category c, IEnumerable<ConceptResponse> concepts) =>
-        new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts]);
+        new(c.Id, c.Name, c.OpeningBalance, c.ArchivedAt, [.. concepts], c.Color, c.IsSavings);
+
+    // The colours the active categories have (a new one takes the first none has).
+    private Task<List<string>> ActiveColorsAsync(CancellationToken cancellationToken) =>
+        db.Categories.Where(c => c.ArchivedAt == null).Select(c => c.Color).ToListAsync(cancellationToken);
 
     private static ConceptResponse Response(Concept c, IEnumerable<RubroResponse> rubros) =>
         new(c.Id, c.CategoryId, c.Name, c.ArchivedAt, [.. rubros]);

@@ -143,6 +143,58 @@ public class CategoryTreeTests(PostgresFixture postgres)
         Assert.Equal(("There's already a category named 'HOGAR'.", "name"), (taken.Message, taken.Field));
     }
 
+    // ---- Colour and savings (#91)
+
+    [Fact]
+    public async Task A_new_category_takes_the_first_colour_no_active_category_has_unless_one_is_given()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        await tree.ArchiveCategoryAsync(food.Id, Ct); // its colour is free again
+        var travel = await tree.AddCategoryAsync("Viajes", 0m, Ct);
+        var savings = await tree.AddCategoryAsync("Ahorros", 0m, Ct, color: "#b69cff", isSavings: true);
+
+        Assert.Equal(("#5BD46A", "#8FA3B8", "#5BD46A"), (food.Color, home.Color, travel.Color));
+        Assert.Equal(("#B69CFF", true), (savings.Color, savings.IsSavings));
+        Assert.False(travel.IsSavings);
+        var listed = await tree.ListAsync(includeArchived: true, Ct);
+        Assert.Equal(["#5BD46A", "#8FA3B8", "#5BD46A", "#B69CFF"], listed.Select(c => c.Color)); // as kept
+        Assert.Equal([false, false, false, true], listed.Select(c => c.IsSavings));
+    }
+
+    [Fact]
+    public async Task An_edit_sets_the_colour_and_savings_flag_when_given_and_keeps_them_otherwise()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+
+        await tree.UpdateCategoryAsync(food.Id, "Comida", 0m, Ct, color: "#FF7FA8", isSavings: true);
+        var changed = (await tree.ListAsync(includeArchived: false, Ct)).Single();
+        await tree.UpdateCategoryAsync(food.Id, "Alimentación", 10m, Ct); // an app that doesn't send them
+        var kept = (await tree.ListAsync(includeArchived: false, Ct)).Single();
+
+        Assert.Equal(("#FF7FA8", true), (changed.Color, changed.IsSavings));
+        Assert.Equal(("Alimentación", "#FF7FA8", true), (kept.Name, kept.Color, kept.IsSavings));
+    }
+
+    [Fact]
+    public async Task A_colour_outside_the_palette_is_refused_at_its_field_and_nothing_changes()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+
+        var adding = await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync("Hogar", 0m, Ct, color: "#000000"));
+        var editing = await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateCategoryAsync(food.Id, "Otra", 0m, Ct, color: "rojo"));
+
+        Assert.Equal(("color", "color"), (adding.Field, editing.Field));
+        var listed = await tree.ListAsync(includeArchived: false, Ct);
+        Assert.Equal([("Comida", "#5BD46A")], listed.Select(c => (c.Name, c.Color)));
+    }
+
     [Fact]
     public async Task Only_known_and_active_items_are_edited()
     {

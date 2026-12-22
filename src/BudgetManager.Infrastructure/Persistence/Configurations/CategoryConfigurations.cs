@@ -6,15 +6,18 @@ namespace BudgetManager.Infrastructure.Persistence.Configurations;
 
 // Names are unique among active (not archived) rows only, so an archived name can be reused (D17), ignoring
 // upper and lower case ("Comida" and "comida" are one name; accents still count): the name column uses the
-// case-insensitive collation, which the unique index follows.
+// case-insensitive collation, which the unique index follows. A colour is "#RRGGBB" in upper case; which colours are
+// allowed is the palette's rule (CategoryColors), checked where it is set, so a palette change needs no migration.
 internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
     public void Configure(EntityTypeBuilder<Category> entity)
     {
-        entity.ToTable("categories");
+        entity.ToTable("categories", t => t.HasCheckConstraint("ck_categories_color", "color ~ '^#[0-9A-F]{6}$'"));
         entity.Property(c => c.Id).ValueGeneratedNever();
         entity.Property(c => c.Name).UseCollation(Collations.CaseInsensitive);
         entity.Property(c => c.OpeningBalance).HasPrecision(14, 2).HasDefaultValue(0m);
+        entity.Property(c => c.Color).HasMaxLength(7);
+        entity.Property(c => c.IsSavings).HasDefaultValue(false);
         entity.HasIndex(c => c.Name).IsUnique().HasFilter("archived_at IS NULL");
         entity.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
     }

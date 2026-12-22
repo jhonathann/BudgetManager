@@ -1,10 +1,12 @@
-@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, and, when editing
-   a concept or rubro, where it lives (renaming and moving are one edit, #20). The dialog sends the change itself,
+@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and whether it
+   is a savings category (#91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
+   #20). The dialog sends the change itself,
    held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
    changes, and a failure worth retrying (no answer, a server error) above the buttons, with what was typed kept;
    when the tree changed meanwhile, or the person may no longer change it, it closes and the page says why (D29). *@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Categories
+@using BudgetManager.Domain.Categories
 @using BudgetManager.Ui.Shell
 
 <MudDialog>
@@ -21,6 +23,23 @@
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
                              HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
+        }
+        @if (Look is not null)
+        {
+            <fieldset class="item-color mt-4">
+                <legend class="mud-typography mud-typography-caption">Color</legend>
+                <div class="swatches" role="radiogroup" aria-label="Color">
+                    @foreach (var swatch in CategoryColors.Palette)
+                    {
+                        <label @key="swatch" class="swatch @(swatch == color ? "chosen" : "")" style="--swatch: @swatch" title="@ColorNames.Of(swatch)">
+                            <input type="radio" name="category-color" class="visually-hidden" value="@swatch" checked="@(swatch == color)"
+                                   aria-label="@ColorNames.Of(swatch)" @onchange="() => color = swatch" />
+                        </label>
+                    }
+                </div>
+            </fieldset>
+            <MudSwitch T="bool" @bind-Value="isSavings" Label="Es ahorro" Color="Color.Primary" Class="item-savings mt-2" />
+            <MudText Typo="Typo.caption" Class="savings-help">Al llegar a su meta, Inicio la muestra como «Meta cumplida».</MudText>
         }
         @if (generalError is not null)
         {
@@ -50,6 +69,8 @@
     private decimal? balance; // null: empty, or not readable as a number
     private string? balanceText;
     private Guid parentId;
+    private string color = "";
+    private bool isSavings;
     private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
@@ -70,6 +91,10 @@
     /// <summary>A category's opening balance to start from; null to not ask (concepts and rubros).</summary>
     [Parameter]
     public decimal? Balance { get; set; }
+
+    /// <summary>A category's colour and savings flag to start from; null to not ask (concepts and rubros).</summary>
+    [Parameter]
+    public CategoryLook? Look { get; set; }
 
     /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]
@@ -95,14 +120,16 @@
 
     private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Balance is null || balance is { } amount && Amounts.IsValid(amount));
 
-    protected override void OnInitialized() => (name, balance, parentId) = (Name, Balance ?? 0m, Parent?.Current ?? Guid.Empty);
+    protected override void OnInitialized() =>
+        (name, balance, parentId, color, isSavings) = (Name, Balance ?? 0m, Parent?.Current ?? Guid.Empty, Look?.Color ?? "", Look?.IsSavings ?? false);
 
     private async Task SaveAsync()
     {
         (sending, nameRefused, balanceRefused, generalError) = (true, null, null, null);
         try
         {
-            var values = new TreeItemValues(name, Balance is null ? null : balance, Parent is null ? null : parentId);
+            var values = new TreeItemValues(
+                name, Balance is null ? null : balance, Parent is null ? null : parentId, Look is null ? null : color, Look is null ? null : isSavings);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {

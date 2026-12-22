@@ -163,9 +163,15 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
         var changes = new List<OpeningBalanceChange>();
         var rubroIds = new Dictionary<(int, int, int), Guid>();
 
+        var colors = active.Select(c => c.Color).ToList(); // a new category takes the first colour none has (#91)
         var categories = Place(
             [.. file.Categories.Select(c => c.Name)], active, c => c.Name, (c, order) => c.SortOrder = order,
-            w => db.Categories.Add(new Category { Name = file.Categories[w].Name, OpeningBalance = file.Categories[w].OpeningBalance, CreatedAt = now }).Entity,
+            w =>
+            {
+                var color = CategoryColors.FirstFree(colors);
+                colors.Add(color);
+                return db.Categories.Add(new Category { Name = file.Categories[w].Name, OpeningBalance = file.Categories[w].OpeningBalance, Color = color, CreatedAt = now }).Entity;
+            },
             ref matchedCategories);
         for (var c = 0; c < categories.Count; c++)
         {

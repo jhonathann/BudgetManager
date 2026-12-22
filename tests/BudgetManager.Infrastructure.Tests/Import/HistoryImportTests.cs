@@ -79,8 +79,8 @@ public class HistoryImportTests(PostgresFixture postgres)
         Guid hogar, comida, mercado, viajes, otros, panaderia, archivedAhorros, archivedCasa, archivedFrutas;
         await using (var setup = Db(database))
         {
-            var viajesCategory = new Category { Name = "Viajes", SortOrder = 0 };
-            var hogarCategory = new Category { Name = "hogar", SortOrder = 1, OpeningBalance = 0m };
+            var viajesCategory = new Category { Name = "Viajes", SortOrder = 0, Color = "#7FB2FF" };
+            var hogarCategory = new Category { Name = "hogar", SortOrder = 1, OpeningBalance = 0m, Color = "#5BD46A" };
             var otrosConcept = new Concept { Category = hogarCategory, Name = "Otros", SortOrder = 0 };
             var comidaConcept = new Concept { Category = hogarCategory, Name = "COMIDA", SortOrder = 1 };
             var casaArchived = new Concept { Category = hogarCategory, Name = "Casa", SortOrder = 2, ArchivedAt = Now.AddDays(-1) };
@@ -104,6 +104,7 @@ public class HistoryImportTests(PostgresFixture postgres)
         var tree = await TreeAsync(db);
         Assert.Equal(["hogar 0 150000.50", "Ahorros 1 0.00", "Viajes 2 0.00"], tree.Select(c => $"{c.Name} {c.SortOrder} {c.OpeningBalance.ToString("F2", CultureInfo.InvariantCulture)}"));
         Assert.Equal((hogar, viajes), (tree[0].Id, tree[2].Id));
+        Assert.Equal(["#5BD46A", "#8FA3B8", "#7FB2FF"], tree.Select(c => c.Color)); // matched keep theirs; a new one, the first free (#91)
         Assert.Equal(["COMIDA 0: mercado 0, Frutas 1, Panadería 2, Frutás 3", "Casa 1: Arriendo 0", "Otros 2: "], Concepts(tree[0]));
         Assert.Equal((comida, mercado, panaderia, otros), (tree[0].Concepts[0].Id, tree[0].Concepts[0].Rubros[0].Id, tree[0].Concepts[0].Rubros[2].Id, tree[0].Concepts[2].Id));
         Assert.Equal(85_000m, await db.Movements.Where(m => m.RubroId == mercado).SumAsync(m => m.Amount, Ct));

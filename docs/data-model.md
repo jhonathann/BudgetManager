@@ -83,6 +83,8 @@ erDiagram
         text name
         int sort_order
         numeric opening_balance
+        varchar color
+        bool is_savings
         timestamptz archived_at
     }
     concepts {
@@ -208,7 +210,7 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 
 | Table | Columns (besides `id`, `name`, `sort_order`, `created_at`, `archived_at`) | Unique among active rows |
 | --- | --- | --- |
-| `categories` | `opening_balance numeric(14,2) default 0`: carry-over balance when tracking starts (the spreadsheet's "previous year's final balances") | `name` |
+| `categories` | `opening_balance numeric(14,2) default 0`: carry-over balance when tracking starts (the spreadsheet's "previous year's final balances"); `color varchar(7)`: its colour on the screens, `#RRGGBB` in upper case (a check), one of the palette's (`CategoryColors`, checked by the app, so the palette can change without a migration); `is_savings boolean default false`: a savings category, whose target reached is a goal met (#91) | `name` |
 | `concepts` | `category_id` FK | (`category_id`, `name`) |
 | `rubros` | `concept_id` FK | (`concept_id`, `name`) |
 

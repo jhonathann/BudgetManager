@@ -1,0 +1,37 @@
+using System.Net;
+using BudgetManager.Ui.Categories;
+using BudgetManager.Ui.Shell;
+using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
+
+namespace BudgetManager.Ui.Tests.Categories;
+
+/// <summary>The add/edit dialog on its own: what it sends for what it asked for (Categorías' tests cover the rest).</summary>
+public class TreeItemDialogTests : UiTestContext
+{
+    [Theory]
+    [InlineData(false, null, null)] // a concept or a rubro: no colour asked, none sent
+    [InlineData(true, "#5BD46A", false)] // a category: what it starts from
+    public async Task The_values_carry_a_colour_and_savings_flag_only_when_it_asked_for_them(bool category, string? color, bool? isSavings)
+    {
+        var dialogs = Render<MudDialogProvider>();
+        TreeItemValues? sent = null;
+        var parameters = new DialogParameters<TreeItemDialog>
+        {
+            { d => d.Title, "Nuevo" },
+            { d => d.SaveText, "Agregar" },
+            { d => d.Look, category ? new CategoryLook("#5BD46A", IsSavings: false) : null },
+            { d => d.Send, v => { sent = v; return Task.FromResult<ApiResult>(new ApiResult(HttpStatusCode.Created)); } },
+            { d => d.Texts, new ChangeTexts("No se pudo.", "Ya no puedes.", new Dictionary<(HttpStatusCode, string), string>()) },
+            { d => d.Reload, () => Task.CompletedTask },
+        };
+        await dialogs.InvokeAsync(() => Services.GetRequiredService<IDialogService>().ShowAsync<TreeItemDialog>(null, parameters));
+
+        dialogs.WaitForAssertion(() => dialogs.Find(".item-name input"));
+        dialogs.Find(".item-name input").Input("Mercado");
+        dialogs.FindAll("button").Single(b => b.TextContent.Trim() == "Agregar").Click();
+
+        dialogs.WaitForAssertion(() => Assert.NotNull(sent));
+        Assert.Equal(new TreeItemValues("Mercado", null, null, color, isSavings), sent);
+    }
+}

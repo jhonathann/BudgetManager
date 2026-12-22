@@ -6,6 +6,7 @@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Categories
+@using BudgetManager.Domain.Categories
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -43,6 +44,7 @@
             <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
                 <TitleContent>
                     <div class="d-flex align-center gap-2">
+                        <span class="category-dot" style="--swatch: @category.Color" aria-hidden="true"></span>
                         <MudText Typo="Typo.h6" HtmlTag="h2">@category.Name</MudText>
                         <ArchivedChip Archived="category.ArchivedAt is not null" />
                         <MudSpacer />
@@ -197,13 +199,16 @@
 
     // ---- Adding and editing (the dialog sends; see TreeItemDialog)
 
+    // A new category starts on the first colour no active category has (the server's rule too), not a savings one.
     private Task AddCategoryAsync() =>
         AskAsync("Nueva categoría", "Agregar", "", balance: 0m, parent: null, "No se pudo agregar la categoría.",
-            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Balance)));
+            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Balance, v.Color, v.IsSavings)),
+            new CategoryLook(CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), IsSavings: false));
 
     private Task EditCategoryAsync(CategoryResponse category) =>
         AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, category.OpeningBalance, parent: null, "No se pudo guardar.",
-            v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(v.Name, v.Balance)));
+            v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(v.Name, v.Balance, v.Color, v.IsSavings)),
+            new CategoryLook(category.Color, category.IsSavings));
 
     private Task AddConceptAsync(CategoryResponse category) =>
         AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", balance: null, parent: null, "No se pudo agregar el concepto.",
@@ -230,7 +235,8 @@
 
     /// <summary>Opens the add/edit dialog, which sends the change; then reloads, or says why it was refused.</summary>
     private async Task AskAsync(
-        string title, string save, string name, decimal? balance, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send)
+        string title, string save, string name, decimal? balance, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send,
+        CategoryLook? look = null)
     {
         var parameters = new DialogParameters<TreeItemDialog>
         {
@@ -239,6 +245,7 @@
             { d => d.Name, name },
             { d => d.Balance, balance },
             { d => d.Parent, parent },
+            { d => d.Look, look },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },

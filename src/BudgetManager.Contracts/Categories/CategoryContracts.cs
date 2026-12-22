@@ -2,16 +2,23 @@ namespace BudgetManager.Contracts.Categories;
 
 /// <summary>
 /// A category and what's under it (D17). Lists come in the order the family set; archived items appear only when
-/// asked for (<c>?includeArchived=true</c>), with <see cref="ArchivedAt"/> set.
+/// asked for (<c>?includeArchived=true</c>), with <see cref="ArchivedAt"/> set. A category has a colour from the palette
+/// ("#RRGGBB", <c>CategoryColors</c>) and may be a savings category (#91).
 /// </summary>
-public sealed record CategoryResponse(Guid Id, string Name, decimal OpeningBalance, DateTimeOffset? ArchivedAt, IReadOnlyList<ConceptResponse> Concepts);
+public sealed record CategoryResponse(
+    Guid Id, string Name, decimal OpeningBalance, DateTimeOffset? ArchivedAt, IReadOnlyList<ConceptResponse> Concepts, string Color, bool IsSavings);
 
 public sealed record ConceptResponse(Guid Id, Guid CategoryId, string Name, DateTimeOffset? ArchivedAt, IReadOnlyList<RubroResponse> Rubros);
 
 public sealed record RubroResponse(Guid Id, Guid ConceptId, string Name, DateTimeOffset? ArchivedAt);
 
-/// <summary>A new category, or a category's new name and opening balance (the carry-over when tracking started).</summary>
-public sealed record CategoryRequest(string? Name, decimal? OpeningBalance);
+/// <summary>
+/// A new category, or a category's new name and opening balance (the carry-over when tracking started), and its colour
+/// (one of the palette's) and whether it is a savings category (#91). Left out, those two keep what the category has (a
+/// new one gets the first colour no active category uses, and isn't a savings category), so an app that doesn't send
+/// them yet changes neither.
+/// </summary>
+public sealed record CategoryRequest(string? Name, decimal? OpeningBalance, string? Color = null, bool? IsSavings = null);
 
 /// <summary>A new concept or rubro: its name (the parent is in the path).</summary>
 public sealed record AddTreeItemRequest(string? Name);

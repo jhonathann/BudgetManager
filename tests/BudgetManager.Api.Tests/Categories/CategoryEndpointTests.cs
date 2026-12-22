@@ -184,6 +184,30 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
+    [Fact]
+    public async Task A_category_s_colour_and_savings_flag_are_set_and_kept_when_an_edit_leaves_them_out()
+    {
+        var food = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Comida", 0m)); // no colour: the first free
+        var savings = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Ahorros", 0m, "#a6ebae", IsSavings: true));
+        using var edited = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{food.Id}"), new CategoryRequest("Comida", 0m, "#FF7FA8", true), ContractJson.Options, Ct);
+        using var older = await _admin.Client.PutAsJsonAsync(Uri($"/api/categories/{savings.Id}"), new { name = "Ahorro", openingBalance = 0m }, ContractJson.Options, Ct);
+
+        var tree = await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories"), ContractJson.Options, Ct);
+
+        Assert.Equal(("#5BD46A", false, "#A6EBAE", true), (food.Color, food.IsSavings, savings.Color, savings.IsSavings));
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (edited.StatusCode, older.StatusCode));
+        Assert.Equal([("Comida", "#FF7FA8", true), ("Ahorro", "#A6EBAE", true)], tree!.Select(c => (c.Name, c.Color, c.IsSavings)));
+    }
+
+    [Fact]
+    public async Task A_colour_outside_the_palette_is_refused_on_the_color_field()
+    {
+        using var response = await _admin.Client.PostAsJsonAsync(Uri("/api/categories"), new CategoryRequest("Comida", 0m, "#123456"), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["color"], (await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+    }
+
     private async Task<T> CreatedAsync<T>(string path, object body)
     {
         using var response = await _admin.Client.PostAsJsonAsync(Uri(path), body, ContractJson.Options, Ct);

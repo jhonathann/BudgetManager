@@ -39,6 +39,39 @@ public class MigrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Existing_categories_take_the_palette_in_the_family_s_order_and_none_is_a_savings_one()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
+        // 15 active categories, added out of order, and one archived (made up): the 15th starts the palette again.
+        var orders = new[] { 3, 0, 14, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+        foreach (var order in orders)
+        {
+            await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order) VALUES ({Guid.CreateVersion7()}, {"Categoría " + order}, {order})", Ct);
+        }
+
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order, archived_at) VALUES ({Guid.CreateVersion7()}, 'Archivada', 0, now())", Ct);
+
+        await migrator.MigrateAsync(cancellationToken: Ct);
+
+        var colors = await db.Categories.AsNoTracking().OrderBy(c => c.ArchivedAt != null).ThenBy(c => c.SortOrder)
+            .Select(c => new { c.Color, c.IsSavings }).ToListAsync(Ct);
+        string[] palette = [.. BudgetManager.Domain.Categories.CategoryColors.Palette];
+        Assert.Equal([.. palette, palette[0], palette[1]], colors.Select(c => c.Color)); // the archived one last
+        Assert.All(colors, c => Assert.False(c.IsSavings));
+        Assert.Null(await ColumnDefaultAsync(db, "color")); // only for the rows there: a new one is given its colour
+
+        await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
+
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name IN ('color', 'is_savings')").SingleAsync(Ct));
+    }
+
+    private static async Task<string?> ColumnDefaultAsync(BudgetDbContext db, string column) =>
+        await db.Database.SqlQuery<string?>($"SELECT column_default AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name = {column}").SingleAsync(Ct);
+
+    [Fact]
     public async Task Moving_to_pending_tokens_keeps_old_tokens_retired_never_valid()
     {
         var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
