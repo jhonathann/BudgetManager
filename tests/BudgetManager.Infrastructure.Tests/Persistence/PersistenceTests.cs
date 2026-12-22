@@ -157,15 +157,16 @@ public class PersistenceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Opening_balance_defaults_to_zero_in_the_database()
+    public async Task Opening_balance_and_savings_default_to_zero_and_off_in_the_database()
     {
         await using var db = postgres.CreateContext();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
         var id = Guid.CreateVersion7();
 
-        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order) VALUES ({id}, {TestData.Unique("Raw")}, 0)", Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order, color) VALUES ({id}, {TestData.Unique("Raw")}, 0, '#5BD46A')", Ct);
 
-        var balance = await db.Categories.Where(c => c.Id == id).Select(c => c.OpeningBalance).SingleAsync(Ct);
-        Assert.Equal(0m, balance);
+        var stored = await db.Categories.Where(c => c.Id == id).Select(c => new { c.OpeningBalance, c.IsSavings }).SingleAsync(Ct);
+        Assert.Equal(0m, stored.OpeningBalance);
+        Assert.False(stored.IsSavings);
     }
 }

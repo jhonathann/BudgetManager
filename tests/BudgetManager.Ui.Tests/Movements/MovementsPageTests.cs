@@ -739,7 +739,7 @@ public class MovementsPageTests : UiTestContext
 
     private static ConceptResponse Concept(string name, params RubroResponse[] rubros) => new(Guid.CreateVersion7(), Guid.Empty, name, null, rubros);
 
-    private static CategoryResponse Category(string name, params ConceptResponse[] concepts) => new(Guid.CreateVersion7(), name, 0m, null, concepts);
+    private static CategoryResponse Category(string name, params ConceptResponse[] concepts) => new(Guid.CreateVersion7(), name, 0m, null, concepts, "#5BD46A", false);
 
     private static MovementResponse Movement(RubroResponse rubro, DateOnly occurred, decimal amount, string? merchant, string? note, Guid loggedBy) =>
         new(Guid.CreateVersion7(), rubro.Id, occurred, amount, merchant, note, MovementSource.Manual, loggedBy, Now, null);

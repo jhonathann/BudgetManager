@@ -64,6 +64,6 @@ public sealed class FocusTests(BrowserDatabase database, BrowserFixture browser)
     private async Task AddCategoryAsync(string name)
     {
         await using var scope = App.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<CategoryTree>().AddCategoryAsync(name, 0m, Ct);
+        await scope.ServiceProvider.GetRequiredService<CategoryTree>().AddCategoryAsync(new(name, 0m), Ct);
     }
 }

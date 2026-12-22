@@ -114,6 +114,19 @@ public class ConstraintTests(PostgresFixture postgres)
         await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_categories_name");
     }
 
+    [Theory]
+    [InlineData("#5bd46a")] // upper case only: the app stores it so
+    [InlineData("verde")]
+    [InlineData("")]
+    public async Task A_category_s_colour_is_written_hash_and_six_upper_case_hex_digits(string color)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        db.Categories.Add(new Category { Name = TestData.Unique("Lujos"), Color = color });
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_categories_color");
+    }
+
     [Fact]
     public async Task An_archived_name_can_be_reused()
     {

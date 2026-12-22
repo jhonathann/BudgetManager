@@ -567,3 +567,64 @@ div.mud-input-slot.mud-input-root::placeholder {
     .loading .loading-row {
         border-radius: var(--r-14);
     }
+
+/* Hidden from the eye, not from screen readers or the keyboard (a radio drawn as a swatch). */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---- A category's colour (#91): its dot in Categorías, and the swatches to pick it in its dialog. ---- */
+.category-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--swatch, var(--text-muted));
+}
+
+.item-color {
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
+}
+
+    .item-color legend {
+        margin-bottom: 8px;
+        padding: 0;
+        color: var(--text-muted);
+    }
+
+.swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.swatch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 34px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: var(--swatch) content-box;
+    padding: 3px;
+    cursor: pointer;
+}
+
+    .swatch.chosen {
+        border-color: var(--text);
+    }
+
+    .swatch:has(input:focus-visible) {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: 2px;
+    }
