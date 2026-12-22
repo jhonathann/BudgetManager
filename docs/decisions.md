@@ -150,6 +150,34 @@ Test fixtures use made-up amounts and merchants.
   Presupuesto and members told who creates it. In Presupuesto, the month's answer now carries when the budget
   starts (`BudgetStartsOn`, from the same read), so a month before it says so, and saving a month earlier than the
   start asks first (the dialog checks it).
+- **Amended 2026-12-21 (#91, PR 4): Inicio redesigned.** The overview carries each category's colour and savings
+  flag. Each card has a status (Domain's `CategoryStatuses`, so mutation testing covers it):
+  - **Excedido:** an ordinary category with what is left below 0 (also one that came in overspent and spent nothing yet).
+  - **Casi al límite:** from 85 % of what was available spent.
+  - **En curso:** spending below that.
+  - **Sin gastos:** nothing spent net.
+  - **Meta cumplida:** a savings category that put away at least its target. A savings category is never over nor
+    near a limit (its spending is money put away), so it is otherwise En curso or Sin gastos, and never counts as
+    overspent.
+
+  Overspending reads "Excedido por" with a positive amount. A savings card measures what it put away against its
+  target: its figure is always "Ahorrado" (also $0, and whatever its balance, so never a negative "Te quedan"), and
+  its bar and percentage are of its target (full at "Meta cumplida", above 100 % when it put away more); its panel
+  reads Meta, Ahorrado and "Te falta" (what is still missing, $0 once met). An ordinary card's bar and percentage are
+  of what was available. The month's totals (available, spent and its share, left, what was brought, the share of
+  income given to categories, the overspent count) are sums over every category listed, savings included,
+  calculated on the screen.
+  - **Wide screens:** four summary cards, and the cards beside a panel with where the selected one went (the first
+    until another is picked).
+  - **Phones:** one card with what is left, a banner naming the overspent, and the cards as an accordion, one open at
+    a time.
+  - **Where a category went:** its concepts and rubros from most to least spent, each concept with its share of what
+    was spent (the concepts with spending: a refund concept lists its amount with no share), so the shares add up to
+    100 % before rounding and match the bar split by concept.
+  - **What was brought:** in the month the budget starts it is the opening balances, so the card reads "Saldo
+    inicial"; after it, "Traías $X de {mes anterior}".
+
+  The «Ver movimientos de {categoría}» link comes with Movimientos' category filter (#91, PR 5).
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
   /api/income?month=2026-12`: its entries in the order received, and their total, calculated) and records, edits
   and deletes any entry: the budget is pooled, and who recorded each entry is kept (`created_by`).
@@ -823,6 +851,12 @@ Budget transfers between categories are planned for after the MVP.
   overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
   placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
+  Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
+  switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
+  colours, `wide-only`), which any screen may use. By convention a screen's own rules carry its prefix
+  (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
+  generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
+  Categorías (whose class names are still generic).
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

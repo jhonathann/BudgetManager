@@ -1,67 +1,103 @@
 @page "/"
 @inherits MonthScreen
-@* Inicio, the monthly view (#26): one month at a time (‹ › as in Ingresos), its income, and a card per top-level
-   category with what is left (red when overspent), its target, what it brought from the month before, what was
-   spent of what was available, and a bar. Tapping a card opens where it was spent: its concepts and their rubros.
-   Archived categories that still have a balance (or movements that month) come after, under "Archivadas". Months
-   before the budget starts say when it starts. Read only; kept fresh as D29 says (Loads, RefreshButton). *@
+@* Inicio, the monthly view (#26, redesigned in #91): one month at a time (the month switcher, as in Ingresos), how the
+   month is going, and a card per top-level category: its status (Domain's CategoryStatuses), the figure beside it
+   (what is left, or how much it overspent, or what a savings category put away), its target and what it brought,
+   what was spent of what was available, and a bar.
+   - Wide screens: four summary cards (income, available, spent, left), then the cards beside a panel with where the
+     selected one went (the first until another is picked; SpentBreakdown).
+   - Phones: one card with what is left of what was available, a banner naming the overspent categories, and the
+     cards as an accordion: a tapped card opens where it went, one at a time.
+   Both layouts are rendered, and CSS shows one (as in the shell), so the hidden one is out of reach of the keyboard and
+   screen readers. Archived categories that still have a balance (or movements that month) come after, under
+   "Archivadas". Months before the budget starts say when it starts. Read only; kept fresh as D29 says (Loads,
+   RefreshButton). *@
 @using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Ui.Categories
+@using BudgetManager.Ui.Movements
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject NewMovementShortcut Shortcut
+@inject NavigationManager Navigation
 
 <PageTitle>Inicio · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4 flex-wrap">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Hola, @Session.Me!.DisplayName</MudText>
+<div class="screen-header">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Hola, @Session.Me!.DisplayName</MudText>
+        <MudText Typo="Typo.body2" Class="screen-subtitle">Así va tu presupuesto este mes</MudText>
+    </div>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="() => Shortcut.Open(Navigation)" Class="wide-only new-movement">Nuevo movimiento</MudButton>
 </div>
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">
     @{ var shown = overview.Value!; }
     <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
-    <MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
 
     @switch (shown.BudgetStartsOn)
     {
         case null:
+            @Income(shown)
             <MudText Class="empty">@(Session.IsAdmin
                 ? "Todavía no hay un presupuesto. Créalo en «Presupuesto»: desde ese mes verás aquí lo planeado, lo gastado y lo que queda."
                 : "Todavía no hay un presupuesto. Cuando quien lo administra lo cree, verás aquí lo planeado, lo gastado y lo que queda.")</MudText>
             break;
         case { } start when start > shown.Month:
+            @Income(shown)
             <MudText Class="empty">El presupuesto empieza en @Formats.MonthInText(start).</MudText>
             break;
-        default:
+        case { } start:
+            var totals = MonthTotals.Of(shown.Categories);
+            @Summary(shown, start, totals)
             @if (shown.Categories.Count == 0)
             {
                 <MudText Class="empty">Nada planeado ni gastado este mes.</MudText>
+                break;
             }
-            <MudExpansionPanels MultiExpansion="true" Elevation="0" Class="categories">
-                @foreach (var category in shown.Categories.Where(c => !c.Archived))
+            var panel = shown.Categories.FirstOrDefault(c => c.CategoryId == selected) ?? shown.Categories[0];
+            <div class="overview-wide">
+                @CategoryList(shown, "categories-wide", category =>
+                    @<button type="button" class="@CardClass(category, category == panel)"
+                             aria-pressed="@(category == panel ? "true" : "false")" aria-controls="category-panel"
+                             @onclick="() => selected = category.CategoryId">
+                        @CardFace(category)
+                    </button>)
+                <section id="category-panel" class="@($"overview-panel {OverviewFigures.StatusClass(OverviewFigures.Status(panel))}")" aria-labelledby="category-panel-name">
+                    <span class="overview-panel-eyebrow">Detalle de la categoría</span>
+                    <MudText Typo="Typo.h5" HtmlTag="h2" id="category-panel-name">@panel.Name</MudText>
+                    <div class="overview-panel-stats">
+                        @foreach (var (label, amount) in OverviewFigures.PanelFigures(panel))
+                        {
+                            <div class="overview-panel-stat"><span>@label</span><strong>@Formats.Money(amount)</strong></div>
+                        }
+                    </div>
+                    <SpentBreakdown Category="panel" />
+                </section>
+            </div>
+            <div class="overview-narrow">
+                @if (totals.Overspent.Count > 0)
                 {
-                    @Card(category)
+                    <div class="alert-banner overview-overspent">
+                        <MudIcon Icon="@Icons.Material.Outlined.WarningAmber" Size="Size.Small" aria-hidden="true" />
+                        <span>@OverCount(totals.Overspent.Count): @Names(totals.Overspent)</span>
+                    </div>
                 }
-            </MudExpansionPanels>
-            @if (shown.Categories.Any(c => c.Archived))
-            {
-                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6 mb-2 archived-heading">Archivadas</MudText>
-                <MudExpansionPanels MultiExpansion="true" Elevation="0" Class="archived">
-                    @foreach (var category in shown.Categories.Where(c => c.Archived))
-                    {
-                        @Card(category)
-                    }
-                </MudExpansionPanels>
-            }
+                @CategoryList(shown, "categories-narrow", category => AccordionCard(category))
+            </div>
             break;
     }
 </Loading>
 
 @code {
     private Loads<MonthOverviewResponse> overview = null!;
+    private Guid? selected; // the category in the panel (wide screens); the first when none or gone
+    private Guid? opened; // the open card (phones); none at first
 
     protected override void OnInitialized()
     {
@@ -71,64 +107,141 @@
     protected override Task LoadMonthAsync() =>
         LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
 
-    /// <summary>A category's card: what is left, the target and carry-in, spent of available, a bar; tapped, where it was spent.</summary>
-    private RenderFragment Card(CategoryOverviewResponse c) =>
-        @<MudExpansionPanel @key="c.CategoryId" Class="category">
-            <TitleContent>
-                <div class="d-flex align-center gap-2">
-                    <MudText Typo="Typo.h6" HtmlTag="h3" Class="flex-grow-1 category-name">@c.Name</MudText>
-                    <MudText Typo="Typo.h6" Color="@(c.Remaining < 0 ? Color.Error : Color.Default)"
-                             Class="@(c.Remaining < 0 ? "remaining overspent" : "remaining")">Quedan @Formats.Money(c.Remaining)</MudText>
-                </div>
-                <MudText Typo="Typo.body2" Class="target">Meta @Formats.Money(c.Target) · traía @Formats.Money(c.CarryIn)</MudText>
-                <MudText Typo="Typo.body2" Class="spent">Gastado @Formats.Money(c.Spent) de @Formats.Money(c.Available)</MudText>
-                <div class="d-flex align-center gap-2">
-                    <MudProgressLinear Value="Bar(c)" Color="@(c.Remaining < 0 ? Color.Error : Color.Primary)"
-                                       Rounded="true" Size="Size.Medium" Class="flex-grow-1 used-bar" aria-label="@($"Usado de {c.Name}")" />
-                    <MudText Typo="Typo.caption" Class="used">@(Used(c) is { } used ? Formats.Percent(used) : "")</MudText>
-                </div>
-            </TitleContent>
-            <ChildContent>
-                @if (c.Concepts.Count == 0)
-                {
-                    <MudText Typo="Typo.body2" Class="nothing-spent">Nada gastado este mes.</MudText>
-                }
-                @foreach (var concept in c.Concepts)
-                {
-                    <div @key="concept.ConceptId" class="concept">
-                        <div class="d-flex py-1">
-                            <MudText Typo="Typo.subtitle2" Class="flex-grow-1 concept-name">@concept.Name</MudText>
-                            <MudText Typo="Typo.subtitle2" Class="concept-spent">@Formats.Money(concept.Spent)</MudText>
-                        </div>
-                        @foreach (var rubro in concept.Rubros)
-                        {
-                            <div @key="rubro.RubroId" class="rubro d-flex ps-4 py-1">
-                                <MudText Typo="Typo.body2" Class="flex-grow-1 rubro-name">@rubro.Name</MudText>
-                                <MudText Typo="Typo.body2" Class="rubro-spent">@Formats.Money(rubro.Spent)</MudText>
-                            </div>
-                        }
-                    </div>
-                }
-            </ChildContent>
-        </MudExpansionPanel>;
-
     /// <summary>
-    /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
-    /// above it up, so "100 %" never shows with money left or overspent. None when nothing was available, or refunds
-    /// outweigh what was spent.
+    /// The cards, the active ones and then the archived ones under their heading; each layout gives its card. Each sits
+    /// in a keyed slot (its fragment is a region of its own, so a key inside it would never meet the others'): a card
+    /// added or gone moves the rest, keeping their focus and an open card.
     /// </summary>
-    private static decimal? Used(CategoryOverviewResponse c)
-    {
-        if (c.Available <= 0 || c.Spent < 0)
-        {
-            return null;
-        }
+    private static RenderFragment CategoryList(MonthOverviewResponse month, string headingId, Func<CategoryOverviewResponse, RenderFragment> card) =>
+        @<section class="overview-list" aria-labelledby="@headingId">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="@headingId">Categorías</MudText>
+            @foreach (var category in month.Categories.Where(c => !c.Archived))
+            {
+                <div @key="category.CategoryId" class="overview-slot">@card(category)</div>
+            }
+            @if (month.Categories.Any(c => c.Archived))
+            {
+                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="overview-archived-heading">Archivadas</MudText>
+                @foreach (var category in month.Categories.Where(c => c.Archived))
+                {
+                    <div @key="category.CategoryId" class="overview-slot">@card(category)</div>
+                }
+            }
+        </section>;
 
-        var percent = c.Spent / c.Available * 100;
-        return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
+    /// <summary>A phone's card: tapped, it opens where the category went below it, and closes the one open before.</summary>
+    private RenderFragment AccordionCard(CategoryOverviewResponse category)
+    {
+        var open = category.CategoryId == opened;
+        return @<div class="@CardClass(category, open)">
+            <button type="button" class="overview-card-toggle" aria-expanded="@(open ? "true" : "false")"
+                    @onclick="() => opened = open ? null : category.CategoryId">
+                @CardFace(category)
+            </button>
+            @if (open)
+            {
+                <div class="overview-detail"><SpentBreakdown Category="category" /></div>
+            }
+        </div>;
     }
 
-    /// <summary>How full the bar is, 0 to 100: full once all was spent or the category is overspent.</summary>
-    private static double Bar(CategoryOverviewResponse c) =>
-        c.Remaining < 0 ? 100 : c.Available > 0 && c.Spent > 0 ? (double)Math.Min(c.Spent / c.Available * 100, 100) : 0;
+    private static string CardClass(CategoryOverviewResponse c, bool selected) =>
+        $"overview-card {(c.Archived ? "archived" : "active")}{(selected ? " selected" : "")}";
+
+    private static string OverCount(int count) => count switch
+    {
+        0 => "Ninguna categoría excedida",
+        1 => "1 categoría excedida",
+        _ => $"{count} categorías excedidas",
+    };
+
+    /// <summary>"A", "A y B", "A, B y C".</summary>
+    private static string Names(IReadOnlyList<string> names) =>
+        names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} y {names[^1]}";
+
+    /// <summary>Before the budget starts there is only the month's income.</summary>
+    private RenderFragment Income(MonthOverviewResponse month) =>
+        @<MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(month.Income)</strong></MudText>;
+
+    /// <summary>
+    /// The month in figures: four cards on wide screens (income and how much of it is given to categories, available
+    /// and what was brought, spent and its share, what is left and how many overspent), one on phones (what is left of
+    /// what was available, income and spent). In the month the budget starts, what was brought is the opening balances.
+    /// </summary>
+    private RenderFragment Summary(MonthOverviewResponse month, DateOnly start, MonthTotals totals)
+    {
+        var used = OverviewFigures.Used(totals.Spent, totals.Available);
+        var carried = month.Month == start
+            ? $"Saldo inicial {Formats.Money(totals.CarryIn)}"
+            : $"Traías {Formats.Money(totals.CarryIn)} de {Formats.MonthInText(month.Month.AddMonths(-1))}";
+        var negative = totals.Remaining < 0;
+        return @<text>
+            <section class="stat-cards overview-cards" aria-label="Resumen del mes">
+                <div class="stat-card brand">
+                    <span class="stat-label">Ingresos del mes</span>
+                    <strong class="stat-amount overview-income">@Formats.Money(month.Income)</strong>
+                    <span class="stat-caption overview-share">@Formats.Percent(totals.Share) asignado a categorías</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Disponible (meta + saldo anterior)</span>
+                    <strong class="stat-amount overview-available">@Formats.Money(totals.Available)</strong>
+                    <span class="stat-caption overview-carry-in">@carried</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Gastado</span>
+                    <strong class="stat-amount overview-spent-total">@Formats.Money(totals.Spent)</strong>
+                    @Meter(totals.Spent, totals.Available, "thin")
+                    <span class="stat-caption overview-spent-share">@(used is { } u ? $"{Formats.Percent(u)} del disponible" : "")</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Te quedan</span>
+                    <strong class="@($"stat-amount overview-remaining {(negative ? "danger" : "success")}")">@Formats.Money(totals.Remaining)</strong>
+                    <span class="@($"stat-caption overview-overspent-count{(totals.Overspent.Count > 0 ? " danger" : "")}")">@OverCount(totals.Overspent.Count)</span>
+                </div>
+            </section>
+            <section class="hero-card overview-hero" aria-label="Resumen del mes">
+                <span class="stat-label">Te quedan este mes</span>
+                <strong class="@($"stat-amount overview-remaining{(negative ? " danger" : "")}")">@Formats.Money(totals.Remaining)</strong>
+                <span class="stat-caption overview-available">de @Formats.Money(totals.Available) disponible</span>
+                @Meter(totals.Spent, totals.Available, "thin")
+                <div class="hero-insets">
+                    <div><span>Ingresos</span><strong class="overview-income">@Formats.Money(month.Income)</strong></div>
+                    <div><span>Gastado@(used is { } share ? $" · {Formats.Percent(share)}" : "")</span><strong class="overview-spent-total">@Formats.Money(totals.Spent)</strong></div>
+                </div>
+            </section>
+        </text>;
+    }
+
+    /// <summary>A bar of what was spent of what was available (budget.css's meter); the text beside it says the share.</summary>
+    private static RenderFragment Meter(decimal spent, decimal available, string size = "") =>
+        @<span class="@($"meter {size}".TrimEnd())" aria-hidden="true"><span class="meter-fill" style="@($"width: {OverviewFigures.Bar(spent, available).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%")"></span></span>;
+
+    /// <summary>A category's card: name and status, the figure beside it, target and carry-in, a bar, spent of available.</summary>
+    private RenderFragment CardFace(CategoryOverviewResponse c)
+    {
+        var status = OverviewFigures.Status(c);
+        var (label, amount) = OverviewFigures.Headline(c);
+        var (measured, of) = OverviewFigures.Measured(c);
+        var used = OverviewFigures.Used(measured, of);
+        return @<text>
+            <span class="overview-card-top">
+                <span class="overview-card-title">
+                    <CategoryDot Color="@c.Color" />
+                    <span class="overview-name">@c.Name</span>
+                    <span class="status-tag @OverviewFigures.StatusClass(status)">@OverviewFigures.StatusText(status)</span>
+                </span>
+                <span class="overview-headline @OverviewFigures.StatusClass(status)">
+                    <span class="overview-headline-label">@label</span>
+                    <span class="overview-headline-amount">@Formats.Money(amount)</span>
+                </span>
+            </span>
+            <span class="overview-target">Meta @Formats.Money(c.Target) · traía @Formats.Money(c.CarryIn)</span>
+            @* Inside a button only text counts (ARIA), so the bar is drawn and the percentage beside it says it. *@
+            <span class="overview-meter-row @OverviewFigures.StatusClass(status)">
+                @Meter(measured, of)
+                <span class="overview-used">@(used is { } u ? Formats.Percent(u) : "")</span>
+            </span>
+            <span class="overview-spent">@(c.IsSavings ? "Ahorrado" : "Gastado") @Formats.Money(measured) de @Formats.Money(of)</span>
+        </text>;
+    }
 }

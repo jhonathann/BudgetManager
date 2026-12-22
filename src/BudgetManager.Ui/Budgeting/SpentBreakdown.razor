@@ -1,0 +1,74 @@
+@* Where a category's month went (#91), on Inicio's side panel (wide screens) and inside an opened card (phones): a bar
+   split by concept, then each concept with its share and its total, and its rubros under it, both from most to least
+   spent (ties in the family's order). Shares and the bar are of what was spent, the concepts with spending (a refund
+   concept lists its amount, with no share), so they add up to 100 % before rounding and match. The concepts take
+   budget.css's series colours in turn; the bar repeats the list, so screen readers skip it. *@
+@using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+@if (Category.Concepts.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="breakdown-empty">Nada gastado este mes.</MudText>
+}
+else
+{
+    var concepts = Category.Concepts.OrderByDescending(c => c.Spent).ToList();
+    var spent = concepts.Where(c => c.Spent > 0).Sum(c => c.Spent);
+    <div class="breakdown">
+        <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="breakdown-heading">¿En qué se fue?</MudText>
+        @if (spent > 0)
+        {
+            <div class="composition-bar" aria-hidden="true">
+                @for (var i = 0; i < concepts.Count; i++)
+                {
+                    @if (concepts[i].Spent > 0)
+                    {
+                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {Width(concepts[i].Spent, spent)}")"></span>
+                    }
+                }
+            </div>
+        }
+        <ul>
+            @for (var i = 0; i < concepts.Count; i++)
+            {
+                var concept = concepts[i];
+                <li @key="concept.ConceptId" class="breakdown-concept">
+                    <div class="breakdown-concept-row">
+                        <span class="breakdown-dot" style="--swatch: @Swatch(i)" aria-hidden="true"></span>
+                        <span class="breakdown-concept-name">@concept.Name</span>
+                        <span class="breakdown-share">@Share(concept.Spent, spent)</span>
+                        <span class="breakdown-concept-spent">@Formats.Money(concept.Spent)</span>
+                    </div>
+                    <ul>
+                        @foreach (var rubro in concept.Rubros.OrderByDescending(r => r.Spent))
+                        {
+                            <li @key="rubro.RubroId" class="breakdown-rubro">
+                                <span class="breakdown-rubro-name">@rubro.Name</span>
+                                <span class="breakdown-rubro-spent">@Formats.Money(rubro.Spent)</span>
+                            </li>
+                        }
+                    </ul>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    /// <summary>How many series colours budget.css has (--series-1 to -7).</summary>
+    private const int Swatches = 7;
+
+    [Parameter, EditorRequired]
+    public CategoryOverviewResponse Category { get; set; } = null!;
+
+    private static string Swatch(int index) => $"var(--series-{(index % Swatches) + 1})";
+
+    /// <summary>A segment's width, as a flex weight: its share of the bar, at least 0.8 % so a small one still shows.</summary>
+    private static string Width(decimal amount, decimal spent) =>
+        Math.Max(amount / spent * 100, 0.8m).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A concept's share of what was spent, to one decimal; none for a refund (or when nothing was spent).</summary>
+    private static string Share(decimal amount, decimal spent) =>
+        amount > 0 ? Formats.Percent(Math.Round(amount / spent, 3, MidpointRounding.AwayFromZero)) : "";
+}

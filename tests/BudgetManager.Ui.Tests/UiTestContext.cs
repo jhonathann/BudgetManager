@@ -99,4 +99,7 @@ public abstract class UiTestContext : BunitContext
 
     /// <summary>Spanish times use non-breaking spaces ("a.\u202Fm."); assertions compare plain ones.</summary>
     protected static string Spaces(string text) => text.Replace('\u00A0', ' ').Replace('\u202F', ' ');
+
+    /// <summary>An element's text as read: trimmed, each run of whitespace one space, Spanish spaces plain (<see cref="Spaces"/>).</summary>
+    protected static string Clean(string text) => Spaces(System.Text.RegularExpressions.Regex.Replace(text.Trim(), @"\s+", " "));
 }

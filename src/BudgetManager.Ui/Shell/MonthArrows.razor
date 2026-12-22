@@ -1,11 +1,11 @@
-@* ‹ month › on the month screens (Inicio, Ingresos, Presupuesto, Movimientos): the month shown, and arrows to the one
+@* ‹ month › on the month screens (Inicio, Ingresos, Presupuesto, Movimientos), as a pill (#91): the month shown, and arrows to the one
    before and after, as far as entries may go (2000 to a year ahead, Dates). They move from the month asked for last,
    so two quick taps go two months. *@
 @inject Formats Formats
 
-<div class="d-flex align-center gap-1 mb-1">
+<div class="month-switcher">
     <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => OnGo.InvokeAsync(-1)" />
-    <MudText Typo="Typo.h5" HtmlTag="h2" Class="month">@Formats.Month(Shown)</MudText>
+    <MudText Typo="Typo.body1" HtmlTag="h2" Class="month">@Formats.Month(Shown)</MudText>
     <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => OnGo.InvokeAsync(+1)" />
 </div>
 

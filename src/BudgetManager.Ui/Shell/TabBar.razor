@@ -35,14 +35,7 @@
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
         InvokeAsync(StateHasChanged);
 
-    private void AskForMovement()
-    {
-        Shortcut.Ask();
-        if (!ShellLinks.Movements.IsCurrent(Navigation))
-        {
-            Navigation.NavigateTo(ShellLinks.Movements.Href);
-        }
-    }
+    private void AskForMovement() => Shortcut.Open(Navigation);
 
     // A sheet from the bottom: MudBlazor's dialog (focus kept inside, Escape and the backdrop close it) at the bottom,
     // styled by budget.css's .bottom-sheet.

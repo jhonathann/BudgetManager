@@ -1,0 +1,12 @@
+@* A category's coloured dot (#91), beside its name on Categorías and Inicio: its colour only from the palette (anything
+   else gets the plain dot, budget.css's .category-dot), hidden from screen readers (the name says which). *@
+@using BudgetManager.Domain.Categories
+
+<span class="category-dot" style="@Swatch" aria-hidden="true"></span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Color { get; set; } = "";
+
+    private string? Swatch => CategoryColors.Palette.Contains(Color) ? $"--swatch: {Color}" : null;
+}
