@@ -11,7 +11,7 @@ namespace BudgetManager.Ui.Budgeting;
 public static class OverviewFigures
 {
     /// <summary>What a savings category put away, wherever Inicio names it.</summary>
-    public const string Saved = "Ahorrado";
+    private const string Saved = "Ahorrado";
 
     public static CategoryStatus Status(CategoryOverviewResponse c) => CategoryStatuses.Of(c.Target, c.Available, c.Spent, c.Kind);
 
@@ -59,10 +59,11 @@ public static class OverviewFigures
     /// still missing for its target («Te falta», 0 once met), for any other (del mes or a fund) what it spent and its
     /// headline.
     /// </summary>
-    public static IReadOnlyList<(string Label, decimal Amount)> PanelFigures(CategoryOverviewResponse c) =>
-        c.Kind == CategoryKind.Savings
-            ? [("Meta", c.Target), (Saved, c.Spent), ("Te falta", Math.Max(c.Target - c.Spent, 0))]
-            : [("Meta", c.Target), ("Gastado", c.Spent), Headline(c)];
+    public static IReadOnlyList<(string Label, decimal Amount)> PanelFigures(CategoryOverviewResponse c)
+    {
+        var (label, amount, _) = Measured(c);
+        return [("Meta", c.Target), (label, amount), c.Kind == CategoryKind.Savings ? ("Te falta", Math.Max(c.Target - c.Spent, 0)) : Headline(c)];
+    }
 
     /// <summary>
     /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,

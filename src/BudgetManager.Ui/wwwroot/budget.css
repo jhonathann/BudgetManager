@@ -598,9 +598,12 @@ div.mud-input-slot.mud-input-root::placeholder {
 
 /* ---- A category's colour and kind (#91): the swatches and the kind to pick in its dialog (its dot is a screen
    piece). Each kind's hint sits under its radio, lined up with the label. ---- */
-.kind-option .mud-radio-content {
-    display: flex;
-    flex-direction: column;
+.kind-label,
+.kind-hint {
+    display: block;
+}
+
+.kind-option {
     padding-block: 4px;
 }
 

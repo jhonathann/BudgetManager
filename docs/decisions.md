@@ -165,8 +165,8 @@ Test fixtures use made-up amounts and merchants.
   Overspending reads "Excedido por" with a positive amount. A savings card measures what it put away against its
   target: its figure is always "Ahorrado" (also $0, and whatever its balance, so never a negative "Te quedan"), and
   its bar and percentage are of its target (full at "Meta cumplida", above 100 % when it put away more); its panel
-  reads Meta, Ahorrado and "Te falta" (what is still missing, $0 once met). An ordinary card's bar and percentage are
-  of what was available. The month's totals (available, spent and its share, left, what was brought, the share of
+  reads Meta, Ahorrado and "Te falta" (what is still missing, $0 once met). Any other card's (Del mes or fund) bar and
+  percentage are of what was available. The month's totals (available, spent and its share, left, what was brought, the share of
   income given to categories, the overspent count) are sums over every category listed, savings included,
   calculated on the screen.
   - **Wide screens:** four summary cards, and the cards beside a panel with where the selected one went (the first

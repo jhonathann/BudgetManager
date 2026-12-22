@@ -266,7 +266,7 @@ public class CategoriesPageTests : UiTestContext
         Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label")); // #A6EBAE: the first not used
         Assert.Equal("Del mes", CheckedKind(page));
         Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .item-kind .kind-label").Select(r => r.TextContent));
-        Assert.All(page.FindAll(".mud-dialog .item-kind .mud-radio"), r => Assert.NotNull(r.QuerySelector("label .kind-hint, .kind-hint"))); // read with the radio
+        Assert.All(page.FindAll(".mud-dialog .item-kind .mud-radio"), r => Assert.NotNull(r.QuerySelector(".kind-hint"))); // read with the radio
         Fill(page, "Ahorros");
         page.FindAll(".mud-dialog .swatch input").Single(i => i.GetAttribute("aria-label") == "Lila").Change(true);
         PickKind(page, "Ahorro");
