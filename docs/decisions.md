@@ -596,7 +596,7 @@ Budget transfers between categories are planned for after the MVP.
   movements); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
-  screens need, and what several screens share (the month arrows, `ShownMonth`, `DialogSaves`, `DateInput`,
+  screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
   `AmountInput`). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
@@ -826,11 +826,14 @@ Budget transfers between categories are planned for after the MVP.
   address with a month no entry can have (before 2000, more than a year ahead) or that isn't a month is ignored and
   set right after the load. Until a month other than the current one is picked, the screens show the current month
   and follow the device's date (an app left open into a new month shows the new one, and "+" starts on today); a
-  picked month stays until the app starts again or the current month is picked again. A load that ends after its
-  screen was left changes neither the month nor the next screen's address. The four screens share this as
+  picked month stays until the app starts again or the current month is picked again. A screen left open past the end
+  of a month catches up as soon as it is used again (its link, coming back to it, "Actualizar", the app coming back to
+  the front, "+"); until then its arrows move from the month it shows. A failed load never pins an old month: only a
+  picked month goes back to the month shown. A load that ends after its screen was left changes neither the month nor
+  the next screen's address, and a left screen's arrows and saves change nothing. The four screens share this as
   `MonthScreen`. "+" is acted on once or not at all: when Movimientos' first load ends (the form opens, or the ask is
-  dropped if nothing loaded), at once if already on view (nothing while something is being sent, like the disabled
-  «Movimiento» button), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
+  dropped if nothing loaded), at once afterwards (it opens where the «Movimiento» button is enabled, and is dropped
+  otherwise), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
   a spinner.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with

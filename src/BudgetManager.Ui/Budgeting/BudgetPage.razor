@@ -30,7 +30,7 @@
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
     @{ var shown = budget.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
     <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
 

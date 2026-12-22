@@ -30,7 +30,7 @@
 
 <Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
     @{ var shownMonth = income.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (shownMonth.Entries.Count == 0)

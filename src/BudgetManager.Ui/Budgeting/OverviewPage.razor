@@ -22,7 +22,7 @@
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">
     @{ var shown = overview.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
 
     @switch (shown.BudgetStartsOn)

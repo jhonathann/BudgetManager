@@ -29,12 +29,12 @@
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               Disabled="changes.Busy || movements.Value is not { Rubros.AnyActive: true }" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
+               Disabled="!CanAdd" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
 </div>
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
     @{ var shownMonth = movements.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="Month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Gastado en el mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (!movements.Value.Rubros.AnyActive)
@@ -96,6 +96,7 @@
 
     private Loads<ShownMovements> movements = null!;
     private Changes changes = null!;
+    private bool firstLoadEnded;
 
     /// <summary>What is on screen: a month's movements, the family's rubros, and who logged each movement.</summary>
     private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members)
@@ -115,9 +116,13 @@
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
     }
 
+    /// <summary>Whether a movement can be added now: loaded, with a rubro to log it under, nothing else being sent.</summary>
+    private bool CanAdd => !changes.Busy && movements.Value is { Rubros.AnyActive: true };
+
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync();
+        firstLoadEnded = true;
         await UseShortcutAsync();
     }
 
@@ -128,23 +133,34 @@
         base.Dispose(disposing);
     }
 
-    // "+" pressed with Movimientos on view: acted on now, unless the first load is still running (it is, when it ends).
-    private void OnShortcut() => _ = InvokeAsync(UseShortcutAsync);
+    // "+" pressed with Movimientos on view; the list is drawn again after (this isn't a click on the page).
+    private void OnShortcut() => _ = InvokeAsync(async () =>
+    {
+        await UseShortcutAsync();
+        StateHasChanged();
+    });
 
     /// <summary>
-    /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the first load has ended, opens "Nuevo movimiento" as the
-    /// «Movimiento» button does, or does nothing where that button is disabled (nothing loaded, something being sent, no
-    /// rubro: the screen says how to get one). Either way the ask is taken.
+    /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the screen's first load has ended, it is taken and opens
+    /// "Nuevo movimiento" as the «Movimiento» button does, where that button would (<see cref="CanAdd"/>); otherwise it
+    /// is dropped. A screen behind the current month catches up first, so the form starts on today. A screen already left
+    /// leaves the ask to the one on view.
     /// </summary>
     private async Task UseShortcutAsync()
     {
-        if (movements.Value is null && !movements.Failed)
+        if (!firstLoadEnded || !OnView || !Shortcut.Take())
         {
-            return; // still loading
+            return;
         }
 
-        if (Shortcut.Take() && movements.Value is { Rubros.AnyActive: true } && !changes.Busy)
+        if (Behind)
         {
+            await ReloadAsync();
+        }
+
+        if (CanAdd)
+        {
+            StateHasChanged(); // the list, just loaded, is drawn behind the form
             await AddAsync();
         }
     }

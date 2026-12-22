@@ -158,6 +158,62 @@ public class MonthScreenTests : UiTestContext
         Assert.EndsWith("/categorias", Navigation.Uri, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_screen_left_open_past_the_month_catches_up_when_its_link_is_tapped()
+    {
+        Navigation.NavigateTo("/mes");
+        var screen = Render<TestMonthScreen>();
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
+
+        Navigation.NavigateTo("/mes"); // its link (or coming back to it)
+
+        screen.WaitForAssertion(() => Assert.Equal([Months("2026-12"), Months("2027-01")], screen.Instance.Asked));
+        Assert.EndsWith("/mes?mes=2027-01", Navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1, "2026-11")]
+    [InlineData(+1, "2027-01")] // not February: from the month shown
+    public void While_behind_the_arrows_move_from_the_month_shown(int months, string asked)
+    {
+        Navigation.NavigateTo("/mes");
+        var screen = Render<TestMonthScreen>();
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero)); // still showing December
+
+        screen.InvokeAsync(() => screen.Instance.GoAsync(months));
+
+        screen.WaitForAssertion(() => Assert.Equal(Months(asked), screen.Instance.Asked[^1]));
+    }
+
+    [Fact]
+    public void Following_the_date_a_failed_reload_never_pins_the_old_month()
+    {
+        Navigation.NavigateTo("/mes");
+        var screen = Render<TestMonthScreen>(p => p.Add(s => s.Failing, Months("2027-01")));
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
+
+        screen.InvokeAsync(() => screen.Instance.ReloadAsync()); // the app back to the front, offline: January fails
+
+        screen.WaitForAssertion(() => Assert.Equal(Months("2027-01"), screen.Instance.Asked[^1]));
+        Assert.True(Shared.Following);
+        Clock.SetUtcNow(new DateTimeOffset(2027, 2, 3, 9, 0, 0, TimeSpan.Zero));
+        Assert.Equal(Months("2027-02"), Shared.Wanted);
+    }
+
+    [Fact]
+    public async Task A_left_screen_s_arrows_and_saves_change_nothing()
+    {
+        Navigation.NavigateTo("/mes");
+        var screen = Render<TestMonthScreen>().Instance;
+        await DisposeComponentsAsync(); // a dialog of it may still be open (a phone's back gesture)
+
+        await screen.GoAsync(-1);
+        await screen.GoToAsync(new DateOnly(2026, 10, 5));
+
+        Assert.True(Shared.Following);
+        Assert.Equal([Months("2026-12")], screen.Asked);
+    }
+
     private static DateOnly Months(string month) => BudgetManager.Contracts.Budgeting.Months.Parse(month)!.Value;
 
     /// <summary>A bare month screen: it loads a made-up answer for each month asked for, and says which month it shows.</summary>
@@ -183,6 +239,8 @@ public class MonthScreenTests : UiTestContext
         public new Task GoAsync(int months) => base.GoAsync(months);
 
         public new Task GoToAsync(DateOnly date) => base.GoToAsync(date);
+
+        public new Task ReloadAsync() => base.ReloadAsync();
 
         protected override void OnInitialized() => _loads = new Loads<Shown>(Snackbar);
 
