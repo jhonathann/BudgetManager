@@ -1,8 +1,8 @@
 @* Where a category's month went (#91), on Inicio's side panel (wide screens) and inside an opened card (phones): a bar
    split by concept, then each concept with its share and its total, and its rubros under it, both from most to least
    spent (ties in the family's order). Shares and the bar are of what was spent, the concepts with spending (a refund
-   concept lists its amount, with no share), so they add up to 100 % and match. The concepts take budget.css's
-   breakdown colours in turn; the bar repeats the list, so screen readers skip it. *@
+   concept lists its amount, with no share), so they add up to 100 % before rounding and match. The concepts take
+   budget.css's series colours in turn; the bar repeats the list, so screen readers skip it. *@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
@@ -56,13 +56,13 @@ else
 }
 
 @code {
-    /// <summary>How many breakdown colours budget.css has (--breakdown-1 to -7).</summary>
+    /// <summary>How many series colours budget.css has (--series-1 to -7).</summary>
     private const int Swatches = 7;
 
     [Parameter, EditorRequired]
     public CategoryOverviewResponse Category { get; set; } = null!;
 
-    private static string Swatch(int index) => $"var(--breakdown-{(index % Swatches) + 1})";
+    private static string Swatch(int index) => $"var(--series-{(index % Swatches) + 1})";
 
     /// <summary>A segment's width, as a flex weight: its share of the bar, at least 0.8 % so a small one still shows.</summary>
     private static string Width(decimal amount, decimal spent) =>

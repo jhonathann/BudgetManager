@@ -63,19 +63,19 @@
             var panel = shown.Categories.FirstOrDefault(c => c.CategoryId == selected) ?? shown.Categories[0];
             <div class="overview-wide">
                 @CategoryList(shown, "categories-wide", category =>
-                    @<button @key="category.CategoryId" type="button" class="@CardClass(category, category == panel)"
+                    @<button type="button" class="@CardClass(category, category == panel)"
                              aria-pressed="@(category == panel ? "true" : "false")" aria-controls="category-panel"
                              @onclick="() => selected = category.CategoryId">
                         @CardFace(category)
                     </button>)
-                <section id="category-panel" class="overview-panel" aria-labelledby="category-panel-name">
+                <section id="category-panel" class="@($"overview-panel {OverviewFigures.StatusClass(OverviewFigures.Status(panel))}")" aria-labelledby="category-panel-name">
                     <span class="overview-panel-eyebrow">Detalle de la categoría</span>
                     <MudText Typo="Typo.h5" HtmlTag="h2" id="category-panel-name">@panel.Name</MudText>
                     <div class="overview-panel-stats">
-                        <div class="overview-panel-stat"><span>Meta</span><strong>@Formats.Money(panel.Target)</strong></div>
-                        <div class="overview-panel-stat"><span>Gastado</span><strong>@Formats.Money(panel.Spent)</strong></div>
-                        @{ var (label, amount) = OverviewFigures.Headline(panel); }
-                        <div class="overview-panel-stat @OverviewFigures.StatusClass(OverviewFigures.Status(panel))"><span>@label</span><strong>@Formats.Money(amount)</strong></div>
+                        @foreach (var (label, amount) in OverviewFigures.PanelFigures(panel))
+                        {
+                            <div class="overview-panel-stat"><span>@label</span><strong>@Formats.Money(amount)</strong></div>
+                        }
                     </div>
                     <SpentBreakdown Category="panel" />
                 </section>
@@ -107,20 +107,24 @@
     protected override Task LoadMonthAsync() =>
         LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
 
-    /// <summary>The cards, the active ones and then the archived ones under their heading; each layout gives its card.</summary>
+    /// <summary>
+    /// The cards, the active ones and then the archived ones under their heading; each layout gives its card. Each sits
+    /// in a keyed slot (its fragment is a region of its own, so a key inside it would never meet the others'): a card
+    /// added or gone moves the rest, keeping their focus and an open card.
+    /// </summary>
     private static RenderFragment CategoryList(MonthOverviewResponse month, string headingId, Func<CategoryOverviewResponse, RenderFragment> card) =>
         @<section class="overview-list" aria-labelledby="@headingId">
             <MudText Typo="Typo.h6" HtmlTag="h2" id="@headingId">Categorías</MudText>
             @foreach (var category in month.Categories.Where(c => !c.Archived))
             {
-                @card(category)
+                <div @key="category.CategoryId" class="overview-slot">@card(category)</div>
             }
             @if (month.Categories.Any(c => c.Archived))
             {
                 <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="overview-archived-heading">Archivadas</MudText>
                 @foreach (var category in month.Categories.Where(c => c.Archived))
                 {
-                    @card(category)
+                    <div @key="category.CategoryId" class="overview-slot">@card(category)</div>
                 }
             }
         </section>;
@@ -129,7 +133,7 @@
     private RenderFragment AccordionCard(CategoryOverviewResponse category)
     {
         var open = category.CategoryId == opened;
-        return @<div @key="category.CategoryId" class="@CardClass(category, open)">
+        return @<div class="@CardClass(category, open)">
             <button type="button" class="overview-card-toggle" aria-expanded="@(open ? "true" : "false")"
                     @onclick="() => opened = open ? null : category.CategoryId">
                 @CardFace(category)
@@ -217,7 +221,8 @@
     {
         var status = OverviewFigures.Status(c);
         var (label, amount) = OverviewFigures.Headline(c);
-        var used = OverviewFigures.Used(c.Spent, c.Available);
+        var (measured, of) = OverviewFigures.Measured(c);
+        var used = OverviewFigures.Used(measured, of);
         return @<text>
             <span class="overview-card-top">
                 <span class="overview-card-title">
@@ -233,10 +238,10 @@
             <span class="overview-target">Meta @Formats.Money(c.Target) · traía @Formats.Money(c.CarryIn)</span>
             @* Inside a button only text counts (ARIA), so the bar is drawn and the percentage beside it says it. *@
             <span class="overview-meter-row @OverviewFigures.StatusClass(status)">
-                @Meter(c.Spent, c.Available)
+                @Meter(measured, of)
                 <span class="overview-used">@(used is { } u ? Formats.Percent(u) : "")</span>
             </span>
-            <span class="overview-spent">Gastado @Formats.Money(c.Spent) de @Formats.Money(c.Available)</span>
+            <span class="overview-spent">@(c.IsSavings ? "Ahorrado" : "Gastado") @Formats.Money(measured) de @Formats.Money(of)</span>
         </text>;
     }
 }

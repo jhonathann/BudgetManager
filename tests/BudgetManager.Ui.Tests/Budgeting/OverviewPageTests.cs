@@ -87,7 +87,9 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal(["Meta cumplida", "En curso"], Texts(page, ".overview-wide .status-tag"));
         Assert.Equal(["Ahorrado $ 600.000", "Te quedan $ 60.000"], Texts(page, ".overview-wide .overview-headline"));
-        Assert.Contains("status-goal", page.Find(".overview-wide .status-tag").ClassList);
+        Assert.Equal(["120 %", "40 %"], Texts(page, ".overview-wide .overview-used")); // put away more than its target
+        Assert.Equal("$ 0", Texts(page, ".overview-panel-stat strong")[2]); // nothing missing for its goal
+        Assert.Contains("status-goal-met", page.Find(".overview-wide .status-tag").ClassList);
         Assert.Equal("Ninguna categoría excedida", Text(page.Find(".overview-cards"), ".overview-overspent-count"));
         Assert.Empty(page.FindAll(".overview-overspent"));
     }
@@ -105,7 +107,11 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal(["Sin gastos", "En curso"], Texts(page, ".overview-wide .status-tag"));
         Assert.Equal(["Ahorrado $ 0", "Ahorrado $ 400.000"], Texts(page, ".overview-wide .overview-headline"));
-        Assert.Equal("Ahorrado", Texts(page, ".overview-panel-stat span")[2]);
+        Assert.Equal(["0 %", "80 %"], Texts(page, ".overview-wide .overview-used")); // of its target, not of what was available
+        Assert.Equal(["width: 0%", "width: 80%"], page.FindAll(".overview-wide .overview-meter-row .meter-fill").Select(b => b.GetAttribute("style")));
+        Assert.Equal(["Ahorrado $ 0 de $ 500.000", "Ahorrado $ 400.000 de $ 500.000"], Texts(page, ".overview-wide .overview-spent"));
+        Assert.Equal(["Meta", "Ahorrado", "Te falta"], Texts(page, ".overview-panel-stat span"));
+        Assert.Equal(["$ 500.000", "$ 0", "$ 500.000"], Texts(page, ".overview-panel-stat strong"));
     }
 
     [Fact]
@@ -236,7 +242,7 @@ public class OverviewPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal("Comida", page.Find("#category-panel-name").TextContent));
         Assert.Equal(["Meta", "Gastado", "Excedido por"], Texts(page, ".overview-panel-stat span"));
         Assert.Equal(["$ 2.556.000", "$ 2.592.000", "$ 56.000"], Texts(page, ".overview-panel-stat strong"));
-        Assert.Contains("status-over", page.FindAll(".overview-panel-stat")[2].ClassList);
+        Assert.Contains("status-over", page.Find("#category-panel").ClassList); // its figure in red
         Assert.Equal(["false", "true", "false", "false"], page.FindAll(".overview-wide button.overview-card").Select(b => b.GetAttribute("aria-pressed")));
         Assert.Contains("selected", page.FindAll(".overview-wide button.overview-card")[1].ClassList);
     }
@@ -275,10 +281,10 @@ public class OverviewPageTests : UiTestContext
         Assert.Equal(["$ 300.000", "$ 100.000", "$ 1.000", "-$ 20.000"], Texts(panel, ".breakdown-concept-spent"));
         Assert.Equal(["Arriendo", "Escobas", "Jabón", "Velas", "Plomero"], Texts(panel, ".breakdown-rubro-name"));
         Assert.Equal(
-            ["--swatch: var(--breakdown-1); flex-grow: 74.813", "--swatch: var(--breakdown-2); flex-grow: 24.938", "--swatch: var(--breakdown-3); flex-grow: 0.8"], // at least 0.8 %, a refund none
+            ["--swatch: var(--series-1); flex-grow: 74.813", "--swatch: var(--series-2); flex-grow: 24.938", "--swatch: var(--series-3); flex-grow: 0.8"], // at least 0.8 %, a refund none
             panel.QuerySelectorAll(".composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("true", panel.QuerySelector(".composition-bar")!.GetAttribute("aria-hidden"));
-        Assert.Equal("--swatch: var(--breakdown-4)", panel.QuerySelectorAll(".breakdown-dot")[3].GetAttribute("style"));
+        Assert.Equal("--swatch: var(--series-4)", panel.QuerySelectorAll(".breakdown-dot")[3].GetAttribute("style"));
     }
 
     [Fact]
@@ -294,7 +300,7 @@ public class OverviewPageTests : UiTestContext
         var panel = page.Find("#category-panel");
 
         Assert.Empty(panel.QuerySelectorAll(".composition-bar"));
-        Assert.Equal("--swatch: var(--breakdown-1)", panel.QuerySelectorAll(".breakdown-dot")[7].GetAttribute("style"));
+        Assert.Equal("--swatch: var(--series-1)", panel.QuerySelectorAll(".breakdown-dot")[7].GetAttribute("style"));
         Assert.All(Texts(panel, ".breakdown-share"), share => Assert.Equal("", share));
     }
 

@@ -26,9 +26,9 @@ public static class OverviewFigures
     {
         CategoryStatus.Idle => "status-idle",
         CategoryStatus.OnTrack => "status-on-track",
-        CategoryStatus.NearLimit => "status-near",
+        CategoryStatus.NearLimit => "status-near-limit",
         CategoryStatus.Over => "status-over",
-        CategoryStatus.GoalMet => "status-goal",
+        CategoryStatus.GoalMet => "status-goal-met",
         _ => throw Unknown(status),
     };
 
@@ -41,6 +41,22 @@ public static class OverviewFigures
         c.IsSavings ? ("Ahorrado", c.Spent)
         : Status(c) == CategoryStatus.Over ? ("Excedido por", -c.Remaining)
         : ("Te quedan", c.Remaining);
+
+    /// <summary>
+    /// What a card's bar and percentage measure: for a savings category what it put away of its target, for an ordinary
+    /// one what it spent of what was available.
+    /// </summary>
+    public static (decimal Amount, decimal Of) Measured(CategoryOverviewResponse c) =>
+        c.IsSavings ? (c.Spent, c.Target) : (c.Spent, c.Available);
+
+    /// <summary>
+    /// The panel's three figures for a category: its target, then for a savings category what it put away and what is
+    /// still missing for its target («Te falta», 0 once met), for an ordinary one what it spent and its headline.
+    /// </summary>
+    public static IReadOnlyList<(string Label, decimal Amount)> PanelFigures(CategoryOverviewResponse c) =>
+        c.IsSavings
+            ? [("Meta", c.Target), ("Ahorrado", c.Spent), ("Te falta", Math.Max(c.Target - c.Spent, 0))]
+            : [("Meta", c.Target), ("Gastado", c.Spent), Headline(c)];
 
     /// <summary>
     /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
@@ -58,7 +74,10 @@ public static class OverviewFigures
         return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
     }
 
-    /// <summary>How full a bar is, 0 to 100: full once all was spent or more than was available, empty when nothing was.</summary>
+    /// <summary>
+    /// How full a bar is, 0 to 100: full once more was spent than it is measured against (also when that is below 0 and
+    /// nothing was spent), empty when nothing was spent of something above 0.
+    /// </summary>
     public static double Bar(decimal spent, decimal available) =>
         spent > available ? 100 : available > 0 && spent > 0 ? (double)(spent / available * 100) : 0;
 

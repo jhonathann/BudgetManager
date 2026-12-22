@@ -160,18 +160,20 @@ Test fixtures use made-up amounts and merchants.
     near a limit (its spending is money put away), so it is otherwise En curso or Sin gastos, and never counts as
     overspent.
 
-  Overspending reads "Excedido por" with a positive amount. A savings card's figure is always what it put away this
-  month, "Ahorrado" (also $0, and whatever its balance), so it never reads a negative "Te quedan". The month's
-  totals (available,
-  spent and its share, left, what was brought, the share of income given to categories, the overspent count) are sums
-  over the categories listed, calculated on the screen.
+  Overspending reads "Excedido por" with a positive amount. A savings card measures what it put away against its
+  target: its figure is always "Ahorrado" (also $0, and whatever its balance, so never a negative "Te quedan"), and
+  its bar and percentage are of its target (full at "Meta cumplida", above 100 % when it put away more); its panel
+  reads Meta, Ahorrado and "Te falta" (what is still missing, $0 once met). An ordinary card's bar and percentage are
+  of what was available. The month's totals (available, spent and its share, left, what was brought, the share of
+  income given to categories, the overspent count) are sums over every category listed, savings included,
+  calculated on the screen.
   - **Wide screens:** four summary cards, and the cards beside a panel with where the selected one went (the first
     until another is picked).
   - **Phones:** one card with what is left, a banner naming the overspent, and the cards as an accordion, one open at
     a time.
   - **Where a category went:** its concepts and rubros from most to least spent, each concept with its share of what
-    what was spent (the concepts with spending: a refund concept lists its amount with no share, so the shares add up
-    to 100 % and match the bar split by concept).
+    was spent (the concepts with spending: a refund concept lists its amount with no share), so the shares add up to
+    100 % before rounding and match the bar split by concept.
   - **What was brought:** in the month the budget starts it is the opening balances, so the card reads "Saldo
     inicial"; after it, "Traías $X de {mes anterior}".
 
@@ -850,9 +852,11 @@ Budget transfers between categories are planned for after the MVP.
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
   placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
   Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
-  switcher, status tags and meters, stat and hero cards, banners, the composition bar, `wide-only`), which any screen
-  may use; a screen's own rules carry its prefix (`overview-`, `breakdown-`, ...), so they never reach another
-  screen (a browser test checks Inicio's don't reach Categorías, whose class names are generic).
+  switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
+  colours, `wide-only`), which any screen may use. By convention a screen's own rules carry its prefix
+  (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
+  generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
+  Categorías (whose class names are still generic).
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

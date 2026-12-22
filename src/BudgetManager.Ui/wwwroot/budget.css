@@ -81,8 +81,8 @@
     --primary-tint-rgb: 139, 92, 246;
     --primary-tint-10: rgba(var(--primary-tint-rgb), .10);
     --primary-tint-16: rgba(var(--primary-tint-rgb), .16);
-    --primary-tint-20: rgba(var(--primary-tint-rgb), .20);
     --primary-tint-18: rgba(var(--primary-tint-rgb), .18);
+    --primary-tint-20: rgba(var(--primary-tint-rgb), .20);
     --primary-tint-22: rgba(var(--primary-tint-rgb), .22);
 
     /* Status */
@@ -91,21 +91,22 @@
     --warning: var(--mud-palette-warning);
     --danger: #FF8B7B; /* before the app starts (the error bar): BudgetTheme's Error */
     --danger-text: #FF9B8C;
-    --danger-rgb: 255, 139, 123; /* --danger's channels, for its tints */
-    --danger-tint: rgba(var(--danger-rgb), .14);
-    --danger-tint-10: rgba(var(--danger-rgb), .10);
-    --danger-outline: rgba(var(--danger-rgb), .30);
-    --danger-text-soft: #FFB3A8; /* an alert banner's text */
+    /* Reds: --danger for a figure (an overspent amount, a status), --danger-text for a line of text (a caption),
+       --danger-text-soft on a tint or a brand card (a banner, the phone's summary). Tints follow --danger. */
+    --danger-tint: color-mix(in srgb, var(--danger) 14%, transparent);
+    --danger-tint-10: color-mix(in srgb, var(--danger) 10%, transparent);
+    --danger-outline: color-mix(in srgb, var(--danger) 30%, transparent);
+    --danger-text-soft: #FFB3A8;
     --idle: var(--mud-palette-text-disabled);
 
-    /* Telling the concepts of a category apart in Inicio's breakdown (#91), in turn: the design's seven. */
-    --breakdown-1: var(--success);
-    --breakdown-2: var(--primary-focus);
-    --breakdown-3: #2F9A3D;
-    --breakdown-4: #7C55E6;
-    --breakdown-5: #A6EBAE;
-    --breakdown-6: #5B3FB8;
-    --breakdown-7: var(--text-faint);
+    /* A composition bar's series, in turn (#91, the design's seven): what tells its parts apart (concepts, people). */
+    --series-1: var(--success);
+    --series-2: var(--primary-focus);
+    --series-3: #2F9A3D;
+    --series-4: #7C55E6;
+    --series-5: #A6EBAE;
+    --series-6: #5B3FB8;
+    --series-7: var(--text-faint);
 
     /* Overlays and shadows */
     --scrim-dialog: var(--mud-palette-overlay-dark);
@@ -595,15 +596,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     border: 0;
 }
 
-/* ---- A category's colour (#91): its dot in Categorías, and the swatches to pick it in its dialog. ---- */
-.category-dot {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--swatch, var(--text-muted));
-}
-
+/* ---- A category's colour (#91): the swatches to pick it in its dialog (its dot is a screen piece). ---- */
 .item-color {
     margin-inline: 0;
     padding: 0;
@@ -643,8 +636,8 @@ div.mud-input-slot.mud-input-root::placeholder {
         outline-offset: 2px;
     }
 
-/* ---- Screen pieces (#91, the design spec's shared components): screen headers, the month switcher, status tags
-   and meters, stat and hero cards, banners and the composition bar. Any screen may use them; a screen's own rules
+/* ---- Screen pieces (#91, the design spec's shared components): screen headers, the month switcher, category dots,
+   status tags and meters, stat and hero cards, banners and the composition bar. Any screen may use them; a screen's own rules
    carry its prefix (overview-, ...) so they never reach another screen. ---- */
 .screen-header {
     display: flex;
@@ -677,11 +670,20 @@ div.mud-input-slot.mud-input-root::placeholder {
         text-align: center;
     }
 
-/* A status (3.3): it sets --status, which its tag and meter read. */
+/* A category's dot (CategoryDot): its colour, or the plain dot. */
+.category-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--swatch, var(--text-muted));
+}
+
+/* A status (3.3): it sets --status, which its tag and meter read. Named after Domain's CategoryStatus. */
 .status-idle { --status: var(--idle); }
 .status-on-track,
-.status-goal { --status: var(--success); }
-.status-near { --status: var(--warning); }
+.status-goal-met { --status: var(--success); }
+.status-near-limit { --status: var(--warning); }
 .status-over { --status: var(--danger); }
 
 .status-tag {
@@ -962,7 +964,7 @@ button.overview-card,
 }
 
 .overview-headline.status-over .overview-headline-amount,
-.overview-panel-stat.status-over strong {
+.overview-panel.status-over .overview-panel-stat:last-child strong {
     color: var(--danger);
 }
 
