@@ -152,8 +152,8 @@ Test fixtures use made-up amounts and merchants.
   start asks first (the dialog checks it).
 - **Amended 2026-12-21 (#91, PR 4): Inicio redesigned.** The overview carries each category's colour and kind
   (a savings flag until 2026-12-22, D17). Each card has a status (Domain's `CategoryStatuses`, so mutation testing covers it):
-  - **Excedido:** a "Del mes" or fund category with what is left below 0 (since 2026-12-22: by half a peso or more,
-    below) (also one that came in overspent and spent
+  - **Excedido:** a "Del mes" or fund category with what is left below 0 (by half a peso or more since 2026-12-22,
+    below; also one that came in overspent and spent
     nothing yet).
   - **Casi al límite:** a "Del mes" category from 85 % of what was available spent. A fund is judged like "Del mes"
     but is never "Casi al límite", and its figure reads "En el fondo" (since the kinds of 2026-12-22, D17).
@@ -193,8 +193,10 @@ Test fixtures use made-up amounts and merchants.
   - **Whole pesos:** every amount on screen is rounded to the peso, half away from zero (`Formats.Money`); what is
     stored keeps its centavos. A form's «Se guardará» preview, and the texts that name one entry (a delete's question,
     a row's «Acciones» label), show the exact amount. Overspent starts at half a peso over (`CategoryStatuses.OverBy`,
-    `Overspent`, `IsShort`), exactly where what is left shows as at least «-$ 1»; less shows «$ 0», isn't red, and a
-    card not overspent never reads more than «100 %». Rounded parts can differ from their rounded total by a peso.
+    `Overspent`, `IsShort`), exactly where what is left shows as at least «-$ 1»; less shows «$ 0» and isn't red. A
+    difference under half a peso either way counts as none (`ShowsAsNone`): a card whose remaining shows «$ 0» reads
+    exactly «100 %», a «Del mes» or fund card not overspent never more, and a savings goal within half a peso of its
+    target is met. Rounded parts can differ from their rounded total by a peso.
   - **Layout:** the month switcher sits in the header on wide screens (its own row on phones), and Inicio is up to
     1440px wide (the other screens stay at 960px until their redesign). Each segment of «¿En qué se fue?» names its
     concept, amount and share on hover. The logo's dot shows only when a new version waits, with the «Actualizar»

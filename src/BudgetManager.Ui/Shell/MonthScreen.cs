@@ -54,7 +54,7 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// The month the switcher names: the one on screen, or, before anything loaded, the one asked for. For a switcher in
     /// the screen's header, outside its <c>Loading</c> (#91).
     /// </summary>
-    protected DateOnly ArrowsShown => _shown ?? ArrowsFrom;
+    protected DateOnly ArrowsShown => _shown ?? Month.Wanted;
 
     protected override async Task OnParametersSetAsync()
     {

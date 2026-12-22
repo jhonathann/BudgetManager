@@ -10,8 +10,8 @@ namespace BudgetManager.Domain.Budgeting;
 /// <see cref="NearLimitShare"/> of what was available. The screens show whole pesos, rounded (#91): over exactly when
 /// what is left would show as at least «-$ 1»; less is «$ 0» and no overspending.</item>
 /// <item>A fund: over the same way, but never near a limit (spending most of what it built up is its purpose).</item>
-/// <item>Savings: spending is putting money away: its target reached is a goal met, and it is never over nor near a
-/// limit.</item>
+/// <item>Savings: spending is putting money away: its target reached (within half a peso, <see cref="ShowsAsNone"/>) is
+/// a goal met, and it is never over nor near a limit.</item>
 /// </list>
 /// </summary>
 public static class CategoryStatuses
@@ -26,13 +26,20 @@ public static class CategoryStatuses
     public static bool Overspent(decimal available, decimal spent) => spent - available >= OverBy;
 
     /// <summary>Whether what is left is short by <see cref="OverBy"/> or more (it shows as at least «-$ 1»).</summary>
-    public static bool IsShort(decimal remaining) => Overspent(0, -remaining);
+    public static bool IsShort(decimal remaining) => -remaining >= OverBy;
+
+    /// <summary>
+    /// Whether a difference is under half a peso either way, so it shows as «$ 0» (whole pesos, rounded): what is left
+    /// or missing that small is none (#91).
+    /// </summary>
+    public static bool ShowsAsNone(decimal difference) => Math.Abs(difference) < OverBy;
 
     public static CategoryStatus Of(decimal target, decimal available, decimal spent, CategoryKind kind)
     {
         if (kind == CategoryKind.Savings)
         {
-            return spent <= 0 ? CategoryStatus.Idle : spent >= target ? CategoryStatus.GoalMet : CategoryStatus.OnTrack;
+            // Met once what is missing is under half a peso: at its target, past it, or short by what shows as «$ 0».
+            return spent <= 0 ? CategoryStatus.Idle : target - spent < OverBy ? CategoryStatus.GoalMet : CategoryStatus.OnTrack;
         }
 
         if (Overspent(available, spent))

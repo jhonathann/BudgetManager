@@ -27,8 +27,11 @@ public class CategoryStatusesTests
     [Theory]
     [InlineData("500000", "500000", "0", CategoryStatus.Idle)]
     [InlineData("500000", "500000", "-1000", CategoryStatus.Idle)]
-    [InlineData("500000", "500000", "499999.99", CategoryStatus.OnTrack)] // 99 %: no limit to be near
+    [InlineData("500000", "500000", "499999.99", CategoryStatus.GoalMet)] // a centavo short: shows as met
+    [InlineData("500000", "500000", "499999", CategoryStatus.OnTrack)] // a peso short: no limit to be near, still to go
     [InlineData("500000", "500000", "500000", CategoryStatus.GoalMet)]
+    [InlineData("532793.13", "532793.13", "532793", CategoryStatus.GoalMet)] // short by less than half a peso: shows as met
+    [InlineData("532793.5", "532793.5", "532793", CategoryStatus.OnTrack)] // half a peso short: still to go
     [InlineData("500000", "500000", "700000", CategoryStatus.GoalMet)] // more than available: still good, never over
     [InlineData("500000", "-100000", "200000", CategoryStatus.OnTrack)] // came in short: over what was available, below its target
     [InlineData("0", "0", "10000", CategoryStatus.GoalMet)] // no target: anything put away meets it
@@ -54,6 +57,15 @@ public class CategoryStatusesTests
     [InlineData("-56000", true)]
     public void What_is_left_is_short_once_it_shows_as_at_least_a_peso_below_0(string remaining, bool shortBy) =>
         Assert.Equal(shortBy, CategoryStatuses.IsShort(Parse(remaining)));
+
+    [Theory]
+    [InlineData("0.49", true)]
+    [InlineData("-0.49", true)]
+    [InlineData("0", true)]
+    [InlineData("0.5", false)]
+    [InlineData("-0.5", false)]
+    public void Under_half_a_peso_either_way_shows_as_none(string difference, bool none) =>
+        Assert.Equal(none, CategoryStatuses.ShowsAsNone(Parse(difference)));
 
     private static decimal Parse(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

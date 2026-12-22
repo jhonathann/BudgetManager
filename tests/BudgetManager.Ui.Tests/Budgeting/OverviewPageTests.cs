@@ -79,6 +79,7 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Theory]
+    [InlineData("-0.25", "Te quedan $ 0", "100 %", false)] // less than half a peso under: all spent, as shown
     [InlineData("0.4", "Te quedan $ 0", "100 %", false)]   // less than half a peso over: no money owed, never past 100 %
     [InlineData("0.5", "Excedido por $ 1", "101 %", true)] // shows as a peso over: overspent, in red
     public void Overspent_starts_where_it_shows_as_a_peso(string over, string headline, string used, bool red)
@@ -96,6 +97,19 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Fact]
+    public void A_savings_goal_short_by_less_than_half_a_peso_is_met_as_shown()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
+            [Category("Ahorros", target: 532_793.13m, carryIn: 0m, spent: 532_793m) with { Kind = CategoryKind.Savings }]));
+
+        var page = Open();
+
+        Assert.Equal(["Meta cumplida"], Texts(page, ".overview-wide .status-tag"));
+        Assert.Equal(["100 %"], Texts(page, ".overview-wide .overview-used"));
+        Assert.Equal("$ 0", Texts(page, ".overview-panel-stat strong")[2]); // «Te falta»
+    }
+
+    [Fact]
     public void Shares_past_100_percent_say_so_as_presupuesto_does()
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
@@ -107,7 +121,7 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Fact]
-    public void Less_than_a_peso_short_is_no_money_owed()
+    public void Less_than_half_a_peso_short_is_no_money_owed()
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
             [Category("Ahorros", target: 0m, carryIn: -0.12m, spent: 0m)]));
@@ -116,6 +130,7 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal(["Sin gastos"], Texts(page, ".overview-wide .status-tag")); // not «Excedido»
         Assert.Equal(["Te quedan $ 0"], Texts(page, ".overview-wide .overview-headline"));
+        Assert.Equal("width: 0%", page.Find(".overview-wide .overview-meter-row .meter-fill").GetAttribute("style")); // nothing spent, nothing owed
         Assert.Contains("success", page.Find(".overview-cards .overview-remaining").ClassList);
         Assert.Equal("Ninguna categoría excedida", Text(page.Find(".overview-cards"), ".overview-overspent-count"));
     }
@@ -535,16 +550,17 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Fact]
-    public void While_the_first_month_loads_the_header_names_it_and_its_arrows_work()
+    public void While_the_first_month_loads_the_header_names_it_and_its_arrows_move()
     {
         var release = Api.Hold("api/overview/2026-12");
         var page = Navigate();
 
         page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".screen-header .month").TextContent));
-        Assert.False(page.Find("button[aria-label='Mes anterior']").HasAttribute("disabled"));
-        release.SetResult();
+        Arrow(page, "Mes anterior");
 
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".overview-cards")));
+        page.WaitForAssertion(() => Assert.NotEmpty(Api.To("api/overview/2026-11"))); // works before anything loaded
+        release.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".screen-header .month").TextContent));
     }
 
     [Fact]

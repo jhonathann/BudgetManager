@@ -66,28 +66,35 @@ public static class OverviewFigures
     }
 
     /// <summary>
-    /// The share of what was available that was spent, in whole percent rounded toward what is left: below 100 % down,
-    /// above it up, so "100 %" never shows with money left or overspent; and never above 100 % when not overspent (less
-    /// than half a peso over, <see cref="CategoryStatuses.Overspent"/>). None when nothing was available, or refunds
-    /// outweigh what was spent.
+    /// The share of what a card measures against that was spent (or put away), in whole percent rounded toward what is
+    /// left: below 100 % down, above it up, so "100 %" shows exactly when what is left (or missing) shows as «$ 0»
+    /// (<see cref="CategoryStatuses.ShowsAsNone"/>). A savings card goes past 100 % once it puts away half a peso or
+    /// more beyond its target. None when there was nothing to measure against, or refunds outweigh what was spent.
     /// </summary>
-    public static decimal? Used(decimal spent, decimal available)
+    public static decimal? Used(decimal spent, decimal of)
     {
-        if (available <= 0 || spent < 0)
+        if (of <= 0 || spent < 0)
         {
             return null;
         }
 
-        var percent = spent / available * 100;
-        return percent <= 100 || !CategoryStatuses.Overspent(available, spent) ? Math.Min(Math.Floor(percent), 100) / 100 : Math.Ceiling(percent) / 100;
+        if (spent > 0 && CategoryStatuses.ShowsAsNone(of - spent))
+        {
+            return 1m;
+        }
+
+        var percent = spent / of * 100;
+        return (percent < 100 ? Math.Floor(percent) : Math.Ceiling(percent)) / 100;
     }
 
     /// <summary>
-    /// How full a bar is, 0 to 100: full once more was spent than it is measured against (also when that is below 0 and
-    /// nothing was spent), empty when nothing was spent of something above 0.
+    /// How full a bar is, 0 to 100: full once overspent (half a peso or more past what it measures against, also when that
+    /// is below 0 and nothing was spent) or when what is left shows as «$ 0»; empty when nothing was spent.
     /// </summary>
-    public static double Bar(decimal spent, decimal available) =>
-        spent > available ? 100 : available > 0 && spent > 0 ? (double)(spent / available * 100) : 0;
+    public static double Bar(decimal spent, decimal of) =>
+        CategoryStatuses.Overspent(of, spent) ? 100
+        : of > 0 && spent > 0 ? (CategoryStatuses.ShowsAsNone(of - spent) ? 100 : (double)Math.Min(spent / of * 100, 100))
+        : 0;
 
     private static ArgumentOutOfRangeException Unknown(CategoryStatus status) =>
         new(nameof(status), status, "A status Inicio doesn't know how to show.");
