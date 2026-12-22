@@ -421,9 +421,14 @@ Once this is set up, every merge to `main` deploys itself: after CI passes, the 
 `deploy-budget <digest>` on the server over SSH. It only deploys the latest commit on `main` (re-running an
 old CI run won't put an older version back), one deploy at a time.
 
-**When a merge changed `deploy/`, it isn't deployed automatically:** the run publishes the image, warns,
-and stops, because the server needs those files first. Copy them (step 6a), then Actions → **Deploy** →
-**Run workflow** (see "Everyday operations").
+**When `deploy/` changed since the last deploy, it isn't deployed automatically:** the run publishes the image,
+then fails (red, and GitHub emails you, if your account's notifications for Actions are on: your GitHub
+Settings → Notifications → Actions) with what to do, because the server needs those files first. Every merge
+after it fails the same way until you release it, and re-running a red run won't release it. Follow "New
+`deploy/` files" in "Everyday operations" with the commit the newest red run names. Run workflow asks for the
+commit whose files you copied, and deploys only if `deploy/` is the same there as in the tip of `main` it
+deploys (otherwise it fails, naming the commit to copy). A Dependabot update to `deploy/compose.yaml` (Caddy,
+PostgreSQL) does this too.
 
 On your PC (Git Bash, with `gh` signed in):
 
@@ -451,7 +456,8 @@ On your PC (Git Bash, with `gh` signed in):
    rm ~/.ssh/budget-deploy /tmp/budget-known-hosts   # the key now lives only in GitHub
    ```
 
-4. **Try it:** Actions → **Deploy** → **Run workflow** (on `main`). The deploy job's log shows
+4. **Try it:** Actions → **Deploy** → **Run workflow** (on `main`), with `deploy-files-sha` the commit you copied
+   the files from in step 6a (`cat /opt/budget/deploy-files.sha` on the server). The deploy job's log shows
    `deploy-budget`'s output; the server's journal has the rest (`journalctl -t deploy-budget`).
 
 If the server is ever rebuilt, its host key changes: repeat 2 and 3 for `DEPLOY_KNOWN_HOSTS`, or deploys
@@ -570,7 +576,7 @@ All from `/opt/budget`:
 | Backup history | `journalctl -t backup-budget` and `systemctl list-timers 'budget-*'` |
 | Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
-| New `deploy/` files | Step 6a with the new SHA, then Actions → **Deploy** → **Run workflow** (or `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)`), and `sudo docker compose exec -w /etc/caddy caddy caddy reload`. If the `db` image changed, then see *After a PostgreSQL image update* below |
+| New `deploy/` files | Step 6a with the SHA the newest red Deploy run names, then Actions → **Deploy** → **Run workflow** with that SHA as `deploy-files-sha` (or `gh workflow run Deploy --ref main -f deploy-files-sha=<sha>`): it deploys the tip of `main` if its `deploy/` matches, and releases the hold. Then `sudo docker compose exec -w /etc/caddy caddy caddy reload`. If the `db` image changed, then see *After a PostgreSQL image update* below. (`sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)` only re-applies the new files to the version already running; it releases nothing.) |
 
 `.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
 last deploy failed after replacing the running version, the one that was running. A rollback is an
