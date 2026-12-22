@@ -1,0 +1,12 @@
+@* Who is signed in, at the foot of the sidebar (#91), with "Cerrar sesión" beside the name (D15, SignOut, which asks
+   first): the device is revoked, so coming back takes a new code. On a phone the "Más" sheet offers the same. *@
+@using BudgetManager.Ui.Shell
+@inject DeviceSession Session
+@inject SignOut SignOut
+
+<div class="shell-user">
+    <Avatar Name="@Session.Me!.DisplayName" />
+    <span class="shell-user-name">@Session.Me!.DisplayName</span>
+    <MudIconButton Icon="@Icons.Material.Outlined.Logout" aria-label="Cerrar sesión" Size="Size.Small" Class="shell-sign-out"
+                   OnClick="SignOut.AskAsync" />
+</div>

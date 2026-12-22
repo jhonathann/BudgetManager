@@ -1,23 +1,20 @@
-@* Who is signed in, and signing this device out (D15): it is revoked, so coming back takes a new code. *@
-@using BudgetManager.Contracts.Auth
-@using BudgetManager.Domain.Members
-@using BudgetManager.Ui.Shell
-@inject DeviceSession Session
-@inject ApiClient Api
-@inject IDialogService Dialogs
-@inject ISnackbar Snackbar
+using BudgetManager.Contracts.Auth;
+using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Shell;
+using MudBlazor;
 
-<MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" AnchorOrigin="Origin.BottomRight"
-         TransformOrigin="Origin.TopRight" AriaLabel="Cuenta">
-    <MudText Typo="Typo.subtitle2" Class="px-4 py-2">@Session.Me!.DisplayName</MudText>
-    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync">Cerrar sesión</MudMenuItem>
-</MudMenu>
+namespace BudgetManager.Ui.Auth;
 
-@code {
-    private async Task SignOutAsync()
+/// <summary>
+/// "Cerrar sesión" (D15): asks first, saying the device is revoked, so coming back takes a new code, and, for an admin,
+/// whether it is the last admin device. Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
+/// </summary>
+public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService dialogs, ISnackbar snackbar)
+{
+    public async Task AskAsync()
     {
         var message = "Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo.";
-        if (Session.IsAdmin)
+        if (session.IsAdmin)
         {
             message += await LastAdminDeviceAsync() switch
             {
@@ -27,15 +24,15 @@
             };
         }
 
-        var confirmed = await Dialogs.ShowMessageBoxAsync("¿Cerrar sesión?", message, yesText: "Cerrar sesión", cancelText: "Cancelar");
+        var confirmed = await dialogs.ShowMessageBoxAsync("¿Cerrar sesión?", message, yesText: "Cerrar sesión", cancelText: "Cancelar");
         if (confirmed != true)
         {
             return;
         }
 
-        if (!await Session.SignOutAsync())
+        if (!await session.SignOutAsync())
         {
-            Snackbar.Add("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.", Severity.Error);
+            snackbar.Add("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.", Severity.Error);
         }
     }
 
@@ -45,7 +42,7 @@
     /// </summary>
     private async Task<bool?> LastAdminDeviceAsync()
     {
-        var members = (await Api.GetAsync<List<MemberResponse>>("api/members")).Value;
+        var members = (await api.GetAsync<List<MemberResponse>>("api/members")).Value;
         if (members is null)
         {
             return null;

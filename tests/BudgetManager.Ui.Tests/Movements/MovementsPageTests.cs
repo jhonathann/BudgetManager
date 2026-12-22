@@ -744,7 +744,197 @@ public class MovementsPageTests : UiTestContext
     private static MovementResponse Movement(RubroResponse rubro, DateOnly occurred, decimal amount, string? merchant, string? note, Guid loggedBy) =>
         new(Guid.CreateVersion7(), rubro.Id, occurred, amount, merchant, note, MovementSource.Manual, loggedBy, Now, null);
 
+    // ---- The month in the address (MonthScreen, #91: its rules are in MonthScreenTests) and the phone's "+"
+
+    [Fact]
+    public void An_address_with_a_month_opens_on_it()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/movements?mes=2026-11");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+    }
+
+    [Fact]
+    public void The_phone_s_plus_opens_a_new_movement_from_another_screen_once_movimientos_has_loaded()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Nuevo movimiento", page.Find(".mud-dialog-title").TextContent, StringComparison.Ordinal));
+        Assert.EndsWith("/movements?mes=2026-12", navigation.Uri, StringComparison.Ordinal);
+        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent); // the list is behind it
+    }
+
+    [Fact]
+    public void The_phone_s_plus_on_movimientos_opens_the_form_there_once()
+    {
+        var page = Open();
+
+        page.Find(".shell-fab").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        DialogButton(page, "Cancelar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/movements?mes=2026-11"); // the request was taken
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void The_phone_s_plus_opens_nothing_without_a_rubro_to_log_it_under()
+    {
+        Api.Answer(TreePath, new List<CategoryResponse>());
+        var page = Open();
+
+        page.Find(".shell-fab").Click();
+
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        Assert.Contains("Para registrar movimientos", page.Find(".empty").TextContent, StringComparison.Ordinal); // says why
+    }
+
+    [Fact]
+    public void A_plus_whose_movimientos_could_not_load_is_dropped_not_kept_for_later()
+    {
+        Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+
+        page.Find(".shell-fab").Click();
+        page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click());
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void A_plus_while_a_change_is_being_sent_does_nothing_like_the_disabled_button()
+    {
+        var delete = Api.Hold($"api/movements/{Lunch.Id}", "DELETE");
+        Api.Respond($"api/movements/{Lunch.Id}", HttpStatusCode.NoContent, "DELETE");
+        var page = Open();
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        DialogButton(page, "Eliminar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+
+        page.Find(".shell-fab").Click(); // while the delete is held
+        delete.SetResult();
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void A_plus_is_dropped_when_movimientos_is_left_before_it_loaded()
+    {
+        var load = Api.Hold(MonthPath("2026-12"));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click(); // Movimientos opens and waits for its month
+        page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
+
+        navigation.NavigateTo("/no-existe"); // left before it loaded, for a screen without a month
+        load.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Página no encontrada", page.Find("h1").TextContent));
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // the left screen's load, once it ends, doesn't write its month here
+            page.WaitForState(() => navigation.Uri.Contains("?mes=", StringComparison.Ordinal), TimeSpan.FromSeconds(1)));
+        navigation.NavigateTo("/movements");
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void A_movement_saved_through_the_phone_s_plus_on_movimientos_shows_in_the_list()
+    {
+        var tinto = Movement(Tinto, new(2026, 12, 13), 3_000m, null, null, AnaId);
+        Api.Answer("api/movements", tinto, "POST", HttpStatusCode.Created);
+        var page = Open();
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+
+        page.Find(".shell-fab").Click();
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Equal(5, ListRows(page))); // drawn again, not only loaded
+        Assert.Equal("$ 125.999,50", Spaces(page.Find(".total").TextContent));
+    }
+
+    [Fact]
+    public void The_phone_s_plus_after_the_month_turned_catches_up_and_starts_on_today()
+    {
+        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, []));
+        var page = Open(); // December, left open
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
+
+        page.Find(".shell-fab").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("2/1/2027", Input(page, "movement-date")));
+        Assert.Equal("Enero de 2027", page.Find(".month").TextContent);
+    }
+
+    [Fact]
+    public void A_plus_pressed_while_a_failed_load_is_retried_is_dropped_not_kept_for_later()
+    {
+        Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("button"), b => b.TextContent.Trim() == "Reintentar"));
+        var retry = Api.Hold(MonthPath("2026-12"));
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
+
+        page.Find(".shell-fab").Click(); // while it retries
+        retry.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/movements"); // its own link, later
+
+        page.WaitForAssertion(() => Assert.EndsWith("?mes=2026-12", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void A_movimientos_already_left_leaves_a_new_plus_to_the_one_on_view()
+    {
+        var tinto = Movement(Tinto, new(2026, 12, 13), 3_000m, null, null, AnaId);
+        Api.Answer("api/movements", tinto, "POST", HttpStatusCode.Created);
+        var load = Api.Hold(MonthPath("2026-12"));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click(); // Movimientos, still loading...
+        page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
+        navigation.NavigateTo("/"); // ...left
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click(); // and asked for again: a new Movimientos
+
+        load.SetResult(); // both loads end: the left one's first
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        Assert.Equal(4, ListRows(page)); // drawn behind the form
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+        DialogButton(page, "Agregar");
+        page.WaitForAssertion(() => Assert.Equal(5, ListRows(page))); // the screen on view reloaded
+    }
+
     private static string MonthPath(string month) => $"api/movements?month={month}";
+
+    // The movements in the list (not the form's rubro field).
+    private static int ListRows(IRenderedComponent<Routes> page) => page.FindAll(".movement-rubro").Count(e => e.Closest(".mud-dialog") is null);
 
     /// <summary>The months loaded, in order.</summary>
     private List<string> MonthsAsked() =>

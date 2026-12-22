@@ -1,36 +1,49 @@
 using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Domain.Refusals;
 
 namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// The month a screen shows (Inicio, Ingresos, Presupuesto, Movimientos): the one asked for last, which the arrows move from
-/// (<see cref="MonthArrows"/>), and how it loads. When the newest load fails with a month on screen, what is asked for
-/// goes back to that month, so the arrows move from the month shown.
+/// The month the month screens show (Inicio, Ingresos, Presupuesto, Movimientos, through <see cref="MonthScreen"/>, which
+/// holds how they load and catch up): one for the whole app (#91), so going from one screen to another keeps it. Until a
+/// month other than the current one is picked (the arrows, an address, a save in another month) it is the current
+/// month, and follows the device's date (<see cref="Following"/>). Once one is picked it stays until the app starts
+/// again, or the current month is picked again.
 /// </summary>
-/// <param name="today">The device's date: the screen starts on its month.</param>
-public sealed class ShownMonth(DateOnly today)
+/// <param name="today">The device's date, now.</param>
+public sealed class ShownMonth(Func<DateOnly> today)
 {
-    /// <summary>The month asked for last (its first day).</summary>
-    public DateOnly Wanted { get; private set; } = Months.Of(today);
+    /// <summary>The address's query parameter with the month ("yyyy-MM", <see cref="Months"/>).</summary>
+    public const string Parameter = "mes";
 
-    public void Go(int months) => Wanted = Wanted.AddMonths(months);
+    private DateOnly? _picked;
 
-    public void GoTo(DateOnly date) => Wanted = Months.Of(date);
+    /// <summary>The month asked for last (its first day): the one picked, or the current month.</summary>
+    public DateOnly Wanted => _picked ?? Months.Of(today());
 
-    /// <summary>Loads the month asked for into <paramref name="loads"/> (D29's rules: <see cref="Loads{T}"/>).</summary>
-    /// <param name="loads">The screen's data.</param>
-    /// <param name="load">Loads a month (its first day).</param>
-    /// <param name="monthOf">The month a loaded answer is for.</param>
-    public async Task LoadAsync<T>(Loads<T> loads, Func<DateOnly, Task<ApiResult<T>>> load, Func<T, DateOnly> monthOf)
-        where T : class
+    /// <summary>Whether no month is picked: the screens show the current month, whichever it is now.</summary>
+    public bool Following => _picked is null;
+
+    /// <summary>Picks the month of <paramref name="date"/>; the current month means following the date again.</summary>
+    public void GoTo(DateOnly date)
     {
-        ArgumentNullException.ThrowIfNull(loads);
-        ArgumentNullException.ThrowIfNull(load);
-        ArgumentNullException.ThrowIfNull(monthOf);
-        var asked = Wanted;
-        if (!await loads.LoadAsync(() => load(asked)) && loads.Value is { } current)
+        var month = Months.Of(date);
+        _picked = month == Months.Of(today()) ? null : month;
+    }
+
+    /// <summary>
+    /// Asks for the month an address names (<see cref="Parameter"/>), when it is one entries may have (2000 to a year
+    /// ahead, <see cref="Dates"/>) and not the one asked for already: true if the screen should load it. Anything else
+    /// (no month, a wrong one) is ignored, and the screen sets its address right after.
+    /// </summary>
+    public bool FollowAddress(string? address)
+    {
+        if (Months.Parse(address) is not { } asked || !Dates.IsValid(asked, today()) || asked == Wanted)
         {
-            Wanted = monthOf(current);
+            return false;
         }
+
+        GoTo(asked);
+        return true;
     }
 }

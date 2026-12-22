@@ -200,6 +200,17 @@ public class OverviewPageTests : UiTestContext
     private static ConceptSpentResponse Concept(string name, decimal spent, params (string Name, decimal Spent)[] rubros) =>
         new(Guid.CreateVersion7(), name, spent, [.. rubros.Select(r => new RubroSpentResponse(Guid.CreateVersion7(), r.Name, r.Spent))]);
 
+
+    [Fact]
+    public void An_address_with_a_month_opens_on_it() // MonthScreen (#91): the rest of the address rules are in MonthScreenTests
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/?mes=2026-11");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+    }
+
     private IRenderedComponent<Routes> Navigate()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");

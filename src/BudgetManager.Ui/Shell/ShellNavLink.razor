@@ -1,0 +1,21 @@
+@* A link to a screen in the sidebar, the bottom tabs or "Más" (#91): Blazor's NavLink, which marks it as the current page
+   while on it (or a page under it: Inicio only on itself, whatever the address's ?mes=), for the eye (the "active" look)
+   and for screen readers (aria-current). *@
+<NavLink href="@Link.Href" class="@($"shell-link {Look}")" Match="@(Link.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)"
+         @onclick="OnClick">
+    <MudIcon Icon="@Link.Icon" aria-hidden="true" />
+    <span>@Link.Text</span>
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShellLink Link { get; set; } = null!;
+
+    /// <summary>Where it shows: "side", "tab" or "sheet" (budget.css styles each).</summary>
+    [Parameter, EditorRequired]
+    public string Look { get; set; } = "";
+
+    /// <summary>Called when it is tapped (the sheet closes); the browser follows the link either way.</summary>
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+}

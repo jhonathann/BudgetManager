@@ -65,10 +65,16 @@ public sealed class SignInTests(BrowserDatabase database, BrowserFixture browser
             }
 
             await Task.WhenAny(secondArrived.Task, Task.Delay(5_000, Ct));
-            await route.ContinueAsync();
+            // The request is in flight until its answer is back here, before the page has it: so a tab that waits its
+            // turn (and is let go by that answer) can't be counted while this one is still counted.
+            var answer = await route.FetchAsync();
+            lock (gate)
+            {
+                inFlight--;
+            }
+
+            await route.FulfillAsync(new() { Response = answer });
         });
-        Context.RequestFinished += (_, request) => Done(request);
-        Context.RequestFailed += (_, request) => Done(request);
 
         await Task.WhenAll(first.ReloadAsync(), second.ReloadAsync());
 
@@ -79,16 +85,6 @@ public sealed class SignInTests(BrowserDatabase database, BrowserFixture browser
         var device = await db.Devices.AsNoTracking().SingleAsync(Ct);
         Assert.Equal(((DateTimeOffset?)null, (DateTimeOffset?)null), (device.RevokedAt, device.RepeatedSignInAt)); // no two sign-ins with one cookie
 
-        void Done(IRequest request)
-        {
-            if (request.Url.EndsWith("/api/auth/token", StringComparison.Ordinal))
-            {
-                lock (gate)
-                {
-                    inFlight--;
-                }
-            }
-        }
     }
 
     [BrowserFact]
@@ -98,8 +94,7 @@ public sealed class SignInTests(BrowserDatabase database, BrowserFixture browser
         var second = await Screens.OpenAsync(Context);
         await Expect(Screens.Greeting(second, "Ana")).ToBeVisibleAsync();
 
-        await first.GetByRole(AriaRole.Button, new() { Name = "Cuenta" }).ClickAsync();
-        await first.GetByText("Cerrar sesión").ClickAsync();
+        await first.Locator(".shell-sidebar").GetByRole(AriaRole.Button, new() { Name = "Cerrar sesión" }).ClickAsync();
         await first.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Cerrar sesión" }).ClickAsync();
 
         await Expect(Screens.PairingHeading(first)).ToBeVisibleAsync();

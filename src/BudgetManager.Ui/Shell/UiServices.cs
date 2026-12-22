@@ -1,4 +1,5 @@
 using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Movements;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
@@ -21,6 +22,9 @@ public static class UiServices
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();
         services.AddScoped<AppFocus>();
+        services.AddScoped<SignOut>();
+        services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
+        services.AddScoped<NewMovementShortcut>();
         return services;
     }
 }

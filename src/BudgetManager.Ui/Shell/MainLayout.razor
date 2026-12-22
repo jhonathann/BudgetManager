@@ -1,26 +1,28 @@
+@* The app's frame (#91): on wide screens a sidebar with the brand, every screen and who is signed in; under 860px the
+   sidebar gives way to bottom tabs (TabBar). Both are always here and budget.css shows one: a hidden one is out of
+   reach of the keyboard and of screen readers too. *@
 @inherits LayoutComponentBase
+@using BudgetManager.Ui.Auth
+@inject DeviceSession Session
 
-<MudLayout>
-    <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
-                       aria-label="Menú" OnClick="ToggleMenu" />
-        <MudText Typo="Typo.h6" Class="ml-2">Presupuesto</MudText>
-        <MudSpacer />
-        <AccountMenu />
-    </MudAppBar>
-    <MudDrawer @bind-Open="menuOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
-        <NavMenu />
-    </MudDrawer>
-    <MudMainContent Class="pt-16">
-        <MudContainer MaxWidth="MaxWidth.Medium" Class="py-4">
+<div class="shell">
+    <aside class="shell-sidebar">
+        <div class="shell-brand">
+            <span class="shell-logo" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.PieChart" /></span>
+            <span class="shell-brand-name">Presupuesto</span>
+        </div>
+        <nav class="shell-side-nav" aria-label="Principal">
+            @foreach (var link in ShellLinks.All.For(Session.IsAdmin))
+            {
+                <ShellNavLink @key="link.Href" Link="link" Look="side" />
+            }
+        </nav>
+        <AccountChip />
+    </aside>
+    <main class="shell-main">
+        <div class="shell-content">
             @Body
-        </MudContainer>
-    </MudMainContent>
-</MudLayout>
-
-@code {
-    // Closed at first: on a phone the menu covers the screen. On wide screens it opens beside the page.
-    private bool menuOpen;
-
-    private void ToggleMenu() => menuOpen = !menuOpen;
-}
+        </div>
+    </main>
+    <TabBar />
+</div>

@@ -69,7 +69,7 @@ public class PairingLinkTests : UiTestContext
         app.Find("form").Submit();
 
         app.WaitForAssertion(() => Assert.Equal("Hola, Ana", app.Find("h1").TextContent));
-        Assert.Equal(navigation.BaseUri, navigation.Uri);
+        Assert.Equal(navigation.BaseUri + "?mes=2026-12", navigation.Uri); // Inicio on this month (#91): the code is gone
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class PairingLinkTests : UiTestContext
         app.Find("form").Submit();
 
         app.WaitForAssertion(() => Assert.Equal("Hola, Ana", app.Find("h1").TextContent)); // not "ya está vinculado"
-        Assert.Equal(navigation.BaseUri, navigation.Uri);
+        Assert.Equal(navigation.BaseUri + "?mes=2026-12", navigation.Uri); // Inicio, on this month (#91)
     }
 
     [Fact]

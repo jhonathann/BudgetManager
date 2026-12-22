@@ -65,7 +65,7 @@ public sealed partial class ThemeTokensTests : UiTestContext
     {
         // The loading screen and the error bar show before MudBlazor writes its variables: a token that reads one of
         // them is empty then, unless the rule gives a fallback.
-        var own = OwnValues().Keys.ToHashSet();
+        var own = OwnValue().Matches(Tokens).Select(m => m.Groups[1].Value).ToHashSet();
         var read = TokenRead().Matches(AppStyles).Where(m => m.Groups[2].Value == ")").Select(m => m.Groups[1].Value).Distinct();
 
         Assert.All(read, token => Assert.Contains(token, own));
@@ -75,7 +75,7 @@ public sealed partial class ThemeTokensTests : UiTestContext
 
     // The tokens with a colour of their own (#RRGGBB), by name.
     private static Dictionary<string, string> OwnValues() =>
-        OwnValue().Matches(Tokens).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.ToUpperInvariant());
+        OwnColour().Matches(Tokens).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.ToUpperInvariant());
 
     private static string Hex(MudColor color) => color.ToString(MudColorOutputFormats.Hex).ToUpperInvariant();
 
@@ -84,8 +84,12 @@ public sealed partial class ThemeTokensTests : UiTestContext
     [GeneratedRegex(@"var\((--mud-[a-z0-9-]+)\s*[,)]")]
     private static partial Regex MudVariable();
 
-    [GeneratedRegex(@"^\s*(--[a-z0-9-]+):\s*(#[0-9A-Fa-f]{6});", RegexOptions.Multiline)]
+    // A token whose value is its own: anything but a var() (a colour, a size).
+    [GeneratedRegex(@"^\s*(--[a-z0-9-]+):\s*(?!var\()", RegexOptions.Multiline)]
     private static partial Regex OwnValue();
+
+    [GeneratedRegex(@"^\s*(--[a-z0-9-]+):\s*(#[0-9A-Fa-f]{6});", RegexOptions.Multiline)]
+    private static partial Regex OwnColour();
 
     [GeneratedRegex(@"var\((--(?!mud-)[a-z0-9-]+)\s*([,)])")]
     private static partial Regex TokenRead();

@@ -6,7 +6,7 @@ using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Tests.Auth;
 
-public class AccountMenuTests : UiTestContext
+public class AccountChipTests : UiTestContext
 {
     private const string LastAdmin = "Es el último dispositivo de administración activo";
     private const string Unknown = "No se pudo comprobar si es el último dispositivo de administración";
@@ -171,11 +171,8 @@ public class AccountMenuTests : UiTestContext
         return app;
     }
 
-    private static void OpenSignOut(IRenderedComponent<Routes> app)
-    {
-        app.Find("button[aria-label='Cuenta']").Click(); // the button itself is named, for screen readers
-        app.WaitForAssertion(() => app.FindAll(".mud-menu-item").Single(e => e.TextContent.Contains("Cerrar sesión", StringComparison.Ordinal)).Click());
-    }
+    private static void OpenSignOut(IRenderedComponent<Routes> app) =>
+        app.Find(".shell-sidebar button[aria-label='Cerrar sesión']").Click(); // named for screen readers: it is only an icon
 
     private static string OpenDialog(IRenderedComponent<Routes> app)
     {

@@ -1,4 +1,5 @@
 @page "/income"
+@inherits MonthScreen
 @* Ingresos (#22): one month's income at a time (‹ › move between months, from 2000 to a year ahead), its entries in
    the order received and the month's total. Everyone adds, edits and deletes any entry (D14: the budget is
    pooled); a new entry starts as the person signed in, received today (or on the 1st of the month shown), and
@@ -29,7 +30,7 @@
 
 <Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
     @{ var shownMonth = income.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (shownMonth.Entries.Count == 0)
@@ -72,7 +73,6 @@
     };
 
     private Loads<ShownIncome> income = null!;
-    private ShownMonth month = null!;
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
@@ -83,17 +83,15 @@
         public string Name(Guid memberId) => _names.GetValueOrDefault(memberId, "—");
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         income = new Loads<ShownIncome>(Snackbar);
-        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await ReloadAsync();
     }
 
     /// <summary>Loads the month asked for, and the names (<see cref="ShownMonth"/>).</summary>
-    private Task ReloadAsync() =>
-        month.LoadAsync(income, async asked =>
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(income, async asked =>
         {
             var monthLoad = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
             var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
@@ -102,18 +100,6 @@
                 monthLoad.Result.Status,
                 monthLoad.Result.Value is { } loaded && namesLoad.Result.Value is { } members ? new ShownIncome(loaded, members) : null);
         }, shown => shown.Month.Month);
-
-    private Task GoAsync(int months)
-    {
-        month.Go(months);
-        return ReloadAsync();
-    }
-
-    private Task GoToAsync(DateOnly date)
-    {
-        month.GoTo(date);
-        return ReloadAsync();
-    }
 
     // ---- Adding, editing, deleting
 
@@ -159,7 +145,7 @@
             Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
         }
 
-        await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? month.Wanted); // after any close: what was done shows
+        await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? Wanted); // after any close: what was done shows
     }
 
     private async Task DeleteAsync(IncomeEntryResponse entry)

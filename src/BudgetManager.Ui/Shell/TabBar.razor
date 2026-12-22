@@ -1,0 +1,58 @@
+@* The bottom tabs on a phone (#91, under 860px; budget.css): Inicio, Movimientos, "+" (a new movement, from any screen:
+   it opens Movimientos with the form, NewMovementShortcut), Presupuesto and "Más" (the other screens and signing out, in
+   a sheet, MoreSheet). "Más" looks current while on one of its screens. *@
+@implements IDisposable
+@using BudgetManager.Ui.Movements
+@inject NavigationManager Navigation
+@inject IDialogService Dialogs
+@inject NewMovementShortcut Shortcut
+
+<nav class="shell-tabbar" aria-label="Principal">
+    @foreach (var link in ShellLinks.Tabs.Take(2))
+    {
+        <ShellNavLink @key="link.Href" Link="link" Look="tab" />
+    }
+    <button type="button" class="shell-fab" aria-label="Nuevo movimiento" @onclick="AskForMovement">
+        <MudIcon Icon="@Icons.Material.Filled.Add" aria-hidden="true" />
+    </button>
+    @foreach (var link in ShellLinks.Tabs.Skip(2))
+    {
+        <ShellNavLink @key="link.Href" Link="link" Look="tab" />
+    }
+    <button type="button" class="shell-link tab @(OnMore ? "active" : "")" aria-haspopup="dialog" @onclick="OpenMoreAsync">
+        <MudIcon Icon="@Icons.Material.Outlined.MoreHoriz" aria-hidden="true" />
+        <span>Más</span>
+    </button>
+</nav>
+
+@code {
+    private bool OnMore => ShellLinks.More.Any(l => l.IsCurrent(Navigation));
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(StateHasChanged);
+
+    private void AskForMovement()
+    {
+        Shortcut.Ask();
+        if (!ShellLinks.Movements.IsCurrent(Navigation))
+        {
+            Navigation.NavigateTo(ShellLinks.Movements.Href);
+        }
+    }
+
+    // A sheet from the bottom: MudBlazor's dialog (focus kept inside, Escape and the backdrop close it) at the bottom,
+    // styled by budget.css's .bottom-sheet.
+    private Task OpenMoreAsync() =>
+        Dialogs.ShowAsync<MoreSheet>("Más", new DialogOptions
+        {
+            Position = DialogPosition.BottomCenter,
+            FullWidth = true,
+            MaxWidth = MaxWidth.Small,
+            BackdropClick = true,
+            CloseOnEscapeKey = true,
+        });
+}

@@ -1,4 +1,5 @@
 @page "/"
+@inherits MonthScreen
 @* Inicio, the monthly view (#26): one month at a time (‹ › as in Ingresos), its income, and a card per top-level
    category with what is left (red when overspent), its target, what it brought from the month before, what was
    spent of what was available, and a bar. Tapping a card opens where it was spent: its concepts and their rubros.
@@ -21,7 +22,7 @@
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">
     @{ var shown = overview.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
 
     @switch (shown.BudgetStartsOn)
@@ -61,23 +62,14 @@
 
 @code {
     private Loads<MonthOverviewResponse> overview = null!;
-    private ShownMonth month = null!;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         overview = new Loads<MonthOverviewResponse>(Snackbar);
-        month = new ShownMonth(Formats.Today());
-        await ReloadAsync();
     }
 
-    private Task ReloadAsync() =>
-        month.LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
-
-    private Task GoAsync(int months)
-    {
-        month.Go(months);
-        return ReloadAsync();
-    }
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
 
     /// <summary>A category's card: what is left, the target and carry-in, spent of available, a bar; tapped, where it was spent.</summary>
     private RenderFragment Card(CategoryOverviewResponse c) =>

@@ -1,4 +1,5 @@
 @page "/movements"
+@inherits MonthScreen
 @* Movimientos (#25): one month's purchases and refunds at a time (‹ › between months, from 2000 to a year ahead),
    grouped by day with the newest day first, each day with its total, and the month's total (spent, net of refunds).
    Everyone adds, edits and deletes any movement (#24: the budget is pooled). A new movement starts on today (or on
@@ -19,6 +20,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject NewMovementShortcut Shortcut
 
 <PageTitle>Movimientos · Presupuesto</PageTitle>
 
@@ -27,12 +29,12 @@
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               Disabled="changes.Busy || movements.Value is not { Rubros.AnyActive: true }" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
+               Disabled="!CanAdd" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
 </div>
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
     @{ var shownMonth = movements.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1" Class="mb-4">Gastado en el mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (!movements.Value.Rubros.AnyActive)
@@ -93,8 +95,8 @@
     };
 
     private Loads<ShownMovements> movements = null!;
-    private ShownMonth month = null!;
     private Changes changes = null!;
+    private bool firstLoadEnded;
 
     /// <summary>What is on screen: a month's movements, the family's rubros, and who logged each movement.</summary>
     private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members)
@@ -107,17 +109,65 @@
         public RubroChoice Rubro(Guid id) => Rubros.Find(id) ?? new RubroChoice(id, "—", "", Archived: false);
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
+        Shortcut.Asked += OnShortcut;
         movements = new Loads<ShownMovements>(Snackbar);
-        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await ReloadAsync();
+    }
+
+    /// <summary>Whether a movement can be added now: loaded, with a rubro to log it under, nothing else being sent.</summary>
+    private bool CanAdd => !changes.Busy && movements.Value is { Rubros.AnyActive: true };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+        firstLoadEnded = true;
+        await UseShortcutAsync();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Shortcut.Asked -= OnShortcut;
+        Shortcut.Take(); // leaving drops an ask not acted on
+        base.Dispose(disposing);
+    }
+
+    // "+" pressed with Movimientos on view; the list is drawn again after (this isn't a click on the page).
+    private void OnShortcut() => _ = InvokeAsync(async () =>
+    {
+        await UseShortcutAsync();
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the screen's first load has ended, it is taken and opens
+    /// "Nuevo movimiento" as the «Movimiento» button does, where that button would (<see cref="CanAdd"/>); otherwise it
+    /// is dropped. A screen behind the current month catches up first, so the form starts on today. A screen already left
+    /// leaves the ask to the one on view.
+    /// </summary>
+    private async Task UseShortcutAsync()
+    {
+        if (!firstLoadEnded || !OnView || !Shortcut.Take())
+        {
+            return;
+        }
+
+        if (Behind)
+        {
+            await ReloadAsync();
+        }
+
+        if (CanAdd)
+        {
+            StateHasChanged(); // the list, just loaded, is drawn behind the form
+            await AddAsync();
+        }
     }
 
     /// <summary>Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>).</summary>
-    private Task ReloadAsync() =>
-        month.LoadAsync(movements, async asked =>
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(movements, async asked =>
         {
             var monthLoad = Api.GetAsync<MovementMonthResponse>($"{MovementsPath}?month={Months.Format(asked)}");
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
@@ -129,18 +179,6 @@
                     ? new ShownMovements(loaded, new RubroChoices(tree), members)
                     : null);
         }, loaded => loaded.Month.Month);
-
-    private Task GoAsync(int months)
-    {
-        month.Go(months);
-        return ReloadAsync();
-    }
-
-    private Task GoToAsync(DateOnly date)
-    {
-        month.GoTo(date);
-        return ReloadAsync();
-    }
 
     // ---- Adding, editing, deleting
 
@@ -227,7 +265,7 @@
             return saved!.OccurredOn;
         }
 
-        await GoToAsync(saves.DayToShow(saved) ?? month.Wanted); // after any other close: what was done shows
+        await GoToAsync(saves.DayToShow(saved) ?? Wanted); // after any other close: what was done shows
         return null;
     }
 

@@ -1,4 +1,5 @@
 @page "/budget"
+@inherits MonthScreen
 @* Presupuesto (#23): one month's budget at a time (‹ › as in Ingresos): each category's share of the month's income,
    in % and in pesos, and the total, with a warning when it isn't 100 %. A month never saved follows the last saved
    month before it, and says so. Everyone reads it; admins change it with "Editar" (BudgetDialog). Kept fresh as D29
@@ -29,7 +30,7 @@
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
     @{ var shown = budget.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="month.Wanted" OnGo="GoAsync" />
+    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
     <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
 
@@ -78,25 +79,16 @@
     };
 
     private Loads<AllocationMonthResponse> budget = null!;
-    private ShownMonth month = null!;
     private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         budget = new Loads<AllocationMonthResponse>(Snackbar);
-        month = new ShownMonth(Formats.Today());
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        await ReloadAsync();
     }
 
-    private Task ReloadAsync() =>
-        month.LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
-
-    private Task GoAsync(int months)
-    {
-        month.Go(months);
-        return ReloadAsync();
-    }
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
     /// <summary>Where the month's shares come from: its own, an earlier month's, or none saved yet.</summary>
     private string Source(AllocationMonthResponse month) => month.SharesFrom switch
@@ -120,7 +112,7 @@
         var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
         if (result is not { Data: Refusal { Then: AfterRefusal.Stop } })
         {
-            month.GoTo(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
+            Pick(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
         }
 
         await changes.AfterDialogAsync(result);
