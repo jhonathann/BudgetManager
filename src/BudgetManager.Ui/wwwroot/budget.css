@@ -587,7 +587,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--swatch);
+    background: var(--swatch, var(--text-muted));
 }
 
 .item-color {

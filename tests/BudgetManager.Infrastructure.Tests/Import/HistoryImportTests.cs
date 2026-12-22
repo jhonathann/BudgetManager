@@ -46,6 +46,7 @@ public class HistoryImportTests(PostgresFixture postgres)
         Assert.Equal(["Comida 0: Mercado 0, Frutas 1", "Casa 1: Arriendo 0"], Concepts(tree[0]));
         Assert.Equal(["Fondo 0: Cuenta 0", "Metas 1: "], Concepts(tree[1]));
         Assert.All(tree, c => Assert.Equal(Now, c.CreatedAt));
+        Assert.Equal(["#5BD46A", "#8FA3B8"], tree.Select(c => c.Color)); // each new one the next free colour (#91)
 
         var shares = await db.BudgetAllocations.OrderBy(a => a.Month).ThenByDescending(a => a.Share).ToListAsync(Ct);
         Assert.Equal(

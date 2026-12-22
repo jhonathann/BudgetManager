@@ -31,7 +31,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql($"""
                 UPDATE categories AS c
                 SET color = (ARRAY[{Palette}])[((ordered.n - 1) % 14) + 1]
-                FROM (SELECT id, row_number() OVER (ORDER BY archived_at IS NOT NULL, sort_order, created_at, id) AS n
+                FROM (SELECT id, row_number() OVER (ORDER BY archived_at IS NOT NULL, sort_order, name, id) AS n
                       FROM categories) AS ordered
                 WHERE c.id = ordered.id;
                 ALTER TABLE categories ALTER COLUMN color DROP DEFAULT;

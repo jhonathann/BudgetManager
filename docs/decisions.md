@@ -113,7 +113,7 @@ Test fixtures use made-up amounts and merchants.
   total income. Finer-grained limits may be discussed later.
 - **Income:** recorded as individual entries (member, source, date, amount). An entry counts toward
   the month it is received in.
-- **Savings:** a contribution is a movement in the savings category. Later it also serves as an
+- **Savings:** a contribution is a movement in a savings category (`is_savings`, D17). Later it also serves as an
   investment cash flow. The investments module (accounts, valuations, XIRR) is out of scope until phase 4.
 - **Carry-over:** per top-level category, continuous across months and years (no yearly reset);
   overspending carries forward as a negative.
@@ -380,8 +380,10 @@ Budget transfers between categories are planned for after the MVP.
   categories took the palette in the family's order (active ones by their order, then archived ones), with no
   category names in the migration. "Es ahorro" is a switch for admins in the category dialog; every category
   started without it, and more than one may have it. On Inicio a savings category reaching its target shows as a
-  goal met (#91, PR 4). The category request may leave both out (an app not yet updated): an edit then keeps them.
-  Categorías shows each category's colour as a dot beside its name.
+  goal met (#91, PR 4). The category request may leave both out (an app not yet updated): an edit then keeps them,
+  and the edit dialog sends them only when changed, so an untouched one never undoes another admin's change. Colours
+  can be added to the palette or reordered freely; removing one needs a migration that moves its categories to
+  another. Categorías shows each category's colour as a dot beside its name.
 - **Implemented (#20): the category tree API.** Everyone signed in reads the tree (`GET /api/categories`,
   `?includeArchived=true` to include archived items). Admins add, rename, move (renaming and moving are one
   edit: name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's

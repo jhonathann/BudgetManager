@@ -10,17 +10,18 @@ namespace BudgetManager.Ui.Tests.Categories;
 public class TreeItemDialogTests : UiTestContext
 {
     [Theory]
-    [InlineData(false, null, null)] // a concept or a rubro: no colour asked, none sent
-    [InlineData(true, "#5BD46A", false)] // a category: what it starts from
-    public async Task The_values_carry_a_colour_and_savings_flag_only_when_it_asked_for_them(bool category, string? color, bool? isSavings)
+    [InlineData(false)] // a concept or a rubro: no balance, colour or savings flag asked, none sent
+    [InlineData(true)] // a category: what it starts from
+    public async Task The_values_carry_a_category_s_fields_only_when_it_asked_for_them(bool category)
     {
+        var fields = category ? new CategoryFields(-5m, "#B69CFF", IsSavings: true) : null;
         var dialogs = Render<MudDialogProvider>();
         TreeItemValues? sent = null;
         var parameters = new DialogParameters<TreeItemDialog>
         {
             { d => d.Title, "Nuevo" },
             { d => d.SaveText, "Agregar" },
-            { d => d.Look, category ? new CategoryLook("#5BD46A", IsSavings: false) : null },
+            { d => d.Category, fields },
             { d => d.Send, v => { sent = v; return Task.FromResult<ApiResult>(new ApiResult(HttpStatusCode.Created)); } },
             { d => d.Texts, new ChangeTexts("No se pudo.", "Ya no puedes.", new Dictionary<(HttpStatusCode, string), string>()) },
             { d => d.Reload, () => Task.CompletedTask },
@@ -32,6 +33,6 @@ public class TreeItemDialogTests : UiTestContext
         dialogs.FindAll("button").Single(b => b.TextContent.Trim() == "Agregar").Click();
 
         dialogs.WaitForAssertion(() => Assert.NotNull(sent));
-        Assert.Equal(new TreeItemValues("Mercado", null, null, color, isSavings), sent);
+        Assert.Equal(new TreeItemValues("Mercado", fields, null), sent);
     }
 }

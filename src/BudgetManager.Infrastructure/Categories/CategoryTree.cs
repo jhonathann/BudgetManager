@@ -59,16 +59,20 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
 
     // ---- Categories
 
-    /// <summary>Adds a category, last. Without a colour it gets the first one no active category uses (#91).</summary>
-    public async Task<CategoryResponse> AddCategoryAsync(
-        string? name, decimal openingBalance, CancellationToken cancellationToken, string? color = null, bool isSavings = false)
+    /// <summary>
+    /// Adds a category, last. Without a colour it gets the first one no active category uses, and it isn't a savings
+    /// category unless asked (#91).
+    /// </summary>
+    public async Task<CategoryResponse> AddCategoryAsync(CategoryValues values, CancellationToken cancellationToken)
     {
         var category = new Category
         {
-            Name = Names.Valid(name, field: NameField, what: "category name"),
-            OpeningBalance = Amounts.Valid(openingBalance, field: OpeningBalanceField),
-            Color = color is null ? CategoryColors.FirstFree(await ActiveColorsAsync(cancellationToken)) : CategoryColors.Valid(color, ColorField),
-            IsSavings = isSavings,
+            Name = Names.Valid(values.Name, field: NameField, what: "category name"),
+            OpeningBalance = Amounts.Valid(values.OpeningBalance, field: OpeningBalanceField),
+            Color = values.Color is null
+                ? CategoryColors.FirstFree(await ActiveColorsAsync(cancellationToken))
+                : CategoryColors.Valid(values.Color, ColorField),
+            IsSavings = values.IsSavings ?? false,
             SortOrder = await NextCategoryOrderAsync(cancellationToken),
             CreatedAt = time.GetUtcNow(),
         };
@@ -80,12 +84,11 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     /// Renames an active category and sets its opening balance, and its colour and whether it is a savings category when
     /// given (null keeps them). Returns whether the balance changed.
     /// </summary>
-    public async Task<bool> UpdateCategoryAsync(
-        Guid id, string? name, decimal openingBalance, CancellationToken cancellationToken, string? color = null, bool? isSavings = null)
+    public async Task<bool> UpdateCategoryAsync(Guid id, CategoryValues values, CancellationToken cancellationToken)
     {
-        var newName = Names.Valid(name, field: NameField, what: "category name");
-        var balance = Amounts.Valid(openingBalance, field: OpeningBalanceField);
-        var newColor = color is null ? null : CategoryColors.Valid(color, ColorField);
+        var newName = Names.Valid(values.Name, field: NameField, what: "category name");
+        var balance = Amounts.Valid(values.OpeningBalance, field: OpeningBalanceField);
+        var newColor = values.Color is null ? null : CategoryColors.Valid(values.Color, ColorField);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var before = await db.Database.SqlQuery<decimal>(
             $"SELECT opening_balance AS \"Value\" FROM categories WHERE id = {id} FOR NO KEY UPDATE").ToListAsync(cancellationToken);
@@ -100,7 +103,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
                             set.SetProperty(c => c.Color, newColor);
                         }
 
-                        if (isSavings is { } savings)
+                        if (values.IsSavings is { } savings)
                         {
                             set.SetProperty(c => c.IsSavings, savings);
                         }

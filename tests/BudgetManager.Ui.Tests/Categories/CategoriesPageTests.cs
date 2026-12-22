@@ -192,7 +192,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
-        Assert.Equal(new CategoryRequest("Alimentación", 160_000m, "#5BD46A", false), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single())); // as it was
+        Assert.Equal(new CategoryRequest("Alimentación", 160_000m, null, null), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single())); // colour and savings untouched: kept
     }
 
     // ---- Colour and savings (#91)
@@ -204,6 +204,38 @@ public class CategoriesPageTests : UiTestContext
 
         Assert.Equal(["--swatch: #5BD46A", "--swatch: #8FA3B8"], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
         Assert.All(page.FindAll(".category-dot"), d => Assert.Equal("true", d.GetAttribute("aria-hidden"))); // the name says which
+    }
+
+    [Fact]
+    public void A_colour_outside_the_palette_shows_the_plain_dot_and_no_swatch_and_a_rename_still_saves()
+    {
+        Api.Answer("api/categories", new List<CategoryResponse> { Tree[0] with { Color = "#000000; position: fixed" }, Tree[1] });
+        Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Assert.Equal([null, "--swatch: #8FA3B8"], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
+        Action(page, "Comida", "Editar");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .item-color"));
+        Assert.DoesNotContain(page.FindAll(".mud-dialog .swatch input"), i => Input(i).IsChecked);
+        Fill(page, "Alimentación");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
+        Assert.Equal(new CategoryRequest("Alimentación", 150_000m, null, null), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single()));
+    }
+
+    [Fact]
+    public void Archived_categories_don_t_hold_a_colour_for_a_new_one()
+    {
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", false);
+        var page = Open();
+        Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
+        page.Find(".show-archived input").Change(true);
+        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".category").Count));
+
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label"))); // #A6EBAE, though the archived one has it
     }
 
     [Fact]
@@ -240,7 +272,22 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
-        Assert.Equal(new CategoryRequest("Comida", 150_000m, "#FF7FA8", false), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single()));
+        Assert.Equal(new CategoryRequest("Comida", 150_000m, null, false), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single())); // only what changed
+    }
+
+    [Fact]
+    public void Editing_a_category_s_colour_sends_the_new_one_and_keeps_the_savings_flag()
+    {
+        Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Action(page, "Comida", "Editar");
+        page.WaitForAssertion(() => Assert.Equal("Verde", Checked(page).GetAttribute("aria-label")));
+        page.FindAll(".mud-dialog .swatch input").Single(i => i.GetAttribute("aria-label") == "Lila").Change(true);
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}", "PUT")));
+        Assert.Equal(new CategoryRequest("Comida", 150_000m, "#B69CFF", null), Api.Body<CategoryRequest>(Api.To($"api/categories/{FoodId}", "PUT").Single()));
     }
 
     [Fact]
@@ -254,15 +301,6 @@ public class CategoriesPageTests : UiTestContext
 
         Assert.Empty(page.FindAll(".mud-dialog .item-color"));
         Assert.Empty(page.FindAll(".mud-dialog .item-savings"));
-    }
-
-    [Fact]
-    public void Every_palette_colour_has_a_spanish_name_for_screen_readers()
-    {
-        Assert.All(BudgetManager.Domain.Categories.CategoryColors.Palette, c => Assert.NotEqual("Color", BudgetManager.Ui.Categories.ColorNames.Of(c)));
-        Assert.Equal(14, BudgetManager.Domain.Categories.CategoryColors.Palette.Select(BudgetManager.Ui.Categories.ColorNames.Of).Distinct().Count());
-        Assert.Equal("Verde", BudgetManager.Ui.Categories.ColorNames.Of("#5bd46a"));
-        Assert.Equal("Color", BudgetManager.Ui.Categories.ColorNames.Of("#000000"));
     }
 
     private static AngleSharp.Dom.IElement Checked(IRenderedComponent<Routes> page) =>

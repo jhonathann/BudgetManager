@@ -45,7 +45,9 @@ public class MigrationTests(PostgresFixture postgres)
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
-        // 15 active categories, added out of order, and one archived (made up): the 15th starts the palette again.
+        // 16 active categories, added out of order, and one archived (made up): the 15th starts the palette again. Two
+        // share a position (two adds at once), and the one first by name comes first, as on the screen, though added last.
+        await db.Database.ExecuteSqlAsync($"INSERT INTO categories (id, name, sort_order) VALUES ({Guid.CreateVersion7()}, 'Zeta', 14)", Ct);
         var orders = new[] { 3, 0, 14, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
         foreach (var order in orders)
         {
@@ -56,10 +58,16 @@ public class MigrationTests(PostgresFixture postgres)
 
         await migrator.MigrateAsync(cancellationToken: Ct);
 
-        var colors = await db.Categories.AsNoTracking().OrderBy(c => c.ArchivedAt != null).ThenBy(c => c.SortOrder)
-            .Select(c => new { c.Color, c.IsSavings }).ToListAsync(Ct);
-        string[] palette = [.. BudgetManager.Domain.Categories.CategoryColors.Palette];
-        Assert.Equal([.. palette, palette[0], palette[1]], colors.Select(c => c.Color)); // the archived one last
+        var colors = await db.Categories.AsNoTracking().OrderBy(c => c.ArchivedAt != null).ThenBy(c => c.SortOrder).ThenBy(c => c.Name)
+            .Select(c => new { c.Name, c.Color, c.IsSavings }).ToListAsync(Ct);
+        string[] palette = // as on 2026-12-21, like the migration's own copy: a later change to the palette doesn't move it
+        [
+            "#5BD46A", "#8FA3B8", "#A6EBAE", "#7FB2FF", "#F49AC1", "#5FD4D0", "#B69CFF",
+            "#F5C451", "#FF9F6B", "#E8E27A", "#6FD6A8", "#9CC3FF", "#E6A6FF", "#FF7FA8",
+        ];
+        Assert.Equal(
+            [.. palette.Select((color, order) => ("Categoría " + order, color)), ("Categoría 14", palette[0]), ("Zeta", palette[1]), ("Archivada", palette[2])],
+            colors.Select(c => (c.Name, c.Color))); // the archived one last
         Assert.All(colors, c => Assert.False(c.IsSavings));
         Assert.Null(await ColumnDefaultAsync(db, "color")); // only for the rows there: a new one is given its colour
 

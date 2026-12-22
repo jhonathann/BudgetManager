@@ -44,6 +44,7 @@ public class CategoryColorsTests
         Assert.Equal("#8FA3B8", CategoryColors.FirstFree(["#5BD46A"]));
         Assert.Equal("#5BD46A", CategoryColors.FirstFree(["#8FA3B8", "#A6EBAE"])); // a gap left by one archived
         Assert.Equal("#8FA3B8", CategoryColors.FirstFree(["#5BD46A", "#5BD46A"])); // two may share one
+        Assert.Equal("used", Assert.Throws<ArgumentNullException>(() => CategoryColors.FirstFree(null!)).ParamName);
     }
 
     [Fact]

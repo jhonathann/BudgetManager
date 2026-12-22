@@ -16,16 +16,13 @@
     <DialogContent>
         <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
                       AutoFocus="true" Immediate="true" Class="item-name" Error="nameRefused is not null" ErrorText="@nameRefused" />
-        @if (Balance is not null)
+        @if (Category is not null)
         {
             <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" TextChanged="text => balanceText = text"
                              Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
                              HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
-        }
-        @if (Look is not null)
-        {
             <fieldset class="item-color mt-4">
                 <legend class="mud-typography mud-typography-caption">Color</legend>
                 <div class="swatches" role="radiogroup" aria-label="Color">
@@ -88,13 +85,9 @@
     [Parameter]
     public string Name { get; set; } = "";
 
-    /// <summary>A category's opening balance to start from; null to not ask (concepts and rubros).</summary>
+    /// <summary>A category's opening balance, colour and savings flag to start from; null to not ask (concepts and rubros).</summary>
     [Parameter]
-    public decimal? Balance { get; set; }
-
-    /// <summary>A category's colour and savings flag to start from; null to not ask (concepts and rubros).</summary>
-    [Parameter]
-    public CategoryLook? Look { get; set; }
+    public CategoryFields? Category { get; set; }
 
     /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]
@@ -118,10 +111,11 @@
         _ => balanceRefused,
     };
 
-    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Balance is null || balance is { } amount && Amounts.IsValid(amount));
+    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
     protected override void OnInitialized() =>
-        (name, balance, parentId, color, isSavings) = (Name, Balance ?? 0m, Parent?.Current ?? Guid.Empty, Look?.Color ?? "", Look?.IsSavings ?? false);
+        (name, balance, parentId, color, isSavings) =
+            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.IsSavings ?? false);
 
     private async Task SaveAsync()
     {
@@ -129,7 +123,7 @@
         try
         {
             var values = new TreeItemValues(
-                name, Balance is null ? null : balance, Parent is null ? null : parentId, Look is null ? null : color, Look is null ? null : isSavings);
+                name, Category is null ? null : new CategoryFields(balance!.Value, color, isSavings), Parent is null ? null : parentId);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {

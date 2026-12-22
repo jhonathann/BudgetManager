@@ -44,7 +44,7 @@
             <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
                 <TitleContent>
                     <div class="d-flex align-center gap-2">
-                        <span class="category-dot" style="--swatch: @category.Color" aria-hidden="true"></span>
+                        <span class="category-dot" style="@Swatch(category.Color)" aria-hidden="true"></span>
                         <MudText Typo="Typo.h6" HtmlTag="h2">@category.Name</MudText>
                         <ArchivedChip Archived="category.ArchivedAt is not null" />
                         <MudSpacer />
@@ -201,51 +201,55 @@
 
     // A new category starts on the first colour no active category has (the server's rule too), not a savings one.
     private Task AddCategoryAsync() =>
-        AskAsync("Nueva categoría", "Agregar", "", balance: 0m, parent: null, "No se pudo agregar la categoría.",
-            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Balance, v.Color, v.IsSavings)),
-            new CategoryLook(CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), IsSavings: false));
+        AskAsync("Nueva categoría", "Agregar", "",
+            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), IsSavings: false),
+            parent: null, "No se pudo agregar la categoría.",
+            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.IsSavings)));
 
+    // The colour and the savings flag are sent only when changed (null keeps them): an untouched one doesn't undo another
+    // admin's change meanwhile, nor block a rename when its colour has left the palette.
     private Task EditCategoryAsync(CategoryResponse category) =>
-        AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, category.OpeningBalance, parent: null, "No se pudo guardar.",
-            v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(v.Name, v.Balance, v.Color, v.IsSavings)),
-            new CategoryLook(category.Color, category.IsSavings));
+        AskAsync($"Editar «{category.Name}»", "Guardar", category.Name, new CategoryFields(category.OpeningBalance, category.Color, category.IsSavings),
+            parent: null, "No se pudo guardar.",
+            v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(
+                v.Name, v.Category!.Balance,
+                v.Category.Color == category.Color ? null : v.Category.Color,
+                v.Category.IsSavings == category.IsSavings ? null : v.Category.IsSavings)));
 
     private Task AddConceptAsync(CategoryResponse category) =>
-        AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", balance: null, parent: null, "No se pudo agregar el concepto.",
+        AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el concepto.",
             async v => await Api.PostAsync<ConceptResponse>(Path(Categories, category.Id, Concepts), new AddTreeItemRequest(v.Name)));
 
     private Task EditConceptAsync(ConceptResponse concept)
     {
         var places = tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => (c.Id, c.Name)).ToList();
-        return AskAsync($"Editar «{concept.Name}»", "Guardar", concept.Name, balance: null, new ParentChoice("Categoría", places, concept.CategoryId), "No se pudo guardar.",
+        return AskAsync($"Editar «{concept.Name}»", "Guardar", concept.Name, category: null, new ParentChoice("Categoría", places, concept.CategoryId), "No se pudo guardar.",
             v => Api.PutAsync(Path(Concepts, concept.Id), new EditConceptRequest(v.Name, v.ParentId)));
     }
 
     private Task AddRubroAsync(ConceptResponse concept) =>
-        AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "", balance: null, parent: null, "No se pudo agregar el rubro.",
+        AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el rubro.",
             async v => await Api.PostAsync<RubroResponse>(Path(Concepts, concept.Id, Rubros), new AddTreeItemRequest(v.Name)));
 
     private Task EditRubroAsync(RubroResponse rubro)
     {
         var places = tree.Value!.Categories.Where(c => c.ArchivedAt is null)
             .SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
-        return AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, balance: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
+        return AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, category: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
             v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId)));
     }
 
     /// <summary>Opens the add/edit dialog, which sends the change; then reloads, or says why it was refused.</summary>
     private async Task AskAsync(
-        string title, string save, string name, decimal? balance, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send,
-        CategoryLook? look = null)
+        string title, string save, string name, CategoryFields? category, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send)
     {
         var parameters = new DialogParameters<TreeItemDialog>
         {
             { d => d.Title, title },
             { d => d.SaveText, save },
             { d => d.Name, name },
-            { d => d.Balance, balance },
+            { d => d.Category, category },
             { d => d.Parent, parent },
-            { d => d.Look, look },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },
@@ -295,4 +299,7 @@
     private static string Field(string property) => ContractJson.FieldName(property);
 
     private static string Classes(string kind, DateTimeOffset? archivedAt) => archivedAt is null ? kind : $"{kind} archived";
+
+    /// <summary>A category's dot takes its colour only from the palette; anything else gets the plain dot.</summary>
+    private static string? Swatch(string color) => CategoryColors.Palette.Contains(color) ? $"--swatch: {color}" : null;
 }

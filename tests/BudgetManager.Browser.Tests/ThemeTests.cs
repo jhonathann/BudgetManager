@@ -160,7 +160,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
     {
         await using var scope = App.Services.CreateAsyncScope();
         var tree = scope.ServiceProvider.GetRequiredService<CategoryTree>();
-        var category = await tree.AddCategoryAsync("Viajes", 0m, Ct);
+        var category = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
         var concept = await tree.AddConceptAsync(category.Id, "Transporte", Ct);
         await tree.AddRubroAsync(concept.Id, "Bus", Ct);
     }

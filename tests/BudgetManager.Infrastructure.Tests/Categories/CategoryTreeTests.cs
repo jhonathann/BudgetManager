@@ -22,8 +22,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("  Comida ", 150_000.50m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("  Comida ", 150_000.50m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         await tree.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -45,16 +45,16 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddRubroAsync(market.Id, "Frutas", Ct);
 
-        var category = await Assert.ThrowsAsync<ConflictException>(() => tree.AddCategoryAsync("COMIDA", 0m, Ct));
+        var category = await Assert.ThrowsAsync<ConflictException>(() => tree.AddCategoryAsync(new("COMIDA", 0m), Ct));
         var concept = await Assert.ThrowsAsync<ConflictException>(() => tree.AddConceptAsync(food.Id, "mercado", Ct));
         var rubro = await Assert.ThrowsAsync<ConflictException>(() => tree.AddRubroAsync(market.Id, "frutas", Ct));
         await tree.AddConceptAsync(home.Id, "Mercado", Ct); // another category: a different parent
-        await tree.AddCategoryAsync("Cómida", 0m, Ct);       // accents still count
+        await tree.AddCategoryAsync(new("Cómida", 0m), Ct);       // accents still count
 
         Assert.Equal(("There's already a category named 'COMIDA'.", "name"), (category.Message, category.Field));
         Assert.Equal(("This category already has a concept named 'mercado'.", "name"), (concept.Message, concept.Field));
@@ -69,7 +69,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
             .AddInterceptors(new FailSaves());
         await using var db = new BudgetDbContext(options.Options);
 
-        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => Tree(db).AddCategoryAsync("Comida", 0m, Ct));
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => Tree(db).AddCategoryAsync(new("Comida", 0m), Ct));
 
         Assert.IsType<InvalidOperationException>(failure.InnerException);
         Assert.Empty(db.ChangeTracker.Entries());
@@ -80,10 +80,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var old = await tree.AddCategoryAsync("Viajes", 0m, Ct);
+        var old = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
         await tree.ArchiveCategoryAsync(old.Id, Ct);
 
-        var again = await tree.AddCategoryAsync("viajes", 0m, Ct);
+        var again = await tree.AddCategoryAsync(new("viajes", 0m), Ct);
 
         Assert.Equal(["viajes"], (await tree.ListAsync(false, Ct)).Select(c => c.Name));
         Assert.NotEqual(old.Id, again.Id);
@@ -94,14 +94,14 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
 
-        Assert.Equal("name", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync(" ", 0m, Ct))).Field);
-        Assert.Equal("openingBalance", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync("Hogar", 0.001m, Ct))).Field);
+        Assert.Equal("name", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync(new(" ", 0m), Ct))).Field);
+        Assert.Equal("openingBalance", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync(new("Hogar", 0.001m), Ct))).Field);
         Assert.Equal("name", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddConceptAsync(food.Id, null, Ct))).Field);
         Assert.Equal("name", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddRubroAsync(market.Id, new string('a', 101), Ct))).Field);
-        Assert.Equal("openingBalance", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateCategoryAsync(food.Id, "Comida", 1e12m, Ct))).Field);
+        Assert.Equal("openingBalance", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateCategoryAsync(food.Id, new("Comida", 1e12m), Ct))).Field);
         Assert.Equal("name", (await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateConceptAsync(market.Id, "", food.Id, Ct))).Field);
     }
 
@@ -110,7 +110,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.ArchiveCategoryAsync(food.Id, Ct);
 
@@ -131,12 +131,12 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
 
-        Assert.True(await tree.UpdateCategoryAsync(food.Id, " Alimentación ", -20_000m, Ct));
-        Assert.False(await tree.UpdateCategoryAsync(food.Id, "alimentación", -20_000m, Ct)); // only the case changes: still its own name, same balance
-        var taken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, "HOGAR", 0m, Ct));
+        Assert.True(await tree.UpdateCategoryAsync(food.Id, new(" Alimentación ", -20_000m), Ct));
+        Assert.False(await tree.UpdateCategoryAsync(food.Id, new("alimentación", -20_000m), Ct)); // only the case changes: still its own name, same balance
+        var taken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, new("HOGAR", 0m), Ct));
 
         var listed = (await tree.ListAsync(false, Ct))[0];
         Assert.Equal(("alimentación", -20_000m), (listed.Name, listed.OpeningBalance));
@@ -150,11 +150,11 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         await tree.ArchiveCategoryAsync(food.Id, Ct); // its colour is free again
-        var travel = await tree.AddCategoryAsync("Viajes", 0m, Ct);
-        var savings = await tree.AddCategoryAsync("Ahorros", 0m, Ct, color: "#b69cff", isSavings: true);
+        var travel = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
+        var savings = await tree.AddCategoryAsync(new("Ahorros", 0m, Color: "#b69cff", IsSavings: true), Ct);
 
         Assert.Equal(("#5BD46A", "#8FA3B8", "#5BD46A"), (food.Color, home.Color, travel.Color));
         Assert.Equal(("#B69CFF", true), (savings.Color, savings.IsSavings));
@@ -169,11 +169,11 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
 
-        await tree.UpdateCategoryAsync(food.Id, "Comida", 0m, Ct, color: "#FF7FA8", isSavings: true);
+        await tree.UpdateCategoryAsync(food.Id, new("Comida", 0m, Color: "#FF7FA8", IsSavings: true), Ct);
         var changed = (await tree.ListAsync(includeArchived: false, Ct)).Single();
-        await tree.UpdateCategoryAsync(food.Id, "Alimentación", 10m, Ct); // an app that doesn't send them
+        await tree.UpdateCategoryAsync(food.Id, new("Alimentación", 10m), Ct); // an app that doesn't send them
         var kept = (await tree.ListAsync(includeArchived: false, Ct)).Single();
 
         Assert.Equal(("#FF7FA8", true), (changed.Color, changed.IsSavings));
@@ -185,10 +185,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
 
-        var adding = await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync("Hogar", 0m, Ct, color: "#000000"));
-        var editing = await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateCategoryAsync(food.Id, "Otra", 0m, Ct, color: "rojo"));
+        var adding = await Assert.ThrowsAsync<InvalidValueException>(() => tree.AddCategoryAsync(new("Hogar", 0m, Color: "#000000"), Ct));
+        var editing = await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateCategoryAsync(food.Id, new("Otra", 0m, Color: "rojo"), Ct));
 
         Assert.Equal(("color", "color"), (adding.Field, editing.Field));
         var listed = await tree.ListAsync(includeArchived: false, Ct);
@@ -200,17 +200,17 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var fruit = await tree.AddRubroAsync(market.Id, "Frutas", Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var other = await tree.AddConceptAsync(home.Id, "Aseo", Ct);
         await tree.ArchiveCategoryAsync(food.Id, Ct);
 
-        Assert.Equal("No such category.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateCategoryAsync(Guid.CreateVersion7(), "X", 0m, Ct))).Message);
+        Assert.Equal("No such category.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateCategoryAsync(Guid.CreateVersion7(), new("X", 0m), Ct))).Message);
         Assert.Equal("No such concept.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateConceptAsync(Guid.CreateVersion7(), "X", home.Id, Ct))).Message);
         Assert.Equal("No such rubro.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateRubroAsync(Guid.CreateVersion7(), "X", other.Id, Ct))).Message);
-        Assert.Equal("That category is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, "X", 0m, Ct))).Message);
+        Assert.Equal("That category is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, new("X", 0m), Ct))).Message);
         Assert.Equal("That concept is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "X", home.Id, Ct))).Message);
         Assert.Equal("That rubro is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "X", other.Id, Ct))).Message);
     }
@@ -220,8 +220,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddRubroAsync(market.Id, "Aseo", Ct);
         await tree.AddConceptAsync(home.Id, "Servicios", Ct);
@@ -240,7 +240,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         var fruit = await tree.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -259,7 +259,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var outside = await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         var snacks = await tree.AddRubroAsync(market.Id, "Onces", Ct);
@@ -278,9 +278,9 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var travel = await tree.AddCategoryAsync("Viajes", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var travel = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var hotels = await tree.AddConceptAsync(travel.Id, "Hoteles", Ct);
         await tree.AddConceptAsync(home.Id, "mercado", Ct);
@@ -313,8 +313,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var outside = await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         var fruit = await tree.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -335,10 +335,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
-        var archived = await tree.AddCategoryAsync("Viajes", 0m, Ct);
+        var archived = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
         await tree.ArchiveCategoryAsync(archived.Id, Ct);
 
         await Assert.ThrowsAsync<ConflictException>(() => tree.ReorderCategoriesAsync([home.Id], Ct));
@@ -358,10 +358,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 80_000m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 80_000m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         await tree.AddRubroAsync(market.Id, "Frutas", Ct);
-        await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
 
         Assert.True(await tree.ArchiveCategoryAsync(food.Id, Ct));
         Assert.False(await tree.ArchiveCategoryAsync(food.Id, Ct)); // again: nothing changes
@@ -378,7 +378,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var outside = await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         await tree.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -422,8 +422,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var travel = await tree.AddCategoryAsync("Viajes", 0m, Ct);
-        await tree.AddCategoryAsync("Hogar", 0m, Ct);
+        var travel = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
+        await tree.AddCategoryAsync(new("Hogar", 0m), Ct);
         var hotels = await tree.AddConceptAsync(travel.Id, "Hoteles", Ct);
         var flights = await tree.AddConceptAsync(travel.Id, "Vuelos", Ct);
         await tree.AddRubroAsync(hotels.Id, "Nacionales", Ct);
@@ -448,7 +448,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var food = await tree.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
         var outside = await tree.AddConceptAsync(food.Id, "Restaurantes", Ct);
         var fruit = await tree.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -481,7 +481,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var tree = Tree(db);
-        var travel = await tree.AddCategoryAsync("Viajes", 0m, Ct);
+        var travel = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
         var hotels = await tree.AddConceptAsync(travel.Id, "Hoteles", Ct);
         var abroad = await tree.AddRubroAsync(hotels.Id, "Internacionales", Ct);
         var oldConcept = await tree.AddConceptAsync(travel.Id, "Vuelos", Ct);
@@ -491,12 +491,12 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.AddConceptAsync(travel.Id, "VUELOS", Ct);
         _time.Advance(TimeSpan.FromMinutes(1)); // archived later, on its own
         await tree.ArchiveCategoryAsync(travel.Id, Ct);
-        await tree.AddCategoryAsync("viajes", 0m, Ct);
+        await tree.AddCategoryAsync(new("viajes", 0m), Ct);
 
         var category = await Assert.ThrowsAsync<ConflictException>(() => tree.RestoreCategoryAsync(travel.Id, Ct));
 
         Assert.Equal(("There's already an active category named 'Viajes': rename one of them first.", (string?)null), (category.Message, category.Field));
-        await tree.UpdateCategoryAsync((await tree.ListAsync(false, Ct))[0].Id, "Viajes nuevos", 0m, Ct);
+        await tree.UpdateCategoryAsync((await tree.ListAsync(false, Ct))[0].Id, new("Viajes nuevos", 0m), Ct);
         await tree.RestoreCategoryAsync(travel.Id, Ct);
         var concept = await Assert.ThrowsAsync<ConflictException>(() => tree.RestoreConceptAsync(oldConcept.Id, Ct));
         var rubro = await Assert.ThrowsAsync<ConflictException>(() => tree.RestoreRubroAsync(abroad.Id, Ct));
@@ -511,7 +511,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         var database = await postgres.CreateDatabaseAsync();
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var food = await Tree(db).AddCategoryAsync("Comida", 0m, Ct);
+        var food = await Tree(db).AddCategoryAsync(new("Comida", 0m), Ct);
 
         // An add in progress: it holds the category (as HoldCategoryAsync does) and has inserted its concept.
         await using var adding = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
@@ -533,7 +533,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         var database = await postgres.CreateDatabaseAsync();
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var food = await Tree(db).AddCategoryAsync("Comida", 0m, Ct);
+        var food = await Tree(db).AddCategoryAsync(new("Comida", 0m), Ct);
 
         await using var archiving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         await using var archive = await archiving.Database.BeginTransactionAsync(Ct);
@@ -559,8 +559,8 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var database = await postgres.CreateDatabaseAsync();
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var setup = Tree(db);
-        var food = await setup.AddCategoryAsync("Comida", 0m, Ct);
-        var home = await setup.AddCategoryAsync("Hogar", 0m, Ct);
+        var food = await setup.AddCategoryAsync(new("Comida", 0m), Ct);
+        var home = await setup.AddCategoryAsync(new("Hogar", 0m), Ct);
         var market = await setup.AddConceptAsync(food.Id, "Mercado", Ct);
         var cleaning = await setup.AddConceptAsync(home.Id, "Aseo", Ct);
         var fruit = await setup.AddRubroAsync(market.Id, "Frutas", Ct);
@@ -607,7 +607,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
         var database = await postgres.CreateDatabaseAsync();
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var setup = Tree(db);
-        var food = await setup.AddCategoryAsync("Comida", 0m, Ct);
+        var food = await setup.AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await setup.AddConceptAsync(food.Id, "Mercado", Ct);
         var fruit = await setup.AddRubroAsync(market.Id, "Frutas", Ct);
         _ = level switch
@@ -644,7 +644,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
     {
         var database = await postgres.CreateDatabaseAsync();
         await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
-        var food = await Tree(db).AddCategoryAsync("Comida", 0m, Ct);
+        var food = await Tree(db).AddCategoryAsync(new("Comida", 0m), Ct);
         var market = await Tree(db).AddConceptAsync(food.Id, "Mercado", Ct);
         var outside = await Tree(db).AddConceptAsync(food.Id, "Restaurantes", Ct);
 

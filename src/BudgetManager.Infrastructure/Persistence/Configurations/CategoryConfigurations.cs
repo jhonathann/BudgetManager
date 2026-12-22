@@ -7,7 +7,8 @@ namespace BudgetManager.Infrastructure.Persistence.Configurations;
 // Names are unique among active (not archived) rows only, so an archived name can be reused (D17), ignoring
 // upper and lower case ("Comida" and "comida" are one name; accents still count): the name column uses the
 // case-insensitive collation, which the unique index follows. A colour is "#RRGGBB" in upper case; which colours are
-// allowed is the palette's rule (CategoryColors), checked where it is set, so a palette change needs no migration.
+// allowed is the palette's rule (CategoryColors), checked where it is set: adding or reordering colours needs no
+// migration, removing one does (its categories move to another).
 internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
     public void Configure(EntityTypeBuilder<Category> entity)
