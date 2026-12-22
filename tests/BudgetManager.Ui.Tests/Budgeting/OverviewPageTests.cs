@@ -34,16 +34,18 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal("Hola, Ana", page.Find("h1").TextContent);
         Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
-        var cards = page.Find(".summary-cards");
-        Assert.Equal("$ 8.520.000", Text(cards, ".income"));
-        Assert.Equal("100 % asignado a categorías", Text(cards, ".assigned"));
-        Assert.Equal("$ 5.668.000", Text(cards, ".available")); // every category listed, the archived one's balance too
-        Assert.Equal("Traías $ 130.000 de noviembre de 2026", Text(cards, ".carry-in"));
-        Assert.Equal("$ 5.292.000", Text(cards, ".spent"));
-        Assert.Equal("93 % del disponible", Text(cards, ".spent-share"));
-        Assert.Equal("$ 376.000", Text(cards, ".left"));
-        Assert.Equal("1 categoría excedida", Text(cards, ".over-count"));
-        Assert.Contains("has-over", cards.QuerySelector(".over-count")!.ClassList);
+        var cards = page.Find(".overview-cards");
+        Assert.Equal("$ 8.520.000", Text(cards, ".overview-income"));
+        Assert.Equal("100 % asignado a categorías", Text(cards, ".overview-share"));
+        Assert.Equal("$ 5.668.000", Text(cards, ".overview-available")); // every category listed, the archived one's balance too
+        Assert.Equal("Traías $ 130.000 de noviembre de 2026", Text(cards, ".overview-carry-in"));
+        Assert.Equal("$ 5.292.000", Text(cards, ".overview-spent-total"));
+        Assert.Equal("93 % del disponible", Text(cards, ".overview-spent-share"));
+        Assert.Equal("$ 376.000", Text(cards, ".overview-remaining"));
+        Assert.Equal("1 categoría excedida", Text(cards, ".overview-overspent-count"));
+        Assert.Equal("width: 93.37%", cards.QuerySelector(".meter-fill")!.GetAttribute("style")); // drawn; the caption says it
+        Assert.Contains("success", cards.QuerySelector(".overview-remaining")!.ClassList);
+        Assert.Contains("danger", cards.QuerySelector(".overview-overspent-count")!.ClassList);
     }
 
     [Fact]
@@ -51,12 +53,12 @@ public class OverviewPageTests : UiTestContext
     {
         var page = Open();
 
-        var hero = page.Find(".summary-hero");
-        Assert.Equal("$ 376.000", Text(hero, ".left"));
-        Assert.Equal("de $ 5.668.000 disponible", Text(hero, ".available"));
-        Assert.Equal("$ 8.520.000", Text(hero, ".income"));
+        var hero = page.Find(".overview-hero");
+        Assert.Equal("$ 376.000", Text(hero, ".overview-remaining"));
+        Assert.Equal("de $ 5.668.000 disponible", Text(hero, ".overview-available"));
+        Assert.Equal("$ 8.520.000", Text(hero, ".overview-income"));
         Assert.Equal("Gastado · 93 %", Spaces(hero.QuerySelectorAll(".hero-insets span")[1].TextContent));
-        Assert.Equal("1 categoría excedida: Comida", Spaces(page.Find(".overview-narrow .over-alert").TextContent.Trim()));
+        Assert.Equal("1 categoría excedida: Comida", Spaces(page.Find(".overview-overspent").TextContent.Trim()));
     }
 
     [Theory]
@@ -68,8 +70,8 @@ public class OverviewPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(text, Spaces(page.Find(".over-alert").TextContent.Trim()));
-        Assert.Equal($"{names.Length} categorías excedidas", Text(page.Find(".summary-cards"), ".over-count"));
+        Assert.Equal(text, Spaces(page.Find(".overview-overspent").TextContent.Trim()));
+        Assert.Equal($"{names.Length} categorías excedidas", Text(page.Find(".overview-cards"), ".overview-overspent-count"));
     }
 
     [Fact]
@@ -84,10 +86,39 @@ public class OverviewPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal(["Meta cumplida", "En curso"], Texts(page, ".overview-wide .status-tag"));
-        Assert.Equal(["Ahorrado $ 600.000", "Te quedan $ 60.000"], Texts(page, ".overview-wide .card-left"));
+        Assert.Equal(["Ahorrado $ 600.000", "Te quedan $ 60.000"], Texts(page, ".overview-wide .overview-headline"));
         Assert.Contains("status-goal", page.Find(".overview-wide .status-tag").ClassList);
-        Assert.Equal("Ninguna categoría excedida", Text(page.Find(".summary-cards"), ".over-count"));
-        Assert.Empty(page.FindAll(".over-alert"));
+        Assert.Equal("Ninguna categoría excedida", Text(page.Find(".overview-cards"), ".overview-overspent-count"));
+        Assert.Empty(page.FindAll(".overview-overspent"));
+    }
+
+    [Fact]
+    public void A_savings_card_always_says_what_it_put_away_whatever_its_balance()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 1_000_000m,
+        [
+            Category("Ahorros", target: 500_000m, carryIn: -200_000m, spent: 0m) with { IsSavings = true },  // came in short, nothing yet
+            Category("Fondo", target: 500_000m, carryIn: -200_000m, spent: 400_000m) with { IsSavings = true }, // more than available, below its target
+        ]));
+
+        var page = Open();
+
+        Assert.Equal(["Sin gastos", "En curso"], Texts(page, ".overview-wide .status-tag"));
+        Assert.Equal(["Ahorrado $ 0", "Ahorrado $ 400.000"], Texts(page, ".overview-wide .overview-headline"));
+        Assert.Equal("Ahorrado", Texts(page, ".overview-panel-stat span")[2]);
+    }
+
+    [Fact]
+    public void A_month_overspent_in_all_shows_what_is_left_in_red()
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m, [Food]));
+
+        var page = Open();
+
+        Assert.Equal("-$ 56.000", Text(page.Find(".overview-cards"), ".overview-remaining"));
+        Assert.Contains("danger", page.Find(".overview-cards .overview-remaining").ClassList);
+        Assert.Contains("danger", page.Find(".overview-hero .overview-remaining").ClassList);
+        Assert.Equal("width: 100%", page.Find(".overview-cards .meter-fill").GetAttribute("style")); // as a card's: full once overspent
     }
 
     [Fact]
@@ -95,14 +126,14 @@ public class OverviewPageTests : UiTestContext
     {
         var page = Open();
 
-        Assert.Equal(["Hogar", "Comida", "Ahorro"], Texts(page, ".overview-wide .active .category-name"));
+        Assert.Equal(["Hogar", "Comida", "Ahorro"], Texts(page, ".overview-wide .active .overview-name"));
         Assert.Equal(["Casi al límite", "Excedido", "Sin gastos"], Texts(page, ".overview-wide .active .status-tag"));
-        Assert.Equal(["Te quedan $ 412.000", "Excedido por $ 56.000", "Te quedan $ 0"], Texts(page, ".overview-wide .active .card-left"));
-        Assert.Equal("Meta $ 2.982.000 · traía $ 130.000", Spaces(page.FindAll(".overview-wide .card-target")[0].TextContent));
-        Assert.Equal("Gastado $ 2.700.000 de $ 3.112.000", Spaces(page.FindAll(".overview-wide .card-spent")[0].TextContent));
-        Assert.Equal(["86 %", "103 %", ""], Texts(page, ".overview-wide .active .used"));
+        Assert.Equal(["Te quedan $ 412.000", "Excedido por $ 56.000", "Te quedan $ 0"], Texts(page, ".overview-wide .active .overview-headline"));
+        Assert.Equal("Meta $ 2.982.000 · traía $ 130.000", Spaces(page.FindAll(".overview-wide .overview-target")[0].TextContent));
+        Assert.Equal("Gastado $ 2.700.000 de $ 3.112.000", Spaces(page.FindAll(".overview-wide .overview-spent")[0].TextContent));
+        Assert.Equal(["86 %", "103 %", ""], Texts(page, ".overview-wide .active .overview-used"));
         Assert.Equal("--swatch: #5BD46A", page.Find(".overview-wide .category-dot").GetAttribute("style"));
-        Assert.Equal(["Hogar", "Comida", "Ahorro", "Viejo"], Texts(page, ".overview-narrow .category-name")); // the same cards on phones
+        Assert.Equal(["Hogar", "Comida", "Ahorro", "Viejo"], Texts(page, ".overview-narrow .overview-name")); // the same cards on phones
     }
 
     [Fact]
@@ -122,8 +153,8 @@ public class OverviewPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal(["width: 100%", "width: 0%", "width: 100%", "width: 100%", "width: 40%", "width: 0%", "width: 0%"],
-            page.FindAll(".overview-wide .used-bar .fill").Select(b => b.GetAttribute("style")));
-        Assert.All(page.FindAll(".used-bar"), b => Assert.Equal("true", b.GetAttribute("aria-hidden"))); // the percentage beside it says it
+            page.FindAll(".overview-wide .overview-meter-row .meter-fill").Select(b => b.GetAttribute("style")));
+        Assert.All(page.FindAll(".overview-meter-row .meter"), b => Assert.Equal("true", b.GetAttribute("aria-hidden"))); // the percentage beside it says it
     }
 
     [Theory]
@@ -139,8 +170,8 @@ public class OverviewPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(shown, Spaces(page.Find(".overview-wide .used").TextContent));
-        Assert.Equal(shown == "" ? "" : $"{shown} del disponible", Text(page.Find(".summary-cards"), ".spent-share")); // the month's, the same way
+        Assert.Equal(shown, Spaces(page.Find(".overview-wide .overview-used").TextContent));
+        Assert.Equal(shown == "" ? "" : $"{shown} del disponible", Text(page.Find(".overview-cards"), ".overview-spent-share")); // the month's, the same way
     }
 
     [Fact]
@@ -150,8 +181,9 @@ public class OverviewPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(["Hogar"], Texts(page, ".overview-wide .category-name"));
+        Assert.Equal(["Hogar"], Texts(page, ".overview-wide .overview-name"));
         Assert.Empty(page.FindAll(".empty"));
+        Assert.Equal("Saldo inicial $ 130.000", Text(page.Find(".overview-cards"), ".overview-carry-in")); // what it brought is its opening balance
     }
 
     [Fact]
@@ -163,7 +195,7 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal("Nada planeado ni gastado este mes.", page.Find(".empty").TextContent);
         Assert.Empty(page.FindAll(".overview-wide, .overview-narrow"));
-        Assert.Equal("$ 0", Text(page.Find(".summary-cards"), ".available"));
+        Assert.Equal("$ 0", Text(page.Find(".overview-cards"), ".overview-available"));
     }
 
     [Fact]
@@ -171,8 +203,8 @@ public class OverviewPageTests : UiTestContext
     {
         var page = Open();
 
-        Assert.Equal(["Archivadas", "Archivadas"], Texts(page, ".archived-heading")); // wide screens and phones
-        Assert.Equal(["Viejo"], Texts(page, ".overview-wide .archived .category-name"));
+        Assert.Equal(["Archivadas", "Archivadas"], Texts(page, ".overview-archived-heading")); // wide screens and phones
+        Assert.Equal(["Viejo"], Texts(page, ".overview-wide .archived .overview-name"));
     }
 
     [Fact]
@@ -183,7 +215,7 @@ public class OverviewPageTests : UiTestContext
         Arrow(page, "Mes anterior");
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
-        Assert.Empty(page.FindAll(".archived-heading"));
+        Assert.Empty(page.FindAll(".overview-archived-heading"));
     }
 
     // ---- Where a category went: a panel on wide screens, an accordion on phones
@@ -194,30 +226,32 @@ public class OverviewPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("Hogar", page.Find("#category-panel-name").TextContent);
-        Assert.Equal(["Meta", "Gastado", "Te quedan"], Texts(page, ".panel-stat span"));
-        Assert.Equal(["$ 2.982.000", "$ 2.700.000", "$ 412.000"], Texts(page, ".panel-stat strong"));
-        Assert.Equal(["true", "false", "false", "false"], page.FindAll(".overview-wide button.category").Select(b => b.GetAttribute("aria-pressed")));
-        Assert.Equal(["Vivienda"], Texts(page, "#category-panel .concept-name"));
+        Assert.Equal(["Meta", "Gastado", "Te quedan"], Texts(page, ".overview-panel-stat span"));
+        Assert.Equal(["$ 2.982.000", "$ 2.700.000", "$ 412.000"], Texts(page, ".overview-panel-stat strong"));
+        Assert.Equal(["true", "false", "false", "false"], page.FindAll(".overview-wide button.overview-card").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.Equal(["Vivienda"], Texts(page, "#category-panel .breakdown-concept-name"));
 
-        page.FindAll(".overview-wide button.category")[1].Click();
+        page.FindAll(".overview-wide button.overview-card")[1].Click();
 
         page.WaitForAssertion(() => Assert.Equal("Comida", page.Find("#category-panel-name").TextContent));
-        Assert.Equal(["Meta", "Gastado", "Excedido por"], Texts(page, ".panel-stat span"));
-        Assert.Equal(["$ 2.556.000", "$ 2.592.000", "$ 56.000"], Texts(page, ".panel-stat strong"));
-        Assert.Contains("status-over", page.FindAll(".panel-stat")[2].ClassList);
-        Assert.Equal(["false", "true", "false", "false"], page.FindAll(".overview-wide button.category").Select(b => b.GetAttribute("aria-pressed")));
-        Assert.Contains("selected", page.FindAll(".overview-wide button.category")[1].ClassList);
+        Assert.Equal(["Meta", "Gastado", "Excedido por"], Texts(page, ".overview-panel-stat span"));
+        Assert.Equal(["$ 2.556.000", "$ 2.592.000", "$ 56.000"], Texts(page, ".overview-panel-stat strong"));
+        Assert.Contains("status-over", page.FindAll(".overview-panel-stat")[2].ClassList);
+        Assert.Equal(["false", "true", "false", "false"], page.FindAll(".overview-wide button.overview-card").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.Contains("selected", page.FindAll(".overview-wide button.overview-card")[1].ClassList);
     }
 
     [Fact]
     public void A_category_picked_and_then_gone_gives_the_panel_back_to_the_first()
     {
         var page = Open();
-        page.FindAll(".overview-wide button.category")[1].Click(); // Comida
+        page.FindAll(".overview-wide button.overview-card")[1].Click(); // Comida
 
         Arrow(page, "Mes anterior"); // November lists only Hogar
 
         page.WaitForAssertion(() => Assert.Equal("Hogar", page.Find("#category-panel-name").TextContent));
+        Arrow(page, "Mes siguiente");
+        page.WaitForAssertion(() => Assert.Equal("Comida", page.Find("#category-panel-name").TextContent)); // still the one picked
     }
 
     [Fact]
@@ -236,15 +270,15 @@ public class OverviewPageTests : UiTestContext
         var panel = page.Find("#category-panel");
 
         Assert.Equal("¿En qué se fue?", Text(panel, ".breakdown-heading"));
-        Assert.Equal(["Vivienda", "Aseo", "Velas", "Arreglos"], Texts(panel, ".concept-name"));
-        Assert.Equal(["78,7 %", "26,2 %", "0,3 %", ""], Texts(panel, ".concept-share")); // of what it spent; none for a refund
-        Assert.Equal(["$ 300.000", "$ 100.000", "$ 1.000", "-$ 20.000"], Texts(panel, ".concept-spent"));
-        Assert.Equal(["Arriendo", "Escobas", "Jabón", "Velas", "Plomero"], Texts(panel, ".rubro-name"));
+        Assert.Equal(["Vivienda", "Aseo", "Velas", "Arreglos"], Texts(panel, ".breakdown-concept-name"));
+        Assert.Equal(["74,8 %", "24,9 %", "0,2 %", ""], Texts(panel, ".breakdown-share")); // of what was spent, as the bar: none for a refund
+        Assert.Equal(["$ 300.000", "$ 100.000", "$ 1.000", "-$ 20.000"], Texts(panel, ".breakdown-concept-spent"));
+        Assert.Equal(["Arriendo", "Escobas", "Jabón", "Velas", "Plomero"], Texts(panel, ".breakdown-rubro-name"));
         Assert.Equal(
-            ["--swatch: #5BD46A; flex-grow: 74.813", "--swatch: #B69CFF; flex-grow: 24.938", "--swatch: #2F9A3D; flex-grow: 0.8"], // at least 0.8 %, a refund none
-            panel.QuerySelectorAll(".segment").Select(s => s.GetAttribute("style")));
+            ["--swatch: var(--breakdown-1); flex-grow: 74.813", "--swatch: var(--breakdown-2); flex-grow: 24.938", "--swatch: var(--breakdown-3); flex-grow: 0.8"], // at least 0.8 %, a refund none
+            panel.QuerySelectorAll(".composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("true", panel.QuerySelector(".composition-bar")!.GetAttribute("aria-hidden"));
-        Assert.Equal("--swatch: #7C55E6", panel.QuerySelectorAll(".concept-dot")[3].GetAttribute("style"));
+        Assert.Equal("--swatch: var(--breakdown-4)", panel.QuerySelectorAll(".breakdown-dot")[3].GetAttribute("style"));
     }
 
     [Fact]
@@ -260,8 +294,8 @@ public class OverviewPageTests : UiTestContext
         var panel = page.Find("#category-panel");
 
         Assert.Empty(panel.QuerySelectorAll(".composition-bar"));
-        Assert.Equal("--swatch: #5BD46A", panel.QuerySelectorAll(".concept-dot")[7].GetAttribute("style"));
-        Assert.All(Texts(panel, ".concept-share"), share => Assert.Equal("", share));
+        Assert.Equal("--swatch: var(--breakdown-1)", panel.QuerySelectorAll(".breakdown-dot")[7].GetAttribute("style"));
+        Assert.All(Texts(panel, ".breakdown-share"), share => Assert.Equal("", share));
     }
 
     [Fact]
@@ -269,28 +303,43 @@ public class OverviewPageTests : UiTestContext
     {
         var page = Open();
 
-        page.FindAll(".overview-wide button.category")[2].Click();
+        page.FindAll(".overview-wide button.overview-card")[2].Click();
 
-        page.WaitForAssertion(() => Assert.Equal("Nada gastado este mes.", page.Find("#category-panel .nothing-spent").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Nada gastado este mes.", page.Find("#category-panel .breakdown-empty").TextContent));
     }
 
     [Fact]
     public void On_phones_a_tapped_card_opens_where_it_went_one_at_a_time()
     {
         var page = Open();
-        Assert.Empty(page.FindAll(".overview-narrow .card-detail")); // none open at first
+        Assert.Empty(page.FindAll(".overview-narrow .overview-detail")); // none open at first
         Assert.All(Toggles(page), t => Assert.Equal("false", t.GetAttribute("aria-expanded")));
 
         Toggles(page)[0].Click();
-        page.WaitForAssertion(() => Assert.Equal(["Vivienda"], Texts(page, ".overview-narrow .card-detail .concept-name")));
+        page.WaitForAssertion(() => Assert.Equal(["Vivienda"], Texts(page, ".overview-narrow .overview-detail .breakdown-concept-name")));
         Assert.Equal(["true", "false", "false", "false"], Toggles(page).Select(t => t.GetAttribute("aria-expanded")));
 
         Toggles(page)[1].Click();
-        page.WaitForAssertion(() => Assert.Equal(["Mercado"], Texts(page, ".overview-narrow .card-detail .concept-name")));
+        page.WaitForAssertion(() => Assert.Equal(["Mercado"], Texts(page, ".overview-narrow .overview-detail .breakdown-concept-name")));
         Assert.Equal(["false", "true", "false", "false"], Toggles(page).Select(t => t.GetAttribute("aria-expanded")));
 
         Toggles(page)[1].Click();
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".overview-narrow .card-detail")));
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".overview-narrow .overview-detail")));
+    }
+
+    [Fact]
+    public void On_phones_an_open_card_stays_open_for_its_category_across_months()
+    {
+        var page = Open();
+        Toggles(page)[1].Click(); // Comida
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".overview-narrow .overview-detail")));
+
+        Arrow(page, "Mes anterior"); // November lists only Hogar: nothing open
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Empty(page.FindAll(".overview-narrow .overview-detail"));
+        Arrow(page, "Mes siguiente");
+
+        page.WaitForAssertion(() => Assert.Equal(["Mercado"], Texts(page, ".overview-narrow .overview-detail .breakdown-concept-name")));
     }
 
     [Fact]
@@ -310,7 +359,7 @@ public class OverviewPageTests : UiTestContext
 
         Assert.Equal("El presupuesto empieza en enero de 2027.", page.Find(".empty").TextContent);
         Assert.Equal("$ 100", Spaces(page.Find(".income").TextContent)); // only the month's income
-        Assert.Empty(page.FindAll(".category, .summary-cards"));
+        Assert.Empty(page.FindAll(".overview-card, .overview-cards"));
     }
 
     [Theory]
@@ -334,7 +383,7 @@ public class OverviewPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Contains("No se pudo cargar el resumen del mes.", page.Markup, StringComparison.Ordinal));
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".category")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".overview-card")));
         page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned());
 
         page.WaitForAssertion(() => Assert.Equal(3, Api.To("api/overview/2026-12").Count()));
@@ -359,13 +408,11 @@ public class OverviewPageTests : UiTestContext
 
     private static string Text(AngleSharp.Dom.IElement scope, string selector) => Spaces(scope.QuerySelector(selector)!.TextContent.Trim());
 
-    private static List<string> Texts(AngleSharp.Dom.IParentNode scope, string selector) =>
-        [.. scope.QuerySelectorAll(selector).Select(e => Spaces(System.Text.RegularExpressions.Regex.Replace(e.TextContent.Trim(), @"\s+", " ")))];
+    private static List<string> Texts(AngleSharp.Dom.IParentNode scope, string selector) => [.. scope.QuerySelectorAll(selector).Select(e => Clean(e.TextContent))];
 
-    private static List<string> Texts(IRenderedComponent<Routes> page, string selector) =>
-        [.. page.FindAll(selector).Select(e => Spaces(System.Text.RegularExpressions.Regex.Replace(e.TextContent.Trim(), @"\s+", " ")))];
+    private static List<string> Texts(IRenderedComponent<Routes> page, string selector) => [.. page.FindAll(selector).Select(e => Clean(e.TextContent))];
 
-    private static IReadOnlyList<AngleSharp.Dom.IElement> Toggles(IRenderedComponent<Routes> page) => page.FindAll(".overview-narrow .card-toggle");
+    private static IReadOnlyList<AngleSharp.Dom.IElement> Toggles(IRenderedComponent<Routes> page) => page.FindAll(".overview-narrow .overview-card-toggle");
 
     private static ConceptSpentResponse Concept(string name, decimal spent, params (string Name, decimal Spent)[] rubros) =>
         new(Guid.CreateVersion7(), name, spent, [.. rubros.Select(r => new RubroSpentResponse(Guid.CreateVersion7(), r.Name, r.Spent))]);

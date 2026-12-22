@@ -160,7 +160,9 @@ Test fixtures use made-up amounts and merchants.
     near a limit (its spending is money put away), so it is otherwise En curso or Sin gastos, and never counts as
     overspent.
 
-  Overspending reads "Excedido por" with a positive amount, a goal met "Ahorrado". The month's totals (available,
+  Overspending reads "Excedido por" with a positive amount. A savings card's figure is always what it put away this
+  month, "Ahorrado" (also $0, and whatever its balance), so it never reads a negative "Te quedan". The month's
+  totals (available,
   spent and its share, left, what was brought, the share of income given to categories, the overspent count) are sums
   over the categories listed, calculated on the screen.
   - **Wide screens:** four summary cards, and the cards beside a panel with where the selected one went (the first
@@ -168,7 +170,10 @@ Test fixtures use made-up amounts and merchants.
   - **Phones:** one card with what is left, a banner naming the overspent, and the cards as an accordion, one open at
     a time.
   - **Where a category went:** its concepts and rubros from most to least spent, each concept with its share of what
-    the category spent, and a bar split by concept.
+    what was spent (the concepts with spending: a refund concept lists its amount with no share, so the shares add up
+    to 100 % and match the bar split by concept).
+  - **What was brought:** in the month the budget starts it is the opening balances, so the card reads "Saldo
+    inicial"; after it, "Traías $X de {mes anterior}".
 
   The «Ver movimientos de {categoría}» link comes with Movimientos' category filter (#91, PR 5).
 - **Implemented (#22, part 1): the income API.** Everyone signed in reads a month's income (`GET
@@ -844,6 +849,10 @@ Budget transfers between categories are planned for after the MVP.
   overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
   placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
+  Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
+  switcher, status tags and meters, stat and hero cards, banners, the composition bar, `wide-only`), which any screen
+  may use; a screen's own rules carry its prefix (`overview-`, `breakdown-`, ...), so they never reach another
+  screen (a browser test checks Inicio's don't reach Categorías, whose class names are generic).
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

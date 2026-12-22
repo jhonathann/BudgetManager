@@ -21,17 +21,17 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
     {
         var tab = await OpenWithAMonthAsync(1280, 800);
 
-        await Expect(tab.Locator(".summary-cards")).ToBeVisibleAsync();
+        await Expect(tab.Locator(".overview-cards")).ToBeVisibleAsync();
         await Expect(tab.Locator(".overview-wide")).ToBeVisibleAsync();
-        await Expect(tab.Locator(".summary-hero")).ToBeHiddenAsync();
+        await Expect(tab.Locator(".overview-hero")).ToBeHiddenAsync();
         await Expect(tab.Locator(".overview-narrow")).ToBeHiddenAsync();
         await Expect(tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento" })).ToHaveCountAsync(1); // the "+" is hidden
         Assert.Equal(1, await tab.GetByRole(AriaRole.Region, new() { Name = "Resumen del mes" }).CountAsync()); // the hidden one isn't announced
         await Expect(tab.Locator("#category-panel-name")).ToHaveTextAsync("Comida");
-        Assert.Equal("rgb(182, 156, 255)", await tab.Locator(".summary-cards .total-bar .mud-progress-linear-bar").First
-            .EvaluateAsync<string>("bar => getComputedStyle(bar).backgroundColor")); // the design's purple, over MudBlazor's own colour rule
+        Assert.Equal("rgb(182, 156, 255)", await tab.Locator(".overview-cards .meter-fill").First
+            .EvaluateAsync<string>("bar => getComputedStyle(bar).backgroundColor")); // the design's purple (--primary-focus)
 
-        await tab.Locator(".overview-wide button.category", new() { HasText = "Hogar" }).ClickAsync();
+        await tab.Locator(".overview-wide button.overview-card", new() { HasText = "Hogar" }).ClickAsync();
 
         await Expect(tab.Locator("#category-panel-name")).ToHaveTextAsync("Hogar");
     }
@@ -41,20 +41,42 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
     {
         var tab = await OpenWithAMonthAsync(390, 844);
 
-        await Expect(tab.Locator(".summary-hero")).ToBeVisibleAsync();
-        await Expect(tab.Locator(".overview-narrow .over-alert")).ToHaveTextAsync("1 categoría excedida: Comida");
-        await Expect(tab.Locator(".summary-cards")).ToBeHiddenAsync();
+        await Expect(tab.Locator(".overview-hero")).ToBeVisibleAsync();
+        await Expect(tab.Locator(".overview-overspent")).ToHaveTextAsync("1 categoría excedida: Comida");
+        await Expect(tab.Locator(".overview-cards")).ToBeHiddenAsync();
         await Expect(tab.Locator(".overview-wide")).ToBeHiddenAsync();
         await Expect(tab.Locator(".new-movement")).ToBeHiddenAsync(); // the "+" below does it
+        Assert.Equal(6, (await tab.Locator(".overview-hero .meter").BoundingBoxAsync())!.Height, precision: 0); // drawn, not collapsed
         var month = await tab.Locator(".month-switcher").BoundingBoxAsync();
         Assert.True(month!.Width > 340); // full width
 
-        var card = tab.Locator(".overview-narrow .card-toggle", new() { HasText = "Comida" });
+        var card = tab.Locator(".overview-narrow .overview-card-toggle", new() { HasText = "Comida" });
         await card.ClickAsync();
 
         await Expect(card).ToHaveAttributeAsync("aria-expanded", "true");
-        await Expect(tab.Locator(".overview-narrow .card-detail .concept-name")).ToHaveTextAsync("Mercado");
+        await Expect(tab.Locator(".overview-narrow .overview-detail .breakdown-concept-name")).ToHaveTextAsync("Mercado");
     }
+
+    [BrowserFact]
+    public async Task Inicio_s_styles_stay_on_inicio()
+    {
+        var tab = await PairAnaAsync();
+        await AMonthAsync();
+        await tab.GotoAsync("/categories");
+        var panel = tab.Locator(".mud-expand-panel.category").First;
+        await panel.Locator(".mud-expand-panel-header").ClickAsync();
+        var rubro = panel.Locator(".rubro").First;
+        await Expect(rubro).ToBeVisibleAsync();
+
+        // Categorías has category, concept and rubro classes too: none of Inicio's border, divider or row layout reaches them.
+        Assert.Equal("0px", await StyleAsync(panel, "borderTopWidth"));
+        Assert.Equal("0px", await StyleAsync(panel.Locator(".concept").First, "borderBottomWidth"));
+        Assert.NotEqual("space-between", await StyleAsync(rubro, "justifyContent"));
+        Assert.NotEqual("20px", await StyleAsync(rubro, "paddingLeft"));
+    }
+
+    private static Task<string> StyleAsync(ILocator element, string property) =>
+        element.EvaluateAsync<string>($"e => getComputedStyle(e).{property}");
 
     private async Task<IPage> OpenWithAMonthAsync(int width, int height)
     {
@@ -62,7 +84,7 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
         await tab.SetViewportSizeAsync(width, height);
         await AMonthAsync();
         await tab.ReloadAsync();
-        await Expect(tab.Locator(".category:visible").First).ToBeVisibleAsync();
+        await Expect(tab.Locator(".overview-card:visible").First).ToBeVisibleAsync();
         return tab;
     }
 
