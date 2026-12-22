@@ -1,4 +1,5 @@
 @page "/"
+@inherits MonthScreen
 @* Inicio, the monthly view (#26): one month at a time (‹ › as in Ingresos), its income, and a card per top-level
    category with what is left (red when overspent), its target, what it brought from the month before, what was
    spent of what was available, and a bar. Tapping a card opens where it was spent: its concepts and their rubros.
@@ -10,8 +11,6 @@
 @inject ApiClient Api
 @inject ISnackbar Snackbar
 @inject Formats Formats
-@inject ShownMonth Month
-@inject NavigationManager Navigation
 
 <PageTitle>Inicio · Presupuesto</PageTitle>
 
@@ -63,43 +62,14 @@
 
 @code {
     private Loads<MonthOverviewResponse> overview = null!;
-    private bool opened;
-
-    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
-    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
-    public string? MonthInAddress { get; set; }
 
     protected override void OnInitialized()
     {
         overview = new Loads<MonthOverviewResponse>(Snackbar);
     }
 
-    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
-    protected override async Task OnParametersSetAsync()
-    {
-        var asked = Month.Take(MonthInAddress, Formats.Today());
-        if (!opened || asked)
-        {
-            opened = true;
-            await ReloadAsync();
-        }
-    }
-
-    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
-    private async Task ReloadAsync()
-    {
-        await LoadMonthAsync();
-        Month.ShowIn(Navigation);
-    }
-
-    private Task LoadMonthAsync() =>
-        Month.LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
-
-    private Task GoAsync(int months)
-    {
-        Month.Go(months);
-        return ReloadAsync();
-    }
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(overview, asked => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(asked)}"), o => o.Month);
 
     /// <summary>A category's card: what is left, the target and carry-in, spent of available, a bar; tapped, where it was spent.</summary>
     private RenderFragment Card(CategoryOverviewResponse c) =>

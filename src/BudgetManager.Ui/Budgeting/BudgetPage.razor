@@ -1,4 +1,5 @@
 @page "/budget"
+@inherits MonthScreen
 @* Presupuesto (#23): one month's budget at a time (‹ › as in Ingresos): each category's share of the month's income,
    in % and in pesos, and the total, with a warning when it isn't 100 %. A month never saved follows the last saved
    month before it, and says so. Everyone reads it; admins change it with "Editar" (BudgetDialog). Kept fresh as D29
@@ -13,8 +14,6 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
-@inject ShownMonth Month
-@inject NavigationManager Navigation
 
 <PageTitle>Presupuesto · Presupuesto</PageTitle>
 
@@ -80,11 +79,6 @@
     };
 
     private Loads<AllocationMonthResponse> budget = null!;
-    private bool opened;
-
-    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
-    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
-    public string? MonthInAddress { get; set; }
     private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
 
     protected override void OnInitialized()
@@ -93,32 +87,8 @@
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
     }
 
-    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
-    protected override async Task OnParametersSetAsync()
-    {
-        var asked = Month.Take(MonthInAddress, Formats.Today());
-        if (!opened || asked)
-        {
-            opened = true;
-            await ReloadAsync();
-        }
-    }
-
-    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
-    private async Task ReloadAsync()
-    {
-        await LoadMonthAsync();
-        Month.ShowIn(Navigation);
-    }
-
-    private Task LoadMonthAsync() =>
-        Month.LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
-
-    private Task GoAsync(int months)
-    {
-        Month.Go(months);
-        return ReloadAsync();
-    }
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
     /// <summary>Where the month's shares come from: its own, an earlier month's, or none saved yet.</summary>
     private string Source(AllocationMonthResponse month) => month.SharesFrom switch

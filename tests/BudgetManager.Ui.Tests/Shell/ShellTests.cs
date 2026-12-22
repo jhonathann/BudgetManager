@@ -1,6 +1,5 @@
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
-using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -157,19 +156,12 @@ public class ShellTests : UiTestContext
     public void A_link_is_current_on_its_screen_and_the_ones_under_it(string href, string path, bool current) =>
         Assert.Equal(current, new ShellLink(href, "", "").IsAt(path));
 
-    [Fact]
-    public void A_new_movement_request_is_taken_once()
-    {
-        var request = new AddMovementRequest();
-        var raised = 0;
-        request.Asked += () => raised++;
-
-        request.Ask();
-
-        Assert.Equal(1, raised);
-        Assert.True(request.Take());
-        Assert.False(request.Take());
-    }
+    [Theory]
+    [InlineData("Ana", "A")]
+    [InlineData("álvaro", "Á")]
+    [InlineData("\U0001F33B Abuela", "\U0001F33B")] // a sunflower: two chars, one character
+    public void The_avatar_shows_the_first_character_of_the_name(string name, string initial) =>
+        Assert.Equal(initial, Render<Avatar>(p => p.Add(a => a.Name, name)).Find(".shell-avatar").TextContent);
 
     private IRenderedComponent<Routes> Open(string path)
     {

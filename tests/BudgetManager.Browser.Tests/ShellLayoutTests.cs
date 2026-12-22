@@ -53,6 +53,38 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
     }
 
     [BrowserFact]
+    public async Task On_a_phone_picking_a_screen_in_mas_goes_there_and_closes_the_sheet()
+    {
+        var tab = await PairAnaAsync();
+        await tab.SetViewportSizeAsync(390, 844);
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Más" }).ClickAsync();
+
+        await tab.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Link, new() { Name = "Categorías" }).ClickAsync();
+
+        await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Categorías", Level = 1 })).ToBeVisibleAsync();
+        await Expect(tab.GetByRole(AriaRole.Dialog)).ToBeHiddenAsync();
+        Assert.EndsWith("/categories", tab.Url, StringComparison.Ordinal);
+    }
+
+    [BrowserFact]
+    public async Task On_a_phone_a_row_s_menu_opens_above_the_bottom_tabs()
+    {
+        await AddRubroAsync();
+        var tab = await PairAnaAsync();
+        await tab.SetViewportSizeAsync(390, 844);
+        await tab.GotoAsync("/categories");
+
+        // By its label: inside the panel's header (itself a button) it isn't in the accessibility tree (Categorías, #91 PR 8).
+        await tab.Locator("button[aria-label='Acciones de «Viajes»']").ClickAsync();
+
+        var menu = tab.Locator(".mud-popover-open");
+        await Expect(menu).ToBeVisibleAsync();
+        var above = await menu.EvaluateAsync<bool>(
+            "m => Number(getComputedStyle(m).zIndex) > Number(getComputedStyle(document.querySelector('.shell-tabbar')).zIndex)");
+        Assert.True(above);
+    }
+
+    [BrowserFact]
     public async Task On_a_phone_plus_opens_a_new_movement_on_movimientos()
     {
         await AddRubroAsync();

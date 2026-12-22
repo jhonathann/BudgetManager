@@ -1,19 +1,24 @@
 @* The bottom tabs on a phone (#91, under 860px; budget.css): Inicio, Movimientos, "+" (a new movement, from any screen:
-   it opens Movimientos with the form, AddMovementRequest), Presupuesto and "Más" (the other screens and signing out, in
+   it opens Movimientos with the form, NewMovementShortcut), Presupuesto and "Más" (the other screens and signing out, in
    a sheet, MoreSheet). "Más" looks current while on one of its screens. *@
 @implements IDisposable
 @using BudgetManager.Ui.Movements
 @inject NavigationManager Navigation
 @inject IDialogService Dialogs
-@inject AddMovementRequest AddMovement
+@inject NewMovementShortcut Shortcut
 
 <nav class="shell-tabbar" aria-label="Principal">
-    <ShellNavLink Link="ShellLinks.Home" Look="tab" />
-    <ShellNavLink Link="ShellLinks.Movements" Look="tab" />
+    @foreach (var link in ShellLinks.Tabs.Take(2))
+    {
+        <ShellNavLink @key="link.Href" Link="link" Look="tab" />
+    }
     <button type="button" class="shell-fab" aria-label="Nuevo movimiento" @onclick="AskForMovement">
         <MudIcon Icon="@Icons.Material.Filled.Add" aria-hidden="true" />
     </button>
-    <ShellNavLink Link="ShellLinks.Budget" Look="tab" />
+    @foreach (var link in ShellLinks.Tabs.Skip(2))
+    {
+        <ShellNavLink @key="link.Href" Link="link" Look="tab" />
+    }
     <button type="button" class="shell-link tab @(OnMore ? "active" : "")" aria-haspopup="dialog" @onclick="OpenMoreAsync">
         <MudIcon Icon="@Icons.Material.Outlined.MoreHoriz" aria-hidden="true" />
         <span>Más</span>
@@ -21,7 +26,7 @@
 </nav>
 
 @code {
-    private bool OnMore => ShellLinks.More.Any(l => l.IsAt(ShellNavLink.CurrentPath(Navigation)));
+    private bool OnMore => ShellLinks.More.Any(l => l.IsCurrent(Navigation));
 
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
 
@@ -32,8 +37,8 @@
 
     private void AskForMovement()
     {
-        AddMovement.Ask();
-        if (!ShellLinks.Movements.IsAt(ShellNavLink.CurrentPath(Navigation)))
+        Shortcut.Ask();
+        if (!ShellLinks.Movements.IsCurrent(Navigation))
         {
             Navigation.NavigateTo(ShellLinks.Movements.Href);
         }

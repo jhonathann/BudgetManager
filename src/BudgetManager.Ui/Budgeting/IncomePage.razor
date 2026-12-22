@@ -1,4 +1,5 @@
 @page "/income"
+@inherits MonthScreen
 @* Ingresos (#22): one month's income at a time (‹ › move between months, from 2000 to a year ahead), its entries in
    the order received and the month's total. Everyone adds, edits and deletes any entry (D14: the budget is
    pooled); a new entry starts as the person signed in, received today (or on the 1st of the month shown), and
@@ -16,8 +17,6 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
-@inject ShownMonth Month
-@inject NavigationManager Navigation
 
 <PageTitle>Ingresos · Presupuesto</PageTitle>
 
@@ -74,11 +73,6 @@
     };
 
     private Loads<ShownIncome> income = null!;
-    private bool opened;
-
-    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
-    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
-    public string? MonthInAddress { get; set; }
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
@@ -95,27 +89,9 @@
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
     }
 
-    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
-    protected override async Task OnParametersSetAsync()
-    {
-        var asked = Month.Take(MonthInAddress, Formats.Today());
-        if (!opened || asked)
-        {
-            opened = true;
-            await ReloadAsync();
-        }
-    }
-
-    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
-    private async Task ReloadAsync()
-    {
-        await LoadMonthAsync();
-        Month.ShowIn(Navigation);
-    }
-
     /// <summary>Loads the month asked for, and the names (<see cref="ShownMonth"/>).</summary>
-    private Task LoadMonthAsync() =>
-        Month.LoadAsync(income, async asked =>
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(income, async asked =>
         {
             var monthLoad = Api.GetAsync<IncomeMonthResponse>($"{IncomePath}?month={Months.Format(asked)}");
             var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
@@ -124,18 +100,6 @@
                 monthLoad.Result.Status,
                 monthLoad.Result.Value is { } loaded && namesLoad.Result.Value is { } members ? new ShownIncome(loaded, members) : null);
         }, shown => shown.Month.Month);
-
-    private Task GoAsync(int months)
-    {
-        Month.Go(months);
-        return ReloadAsync();
-    }
-
-    private Task GoToAsync(DateOnly date)
-    {
-        Month.GoTo(date);
-        return ReloadAsync();
-    }
 
     // ---- Adding, editing, deleting
 

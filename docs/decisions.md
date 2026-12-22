@@ -824,7 +824,14 @@ Budget transfers between categories are planned for after the MVP.
   (Inicio, Ingresos, Presupuesto, Movimientos): picking a month on one keeps it on the others, and each keeps it in
   its address (`?mes=2026-10`), so a reload or a link opens that month; the app starts on the current month. An
   address with a month no entry can have (before 2000, more than a year ahead) or that isn't a month is ignored and
-  set right after the load. Lists load with placeholders in their shape instead of a spinner.
+  set right after the load. Until a month other than the current one is picked, the screens show the current month
+  and follow the device's date (an app left open into a new month shows the new one, and "+" starts on today); a
+  picked month stays until the app starts again or the current month is picked again. A load that ends after its
+  screen was left changes neither the month nor the next screen's address. The four screens share this as
+  `MonthScreen`. "+" is acted on once or not at all: when Movimientos' first load ends (the form opens, or the ask is
+  dropped if nothing loaded), at once if already on view (nothing while something is being sent, like the disabled
+  «Movimiento» button), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
+  a spinner.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
   "Cerrar sesión" (since #91, beside the name at the foot of the sidebar, and in "Más" on a phone); how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
@@ -868,7 +875,7 @@ no push (#63):
   busy meanwhile, reloaded after, its result returned) and `Refusal` (what a refusal means and what follows: try
   again, reload, or stop; at the field it names). A request that gets no answer, or times out, is "try again".
 - **Implemented (#67):** `Loads` holds a screen's data and the load rules: only the newest load's answer is shown,
-  so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the spinner while it
+  so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the loading placeholders, a spinner before #91, while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
   Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one

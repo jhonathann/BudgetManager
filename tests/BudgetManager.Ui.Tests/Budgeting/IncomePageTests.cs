@@ -634,6 +634,17 @@ public class IncomePageTests : UiTestContext
     private List<string> MonthsAsked() =>
         [.. Api.To("api/income").Select(r => r.RequestUri!.PathAndQuery.TrimStart('/'))];
 
+
+    [Fact]
+    public void An_address_with_a_month_opens_on_it() // MonthScreen (#91): the rest of the address rules are in MonthScreenTests
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/income?mes=2026-11");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+    }
+
     private IRenderedComponent<Routes> Navigate()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("/income");

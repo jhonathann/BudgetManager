@@ -1,0 +1,29 @@
+namespace BudgetManager.Ui.Movements;
+
+/// <summary>
+/// The phone's "+" (#91): asks Movimientos to open "Nuevo movimiento". The button asks, then goes to Movimientos. The
+/// screen acts on it as soon as it can: when its first load ends (it opens the form, or drops the ask if nothing loaded),
+/// or at once if already on view (the form, unless something is being sent; then, like its own disabled «Movimiento»
+/// button, nothing). Leaving the screen drops it. So an ask is acted on once, or not at all, never later out of nowhere.
+/// </summary>
+public sealed class NewMovementShortcut
+{
+    private bool _pending;
+
+    /// <summary>Raised when "+" is pressed, for a Movimientos already on view.</summary>
+    public event Action? Asked;
+
+    public void Ask()
+    {
+        _pending = true;
+        Asked?.Invoke();
+    }
+
+    /// <summary>Whether an ask is waiting; it is taken either way.</summary>
+    public bool Take()
+    {
+        var pending = _pending;
+        _pending = false;
+        return pending;
+    }
+}

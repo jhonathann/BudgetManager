@@ -23,8 +23,8 @@ public static class UiServices
         services.AddScoped<ApiClient>();
         services.AddScoped<AppFocus>();
         services.AddScoped<SignOut>();
-        services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today())); // one for the app (#91)
-        services.AddScoped<AddMovementRequest>();
+        services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
+        services.AddScoped<NewMovementShortcut>();
         return services;
     }
 }

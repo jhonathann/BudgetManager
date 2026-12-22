@@ -412,7 +412,7 @@ div.mud-input-slot.mud-input-root::placeholder {
             height: 22px;
         }
 
-/* Who is signed in, at the foot of the sidebar (AccountChip), and in the "Más" sheet. */
+/* Who is signed in, at the foot of the sidebar (AccountChip); the "Más" sheet borrows the avatar and the name. */
 .shell-user {
     display: flex;
     align-items: center;
@@ -499,7 +499,7 @@ div.mud-input-slot.mud-input-root::placeholder {
         right: 0;
         bottom: 0;
         left: 0;
-        z-index: var(--mud-zindex-appbar);
+        z-index: var(--mud-zindex-drawer); /* under MudBlazor's menus (a row's ⋮ near the bottom), dialogs and snackbars */
         display: flex;
         align-items: flex-start;
         gap: 4px;

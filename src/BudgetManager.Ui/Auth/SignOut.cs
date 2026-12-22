@@ -7,7 +7,7 @@ namespace BudgetManager.Ui.Auth;
 
 /// <summary>
 /// "Cerrar sesión" (D15): asks first, saying the device is revoked, so coming back takes a new code, and, for an admin,
-/// whether it is the last admin device. Used by the account menu (wide screens) and the "Más" sheet (phones, #91).
+/// whether it is the last admin device. Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
 /// </summary>
 public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService dialogs, ISnackbar snackbar)
 {

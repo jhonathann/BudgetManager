@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
 namespace BudgetManager.Ui.Shell;
@@ -8,6 +9,15 @@ public sealed record ShellLink(string Href, string Text, string Icon, bool Admin
     /// <summary>Whether <paramref name="path"/> (relative to the app, without query) is this screen or one under it.</summary>
     public bool IsAt(string path) =>
         Href.Length == 0 ? path.Length == 0 : path == Href || path.StartsWith(Href + "/", StringComparison.Ordinal);
+
+    /// <summary>Whether the app is on this screen (or one under it) now.</summary>
+    public bool IsCurrent(NavigationManager navigation)
+    {
+        ArgumentNullException.ThrowIfNull(navigation);
+        var path = navigation.ToBaseRelativePath(navigation.Uri);
+        var end = path.IndexOfAny(['?', '#']);
+        return IsAt((end < 0 ? path : path[..end]).TrimEnd('/'));
+    }
 }
 
 /// <summary>
@@ -26,8 +36,11 @@ public static class ShellLinks
     /// <summary>Every screen, for the sidebar.</summary>
     public static IReadOnlyList<ShellLink> All { get; } = [Home, Movements, Income, Budget, Categories, Devices, Family];
 
-    /// <summary>The screens behind "Más" on a phone (the tabs hold the rest).</summary>
-    public static IReadOnlyList<ShellLink> More { get; } = [Income, Categories, Devices, Family];
+    /// <summary>The screens in the bottom tabs on a phone, in order ("+" goes after the second).</summary>
+    public static IReadOnlyList<ShellLink> Tabs { get; } = [Home, Movements, Budget];
+
+    /// <summary>The screens behind "Más" on a phone: every other one, so a new screen is never out of reach there.</summary>
+    public static IReadOnlyList<ShellLink> More { get; } = [.. All.Except(Tabs)];
 
     /// <summary>What a member sees of <paramref name="links"/>: admins see every one.</summary>
     public static IEnumerable<ShellLink> For(this IEnumerable<ShellLink> links, bool isAdmin) =>

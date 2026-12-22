@@ -1,4 +1,5 @@
 @page "/movements"
+@inherits MonthScreen
 @* Movimientos (#25): one month's purchases and refunds at a time (‹ › between months, from 2000 to a year ahead),
    grouped by day with the newest day first, each day with its total, and the month's total (spent, net of refunds).
    Everyone adds, edits and deletes any movement (#24: the budget is pooled). A new movement starts on today (or on
@@ -19,10 +20,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
-@inject ShownMonth Month
-@inject NavigationManager Navigation
-@inject AddMovementRequest AddMovement
-@implements IDisposable
+@inject NewMovementShortcut Shortcut
 
 <PageTitle>Movimientos · Presupuesto</PageTitle>
 
@@ -97,11 +95,6 @@
     };
 
     private Loads<ShownMovements> movements = null!;
-    private bool opened;
-
-    /// <summary>The month in the address (<c>?mes=2026-10</c>, <see cref="ShownMonth"/>).</summary>
-    [SupplyParameterFromQuery(Name = ShownMonth.Parameter)]
-    public string? MonthInAddress { get; set; }
     private Changes changes = null!;
 
     /// <summary>What is on screen: a month's movements, the family's rubros, and who logged each movement.</summary>
@@ -117,56 +110,48 @@
 
     protected override void OnInitialized()
     {
-        AddMovement.Asked += OnAddAsked;
+        Shortcut.Asked += OnShortcut;
         movements = new Loads<ShownMovements>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
     }
 
-    /// <summary>Loads when the screen opens, and again when its address names another month (<see cref="ShownMonth.Take"/>).</summary>
     protected override async Task OnParametersSetAsync()
     {
-        var asked = Month.Take(MonthInAddress, Formats.Today());
-        if (!opened || asked)
-        {
-            opened = true;
-            await ReloadAsync();
-        }
-
-        await AddIfAskedAsync();
+        await base.OnParametersSetAsync();
+        await UseShortcutAsync();
     }
 
-    public void Dispose() => AddMovement.Asked -= OnAddAsked;
+    protected override void Dispose(bool disposing)
+    {
+        Shortcut.Asked -= OnShortcut;
+        Shortcut.Take(); // leaving drops an ask not acted on
+        base.Dispose(disposing);
+    }
 
-    private void OnAddAsked() => _ = InvokeAsync(AddIfAskedAsync);
+    // "+" pressed with Movimientos on view: acted on now, unless the first load is still running (it is, when it ends).
+    private void OnShortcut() => _ = InvokeAsync(UseShortcutAsync);
 
     /// <summary>
-    /// The phone's "+" (<see cref="AddMovementRequest"/>): once the screen has loaded and nothing else is being changed,
-    /// opens "Nuevo movimiento" as the "Movimiento" button does. With no rubro to log it under it opens nothing: the
-    /// screen already says how to get one. A request made while loading waits for the load.
+    /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the first load has ended, opens "Nuevo movimiento" as the
+    /// «Movimiento» button does, or does nothing where that button is disabled (nothing loaded, something being sent, no
+    /// rubro: the screen says how to get one). Either way the ask is taken.
     /// </summary>
-    private async Task AddIfAskedAsync()
+    private async Task UseShortcutAsync()
     {
-        if (movements.Value is not { } shown || changes.Busy || !AddMovement.Take())
+        if (movements.Value is null && !movements.Failed)
         {
-            return;
+            return; // still loading
         }
 
-        if (shown.Rubros.AnyActive)
+        if (Shortcut.Take() && movements.Value is { Rubros.AnyActive: true } && !changes.Busy)
         {
             await AddAsync();
         }
     }
 
-    /// <summary>Loads the month asked for, then puts it in the address (<see cref="ShownMonth.ShowIn"/>).</summary>
-    private async Task ReloadAsync()
-    {
-        await LoadMonthAsync();
-        Month.ShowIn(Navigation);
-    }
-
     /// <summary>Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>).</summary>
-    private Task LoadMonthAsync() =>
-        Month.LoadAsync(movements, async asked =>
+    protected override Task LoadMonthAsync() =>
+        LoadAsync(movements, async asked =>
         {
             var monthLoad = Api.GetAsync<MovementMonthResponse>($"{MovementsPath}?month={Months.Format(asked)}");
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
@@ -178,18 +163,6 @@
                     ? new ShownMovements(loaded, new RubroChoices(tree), members)
                     : null);
         }, loaded => loaded.Month.Month);
-
-    private Task GoAsync(int months)
-    {
-        Month.Go(months);
-        return ReloadAsync();
-    }
-
-    private Task GoToAsync(DateOnly date)
-    {
-        Month.GoTo(date);
-        return ReloadAsync();
-    }
 
     // ---- Adding, editing, deleting
 
