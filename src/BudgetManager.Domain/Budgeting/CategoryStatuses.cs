@@ -31,7 +31,7 @@ public static class CategoryStatuses
 
         // Not over: what was available covers what was spent, so above 0 spent it is above 0 too.
         return spent <= 0 ? CategoryStatus.Idle
-            : kind == CategoryKind.Monthly && spent >= available * NearLimitShare ? CategoryStatus.NearLimit
+            : kind == CategoryKind.Spending && spent >= available * NearLimitShare ? CategoryStatus.NearLimit
             : CategoryStatus.OnTrack;
     }
 }

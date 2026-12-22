@@ -69,7 +69,7 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Equal(
             [.. palette.Select((color, order) => ("Categoría " + order, color)), ("Categoría 14", palette[0]), ("Zeta", palette[1]), ("Archivada", palette[2])],
             colors.Select(c => (c.Name, c.Color))); // the archived one last
-        Assert.All(colors, c => Assert.Equal(CategoryKind.Monthly, c.Kind)); // none was a savings one
+        Assert.All(colors, c => Assert.Equal(CategoryKind.Spending, c.Kind)); // none was a savings one
         Assert.Null(await ColumnDefaultAsync(db, "color")); // only for the rows there: a new one is given its colour
 
         await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
@@ -89,7 +89,7 @@ public class MigrationTests(PostgresFixture postgres)
 
         await migrator.MigrateAsync(cancellationToken: Ct);
 
-        Assert.Equal([("Ahorros", CategoryKind.Savings), ("Comida", CategoryKind.Monthly)],
+        Assert.Equal([("Ahorros", CategoryKind.Savings), ("Comida", CategoryKind.Spending)],
             (await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder).ToListAsync(Ct)).Select(c => (c.Name, c.Kind)));
         await db.Database.ExecuteSqlAsync($"UPDATE categories SET kind = 'fund' WHERE name = 'Comida'", Ct);
 

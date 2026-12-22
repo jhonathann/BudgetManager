@@ -11,7 +11,7 @@ namespace BudgetManager.Ui.Tests.Categories;
 public class TreeItemDialogTests : UiTestContext
 {
     [Theory]
-    [InlineData(false)] // a concept or a rubro: no balance, colour or savings flag asked, none sent
+    [InlineData(false)] // a concept or a rubro: no balance, colour or kind asked, none sent
     [InlineData(true)] // a category: what it starts from
     public async Task The_values_carry_a_category_s_fields_only_when_it_asked_for_them(bool category)
     {

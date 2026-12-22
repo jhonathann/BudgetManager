@@ -6,7 +6,7 @@ public enum CategoryStatus
     /// <summary>Nothing spent (net of refunds), and nothing owed: «Sin gastos».</summary>
     Idle,
 
-    /// <summary>Spending, below the near-the-limit line: «En curso».</summary>
+    /// <summary>Spending, below the near-the-limit line (a fund: anything up to what it has): «En curso».</summary>
     OnTrack,
 
     /// <summary>A «Del mes» category with at least <see cref="CategoryStatuses.NearLimitShare"/> of what was available spent, none of it over: «Casi al límite».</summary>

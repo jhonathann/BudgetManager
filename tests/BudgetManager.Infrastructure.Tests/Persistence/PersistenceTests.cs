@@ -168,6 +168,6 @@ public class PersistenceTests(PostgresFixture postgres)
 
         var stored = await db.Categories.Where(c => c.Id == id).Select(c => new { c.OpeningBalance, c.Kind }).SingleAsync(Ct);
         Assert.Equal(0m, stored.OpeningBalance);
-        Assert.Equal(CategoryKind.Monthly, stored.Kind);
+        Assert.Equal(CategoryKind.Spending, stored.Kind);
     }
 }

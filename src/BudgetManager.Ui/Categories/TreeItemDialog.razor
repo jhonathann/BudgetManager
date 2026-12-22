@@ -38,12 +38,13 @@
             <fieldset class="item-kind mt-4">
                 <legend class="mud-typography mud-typography-caption">Tipo</legend>
                 <MudRadioGroup T="CategoryKind" @bind-Value="kind">
-                    @foreach (var (value, label, hint) in Kinds)
+                    @* The hint sits inside the radio's label, so screen readers hear what each kind means. *@
+                    @foreach (var option in Enum.GetValues<CategoryKind>())
                     {
-                        <div @key="value" class="kind-option">
-                            <MudRadio T="CategoryKind" Value="value" Color="Color.Primary">@label</MudRadio>
-                            <MudText Typo="Typo.caption" Class="kind-hint">@hint</MudText>
-                        </div>
+                        <MudRadio @key="option" T="CategoryKind" Value="option" Color="Color.Primary" Class="kind-option">
+                            <span class="kind-label">@CategoryLabels.Kind(option)</span>
+                            <span class="kind-hint">@CategoryLabels.KindHint(option)</span>
+                        </MudRadio>
                     }
                 </MudRadioGroup>
             </fieldset>
@@ -78,14 +79,6 @@
     private Guid parentId;
     private string color = "";
     private CategoryKind kind;
-
-    /// <summary>The kinds a category can be, with what each means on Inicio (#91).</summary>
-    private static readonly (CategoryKind Value, string Label, string Hint)[] Kinds =
-    [
-        (CategoryKind.Monthly, "Del mes", "Para gastar cada mes: avisa al acercarse al límite."),
-        (CategoryKind.Fund, "Fondo", "Se acumula de un mes a otro: gastarlo o no está bien."),
-        (CategoryKind.Savings, "Ahorro", "Dinero guardado: al llegar a su meta, «Meta cumplida»."),
-    ];
     private string? nameRefused;
     private string? balanceRefused;
     private string? generalError;
@@ -133,7 +126,7 @@
 
     protected override void OnInitialized() =>
         (name, balance, parentId, color, kind) =
-            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Monthly);
+            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Spending);
 
     private async Task SaveAsync()
     {

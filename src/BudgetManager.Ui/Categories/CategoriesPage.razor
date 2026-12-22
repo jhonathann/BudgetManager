@@ -203,7 +203,7 @@
     // its button waits for the tree.
     private Task AddCategoryAsync() =>
         AskAsync("Nueva categoría", "Agregar", "",
-            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), CategoryKind.Monthly),
+            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), CategoryKind.Spending),
             parent: null, "No se pudo agregar la categoría.",
             async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.Kind)));
 

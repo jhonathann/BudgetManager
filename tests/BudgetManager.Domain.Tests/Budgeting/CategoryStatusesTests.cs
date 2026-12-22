@@ -18,7 +18,7 @@ public class CategoryStatusesTests
     [InlineData("0", "0", "0", CategoryStatus.Idle)]
     [InlineData("100000", "120000", "100000", CategoryStatus.OnTrack)] // 83 % of what was available, though the target is reached
     public void A_del_mes_category_is_over_near_its_limit_on_track_or_idle(string target, string available, string spent, CategoryStatus expected) =>
-        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), CategoryKind.Monthly));
+        Assert.Equal(expected, CategoryStatuses.Of(Parse(target), Parse(available), Parse(spent), CategoryKind.Spending));
 
     [Theory]
     [InlineData("500000", "500000", "0", CategoryStatus.Idle)]

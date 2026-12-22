@@ -197,7 +197,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         var tree = await _member.Client.GetFromJsonAsync<List<CategoryResponse>>(Uri("/api/categories"), ContractJson.Options, Ct);
         var raw = await _member.Client.GetStringAsync(Uri("/api/categories"), Ct);
 
-        Assert.Equal(("#5BD46A", CategoryKind.Monthly, "#A6EBAE", CategoryKind.Savings), (food.Color, food.Kind, savings.Color, savings.Kind));
+        Assert.Equal(("#5BD46A", CategoryKind.Spending, "#A6EBAE", CategoryKind.Savings), (food.Color, food.Kind, savings.Color, savings.Kind));
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (edited.StatusCode, older.StatusCode));
         Assert.Equal([("Comida", "#FF7FA8", CategoryKind.Fund), ("Ahorro", "#A6EBAE", CategoryKind.Savings)], tree!.Select(c => (c.Name, c.Color, c.Kind)));
         Assert.Contains("\"kind\":\"fund\"", raw, StringComparison.Ordinal); // on the wire as in the database

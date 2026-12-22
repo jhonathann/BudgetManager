@@ -19,7 +19,7 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         entity.Property(c => c.OpeningBalance).HasPrecision(14, 2).HasDefaultValue(0m);
         entity.Property(c => c.Color).HasMaxLength(7);
         entity.IsSnakeCaseEnum(c => c.Kind, table: "categories", column: "kind");
-        entity.Property(c => c.Kind).HasDefaultValue(CategoryKind.Monthly);
+        entity.Property(c => c.Kind).HasDefaultValue(CategoryKind.Spending);
         entity.HasIndex(c => c.Name).IsUnique().HasFilter("archived_at IS NULL");
         entity.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
     }

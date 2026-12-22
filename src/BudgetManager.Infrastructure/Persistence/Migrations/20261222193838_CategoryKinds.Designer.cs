@@ -185,7 +185,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
-                        .HasDefaultValue("monthly")
+                        .HasDefaultValue("spending")
                         .HasColumnName("kind");
 
                     b.Property<string>("Name")
@@ -217,7 +217,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_categories_color", "color ~ '^#[0-9A-F]{6}$'");
 
-                            t.HasCheckConstraint("ck_categories_kind", "kind IN ('monthly', 'fund', 'savings')");
+                            t.HasCheckConstraint("ck_categories_kind", "kind IN ('spending', 'fund', 'savings')");
                         });
                 });
 

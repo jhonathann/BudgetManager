@@ -150,11 +150,12 @@ Test fixtures use made-up amounts and merchants.
   Presupuesto and members told who creates it. In Presupuesto, the month's answer now carries when the budget
   starts (`BudgetStartsOn`, from the same read), so a month before it says so, and saving a month earlier than the
   start asks first (the dialog checks it).
-- **Amended 2026-12-21 (#91, PR 4): Inicio redesigned.** The overview carries each category's colour and savings
-  flag. Each card has a status (Domain's `CategoryStatuses`, so mutation testing covers it):
-  - **Excedido:** an ordinary category with what is left below 0 (also one that came in overspent and spent nothing yet).
-  - **Casi al límite:** from 85 % of what was available spent (a "Del mes" category only, since the kinds of
-    2026-12-22, D17; a fund is otherwise like an ordinary one, and its figure reads "En el fondo").
+- **Amended 2026-12-21 (#91, PR 4): Inicio redesigned.** The overview carries each category's colour and kind
+  (a savings flag until 2026-12-22, D17). Each card has a status (Domain's `CategoryStatuses`, so mutation testing covers it):
+  - **Excedido:** a "Del mes" or fund category with what is left below 0 (also one that came in overspent and spent
+    nothing yet).
+  - **Casi al límite:** a "Del mes" category from 85 % of what was available spent. A fund is judged like "Del mes"
+    but is never "Casi al límite", and its figure reads "En el fondo" (since the kinds of 2026-12-22, D17).
   - **En curso:** spending below that.
   - **Sin gastos:** nothing spent net.
   - **Meta cumplida:** a savings category that put away at least its target. A savings category is never over nor
@@ -413,14 +414,17 @@ Budget transfers between categories are planned for after the MVP.
   and the edit dialog sends them only when changed, so an untouched one never undoes another admin's change. Colours
   can be added to the palette or reordered freely; removing one needs a migration that moves its categories to
   another. Categorías shows each category's colour as a dot beside its name.
-- **Amended 2026-12-22 (#91): a category has a kind instead of the savings flag.** "Del mes" (`monthly`, the
+- **Amended 2026-12-22 (#91): a category has a kind instead of the savings flag.** "Del mes" (`spending`, the
   default: meant to be spent each month), "Fondo" (`fund`: money that builds up over months, such as trips, spent or
   not) or "Ahorro" (`savings`). Admins choose it in the category dialog, with a line saying what each means. The
-  migration made savings categories `savings` and every other one `monthly`, with no category names in it; funds
+  migration made savings categories `savings` and every other one `spending`, with no category names in it; funds
   are marked by hand. On Inicio a fund is never "Casi al límite" (spending what it built up is its purpose) but is
   "Excedido" past what it has, and its figure is what it has now ("En el fondo"). The request's `kind` may be left
   out like the colour (an edit keeps it, a new category is "Del mes"); an app not yet updated sends the old savings
-  flag, which is ignored, and reads savings categories as ordinary until it updates.
+  flag, which is ignored, and reads savings categories as ordinary until it updates. Accepted: this migration drops
+  the savings column the running version still reads, so for the seconds between the migration and the new version
+  starting, category screens on open devices fail; rolling back means restoring the backup the deploy takes first.
+  A fund category is a budget bucket; phase 4's goals (money earmarked across accounts) are separate.
 - **Implemented (#20): the category tree API.** Everyone signed in reads the tree (`GET /api/categories`,
   `?includeArchived=true` to include archived items). Admins add, rename, move (renaming and moving are one
   edit: name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's

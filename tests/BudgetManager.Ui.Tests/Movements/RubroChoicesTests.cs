@@ -13,7 +13,7 @@ public class RubroChoicesTests
         [
             new ConceptResponse(Guid.CreateVersion7(), Guid.Empty, "Café", null,
                 [new RubroResponse(Guid.CreateVersion7(), Guid.Empty, "Tinto", null), new RubroResponse(Guid.CreateVersion7(), Guid.Empty, "Capuchino", null)]),
-        ], "#5BD46A", CategoryKind.Monthly),
+        ], "#5BD46A", CategoryKind.Spending),
     ]);
 
     [Theory]

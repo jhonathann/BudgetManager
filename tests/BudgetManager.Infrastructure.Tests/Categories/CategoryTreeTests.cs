@@ -159,10 +159,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
 
         Assert.Equal(("#5BD46A", "#8FA3B8", "#5BD46A"), (food.Color, home.Color, travel.Color));
         Assert.Equal(("#B69CFF", CategoryKind.Savings), (savings.Color, savings.Kind));
-        Assert.Equal(CategoryKind.Monthly, travel.Kind); // left out: «Del mes»
+        Assert.Equal(CategoryKind.Spending, travel.Kind); // left out: «Del mes»
         var listed = await tree.ListAsync(includeArchived: true, Ct);
         Assert.Equal(["#5BD46A", "#8FA3B8", "#5BD46A", "#B69CFF"], listed.Select(c => c.Color)); // as kept
-        Assert.Equal([CategoryKind.Monthly, CategoryKind.Monthly, CategoryKind.Monthly, CategoryKind.Savings], listed.Select(c => c.Kind));
+        Assert.Equal([CategoryKind.Spending, CategoryKind.Spending, CategoryKind.Spending, CategoryKind.Savings], listed.Select(c => c.Kind));
     }
 
     [Fact]

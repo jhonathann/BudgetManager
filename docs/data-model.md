@@ -210,7 +210,7 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 
 | Table | Columns (besides `id`, `name`, `sort_order`, `created_at`, `archived_at`) | Unique among active rows |
 | --- | --- | --- |
-| `categories` | `opening_balance numeric(14,2) default 0`: carry-over balance when tracking starts (the spreadsheet's "previous year's final balances"); `color varchar(7)`: its colour on the screens, `#RRGGBB` in upper case (a check), one of the palette's (`CategoryColors`, checked by the app: colours can be added or reordered without a migration; removing one needs a migration that moves its categories to another); `kind text default 'monthly'` (`monthly`, `fund`, `savings`, a check): what its money is for, spent each month, a fund that builds up, or savings whose target reached is a goal met (#91) | `name` |
+| `categories` | `opening_balance numeric(14,2) default 0`: carry-over balance when tracking starts (the spreadsheet's "previous year's final balances"); `color varchar(7)`: its colour on the screens, `#RRGGBB` in upper case (a check), one of the palette's (`CategoryColors`, checked by the app: colours can be added or reordered without a migration; removing one needs a migration that moves its categories to another); `kind text default 'spending'` (`spending`, `fund`, `savings`, a check: «Del mes», «Fondo», «Ahorro»): what its money is for, spent each month, a fund that builds up, or savings whose target reached is a goal met (#91) | `name` |
 | `concepts` | `category_id` FK | (`category_id`, `name`) |
 | `rubros` | `concept_id` FK | (`concept_id`, `name`) |
 
@@ -341,7 +341,8 @@ it ever isn't, a cache can be added without changing the tables.
    rubro to another category also moves what it spent since the budget started, and so the carried balance, to
    its new category (#26); moving money itself comes with budget transfers (after the MVP). (In the
    spreadsheet, each month tab was an independent copy.) Archive instead of delete to keep old items intact.
-3. **Income kinds** `salary` / `bonus` / `other`, with an optional earner.
+3. **Income kinds** `salary` / `bonus` / `other`, with an optional earner. **Category kinds** `spending` / `fund` / `savings` («Del mes», «Fondo», «Ahorro», D17): a fund is a
+   budget bucket that builds up over months; phase 4's `goals` earmark money across accounts and are separate.
 4. **"Who paid" isn't stored.** A movement has `created_by` (who logged it) and an optional account.
 5. **One currency (COP).** Foreign-currency spending is recorded at its COP amount.
 6. **A month's shares should add up to 100%.** The app warns; the database doesn't block it.

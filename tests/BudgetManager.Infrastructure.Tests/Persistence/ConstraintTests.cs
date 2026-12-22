@@ -296,6 +296,19 @@ public class ConstraintTests(PostgresFixture postgres)
         Assert.Equal("ck_members_role", error.ConstraintName);
     }
 
+    [Fact]
+    public async Task A_category_s_kind_is_one_of_the_three_even_from_raw_sql()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"INSERT INTO categories (id, name, sort_order, color, kind) VALUES ({Guid.CreateVersion7()}, {TestData.Unique("x")}, 0, '#5BD46A', {"weekly"})", Ct));
+
+        Assert.Equal(DbAssert.CheckViolation, error.SqlState);
+        Assert.Equal("ck_categories_kind", error.ConstraintName);
+    }
+
     private static Movement AddMovement(BudgetDbContext db, decimal amount)
     {
         var rubro = TestData.Rubro(db);

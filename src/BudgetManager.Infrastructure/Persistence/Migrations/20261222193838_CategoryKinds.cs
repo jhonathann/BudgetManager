@@ -11,13 +11,13 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // A category's kind replaces the savings flag (#91): savings ones stay savings, every other one starts
-            // «Del mes» (monthly); an admin marks funds afterwards.
+            // «Del mes» (spending); an admin marks funds afterwards.
             migrationBuilder.AddColumn<string>(
                 name: "kind",
                 table: "categories",
                 type: "text",
                 nullable: false,
-                defaultValue: "monthly");
+                defaultValue: "spending");
 
             migrationBuilder.Sql("UPDATE categories SET kind = 'savings' WHERE is_savings;");
 
@@ -28,7 +28,7 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "ck_categories_kind",
                 table: "categories",
-                sql: "kind IN ('monthly', 'fund', 'savings')");
+                sql: "kind IN ('spending', 'fund', 'savings')");
         }
 
         /// <inheritdoc />

@@ -428,7 +428,7 @@ public class OverviewPageTests : UiTestContext
     }
 
     private static CategoryOverviewResponse Category(string name, decimal target, decimal carryIn, decimal spent, params ConceptSpentResponse[] concepts) =>
-        new(Guid.CreateVersion7(), name, false, 0.35m, target, carryIn, target + carryIn, spent, target + carryIn - spent, concepts, "#5BD46A", CategoryKind.Monthly);
+        new(Guid.CreateVersion7(), name, false, 0.35m, target, carryIn, target + carryIn, spent, target + carryIn - spent, concepts, "#5BD46A", CategoryKind.Spending);
 
     private static string Text(AngleSharp.Dom.IElement scope, string selector) => Spaces(scope.QuerySelector(selector)!.TextContent.Trim());
 

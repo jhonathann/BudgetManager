@@ -27,8 +27,8 @@ public class CategoriesPageTests : UiTestContext
         [
             new(MarketId, FoodId, "Mercado", null, [new(FruitId, MarketId, "Frutas", null), new(MeatId, MarketId, "Carnes", null)]),
             new(OutsideId, FoodId, "Restaurantes", null, []),
-        ], "#5BD46A", CategoryKind.Monthly),
-        new(HomeId, "Hogar", -20_000.5m, null, [new(CleaningId, HomeId, "Aseo", null, [])], "#8FA3B8", CategoryKind.Monthly),
+        ], "#5BD46A", CategoryKind.Spending),
+        new(HomeId, "Hogar", -20_000.5m, null, [new(CleaningId, HomeId, "Aseo", null, [])], "#8FA3B8", CategoryKind.Spending),
     ];
 
     public CategoriesPageTests()
@@ -134,7 +134,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void An_admin_adds_a_category_with_its_opening_balance()
     {
-        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 50_000m, null, [], "#A6EBAE", CategoryKind.Monthly), "POST", HttpStatusCode.Created);
+        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 50_000m, null, [], "#A6EBAE", CategoryKind.Spending), "POST", HttpStatusCode.Created);
         var page = Open();
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();
@@ -142,7 +142,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
-        Assert.Equal(new CategoryRequest("Viajes", 50_000m, "#A6EBAE", CategoryKind.Monthly), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single())); // the first colour free
+        Assert.Equal(new CategoryRequest("Viajes", 50_000m, "#A6EBAE", CategoryKind.Spending), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single())); // the first colour free
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/categories").Count())); // reloaded
     }
 
@@ -243,7 +243,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void Archived_categories_don_t_hold_a_colour_for_a_new_one()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Monthly);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Spending);
         var page = Open();
         Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
         page.Find(".show-archived input").Change(true);
@@ -265,8 +265,8 @@ public class CategoriesPageTests : UiTestContext
         Assert.Equal(14, page.FindAll(".mud-dialog .swatch input[type=radio]").Count);
         Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label")); // #A6EBAE: the first not used
         Assert.Equal("Del mes", CheckedKind(page));
-        Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .item-kind .mud-radio").Select(r => r.TextContent.Trim()));
-        Assert.Equal(3, page.FindAll(".mud-dialog .item-kind .kind-hint").Count); // what each means on Inicio
+        Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .item-kind .kind-label").Select(r => r.TextContent));
+        Assert.All(page.FindAll(".mud-dialog .item-kind .mud-radio"), r => Assert.NotNull(r.QuerySelector("label .kind-hint, .kind-hint"))); // read with the radio
         Fill(page, "Ahorros");
         page.FindAll(".mud-dialog .swatch input").Single(i => i.GetAttribute("aria-label") == "Lila").Change(true);
         PickKind(page, "Ahorro");
@@ -322,10 +322,10 @@ public class CategoriesPageTests : UiTestContext
     }
 
     private static string CheckedKind(IRenderedComponent<Routes> page) =>
-        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => Input(r.QuerySelector("input")!).IsChecked).TextContent.Trim();
+        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => Input(r.QuerySelector("input")!).IsChecked).QuerySelector(".kind-label")!.TextContent;
 
     private static void PickKind(IRenderedComponent<Routes> page, string kind) =>
-        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => r.TextContent.Trim() == kind).QuerySelector("input")!.Click();
+        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => r.QuerySelector(".kind-label")!.TextContent == kind).QuerySelector("input")!.Click();
 
     private static AngleSharp.Dom.IElement Checked(IRenderedComponent<Routes> page) =>
         page.FindAll(".mud-dialog .swatch input").Single(i => Input(i).IsChecked);
@@ -430,7 +430,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void Archived_items_show_on_request_and_can_be_restored()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [new(Guid.CreateVersion7(), Guid.Empty, "Hoteles", Now, [])], "#A6EBAE", CategoryKind.Monthly);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [new(Guid.CreateVersion7(), Guid.Empty, "Hoteles", Now, [])], "#A6EBAE", CategoryKind.Spending);
         var withArchived = new List<CategoryResponse>(Tree) { travel };
         var page = Open();
         Api.Answer("api/categories", withArchived);
@@ -572,7 +572,7 @@ public class CategoriesPageTests : UiTestContext
     [Fact]
     public void A_refused_restore_says_what_to_do()
     {
-        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Monthly);
+        var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Spending);
         Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
         Api.Raw($"api/categories/{travel.Id}/restore", HttpStatusCode.Conflict, "{}", "POST");
         var page = Open();
@@ -641,7 +641,7 @@ public class CategoriesPageTests : UiTestContext
     [InlineData("1250.5", "12505", "$ 12.505")] // a dot is a thousands separator here: the preview shows it before saving
     public void A_balance_is_read_the_Colombian_way_and_shown_as_it_will_be_saved(string typed, string saved, string shown)
     {
-        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, null, [], "#A6EBAE", CategoryKind.Monthly), "POST", HttpStatusCode.Created);
+        Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, null, [], "#A6EBAE", CategoryKind.Spending), "POST", HttpStatusCode.Created);
         var page = Open();
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría").Click();

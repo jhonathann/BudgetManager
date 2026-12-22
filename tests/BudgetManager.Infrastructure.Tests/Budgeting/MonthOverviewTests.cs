@@ -141,7 +141,7 @@ public class MonthOverviewTests(PostgresFixture postgres)
 
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
 
-        Assert.Equal([("Comida", "#5BD46A", CategoryKind.Monthly), ("Ahorros", "#B69CFF", CategoryKind.Savings)], month.Categories.Select(c => (c.Name, c.Color, c.Kind)));
+        Assert.Equal([("Comida", "#5BD46A", CategoryKind.Spending), ("Ahorros", "#B69CFF", CategoryKind.Savings)], month.Categories.Select(c => (c.Name, c.Color, c.Kind)));
     }
 
     [Fact]
