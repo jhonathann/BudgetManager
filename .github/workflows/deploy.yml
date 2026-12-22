@@ -9,8 +9,14 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Deploy main by hand (Actions → Deploy → Run workflow), e.g. after copying new deploy/ files.
+  # Deploy main by hand (Actions → Deploy → Run workflow), e.g. after copying new deploy/ files. It asks for the
+  # commit those files came from, and deploys only if deploy/ is the same there as in the tip being deployed.
   workflow_dispatch:
+    inputs:
+      deploy-files-sha:
+        description: "The commit whose deploy/ files are on the server (step 6a's sha; on the server: cat /opt/budget/deploy-files.sha)"
+        required: true
+        type: string
 
 permissions: {}
 
@@ -56,6 +62,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          FILES_SHA: ${{ inputs.deploy-files-sha }}
         run: |
           sha=$(git rev-parse HEAD)
           tip=$(git ls-remote origin refs/heads/main | cut -f1)
@@ -63,6 +71,18 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$sha is no longer the tip of main ($tip): not publishing or deploying it."
             exit 0
+          fi
+          # A manual run deploys only with the server's files from a commit whose deploy/ matches this one: a
+          # deploy/ change merged while the files were being copied would otherwise never reach the server.
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if ! [[ "$FILES_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$FILES_SHA^{commit}" 2>/dev/null; then
+              echo "::error::deploy-files-sha must be the full commit sha (40 hex characters) whose deploy/ files are on the server; this one isn't a commit of this repository."
+              exit 1
+            fi
+            if ! git diff --quiet "$FILES_SHA" "$sha" -- deploy/; then
+              echo "::error::The server's deploy/ files (from $FILES_SHA) differ from those of the commit being deployed ($sha). Copy the files with sha=$sha (docs/deployment.md, step 6a), then run this workflow again with that sha."
+              exit 1
+            fi
           fi
           echo "current=true" >> "$GITHUB_OUTPUT"
           # The commit of the last successful deploy: GitHub records a deployment for each deploy job.
@@ -100,14 +120,14 @@ jobs:
           echo "Published \`$image@$digest\` (commit \`$sha\`)." >> "$GITHUB_STEP_SUMMARY"
 
       # A held deploy fails the run (red, and GitHub emails whoever merged), after the image is published: a warning
-      # on a green run goes unseen. Every later merge fails the same way until it is released: a manual run
-      # (workflow_dispatch) skips this step and deploys the tip of main. This commit is that tip (checked above), so
-      # it is the one whose files go to the server.
+      # on a green run goes unseen. Every later merge fails the same way until it is released by a manual run
+      # (workflow_dispatch), which skips this step and deploys the tip of main. This commit was the tip when checked
+      # above; a merge during the build gets its own red run, and the newest one names the commit to copy.
       - name: Stop when deploy/ changed
         if: steps.check.outputs.deploy-files-changed == 'true' && github.event_name == 'workflow_run'
         run: |
           sha=$(git rev-parse HEAD)
-          msg="Not deployed: deploy/ changed since the last deploy. Follow docs/deployment.md, Everyday operations, 'New deploy/ files': copy the files with sha=$sha (step 6a), then Actions > Deploy > Run workflow, reload Caddy, and after a PostgreSQL image update check the collation. Re-running this run won't deploy."
+          msg="Not deployed: deploy/ changed since the last deploy. Follow docs/deployment.md, Everyday operations, 'New deploy/ files', with the newest red Deploy run's commit (this run's is $sha): copy its files (step 6a), then Actions > Deploy > Run workflow with that sha, reload Caddy, and after a PostgreSQL image update check the collation. Re-running this run won't deploy."
           printf '\n**%s**\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
           echo "::error::$msg"
           exit 1

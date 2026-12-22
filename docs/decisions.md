@@ -717,7 +717,11 @@ Budget transfers between categories are planned for after the MVP.
   needs no registry login), then connects to the server and deploys it by digest. One deploy at a time,
   only the latest commit on `main` (re-running an old CI run can't roll production back), and not
   automatically when `deploy/` changed since the last deploy: the server's copy of those files is updated
-  by hand first, then the deploy is run by hand. The user chose this over the server pulling images with SSH only over Tailscale
+  by hand first, then the deploy is run by hand. **Amended 2026-12-22 (#96):** such a held deploy fails the run
+  once the image is published (red, with an email naming the commit whose files to copy and the checklist), and
+  every later merge fails the same way until released; it only warned on a green run before, and four merges went
+  undeployed unseen. A manual run asks for the commit whose `deploy/` files are on the server and deploys only if
+  `deploy/` is the same there as in the commit it deploys, so a `deploy/` change merged meanwhile can't be lost. The user chose this over the server pulling images with SSH only over Tailscale
   (immediate deploys, no extra service), accepting port 22 open to the internet. Mitigations:
   - The deploy job uses a GitHub environment (`production`) that only `main` can deploy from, so the SSH key
     and the pinned host key are secrets no other branch's workflow can read. Every merge deploys without
@@ -728,9 +732,6 @@ Budget transfers between categories are planned for after the MVP.
     run through `sudo`. The script accepts only an image digest (`sha256:` + 64 hex characters), builds the
     image reference itself, and never passes input to a shell. `deploy` isn't in the `docker` group (that
     would be root).
-  - **Amended 2026-12-22 (#96): a held deploy fails the run.** Once the image is published, the run fails (red,
-    with an email) and names the commit whose files to copy and the checklist; until released, every later merge
-    fails the same way. It only warned on a green run before, and four merges went undeployed unseen.
   - SSH: key-only (`AuthenticationMethods publickey`), no root or password login, `AllowUsers` limited to
     `deploy` and the admin, a separate ed25519 key for deploys, and automatic security updates that also
     restart sshd.
