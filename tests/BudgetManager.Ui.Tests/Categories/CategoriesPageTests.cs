@@ -225,6 +225,21 @@ public class CategoriesPageTests : UiTestContext
     }
 
     [Fact]
+    public void A_new_category_waits_for_the_tree_its_colour_is_picked_from()
+    {
+        var release = Api.Hold("api/categories");
+        var page = Navigate();
+
+        page.WaitForAssertion(() => Assert.True(AddCategoryButton(page).HasAttribute("disabled")));
+        release.SetResult();
+
+        page.WaitForAssertion(() => Assert.False(AddCategoryButton(page).HasAttribute("disabled")));
+    }
+
+    private static AngleSharp.Dom.IElement AddCategoryButton(IRenderedComponent<Routes> page) =>
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Categoría");
+
+    [Fact]
     public void Archived_categories_don_t_hold_a_colour_for_a_new_one()
     {
         var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", false);

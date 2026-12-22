@@ -628,3 +628,475 @@ div.mud-input-slot.mud-input-root::placeholder {
         outline: 2px solid var(--primary-focus);
         outline-offset: 2px;
     }
+
+/* ---- Screen headers and the month switcher (#91): the title and its subtitle, the buttons on the right; ‹ month ›
+   as a pill, full width on phones. ---- */
+.screen-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 16px;
+}
+
+.screen-subtitle {
+    color: var(--text-muted);
+}
+
+.month-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 20px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-12);
+    background: var(--bg-surface);
+}
+
+    .month-switcher .month {
+        min-width: 150px;
+        font-family: var(--font-body);
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+    }
+
+/* ---- Inicio (#91): summary cards, category cards with a status, the panel with where one went (wide screens) or
+   the cards as an accordion (phones). ---- */
+.summary-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.stat-card,
+.summary-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px;
+    border-radius: var(--r-16);
+}
+
+.stat-card {
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+}
+
+    .stat-card.brand,
+    .summary-hero {
+        border-color: transparent;
+        background: var(--brand);
+    }
+
+.stat-label {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.stat-amount {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 600;
+}
+
+    .stat-amount.left {
+        color: var(--success-text);
+    }
+
+    .stat-amount.left.negative {
+        color: var(--danger-text);
+    }
+
+.stat-caption {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+    .stat-caption.has-over {
+        color: var(--danger-text);
+    }
+
+.stat-card.brand .stat-label,
+.stat-card.brand .stat-caption,
+.summary-hero .stat-label,
+.summary-hero .stat-caption,
+.hero-insets span {
+    color: var(--on-brand-muted);
+}
+
+.summary-hero .stat-amount.left {
+    color: var(--text);
+}
+
+/* The month's spent bar: purple on a card, the brand's inset on the brand card. */
+.total-bar.mud-progress-linear {
+    height: 6px;
+    background: var(--bg-track);
+}
+
+    /* As specific as MudBlazor's colour rule and one class more (it loads after this file). */
+    .total-bar.mud-progress-linear:not(.mud-progress-linear-buffer) .mud-progress-linear-bar {
+        background-color: var(--primary-focus);
+    }
+
+.summary-hero .total-bar.mud-progress-linear {
+    background: var(--on-brand-inset);
+}
+
+    .summary-hero .total-bar.mud-progress-linear:not(.mud-progress-linear-buffer) .mud-progress-linear-bar {
+        background-color: var(--text);
+    }
+
+.hero-insets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+    .hero-insets div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border-radius: var(--r-12);
+        background: var(--on-brand-inset);
+    }
+
+    .hero-insets span {
+        font-size: 11px;
+    }
+
+.overview-wide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+}
+
+    .overview-wide .category-list {
+        flex: 3 1 480px;
+        min-width: 0;
+    }
+
+.category-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.archived-heading {
+    margin-top: 12px;
+    color: var(--text-muted);
+}
+
+/* A card is a button (wide screens) or holds one (phones): its face is the same. */
+.category {
+    border: 1px solid var(--border);
+    border-radius: var(--r-14);
+    background: var(--bg-surface);
+    color: var(--text);
+}
+
+button.category,
+.card-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+}
+
+.card-toggle {
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+}
+
+.category.selected {
+    border-color: var(--primary-border);
+    background: var(--bg-raised);
+    box-shadow: 0 0 0 3px rgba(var(--primary-tint-rgb), .18);
+}
+
+.card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.card-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.category-name {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.card-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+}
+
+.left-label,
+.card-target,
+.card-spent {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.left-amount {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.card-left.status-over .left-amount,
+.panel-stat.status-over .left-amount {
+    color: var(--danger);
+}
+
+.card-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.used-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: var(--r-pill);
+    background: var(--bg-track);
+    overflow: hidden;
+}
+
+    .used-bar .fill {
+        display: block;
+        height: 100%;
+        border-radius: var(--r-pill);
+        background: var(--status);
+    }
+
+.used {
+    min-width: 44px;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: right;
+}
+
+/* A status: its tag (text in the colour on the colour at 22 alpha) and its bar. */
+.status-idle { --status: var(--idle); }
+.status-on-track,
+.status-goal { --status: var(--success); }
+.status-near { --status: var(--warning); }
+.status-over { --status: var(--danger); }
+
+.status-tag {
+    padding: 3px 8px;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--status) 13%, transparent);
+    color: var(--status);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+    /* The design's grey reads below 4.5:1 on its tint (on a selected card too): the tag's text takes the muted grey. */
+    .status-tag.status-idle {
+        color: var(--text-muted);
+    }
+
+.category-panel {
+    display: flex;
+    flex: 2 1 360px;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    padding: 24px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-18);
+    background: var(--bg-surface);
+}
+
+.panel-eyebrow {
+    color: var(--primary-text);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.panel-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.panel-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px;
+    border-radius: var(--r-12);
+    background: var(--bg-nav);
+}
+
+    .panel-stat span {
+        color: var(--text-muted);
+        font-size: 11px;
+    }
+
+    .panel-stat strong,
+    .panel-stat .left-amount {
+        font-family: var(--font-body);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+/* Where a category went (SpentBreakdown). */
+.breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.composition-bar {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    border-radius: var(--r-pill);
+    overflow: hidden;
+}
+
+    .composition-bar .segment {
+        flex-basis: 0;
+        background: var(--swatch);
+    }
+
+.breakdown ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.concept {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--divider);
+}
+
+    .concept + .concept {
+        padding-top: 12px;
+    }
+
+.concept-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.concept-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--swatch);
+}
+
+.concept-name {
+    flex: 1;
+    font-weight: 600;
+}
+
+.concept-share {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.concept-spent {
+    min-width: 96px;
+    font-weight: 600;
+    text-align: right;
+}
+
+.rubro {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0 0 20px;
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.nothing-spent {
+    padding: 16px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--r-12);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.card-detail {
+    padding: 0 18px 16px;
+}
+
+.over-alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: 1px solid rgba(255, 139, 123, .3);
+    border-radius: var(--r-12);
+    background: rgba(255, 139, 123, .1);
+    color: #FFB3A8;
+    font-size: 13px;
+}
+
+/* Wide screens show the four cards and the panel; phones the one card, the banner and the accordion. */
+.summary-hero,
+.overview-narrow {
+    display: none;
+}
+
+@media (max-width: 859.98px) {
+    .wide-only,
+    .summary-cards,
+    .overview-wide {
+        display: none !important;
+    }
+
+    .summary-hero {
+        display: flex;
+        margin-bottom: 16px;
+    }
+
+    .overview-narrow {
+        display: block;
+    }
+
+    .month-switcher {
+        display: flex;
+        justify-content: space-between;
+    }
+
+        .month-switcher .mud-icon-button {
+            width: 44px;
+            height: 40px;
+        }
+}

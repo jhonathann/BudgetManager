@@ -772,6 +772,20 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void Inicio_s_nuevo_movimiento_opens_movimientos_with_the_form()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => page.Find(".new-movement"));
+        page.Find(".new-movement").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Nuevo movimiento", page.Find(".mud-dialog-title").TextContent, StringComparison.Ordinal));
+        Assert.EndsWith("/movements?mes=2026-12", navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_phone_s_plus_on_movimientos_opens_the_form_there_once()
     {
         var page = Open();

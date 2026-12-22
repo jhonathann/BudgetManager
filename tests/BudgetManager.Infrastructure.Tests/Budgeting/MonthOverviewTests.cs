@@ -131,6 +131,20 @@ public class MonthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Each_category_comes_with_its_colour_and_whether_it_is_a_savings_one()
+    {
+        await using var db = await FreshAsync();
+        var food = await TestData.SavedCategoryAsync(db, "Comida", 0, Ct);
+        var savings = await TestData.SavedCategoryAsync(db, "Ahorros", 1, Ct);
+        await db.Categories.Where(c => c.Id == savings).ExecuteUpdateAsync(set => set.SetProperty(c => c.Color, "#B69CFF").SetProperty(c => c.IsSavings, true), Ct);
+        await SharesAsync(db, December, (food, 0.8m), (savings, 0.2m));
+
+        var month = await new MonthOverview(db).MonthAsync(December, Ct);
+
+        Assert.Equal([("Comida", "#5BD46A", false), ("Ahorros", "#B69CFF", true)], month.Categories.Select(c => (c.Name, c.Color, c.IsSavings)));
+    }
+
+    [Fact]
     public async Task A_category_is_listed_from_the_first_month_it_holds_anything_and_every_month_after()
     {
         await using var db = await FreshAsync();

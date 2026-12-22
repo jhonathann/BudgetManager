@@ -21,7 +21,7 @@
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     @if (Session.IsAdmin)
     {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy" OnClick="AddCategoryAsync">Categoría</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || tree.Value is null" OnClick="AddCategoryAsync">Categoría</MudButton>
     }
 </div>
 
@@ -44,7 +44,7 @@
             <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
                 <TitleContent>
                     <div class="d-flex align-center gap-2">
-                        <span class="category-dot" style="@Swatch(category.Color)" aria-hidden="true"></span>
+                        <span class="category-dot" style="@CategoryDot.Swatch(category.Color)" aria-hidden="true"></span>
                         <MudText Typo="Typo.h6" HtmlTag="h2">@category.Name</MudText>
                         <ArchivedChip Archived="category.ArchivedAt is not null" />
                         <MudSpacer />
@@ -199,7 +199,8 @@
 
     // ---- Adding and editing (the dialog sends; see TreeItemDialog)
 
-    // A new category starts on the first colour no active category has (the server's rule too), not a savings one.
+    // A new category starts on the first colour no active category has (the server's rule too), not a savings one: so
+    // its button waits for the tree.
     private Task AddCategoryAsync() =>
         AskAsync("Nueva categoría", "Agregar", "",
             new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), IsSavings: false),
@@ -299,7 +300,4 @@
     private static string Field(string property) => ContractJson.FieldName(property);
 
     private static string Classes(string kind, DateTimeOffset? archivedAt) => archivedAt is null ? kind : $"{kind} archived";
-
-    /// <summary>A category's dot takes its colour only from the palette; anything else gets the plain dot.</summary>
-    private static string? Swatch(string color) => CategoryColors.Palette.Contains(color) ? $"--swatch: {color}" : null;
 }

@@ -1,7 +1,11 @@
+using BudgetManager.Ui.Shell;
+using Microsoft.AspNetCore.Components;
+
 namespace BudgetManager.Ui.Movements;
 
 /// <summary>
-/// The phone's "+" (#91): asks Movimientos to open "Nuevo movimiento". The button asks, then goes to Movimientos. The
+/// The phone's "+" and Inicio's «Nuevo movimiento» (#91): ask Movimientos to open "Nuevo movimiento". The button asks,
+/// then goes to Movimientos (<see cref="Open"/>). The
 /// screen acts on it as soon as it can: when its first load ends (it opens the form, or drops the ask if nothing loaded),
 /// or at once if already on view (the form, unless something is being sent; then, like its own disabled «Movimiento»
 /// button, nothing). Leaving the screen drops it. So an ask is acted on once, or not at all, never later out of nowhere.
@@ -17,6 +21,16 @@ public sealed class NewMovementShortcut
     {
         _pending = true;
         Asked?.Invoke();
+    }
+
+    /// <summary>Asks, then goes to Movimientos unless already there.</summary>
+    public void Open(NavigationManager navigation)
+    {
+        Ask();
+        if (!ShellLinks.Movements.IsCurrent(navigation))
+        {
+            navigation.NavigateTo(ShellLinks.Movements.Href);
+        }
     }
 
     /// <summary>Whether an ask is waiting; it is taken either way.</summary>
