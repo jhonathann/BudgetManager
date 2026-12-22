@@ -421,10 +421,12 @@ Once this is set up, every merge to `main` deploys itself: after CI passes, the 
 `deploy-budget <digest>` on the server over SSH. It only deploys the latest commit on `main` (re-running an
 old CI run won't put an older version back), one deploy at a time.
 
-**When a merge changed `deploy/`, it isn't deployed automatically:** the run publishes the image, then fails
-(red, and GitHub emails you) with what to do, because the server needs those files first. Copy them (step 6a,
-with the commit the run names), then Actions → **Deploy** → **Run workflow** (see "Everyday operations"). A
-Dependabot update to `deploy/compose.yaml` (Caddy, PostgreSQL) does this too.
+**When `deploy/` changed since the last deploy, it isn't deployed automatically:** the run publishes the image,
+then fails (red, and GitHub emails you, if Actions notifications are on: Settings → Notifications) with what to do,
+because the server needs those files first. Every merge after it fails the same way until you release it, and
+re-running a red run won't. Follow "New `deploy/` files" in "Everyday operations" with the commit the newest red
+run names (the tip of `main`: the manual run deploys that one, so its files are the ones to copy). A Dependabot
+update to `deploy/compose.yaml` (Caddy, PostgreSQL) does this too.
 
 On your PC (Git Bash, with `gh` signed in):
 
@@ -571,7 +573,7 @@ All from `/opt/budget`:
 | Backup history | `journalctl -t backup-budget` and `systemctl list-timers 'budget-*'` |
 | Roll back | `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env.rollback)` |
 | Restart everything | `sudo docker compose restart` |
-| New `deploy/` files | Step 6a with the new SHA, then Actions → **Deploy** → **Run workflow** (or `sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)`), and `sudo docker compose exec -w /etc/caddy caddy caddy reload`. If the `db` image changed, then see *After a PostgreSQL image update* below |
+| New `deploy/` files | Step 6a with the SHA the newest red Deploy run names (the tip of `main`), then Actions → **Deploy** → **Run workflow**: that run deploys the tip and releases the hold. Then `sudo docker compose exec -w /etc/caddy caddy caddy reload`. If the `db` image changed, then see *After a PostgreSQL image update* below. (`sudo deploy-budget $(sudo sed -n 's/^BUDGET_IMAGE_DIGEST=//p' .env)` only re-applies the new files to the version already running; it releases nothing.) |
 
 `.env.rollback` always holds the version to go back to: the one before the last good deploy, or, if the
 last deploy failed after replacing the running version, the one that was running. A rollback is an

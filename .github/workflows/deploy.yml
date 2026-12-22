@@ -99,17 +99,17 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Published \`$image@$digest\` (commit \`$sha\`)." >> "$GITHUB_STEP_SUMMARY"
 
-      # A held deploy fails the run (red, and GitHub emails whoever merged), after the image is published: a
-      # warning on a green run went unseen for four merges (2026-12-20 to 22). Releasing it is unchanged.
+      # A held deploy fails the run (red, and GitHub emails whoever merged), after the image is published: a warning
+      # on a green run goes unseen. Every later merge fails the same way until it is released: a manual run
+      # (workflow_dispatch) skips this step and deploys the tip of main. This commit is that tip (checked above), so
+      # it is the one whose files go to the server.
       - name: Stop when deploy/ changed
         if: steps.check.outputs.deploy-files-changed == 'true' && github.event_name == 'workflow_run'
         run: |
-          {
-            echo
-            echo "**Not deployed: \`deploy/\` changed since the last deploy.** The image is published. Copy the files to the"
-            echo "server (docs/deployment.md, step 6a with this commit), then Actions → Deploy → Run workflow."
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::deploy/ changed since the last deploy: not deployed. Copy the files to the server (docs/deployment.md, step 6a), then run this workflow by hand."
+          sha=$(git rev-parse HEAD)
+          msg="Not deployed: deploy/ changed since the last deploy. Follow docs/deployment.md, Everyday operations, 'New deploy/ files': copy the files with sha=$sha (step 6a), then Actions > Deploy > Run workflow, reload Caddy, and after a PostgreSQL image update check the collation. Re-running this run won't deploy."
+          printf '\n**%s**\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$msg"
           exit 1
 
   deploy:
