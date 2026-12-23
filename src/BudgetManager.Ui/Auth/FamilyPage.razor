@@ -36,7 +36,7 @@ else
         <EditForm Model="this" OnSubmit="AddAsync" class="list-card family-add">
             <MudTextField @bind-Value="newName" @bind-Value:after="() => nameRefused = null" Immediate="true" Label="Nuevo miembro" Variant="Variant.Outlined"
                           MaxLength="Names.MaxLength" HelperText="Su nombre, como aparecerá en la app." Error="NameError is not null" ErrorText="@NameError"
-                          Class="family-add-name" aria-required="true" />
+                          Class="family-add-name" aria-required="true" ReadOnly="changes.Busy" />
             <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="family-add-button" Disabled="changes.Busy">Agregar</MudButton>
         </EditForm>
 

@@ -606,7 +606,7 @@ Budget transfers between categories are planned for after the MVP.
     it, as it opens to, the user's choice), and its opening balance (in coral when negative); one open at a time (the user's choice). Open, its concepts are cards in a grid (one column on
     phones), each with «N rubros», its rubros as rows and «+ Rubro», then a dashed «Nuevo concepto». Each item's menu
     is Editar · Subir · Bajar, then «Archivar» in amber below a line (still asked first); on phones it is a sheet
-    titled with the item's name. Archived items (with «Mostrar archivadas») show dimmed, with their tag and
+    titled with the item's name. Archived items (with «Mostrar archivadas») show quieter (PR 9: the dot faded and the name in grey), with their tag and
     «Restaurar». «Nueva categoría» is a 44px "+" on phones. Its own rules carry the `tree-` prefix.
   - **The form:** a category's colour is offered only among those no other active category has, and its own when
     editing; when none is free apart from its own, all again, so there is always a choice (`CategoryColors.Offered`,
@@ -621,7 +621,7 @@ Budget transfers between categories are planned for after the MVP.
     its name and tags («Navegador» or «Android», «Este dispositivo» in purple, «Revocado» in coral), «Vinculado el …»
     (on Familia «desde «…»» or «con un código del servidor») and «Último uso: …», and for a revoked one why and when.
     Revoked devices stay stored (above: they keep the history that catches a reused token), but signing out revokes a
-    device too, so they pile up: they fold under «Revocados (N)» after the active ones, dimmed when opened (the user's
+    device too, so they pile up: they fold under «Revocados (N)» after the active ones, quieter when opened (the user's
     choice). Its rules carry the `device-` prefix.
   - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color», the devices in
     a card, and a plain note on who can revoke a lost one.
@@ -633,6 +633,10 @@ Budget transfers between categories are planned for after the MVP.
     no way to demote another admin). The colour is picked in a small dialog and saved without asking first; the role
     and deactivation are still confirmed. «Revocar» shows on the active devices but the admin's own. Its rules carry
     the `family-` prefix.
+  - **Quieter, not faded:** a revoked device, a deactivated member and an archived item in Categorías no longer fade
+    the whole row (the design's 60%), which took their grey text and tags to about 3.3:1, below the 4.5:1 text contrast
+    the app keeps (D28, the design's own checklist). Their tile, dot or avatar fades and their name turns grey; every text stays at full strength
+    (the user's choice).
   - **«Archivado»** (Categorías, Presupuesto) is the same grey tag, no longer MudBlazor's outlined chip (the user's
     choice: one look for such labels).
   - **Every ⋮ menu** now closes as soon as an item is picked (`SheetMenuItem`): MudBlazor closes it only once the

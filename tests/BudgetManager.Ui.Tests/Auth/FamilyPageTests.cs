@@ -232,6 +232,8 @@ public class FamilyPageTests : UiTestContext
 
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.True(page.FindAll("form button").Single().HasAttribute("disabled")));
+        // The name waits too: what the server answers is about the name sent, so it can't land under another.
+        Assert.True(page.Find("form input").HasAttribute("readonly"));
         page.Find("form").Submit();
         release.SetResult();
 
