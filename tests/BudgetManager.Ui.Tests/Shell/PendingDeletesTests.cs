@@ -50,6 +50,7 @@ public class PendingDeletesTests : UiTestContext
         var deleting = deletes.DeleteAsync(id, "Eliminado.", () => { sent++; return Task.FromResult(new ApiResult(HttpStatusCode.NoContent)); }, Texts);
 
         deletes.Dispose();
+        Assert.Empty(Snackbar.ShownSnackbars); // at once, as the screen closes
         await deleting;
         Clock.Advance(PendingDeletes.UndoTime);
 

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BudgetManager.Infrastructure.Categories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -102,10 +103,12 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
     {
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/income?mes=2026-10");
-        await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Octubre de 2026" })).ToBeVisibleAsync();
+        // Before a screen's first load, its header already names the month asked for: wait for the load itself.
+        await Expect(tab.GetByText("No hay ingresos en este mes. Agrega uno con «Nuevo ingreso».")).ToBeVisibleAsync(); // its first load is done
 
+        // The address is what's under test, and it gets the month only once that month has loaded.
         await tab.GetByRole(AriaRole.Button, new() { Name = "Mes anterior" }).ClickAsync();
-        await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Septiembre de 2026" })).ToBeVisibleAsync();
+        await Expect(tab).ToHaveURLAsync(new Regex("mes=2026-09"));
         await tab.ReloadAsync();
 
         await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Septiembre de 2026" })).ToBeVisibleAsync();
