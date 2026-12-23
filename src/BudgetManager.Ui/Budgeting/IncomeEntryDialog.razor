@@ -15,24 +15,25 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        @* One card per receiver, real radios underneath (the keyboard moves between them as ever). *@
-        <fieldset class="plain-fieldset income-earner">
+        @* One card per receiver, real radios underneath (the keyboard moves between them as ever); the fieldset names them,
+           and says why when one must be chosen again. *@
+        <fieldset class="plain-fieldset income-earner" aria-describedby="@(EarnerError is null ? null : "income-earner-error")">
             <legend class="mud-typography mud-typography-caption">¿Quién lo recibió?</legend>
-            <div class="income-receivers" role="radiogroup" aria-label="¿Quién lo recibió?">
+            <div class="income-receivers">
                 @foreach (var option in Earners())
                 {
                     var id = option.Id ?? Guid.Empty;
                     <label @key="id" class="@(id == earner ? "income-receiver chosen" : "income-receiver")">
                         <input type="radio" name="income-earner" class="visually-hidden" value="@id" checked="@(id == earner)"
-                               @onchange="() => (earner, earnerRefused) = (id, null)" />
-                        <span class="row-tile round" style="@IncomeLabels.Swatch(option.Color)" aria-hidden="true">@IncomeLabels.Initial(option.Label)</span>
+                               aria-invalid="@(EarnerError is null ? null : "true")" @onchange="() => (earner, earnerRefused) = (id, null)" />
+                        <span class="row-tile round" style="@PersonColors.Swatch(option.Color)" aria-hidden="true">@Avatar.Initial(option.Label)</span>
                         <span class="income-receiver-name">@option.Label</span>
                     </label>
                 }
             </div>
             @if (EarnerError is not null)
             {
-                <MudText Typo="Typo.caption" Color="Color.Error" Class="income-earner-error">@EarnerError</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Error" Class="income-earner-error" id="income-earner-error" role="alert">@EarnerError</MudText>
             }
         </fieldset>
         <MudRadioGroup T="IncomeKind" @bind-Value="kind" Class="segmented income-kind" aria-label="Tipo">
@@ -112,8 +113,6 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    private DateOnly? ReceivedOn => receivedOn;
-
     /// <summary>The days a tap picks: the 1st of the entry's month (where income usually counts from), and today.</summary>
     private QuickDay[] QuickDays => [new("1 del mes", Months.Of(Start.ReceivedOn)), new("Hoy", today)];
 
@@ -126,7 +125,7 @@
     private bool EarnerAvailable => Earners().Any(e => (e.Id ?? Guid.Empty) == earner);
 
     private bool CanSave =>
-        !sending && EarnerAvailable && ReceivedOn is { } chosen && Dates.IsValid(chosen, today) && amount is { } value && IncomeAmounts.IsValid(value);
+        !sending && EarnerAvailable && receivedOn is { } chosen && Dates.IsValid(chosen, today) && amount is { } value && IncomeAmounts.IsValid(value);
 
     protected override void OnInitialized()
     {
@@ -139,7 +138,7 @@
         (sending, earnerRefused, dateRefused, amountRefused, noteRefused, generalError) = (true, null, null, null, null, null);
         try
         {
-            var values = new IncomeEntryValues(earner == Guid.Empty ? null : earner, kind, ReceivedOn!.Value, amount!.Value, description);
+            var values = new IncomeEntryValues(earner == Guid.Empty ? null : earner, kind, receivedOn!.Value, amount!.Value, description);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {

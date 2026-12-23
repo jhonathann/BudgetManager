@@ -871,7 +871,7 @@ div.mud-input-slot.mud-input-root::placeholder {
 
     .composition-segment {
         flex-basis: 0;
-        background: var(--swatch);
+        background: var(--swatch, var(--text-muted));
         cursor: default;
     }
 

@@ -8,7 +8,6 @@
    month it was saved in (also when the dialog closes after a save that got no answer: it may have been saved there).
    Deleting asks nothing: «Deshacer» shows for a few seconds first (PendingDeletes), and an entry already gone counts
    as deleted. Kept fresh as D29 says (Loads, Changes, Refusal, RefreshButton). *@
-@using System.Globalization
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
@@ -30,8 +29,8 @@
     <MudText Typo="Typo.h4" HtmlTag="h1">Ingresos</MudText>
     <MudSpacer />
     <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
-    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || income.Value is null"
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="deleting.Busy" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="deleting.Busy || income.Value is null"
                OnClick="AddAsync" Class="add-income">Nuevo ingreso</MudButton>
 </div>
 
@@ -48,21 +47,20 @@
             <span class="stat-label">Total del mes</span>
             <span class="stat-amount total">@Formats.Money(total)</span>
             <span class="stat-caption income-count">@(shown.Count == 1 ? "1 ingreso" : $"{shown.Count} ingresos")</span>
-            @{ var people = People(shown); }
+            @{ var shares = Shares(shown); }
             @* Each person's share, in their colour; the cards below say it in words, so the bar is hidden from screen readers. *@
             <div class="composition-bar income-shares" aria-hidden="true">
-                @foreach (var person in people)
+                @foreach (var share in shares)
                 {
-                    <span @key="person.Id" class="composition-segment" style="@($"{IncomeLabels.Swatch(person.Color)}; flex-grow: {Width(person.Total, total)}")"
-                          title="@($"{person.Name}: {Share(person.Total, total)}")"></span>
+                    <span @key="share.Id" class="composition-segment" style="@SegmentStyle(share, total)" title="@($"{share.Name}: {share.Percent}")"></span>
                 }
             </div>
             <div class="hero-insets income-people">
-                @foreach (var person in people)
+                @foreach (var share in shares)
                 {
-                    <div @key="person.Id" class="income-person">
-                        <span><span class="income-person-dot" style="@IncomeLabels.Swatch(person.Color)" aria-hidden="true"></span>@person.Name · @Share(person.Total, total)</span>
-                        <strong>@Formats.Money(person.Total)</strong>
+                    <div @key="share.Id" class="income-person">
+                        <span><span class="income-person-dot" style="@PersonColors.Swatch(share.Color)" aria-hidden="true"></span>@share.Name · @share.Percent</span>
+                        <strong>@Formats.Money(share.Total)</strong>
                     </div>
                 }
             </div>
@@ -79,20 +77,20 @@
             <div class="list-card">
                 @foreach (var entry in day)
                 {
-                    var who = Who(entry);
-                    <div @key="entry.Id" class="list-row entry">
-                        <span class="row-tile round" style="@IncomeLabels.Swatch(ColorOf(entry))" aria-hidden="true">@IncomeLabels.Initial(who)</span>
+                    var (who, color) = income.Value!.Earner(entry.MemberId);
+                    <div @key="entry.Id" class="list-row income-entry">
+                        <span class="row-tile round" style="@PersonColors.Swatch(color)" aria-hidden="true">@Avatar.Initial(who)</span>
                         <div class="row-text">
-                            <span class="row-title entry-kind">@IncomeLabels.Kind(entry.Kind)</span>
-                            <span class="row-sub entry-who">@who</span>
+                            <span class="row-title income-entry-kind">@IncomeLabels.Kind(entry.Kind)</span>
+                            <span class="row-sub income-entry-who">@who</span>
                             @if (entry.Description is not null)
                             {
-                                <span class="row-sub entry-note">@entry.Description</span>
+                                <span class="row-sub income-entry-note">@entry.Description</span>
                             }
                         </div>
-                        <span class="row-amount success entry-amount">+ @Formats.Money(entry.Amount)</span>
+                        <span class="row-amount success income-entry-amount">+ @Formats.Money(entry.Amount)</span>
                         <RowMenu Label="@Describe(entry)" Title="@IncomeLabels.Kind(entry.Kind)" Detail="@($"{who} · {Formats.Money(entry.Amount)}")"
-                                 OnEdit="() => EditAsync(entry)" OnDelete="() => DeleteAsync(entry)" Disabled="changes.Busy" />
+                                 OnEdit="() => EditAsync(entry)" OnDelete="() => DeleteAsync(entry)" Disabled="deleting.Busy" />
                     </div>
                 }
             </div>
@@ -116,7 +114,6 @@
     };
 
     private Loads<ShownIncome> income = null!;
-    private Changes changes = null!; // only deletes send through it here (the form sends its own): see PendingDeletes
     private PendingDeletes deleting = null!;
 
     /// <summary>
@@ -126,13 +123,16 @@
     {
         private readonly Dictionary<Guid, FamilyMemberResponse> _members = Members.ToDictionary(m => m.Id);
 
-        public string Name(Guid memberId) => _members.GetValueOrDefault(memberId)?.DisplayName ?? "—";
+        /// <summary>Who earned it, and their colour: a member (unknown until the names are read again: "—"), or the household.</summary>
+        public (string Name, string? Color) Earner(Guid? memberId) => memberId is { } id
+            ? _members.GetValueOrDefault(id) is { } member ? (member.DisplayName, member.Color) : ("—", null)
+            : (IncomeLabels.Household, MemberColors.Household);
 
-        public string? Color(Guid memberId) => _members.GetValueOrDefault(memberId)?.Color;
+        public string Name(Guid memberId) => Earner(memberId).Name;
     }
 
-    /// <summary>A person's part of the month: who (null: the household), how they read, their colour, and their total.</summary>
-    private sealed record Person(Guid? Id, string Name, string? Color, decimal Total);
+    /// <summary>An earner's share of the month: who (null: the household), how they read, their colour, total and percentage.</summary>
+    private sealed record EarnerShare(Guid? Id, string Name, string? Color, decimal Total, string Percent);
 
     /// <summary>The month's entries that show: all but those being deleted.</summary>
     private IEnumerable<IncomeEntryResponse> Shown => income.Value!.Month.Entries.Where(e => !deleting.Hides(e.Id));
@@ -140,14 +140,7 @@
     protected override void OnInitialized()
     {
         income = new Loads<ShownIncome>(Snackbar);
-        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        deleting = new PendingDeletes(Snackbar, Time, changes, () =>
-        {
-            if (OnView)
-            {
-                StateHasChanged();
-            }
-        });
+        deleting = new PendingDeletes(Snackbar, Time, ReloadAsync, StateHasChanged);
     }
 
     protected override void Dispose(bool disposing)
@@ -208,7 +201,7 @@
         var result = await (await Dialogs.ShowAsync<IncomeEntryDialog>(null, parameters)).Result;
         if (result is { Data: Refusal refusal })
         {
-            Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
+            Snackbar.Add(refusal.Message, Severity.Error); // not a Changes refusal: the month to show is decided below, and loaded once
         }
 
         await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? Wanted); // after any close: what was done shows
@@ -224,7 +217,7 @@
     [
         .. income.Value!.Members.Where(m => m.Active || m.Id == current)
             .Select(m => new Earner(m.Id, m.Active ? m.DisplayName : $"{m.DisplayName} (desactivado)", m.Color)),
-        new Earner(null, IncomeLabels.Household, MemberColors.Household),
+        new Earner(null, IncomeLabels.Household, income.Value.Earner(null).Color!),
     ];
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>
@@ -234,31 +227,35 @@
 
     // ---- Small helpers
 
-    /// <summary>Who received it: a member's name, or the household.</summary>
-    private string Who(IncomeEntryResponse entry) => entry.MemberId is { } earner ? income.Value!.Name(earner) : IncomeLabels.Household;
+    private string Describe(IncomeEntryResponse entry) =>
+        $"{IncomeLabels.Kind(entry.Kind)} · {income.Value!.Earner(entry.MemberId).Name} · {Formats.Day(entry.ReceivedOn)}";
 
-    private string? ColorOf(IncomeEntryResponse entry) => entry.MemberId is { } earner ? income.Value!.Color(earner) : MemberColors.Household;
-
-    private string Describe(IncomeEntryResponse entry) => $"{IncomeLabels.Kind(entry.Kind)} · {Who(entry)} · {Formats.Day(entry.ReceivedOn)}";
-
-    /// <summary>Each person who received something this month, in the family's order (by name), the household last.</summary>
-    private List<Person> People(List<IncomeEntryResponse> shown)
+    /// <summary>
+    /// Each earner's share of the month, in the family's order (by name), someone not read yet after them, the household
+    /// last; the percentages add up to 100 (<see cref="WholePercents"/>).
+    /// </summary>
+    private List<EarnerShare> Shares(List<IncomeEntryResponse> shown)
     {
         var members = income.Value!.Members;
+        var earners = shown.GroupBy(e => e.MemberId)
+            .Select(g => (Id: g.Key, Total: g.Sum(e => e.Amount)))
+            .OrderBy(e => e.Id is null)
+            .ThenBy(e => members.FindIndex(m => m.Id == e.Id) is var at and >= 0 ? at : members.Count)
+            .ToList();
+        var percents = WholePercents.Of([.. earners.Select(e => e.Total)]);
         return
         [
-            .. shown.GroupBy(e => e.MemberId)
-                .Select(g => new Person(g.Key, Who(g.First()), ColorOf(g.First()), g.Sum(e => e.Amount)))
-                .OrderBy(p => p.Id is null)
-                .ThenBy(p => members.FindIndex(m => m.Id == p.Id) is var at and >= 0 ? at : members.Count),
+            .. earners.Select((e, i) =>
+            {
+                var (name, color) = income.Value.Earner(e.Id);
+                return new EarnerShare(e.Id, name, color, e.Total, WholePercents.Text(percents[i], e.Total, shown.Sum(x => x.Amount)));
+            }),
         ];
     }
 
-    /// <summary>A person's share of the month, as a whole percentage.</summary>
-    private static string Share(decimal amount, decimal total) => Formats.Percent(Math.Round(amount / total, 2, MidpointRounding.AwayFromZero));
-
-    /// <summary>A segment's width, as a flex weight: the person's share of the bar.</summary>
-    private static string Width(decimal amount, decimal total) => (amount / total * 100).ToString("0.###", CultureInfo.InvariantCulture);
+    // A segment of the bar: the earner's colour (the plain one otherwise) and their share of it.
+    private static string SegmentStyle(EarnerShare share, decimal total) =>
+        string.Join("; ", new[] { PersonColors.Swatch(share.Color), $"flex-grow: {CompositionBar.Weight(share.Total, total)}" }.OfType<string>());
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

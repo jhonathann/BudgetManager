@@ -143,8 +143,6 @@
     [Parameter]
     public bool OffersAnother { get; set; }
 
-    private DateOnly? OccurredOn => occurredOn;
-
     /// <summary>The days a tap picks: today and yesterday.</summary>
     private QuickDay[] QuickDays => [new("Hoy", today), new("Ayer", today.AddDays(-1))];
 
@@ -179,7 +177,7 @@
     private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
 
     private bool CanSave =>
-        !sending && PickedRubro is { } picked && Offered(picked) && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
+        !sending && PickedRubro is { } picked && Offered(picked) && occurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
 
     protected override void OnInitialized()
     {
@@ -207,7 +205,7 @@
         (sending, rubroRefused, amountRefused, dateRefused, merchantRefused, noteRefused, generalError) = (true, null, null, null, null, null, null);
         try
         {
-            var values = new MovementValues(rubro!.Id, OccurredOn!.Value, Signed, merchant, note);
+            var values = new MovementValues(rubro!.Id, occurredOn!.Value, Signed, merchant, note);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (!result.Succeeded)
             {

@@ -45,7 +45,7 @@
     @* Phones keep the search behind an icon (the design): it opens the field. *@
     <MudIconButton Icon="@Icons.Material.Outlined.Search" aria-label="Buscar" aria-expanded="@(SearchShown ? "true" : "false")"
                    OnClick="ToggleSearch" Class="narrow-only movement-search-toggle" />
-    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="deleting.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                Disabled="!CanAdd" OnClick="AddAsync" Class="wide-only add-movement">Nuevo movimiento</MudButton>
 </div>
@@ -89,7 +89,7 @@
                 {
                     var rubro = movements.Value.Rubro(movement.RubroId);
                     <div @key="movement.Id" class="list-row movement">
-                        <span class="row-tile" style="@Tile(rubro)" aria-hidden="true">@Initial(rubro)</span>
+                        <span class="row-tile" style="@Tile(rubro)" aria-hidden="true">@Avatar.Initial(rubro.Name)</span>
                         <div class="row-text">
                             <span class="row-title movement-rubro">@rubro.Name</span>
                             <span class="row-sub movement-where">@Where(rubro, movement)</span>
@@ -100,7 +100,7 @@
                         </div>
                         <span class="@(movement.Amount < 0 ? "row-amount movement-amount success" : "row-amount movement-amount")">@Formats.Money(movement.Amount)</span>
                         <RowMenu Label="@Describe(movement)" Title="@rubro.Name" Detail="@($"{rubro.Path} · {Formats.Money(movement.Amount)}")"
-                                 OnEdit="() => EditAsync(movement)" OnDelete="() => DeleteAsync(movement)" Disabled="changes.Busy" />
+                                 OnEdit="() => EditAsync(movement)" OnDelete="() => DeleteAsync(movement)" Disabled="deleting.Busy" />
                     </div>
                 }
             </div>
@@ -125,7 +125,6 @@
     };
 
     private Loads<ShownMovements> movements = null!;
-    private Changes changes = null!; // only deletes send through it here (the form sends its own): see PendingDeletes
     private bool firstLoadEnded;
     private string? search;
     private bool searchOpen;
@@ -181,18 +180,11 @@
     {
         Shortcut.Asked += OnShortcut;
         movements = new Loads<ShownMovements>(Snackbar);
-        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
-        deleting = new PendingDeletes(Snackbar, Time, changes, () =>
-        {
-            if (OnView)
-            {
-                StateHasChanged();
-            }
-        });
+        deleting = new PendingDeletes(Snackbar, Time, ReloadAsync, StateHasChanged);
     }
 
     /// <summary>Whether a movement can be added now: loaded, with a rubro to log it under, nothing else being sent.</summary>
-    private bool CanAdd => !changes.Busy && movements.Value is { Rubros.AnyActive: true };
+    private bool CanAdd => !deleting.Busy && movements.Value is { Rubros.AnyActive: true };
 
     protected override async Task OnParametersSetAsync()
     {
@@ -331,7 +323,7 @@
         };
         if (result is { Data: Refusal refusal })
         {
-            Snackbar.Add(refusal.Message, Severity.Error); // not changes.ShowRefusalAsync: the month to show is decided below, and loaded once
+            Snackbar.Add(refusal.Message, Severity.Error); // not a Changes refusal: the month to show is decided below, and loaded once
         }
         else if (saved is not null && offersAnother)
         {
@@ -383,8 +375,6 @@
     /// <summary>A movement's tile: its category's colour when it is one of the palette's, else the plain tile.</summary>
     private static string? Tile(RubroChoice rubro) => CategoryDot.Swatch(rubro.Color);
 
-    // A rubro's name is never empty (Names), nor the stand-in for one not read yet ("—").
-    private static string Initial(RubroChoice rubro) => rubro.Name[..1].ToUpper(Formats.Spanish);
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>
         new(failure, "No puedes cambiar los movimientos.", FieldTexts, conflict);

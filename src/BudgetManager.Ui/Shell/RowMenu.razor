@@ -24,10 +24,10 @@
     [Parameter, EditorRequired]
     public string Detail { get; set; } = "";
 
-    [Parameter]
+    [Parameter, EditorRequired]
     public EventCallback OnEdit { get; set; }
 
-    [Parameter]
+    [Parameter, EditorRequired]
     public EventCallback OnDelete { get; set; }
 
     [Parameter]

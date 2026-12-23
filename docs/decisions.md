@@ -214,8 +214,8 @@ Test fixtures use made-up amounts and merchants.
     member deactivated since. Its amount is more than 0 (`IncomeAmounts`, in Domain so the form checks it too), its
     date from 2000 to a year from today (`Dates`: a typo like 2062 would file it where nobody looks), its
     description an optional note (`Notes`).
-  - Deleting is for good, after a confirmation on screen (since #91, PR 6b: after «Deshacer» has gone, as in
-    Movimientos): nothing points at an entry. Additions (#24), edits and
+  - Deleting is for good: nothing points at an entry. It was confirmed first; since #91 (PR 6b) it asks nothing and is
+    sent once «Deshacer» has gone, as in Movimientos. Additions (#24), edits and
     deletes are logged (`IncomeAudit`: member, device, entry; no amounts; a retry that saved nothing isn't).
   - `GET /api/members/names` gives every screen the members' names (no roles or devices), for "who earned it" and,
     later, "who logged it". `?month=` is "yyyy-MM" (`Months`, in Contracts); responses and code carry the month's
@@ -562,7 +562,9 @@ Budget transfers between categories are planned for after the MVP.
     «Total del mes» card says how much came in and how many entries («N ingresos»; not the share assigned to
     categories, which Inicio and Presupuesto already say, the user's choice), with each person's share: a bar and a
     card per person ("Ana · 53 %" and their total), in their colour (`MemberColors`; «Hogar» in its own), in the
-    family's order and the household last. The entries come in days, the newest first (each day's total beside it),
+    family's order and the household last. The shares are whole percentages that always add up to 100
+    (`WholePercents`: the largest remainders get the points left, the user's choice); only a sole earner reads
+    «100 %» («> 99 %» beside others) and only no income «0 %» («< 1 %» for a tiny share). The entries come in days, the newest first (each day's total beside it),
     each row a round avatar in the person's colour, the kind as its title, who received it under it, and the amount
     in green with a "+". The totals are of what shows.
   - **Deleting asks nothing:** as in Movimientos, «Deshacer» for six seconds, then the delete is sent
@@ -574,7 +576,8 @@ Budget transfers between categories are planned for after the MVP.
     waits for an amount. On phones the form and a row's menu are sheets from the bottom.
   - Shared since this PR (budget.css's Screen pieces, `Shell`): days of rows (`day-group`, `list-card`, `list-row`,
     `row-tile`), a row's menu (`RowMenu`), the day chips (`DayChoice`), the form as a sheet on phones
-    (`sheet-dialog`) and a plain fieldset; Movimientos uses them too, unchanged to the eye.
+    (`sheet-dialog`), a plain fieldset, a name's initial (`Avatar.Initial`), a person's colour (`PersonColors`) and
+    the composition bar's widths (`CompositionBar`); Movimientos uses them too, unchanged to the eye.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 

@@ -40,10 +40,10 @@ public class IncomePageTests : UiTestContext
         Assert.Equal("$ 8.520.001", Spaces(page.Find(".total").TextContent));
         Assert.Equal("3 ingresos", page.Find(".income-count").TextContent);
         Assert.Equal(["Jueves 31 de diciembre", "Martes 15 de diciembre", "Martes 1 de diciembre"], page.FindAll(".day-heading").Select(e => e.TextContent));
-        Assert.Equal(["Otro", "Salario", "Salario"], page.FindAll(".entry-kind").Select(e => e.TextContent)); // the kind, with who received it under it
-        Assert.Equal(["Hogar", "Ana", "Luis"], page.FindAll(".entry-who").Select(e => e.TextContent));
-        Assert.Equal(["+ $ 120.001", "+ $ 4.500.000", "+ $ 3.900.000"], page.FindAll(".entry-amount").Select(e => Spaces(e.TextContent)));
-        Assert.Equal(["Intereses"], page.FindAll(".entry-note").Select(e => e.TextContent));
+        Assert.Equal(["Otro", "Salario", "Salario"], page.FindAll(".income-entry-kind").Select(e => e.TextContent)); // the kind, with who received it under it
+        Assert.Equal(["Hogar", "Ana", "Luis"], page.FindAll(".income-entry-who").Select(e => e.TextContent));
+        Assert.Equal(["+ $ 120.001", "+ $ 4.500.000", "+ $ 3.900.000"], page.FindAll(".income-entry-amount").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["Intereses"], page.FindAll(".income-entry-note").Select(e => e.TextContent));
         Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Ingresos"); // in everyone's menu
     }
 
@@ -58,8 +58,8 @@ public class IncomePageTests : UiTestContext
             ["--swatch: #5BD46A; flex-grow: 52.817", "--swatch: #B69CFF; flex-grow: 45.775", "--swatch: #819683; flex-grow: 1.408"],
             page.FindAll(".income-shares .composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("Ana: 53 %", Spaces(page.FindAll(".income-shares .composition-segment")[0].GetAttribute("title")!)); // on hover
-        Assert.Equal(["--swatch: #819683", "--swatch: #5BD46A", "--swatch: #B69CFF"], page.FindAll(".entry .row-tile").Select(t => t.GetAttribute("style")));
-        Assert.Equal(["H", "A", "L"], page.FindAll(".entry .row-tile").Select(t => t.TextContent));
+        Assert.Equal(["--swatch: #819683", "--swatch: #5BD46A", "--swatch: #B69CFF"], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal(["H", "A", "L"], page.FindAll(".income-entry .row-tile").Select(t => t.TextContent));
     }
 
     [Fact]
@@ -71,8 +71,9 @@ public class IncomePageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(["Ana · 33 % $ 100.000", "— · 33 % $ 100.000", "Hogar · 33 % $ 100.000"], page.FindAll(".income-person").Select(p => Clean(p.TextContent)));
-        Assert.Equal(["--swatch: #5BD46A", null, "--swatch: #819683"], page.FindAll(".entry .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal(["Ana · 34 % $ 100.000", "— · 33 % $ 100.000", "Hogar · 33 % $ 100.000"], page.FindAll(".income-person").Select(p => Clean(p.TextContent)));
+        Assert.Equal(["--swatch: #5BD46A", null, "--swatch: #819683"], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal("flex-grow: 33.333", page.FindAll(".income-shares .composition-segment")[1].GetAttribute("style")); // the bar's plain colour
     }
 
     [Fact]
@@ -98,7 +99,7 @@ public class IncomePageTests : UiTestContext
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
 
-        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".entry").Count));
+        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".income-entry").Count));
     }
 
     [Fact]
@@ -108,7 +109,7 @@ public class IncomePageTests : UiTestContext
 
         Arrow(page, "Mes anterior");
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
-        Assert.Equal(["Marta"], page.FindAll(".entry-who").Select(e => e.TextContent)); // a member deactivated since keeps their income
+        Assert.Equal(["Marta"], page.FindAll(".income-entry-who").Select(e => e.TextContent)); // a member deactivated since keeps their income
         Assert.Equal("1 ingreso", page.Find(".income-count").TextContent);
         Arrow(page, "Mes siguiente");
 
@@ -387,6 +388,9 @@ public class IncomePageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains("Elige quién lo recibió.", page.Find(".mud-dialog .income-earner").TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
+        Assert.Equal("income-earner-error", page.Find(".mud-dialog fieldset.income-earner").GetAttribute("aria-describedby")); // read out with the choices
+        Assert.Equal("alert", page.Find("#income-earner-error").GetAttribute("role")); // and said when it shows
+        Assert.All(page.FindAll(".mud-dialog .income-receiver input"), i => Assert.Equal("true", i.GetAttribute("aria-invalid")));
     }
 
     [Fact]
@@ -637,7 +641,7 @@ public class IncomePageTests : UiTestContext
 
         Action(page, "Otro · Hogar · 31 dic", "Eliminar");
 
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".entry").Count)); // gone from the list at once
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".income-entry").Count)); // gone from the list at once
         Assert.Empty(page.FindAll(".mud-dialog")); // no question
         Assert.Contains("Ingreso eliminado: Otro · Hogar · 31 dic, $ 120.000,50.", Spaces(page.Markup), StringComparison.Ordinal);
         Assert.Equal("$ 8.400.000", Spaces(page.Find(".total").TextContent)); // the total is of what shows
@@ -653,11 +657,11 @@ public class IncomePageTests : UiTestContext
     {
         var page = Open();
         Action(page, "Salario · Ana · 15 dic", "Eliminar");
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".entry").Count));
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".income-entry").Count));
 
         page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Deshacer").Click());
 
-        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".entry").Count)); // back
+        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".income-entry").Count)); // back
         Clock.Advance(TimeSpan.FromSeconds(10));
         await page.InvokeAsync(() => { }); // what the clock let run, has run
         Assert.Empty(Api.To($"api/income/{AnaSalary.Id}", "DELETE"));
@@ -668,7 +672,7 @@ public class IncomePageTests : UiTestContext
     {
         var page = Open();
         Action(page, "Salario · Ana · 15 dic", "Eliminar");
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".entry").Count));
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".income-entry").Count));
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".add-income")));
@@ -701,16 +705,16 @@ public class IncomePageTests : UiTestContext
         Clock.Advance(PendingDeletes.UndoTime);
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo eliminar el ingreso. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
-        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".entry").Count));
+        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".income-entry").Count));
     }
 
     [Fact]
     public void Only_a_member_s_or_the_household_s_colour_reaches_the_screen()
     {
-        Assert.Equal("--swatch: #FF7FA8", IncomeLabels.Swatch("#FF7FA8"));
-        Assert.Equal("--swatch: #819683", IncomeLabels.Swatch(BudgetManager.Domain.Members.MemberColors.Household));
-        Assert.Null(IncomeLabels.Swatch("#8FA3B8")); // a category's, not a person's: the plain tile
-        Assert.Null(IncomeLabels.Swatch(null));
+        Assert.Equal("--swatch: #FF7FA8", PersonColors.Swatch("#FF7FA8"));
+        Assert.Equal("--swatch: #819683", PersonColors.Swatch(BudgetManager.Domain.Members.MemberColors.Household));
+        Assert.Null(PersonColors.Swatch("#8FA3B8")); // a category's, not a person's: the plain tile
+        Assert.Null(PersonColors.Swatch(null));
     }
 
     [Fact]

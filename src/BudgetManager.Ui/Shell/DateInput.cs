@@ -31,6 +31,3 @@ public static class DateInput
         _ => refused,
     };
 }
-
-/// <summary>A day a tap picks in <see cref="DayChoice"/>: how its chip reads («Hoy») and the day.</summary>
-public sealed record QuickDay(string Label, DateOnly Day);
