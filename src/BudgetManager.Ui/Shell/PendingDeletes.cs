@@ -20,7 +20,7 @@ public sealed class PendingDeletes : IDisposable
     private readonly TimeProvider _time;
     private readonly Action _render;
     private readonly Changes _changes;
-    private readonly Dictionary<Guid, CancellationTokenSource> _waiting = []; // waiting out «Deshacer» or their turn
+    private readonly Dictionary<Guid, (CancellationTokenSource Undo, Snackbar Message)> _waiting = []; // waiting out «Deshacer» or their turn
     private Task _sending = Task.CompletedTask; // the deletes being sent, one after the other
     private bool _left;
 
@@ -69,7 +69,7 @@ public sealed class PendingDeletes : IDisposable
                 return Task.CompletedTask;
             };
         })!; // never null: duplicates are allowed and the text is never empty
-        _waiting[id] = undo;
+        _waiting[id] = (undo, shown);
         try
         {
             await Task.Delay(UndoTime, _time, undo.Token);
@@ -88,12 +88,16 @@ public sealed class PendingDeletes : IDisposable
         await _sending;
     }
 
-    /// <summary>Leaving the screen: deletes still within «Deshacer» are kept (nothing was sent), and their messages go.</summary>
+    /// <summary>
+    /// Leaving the screen: deletes still within «Deshacer» are kept (nothing was sent), and their messages go now, while
+    /// the screen closes (not later, when the app may be clearing every message itself).
+    /// </summary>
     public void Dispose()
     {
         _left = true;
-        foreach (var undo in _waiting.Values.ToList())
+        foreach (var (undo, message) in _waiting.Values.ToList())
         {
+            _snackbar.Remove(message);
             undo.Cancel();
         }
     }
