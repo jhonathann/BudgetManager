@@ -22,7 +22,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
     private const string Outline =
         """
         () => {
-            const e = document.activeElement, ring = e.matches('input') ? e.closest('.mud-icon-button') ?? e : e;
+            const e = document.activeElement, ring = e.matches('input') ? e.closest('.segmented .mud-radio') ?? e.closest('.mud-icon-button') ?? e : e;
             const s = getComputedStyle(ring);
             return [e.tagName, e.getAttribute('type') ?? '', e.textContent.trim(), s.outlineStyle, s.outlineColor];
         }
@@ -57,10 +57,10 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
         await AddRubroAsync();
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/movements");
-        await tab.GetByRole(AriaRole.Button, new() { Name = "Movimiento", Exact = true }).ClickAsync();
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
         await Expect(tab.GetByRole(AriaRole.Dialog)).ToBeVisibleAsync();
 
-        Assert.Equal(("solid", FocusRing), await TabToAsync(tab, f => f[1] == "radio")); // «Compra» / «Devolución»
+        Assert.Equal(("solid", FocusRing), await TabToAsync(tab, f => f[1] == "radio")); // «Compra» / «Devolución», drawn as a segmented choice: the ring is on its pill
     }
 
     [BrowserFact]

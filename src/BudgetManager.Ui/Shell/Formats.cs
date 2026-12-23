@@ -45,6 +45,9 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A day as a heading, e.g. "Sábado 19 de diciembre".</summary>
     public static string DayHeading(DateOnly date) => Capitalized(date.ToString("dddd d 'de' MMMM", Spanish));
 
+    /// <summary>A day with its date, e.g. "Lunes 30/11/2026" (the movement form's chosen day, #91).</summary>
+    public static string DayAndDate(DateOnly date) => Capitalized(date.ToString("dddd dd/MM/yyyy", Spanish));
+
     /// <summary>Today's date where the device is.</summary>
     public DateOnly Today() => DateOnly.FromDateTime(Local(time.GetUtcNow()).DateTime);
 

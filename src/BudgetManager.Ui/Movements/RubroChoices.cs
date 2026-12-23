@@ -4,8 +4,11 @@ using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Movements;
 
-/// <summary>A rubro as the movement screen shows it: its name, where it sits in the tree ("Comida › Mercado"), and whether it is archived.</summary>
-public sealed record RubroChoice(Guid Id, string Name, string Path, bool Archived)
+/// <summary>
+/// A rubro as the movement screen shows it: its name, where it sits in the tree ("Comida › Mercado"), whether it is
+/// archived, and its category (to filter by it, and colour its movements, #91).
+/// </summary>
+public sealed record RubroChoice(Guid Id, string Name, string Path, bool Archived, Guid CategoryId = default, string? Color = null)
 {
     /// <summary>How it reads in the form: an archived one says so.</summary>
     public string Label => Archived ? $"{Name} (archivado)" : Name;
@@ -32,7 +35,7 @@ public sealed class RubroChoices
             .. from category in tree
                from concept in category.Concepts
                from rubro in concept.Rubros
-               select new RubroChoice(rubro.Id, rubro.Name, $"{category.Name} › {concept.Name}", rubro.ArchivedAt is not null),
+               select new RubroChoice(rubro.Id, rubro.Name, $"{category.Name} › {concept.Name}", rubro.ArchivedAt is not null, category.Id, category.Color),
         ];
         _byId = _all.ToDictionary(r => r.Id);
     }
@@ -50,11 +53,16 @@ public sealed class RubroChoices
     /// The choices that match what is typed: every word of it is in the rubro's name or its path, ignoring case and
     /// accents ("mercado" finds "Mercado", "cafe" finds "Café"). Nothing typed matches them all.
     /// </summary>
-    public static IEnumerable<RubroChoice> Search(IEnumerable<RubroChoice> choices, string? typed)
+    public static IEnumerable<RubroChoice> Search(IEnumerable<RubroChoice> choices, string? typed) =>
+        choices.Where(c => Matches(typed, c.Name, c.Path));
+
+    /// <summary>
+    /// Whether every word typed is in one of the texts, ignoring case and accents ("cafe" finds "Café"); nothing typed
+    /// matches. Also how Movimientos' search finds a movement by its rubro, merchant or note (#91).
+    /// </summary>
+    public static bool Matches(string? typed, params string?[] texts)
     {
         var words = (typed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return choices.Where(c => words.All(word => Contains(c.Name, word) || Contains(c.Path, word)));
+        return words.All(word => texts.Any(text => text is not null && Formats.Spanish.CompareInfo.IndexOf(text, word, Loosely) >= 0));
     }
-
-    private static bool Contains(string text, string word) => Formats.Spanish.CompareInfo.IndexOf(text, word, Loosely) >= 0;
 }

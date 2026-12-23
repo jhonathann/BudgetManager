@@ -1,0 +1,40 @@
+using BudgetManager.Ui.Shell;
+
+namespace BudgetManager.Ui.Tests.Shell;
+
+// Amounts are made up (D12).
+public class MoneyTextTests
+{
+    [Theory]
+    [InlineData(null, "", null)]
+    [InlineData("", "", null)]
+    [InlineData(",", "0,", "0")]
+    [InlineData("1,2", "1,2", "1.2")]
+    [InlineData("1", "1", "1")]
+    [InlineData("1250000", "1.250.000", "1250000")]            // the dots come as the digits do
+    [InlineData("1.250.000", "1.250.000", "1250000")]
+    [InlineData("1250,5", "1.250,5", "1250.5")]
+    [InlineData("1250,505", "1.250,50", "1250.50")]            // at most two digits after the comma
+    [InlineData("1250,", "1.250,", "1250")]                    // a comma just typed stays, waiting for cents
+    [InlineData("12,3,4", "12,34", "12.34")]                   // one comma: later ones are dropped
+    [InlineData("1250.5", "12.505", "12505")]                  // a typed dot is a thousands separator
+    [InlineData("$ 1a2b3", "123", "123")]                      // anything else is dropped
+    [InlineData("007", "7", "7")]
+    [InlineData("0", "0", "0")]
+    [InlineData(",5", "0,5", "0.5")]
+    public void An_amount_is_kept_tidy_as_it_is_typed(string? typed, string shown, string? value)
+    {
+        var (text, amount) = MoneyText.Tidy(typed);
+
+        Assert.Equal(shown, text);
+        Assert.Equal(value is null ? null : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), amount);
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("1250000", "1.250.000")]
+    [InlineData("-5000.5", "5.000,5")]
+    [InlineData("85000.25", "85.000,25")]
+    public void An_amount_starts_as_it_would_be_typed(string? amount, string shown) =>
+        Assert.Equal(shown, MoneyText.Of(amount is null ? null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)));
+}

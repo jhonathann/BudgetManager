@@ -81,6 +81,7 @@
                         }
                     </div>
                     <SpentBreakdown Category="panel" />
+                    <a class="overview-link" href="@MovementsOf(shown.Month, panel)">Ver movimientos de @panel.Name</a>
                 </section>
             </div>
             <div class="overview-narrow">
@@ -144,10 +145,17 @@
             </button>
             @if (open)
             {
-                <div class="overview-detail"><SpentBreakdown Category="category" /></div>
+                <div class="overview-detail">
+                    <SpentBreakdown Category="category" />
+                    <a class="overview-link" href="@MovementsOf(overview.Value!.Month, category)">Ver movimientos de @category.Name</a>
+                </div>
             }
         </div>;
     }
+
+    /// <summary>Movimientos on this month, showing only this category's movements (#91).</summary>
+    private static string MovementsOf(DateOnly month, CategoryOverviewResponse category) =>
+        $"movements?{ShownMonth.Parameter}={Months.Format(month)}&categoria={category.CategoryId}";
 
     private static string CardClass(CategoryOverviewResponse c, bool selected) =>
         $"overview-card {(c.Archived ? "archived" : "active")}{(selected ? " selected" : "")}";

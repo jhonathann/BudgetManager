@@ -1,0 +1,51 @@
+@* An amount field (#91): a "$" in front, the digits kept tidy while typing (MoneyText: "1.250.000"), and the phone's
+   number keyboard with the decimal comma. Its value is the amount (null when empty); no sign, the form says which way
+   it goes. The money style is budget.css's .money-field. *@
+
+<MudTextField T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label" InputMode="AmountInput.Keyboard"
+              Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus" Class="@($"money-field {Class}".TrimEnd())"
+              Error="Error" ErrorText="@ErrorText" HelperText="@HelperText" autocomplete="off" />
+
+@code {
+    private string text = "";
+    private decimal? shown;
+
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<decimal?> ValueChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public bool AutoFocus { get; set; }
+
+    [Parameter]
+    public bool Error { get; set; }
+
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    // A value set from outside (the form starting, or cleared) shows as it would be typed; one typed here keeps its text.
+    protected override void OnParametersSet()
+    {
+        if (Value != shown)
+        {
+            (text, shown) = (MoneyText.Of(Value), Value);
+        }
+    }
+
+    private Task Typed(string? typed)
+    {
+        (text, shown) = MoneyText.Tidy(typed);
+        return ValueChanged.InvokeAsync(shown);
+    }
+}

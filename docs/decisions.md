@@ -526,6 +526,22 @@ Budget transfers between categories are planned for after the MVP.
   - Accepted: if someone else moves a movement while you edit it, and its old rubro was archived, saving with that
     rubro is refused ("se archivó") each time until another is picked. It needs two people editing the same
     movement at once.
+- **Amended 2026-12-22 (#91, PR 5): Movimientos redesigned.**
+  - **The list:** the month switcher in the header, up to 1440px wide. A search field (behind an icon on phones)
+    finds movements by rubro, merchant or note, ignoring case and accents (`RubroChoices.Matches`, shared with the
+    rubro search). Chips filter by category («Todas» and every active one): the filter is kept in the address
+    (`?categoria=<id>`, with `?mes=`), so it stays across months and Inicio's «Ver movimientos de {categoría}» opens
+    on it; an unknown id shows them all. The search text isn't kept. The total and each day's total are of what
+    shows, and a day left empty goes. Each row is tinted with its category's colour (a palette colour only).
+  - **Deleting asks nothing:** the movement leaves the list, «Deshacer» shows for six seconds, and only then is the
+    delete sent; «Deshacer», or leaving the screen meanwhile, keeps it (nothing was sent). On phones the row's menu
+    is a sheet from the bottom that says what it acts on.
+  - **The form:** «Compra» / «Devolución» first (real radios drawn as a segmented choice), the amount typed with its
+    dots added as the digits come (`MoneyText`, `MoneyField`: «1.250.000», the number keyboard; letters and signs
+    are dropped), the rubro (the list grouped by category › concept; «Recientes»: the last four rubros the member
+    logged movements in, any month, imports left out, from the month's answer, `RecentRubros`), the day (Hoy, Ayer
+    or Otra fecha; it starts on Hoy, or on the 1st of a past month shown with «Otra fecha»), and the merchant and
+    note side by side. On phones the form is a sheet from the bottom. «Agregar» waits for a rubro and an amount.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
