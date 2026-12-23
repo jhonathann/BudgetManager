@@ -3,12 +3,14 @@
 // many digits as were before it when typing, so a digit fixed mid-number doesn't send the next ones to the end. The
 // browser tests run it (tests/BudgetManager.Browser.Tests, D31).
 
-const counted = /[0-9,]/;
+const counted = /[0-9,-]/;
 
-// How many of the tidy text's digits and comma come before the caret, from what was typed before it: zeros in front
-// are dropped (only the "0" of "0" or "0,5" stays), a second comma is dropped, and so are cents past two.
+// How many of the tidy text's minus, digits and comma come before the caret, from what was typed before it: the minus
+// leads the text when the field takes one (any minus typed is the sign), so it is before the caret once anything is, zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second
+// comma is dropped, and so are cents past two.
 function keptBefore(typed, text) {
     let whole = 0, cents = 0, zero = false, comma = false;
+    const minus = typed.length > 0 && text.startsWith('-') ? 1 : 0; // the sign leads the text, wherever it was typed
     for (const c of typed) {
         if (c === ',') {
             comma = true;
@@ -23,8 +25,8 @@ function keptBefore(typed, text) {
         }
     }
 
-    const shownZero = whole === 0 && (zero || comma) && text.startsWith('0') ? 1 : 0;
-    return whole + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
+    const shownZero = whole === 0 && (zero || comma) && text.slice(minus).startsWith('0') ? 1 : 0;
+    return minus + whole + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
 }
 
 // Notes, as each key is typed, what is before the caret (this runs before the app reads the input).
@@ -54,4 +56,12 @@ export function show(input, text) {
     }
 
     input.setSelectionRange(at, at);
+}
+
+// After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing goes
+// on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
+export function focusEnd(input, text) {
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
 }

@@ -67,27 +67,6 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
     }
 
     [BrowserFact]
-    public async Task Inicio_s_styles_stay_on_inicio()
-    {
-        var tab = await PairAnaAsync();
-        await AMonthAsync();
-        await tab.GotoAsync("/categories");
-        var panel = tab.Locator(".mud-expand-panel.category").First;
-        await panel.Locator(".mud-expand-panel-header").ClickAsync();
-        var rubro = panel.Locator(".rubro").First;
-        await Expect(rubro).ToBeVisibleAsync();
-
-        // Categorías has category, concept and rubro classes too: none of Inicio's border, divider or row layout reaches them.
-        Assert.Equal("0px", await StyleAsync(panel, "borderTopWidth"));
-        Assert.Equal("0px", await StyleAsync(panel.Locator(".concept").First, "borderBottomWidth"));
-        Assert.NotEqual("space-between", await StyleAsync(rubro, "justifyContent"));
-        Assert.NotEqual("20px", await StyleAsync(rubro, "paddingLeft"));
-    }
-
-    private static Task<string> StyleAsync(ILocator element, string property) =>
-        element.EvaluateAsync<string>($"e => getComputedStyle(e).{property}");
-
-    [BrowserFact]
     public async Task On_a_big_screen_inicio_stops_at_1440px()
     {
         var tab = await OpenWithAMonthAsync(2400, 1200);

@@ -56,4 +56,23 @@ public class CategoryColorsTests
         used.Add(CategoryColors.Palette[0]);
         Assert.Equal(CategoryColors.Palette[1], CategoryColors.FirstFree(used)); // the 16th
     }
+
+    [Fact]
+    public void A_category_is_offered_the_colours_no_other_has_and_its_own()
+    {
+        Assert.Equal(CategoryColors.Palette, CategoryColors.Offered([], own: null));
+        Assert.Equal([.. CategoryColors.Palette.Skip(2)], CategoryColors.Offered(["#5BD46A", "#8FA3B8"], own: null));
+        Assert.Equal(["#5BD46A", .. CategoryColors.Palette.Skip(2)], CategoryColors.Offered(["#5BD46A", "#8FA3B8"], own: "#5BD46A")); // its own counts as free
+        Assert.Equal("used", Assert.Throws<ArgumentNullException>(() => CategoryColors.Offered(null!, null)).ParamName);
+    }
+
+    [Fact]
+    public void When_none_is_free_but_its_own_the_whole_palette_is_offered_again()
+    {
+        List<string> all = [.. CategoryColors.Palette];
+        Assert.Equal(CategoryColors.Palette, CategoryColors.Offered(all, own: null)); // a new one, all taken
+        Assert.Equal(CategoryColors.Palette, CategoryColors.Offered(all, own: "#5BD46A")); // the one suggested, all taken: not that one alone
+        Assert.Equal(CategoryColors.Palette, CategoryColors.Offered([.. all.Skip(1)], own: "#5BD46A")); // editing: the 13 others taken
+        Assert.Equal(["#5BD46A", "#8FA3B8"], CategoryColors.Offered([.. all.Skip(2)], own: "#5BD46A")); // one free besides its own: those two
+    }
 }

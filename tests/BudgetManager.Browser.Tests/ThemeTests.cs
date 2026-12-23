@@ -91,7 +91,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
     {
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/categories");
-        await tab.GetByRole(AriaRole.Button, new() { Name = "Categoría", Exact = true }).ClickAsync();
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Nueva categoría", Exact = true }).ClickAsync();
         var balance = tab.GetByRole(AriaRole.Dialog).GetByLabel("Saldo inicial"); // not required, so not red
         await balance.FocusAsync();
 

@@ -29,8 +29,10 @@ public class TreeItemDialogTests : UiTestContext
         };
         await dialogs.InvokeAsync(() => Services.GetRequiredService<IDialogService>().ShowAsync<TreeItemDialog>(null, parameters));
 
-        dialogs.WaitForAssertion(() => dialogs.Find(".item-name input"));
-        dialogs.Find(".item-name input").Input("Mercado");
+        dialogs.WaitForAssertion(() => dialogs.Find(".tree-item-name input"));
+        // No colours given: a category is offered the whole palette, never an empty picker.
+        Assert.Equal(category ? CategoryColors.Palette.Count : 0, dialogs.FindAll(".tree-item-color input").Count);
+        dialogs.Find(".tree-item-name input").Input("Mercado");
         dialogs.FindAll("button").Single(b => b.TextContent.Trim() == "Agregar").Click();
 
         dialogs.WaitForAssertion(() => Assert.NotNull(sent));

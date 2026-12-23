@@ -1,6 +1,8 @@
-@* Adding or editing a category, concept or rubro (#21): its name, a category's opening balance, colour and kind (del
-   mes, fondo or ahorro, #91), and, when editing a concept or rubro, where it lives (renaming and moving are one edit,
-   #20). The dialog sends the change itself,
+@* Adding or editing a category, concept or rubro (#21, redesigned in #91): its name, a category's opening balance
+   (typed tidy, negative with a minus typed anywhere or the «−» button, MoneyText, with what will be saved in green, or coral when negative), colour (the ones
+   CategoryColors.Offered gives: the user's choice) and kind (del mes, fondo or ahorro), and, when editing a
+   concept or rubro, where it lives (renaming and moving are one edit, #20). An empty name is pointed out only once
+   «Agregar» is tried (the user's choice). On phones it is a sheet from the bottom. The dialog sends the change itself,
    held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
    changes, and a failure worth retrying (no answer, a server error) above the buttons, with what was typed kept;
    when the tree changed meanwhile, or the person may no longer change it, it closes and the page says why (D29). *@
@@ -9,22 +11,22 @@
 @using BudgetManager.Domain.Categories
 @using BudgetManager.Ui.Shell
 
-<MudDialog>
+<MudDialog Class="tree-dialog sheet-dialog">
     <TitleContent>
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" Required="true" RequiredError="Escribe un nombre." MaxLength="Names.MaxLength"
-                      AutoFocus="true" Immediate="true" Class="item-name" Error="nameRefused is not null" ErrorText="@nameRefused" />
+        <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" MaxLength="Names.MaxLength"
+                      Placeholder="@(Category is null ? null : "Ej. Mascotas")" AutoFocus="true" Immediate="true" Class="tree-item-name"
+                      Error="NameError is not null" ErrorText="@NameError" aria-required="true" />
         @if (Category is not null)
         {
-            <MudNumericField T="decimal?" @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" TextChanged="text => balanceText = text"
-                             Label="Saldo inicial" Culture="Formats.Spanish" Immediate="true" InputMode="AmountInput.Keyboard"
-                             Class="item-balance" HideSpinButtons="true"
-                             Error="BalanceError is not null" ErrorText="@BalanceError"
-                             HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
-            <ColorSwatches Palette="CategoryColors.Palette" @bind-Value="color" Name="category-color" Class="item-color mt-4" />
-            <fieldset class="plain-fieldset item-kind mt-4">
+            <MoneyField @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" Label="Saldo inicial" WithSign="true"
+                        Class="@(balance < 0 ? "tree-item-balance negative" : "tree-item-balance")" Error="BalanceError is not null" ErrorText="@BalanceError"
+                        HelperText="@AmountInput.Preview(balance)" />
+            <MudText Typo="Typo.caption" Class="d-block tree-item-balance-help">Lo que tenía disponible al empezar a registrar. Puede ser negativo: toca «−» o escribe un signo − al inicio.</MudText>
+            <ColorSwatches Palette="Colors" @bind-Value="color" Name="category-color" Class="tree-item-color mt-4" />
+            <fieldset class="plain-fieldset tree-item-kind mt-4">
                 <legend class="mud-typography mud-typography-caption">Tipo</legend>
                 <MudRadioGroup T="CategoryKind" @bind-Value="kind">
                     @* The hint sits inside the radio's label, so screen readers hear what each kind means. *@
@@ -44,7 +46,7 @@
         }
         @if (Parent is not null)
         {
-            <MudSelect T="Guid" @bind-Value="parentId" Label="@Parent.Label" Class="item-parent">
+            <MudSelect T="Guid" @bind-Value="parentId" Label="@Parent.Label" Class="tree-item-parent">
                 @foreach (var (id, label) in Parent.Options)
                 {
                     <MudSelectItem T="Guid" Value="id">@label</MudSelectItem>
@@ -63,8 +65,8 @@
     private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
 
     private string name = "";
-    private decimal? balance; // null: empty, or not readable as a number
-    private string? balanceText;
+    private decimal? balance; // null: empty
+    private bool tried; // «Agregar» was tried: an empty name is pointed out from then on
     private Guid parentId;
     private string color = "";
     private CategoryKind kind;
@@ -89,6 +91,10 @@
     [Parameter]
     public CategoryFields? Category { get; set; }
 
+    /// <summary>The colours a category is offered (CategoryColors.Offered); the whole palette unless the page says otherwise.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Colors { get; set; } = CategoryColors.Palette;
+
     /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]
     public ParentChoice? Parent { get; set; }
@@ -104,14 +110,12 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
-    private string? BalanceError => balance switch
-    {
-        null => AmountInput.Unreadable(balanceText),
-        { } amount when !Amounts.IsValid(amount) => RuleTexts.Amount,
-        _ => balanceRefused,
-    };
+    private string? NameError => nameRefused ?? (tried && string.IsNullOrWhiteSpace(name) ? "Escribe un nombre." : null);
 
-    private bool CanSave => !sending && !string.IsNullOrWhiteSpace(name) && (Category is null || balance is { } amount && Amounts.IsValid(amount));
+    private string? BalanceError => balance is { } amount && !Amounts.IsValid(amount) ? RuleTexts.Amount : balanceRefused;
+
+    // «Agregar» stays clickable with no name (it says so then); a category's balance must be one to save.
+    private bool CanSave => !sending && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
     protected override void OnInitialized() =>
         (name, balance, parentId, color, kind) =
@@ -119,6 +123,12 @@
 
     private async Task SaveAsync()
     {
+        tried = true;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return; // pointed out at the field
+        }
+
         (sending, nameRefused, balanceRefused, generalError) = (true, null, null, null);
         try
         {

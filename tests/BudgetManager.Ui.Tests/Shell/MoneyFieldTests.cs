@@ -9,10 +9,11 @@ public class MoneyFieldTests : UiTestContext
 {
     private decimal? _value;
 
-    private IRenderedComponent<MoneyField> Field(decimal? start = null) =>
+    private IRenderedComponent<MoneyField> Field(decimal? start = null, bool withSign = false) =>
         Render<MoneyField>(p => p
             .Add(f => f.Label, "Valor")
             .Add(f => f.Value, start)
+            .Add(f => f.WithSign, withSign)
             .Add(f => f.ValueChanged, v => _value = v));
 
     [Fact]
@@ -51,5 +52,49 @@ public class MoneyFieldTests : UiTestContext
         Assert.Equal("1.250.000", field.Find("input").GetAttribute("value"));
         Assert.Equal(1250000m, _value);
         Assert.DoesNotContain(Money.Invocations, i => i.Identifier == "show");
+    }
+
+    [Fact]
+    public void A_field_without_a_sign_has_no_minus_button_and_drops_a_typed_minus()
+    {
+        var field = Field();
+
+        field.Find("input").Input("-1250");
+
+        Assert.Empty(field.FindAll(".money-sign"));
+        Assert.Equal(1250m, _value);
+    }
+
+    [Fact]
+    public void The_minus_button_flips_a_signed_amount_and_says_whether_it_is_on()
+    {
+        var field = Field(1250m, withSign: true);
+        Assert.Equal("false", field.Find(".money-sign").GetAttribute("aria-pressed"));
+
+        field.Find(".money-sign").Click();
+        Assert.Equal(-1250m, _value);
+        Assert.Equal("-1.250", field.Find("input").GetAttribute("value"));
+        Assert.Equal("true", field.Find(".money-sign").GetAttribute("aria-pressed"));
+        // The script puts the focus back in the field, the caret after the new text, so typing goes on from there.
+        Assert.Equal(["-1.250"], Money.Invocations.Where(i => i.Identifier == "focusEnd").Select(i => (string?)i.Arguments[1]));
+
+        field.Find(".money-sign").Click();
+        Assert.Equal(1250m, _value);
+        Assert.Equal("false", field.Find(".money-sign").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void The_minus_button_on_an_empty_field_waits_for_the_digits()
+    {
+        var field = Field(withSign: true);
+
+        field.Find(".money-sign").Click();
+        Assert.Equal("-", field.Find("input").GetAttribute("value"));
+        Assert.Null(_value);
+        Assert.Equal("true", field.Find(".money-sign").GetAttribute("aria-pressed"));
+
+        field.Find(".money-sign").Click();
+        Assert.Equal("", field.Find("input").GetAttribute("value"));
+        Assert.Null(_value);
     }
 }
