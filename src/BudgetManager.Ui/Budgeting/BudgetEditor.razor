@@ -152,7 +152,7 @@
 
     private async Task SaveAsync()
     {
-        if (Budget.BudgetStartsOn is { } start && start > Budget.Month && !await ConfirmMovingStartAsync(start))
+        if (BudgetSource.Of(Budget) is { Kind: BudgetSourceKind.BeforeStart, From: { } start } && !await ConfirmMovingStartAsync(start))
         {
             return;
         }

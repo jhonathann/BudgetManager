@@ -19,7 +19,7 @@ public static class CompositionBar
     public static string Segment(string? swatch, decimal amount, decimal whole) =>
         string.Join("; ", new[] { swatch, $"flex-grow: {Weight(amount, whole)}" }.OfType<string>());
 
-    /// <summary>A meter's fill, as a width: a share from 0 to 1 (more shows full).</summary>
-    public static string MeterWidth(decimal share) =>
-        $"width: {(Math.Clamp(share, 0, 1) * 100).ToString("0.##", CultureInfo.InvariantCulture)}%";
+    /// <summary>A meter's fill style: its width, a share from 0 to 1 (more shows full), and its colour (a checked --swatch style; none: the meter's own).</summary>
+    public static string Meter(string? swatch, decimal share) =>
+        string.Join("; ", new[] { $"width: {(Math.Clamp(share, 0, 1) * 100).ToString("0.##", CultureInfo.InvariantCulture)}%", swatch }.OfType<string>());
 }

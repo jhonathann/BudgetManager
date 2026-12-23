@@ -88,12 +88,12 @@ public static class OverviewFigures
     }
 
     /// <summary>
-    /// How full a bar is, 0 to 100: full once overspent (half a peso or more past what it measures against, also when that
-    /// is below 0 and nothing was spent) or when what is left shows as «$ 0»; empty when nothing was spent.
+    /// How full a bar is, as a share from 0 to 1: full once overspent (half a peso or more past what it measures against,
+    /// also when that is below 0 and nothing was spent) or when what is left shows as «$ 0»; empty when nothing was spent.
     /// </summary>
-    public static double Bar(decimal spent, decimal of) =>
-        CategoryStatuses.Overspent(of, spent) ? 100
-        : of > 0 && spent > 0 ? (CategoryStatuses.ShowsAsNone(of - spent) ? 100 : (double)Math.Min(spent / of * 100, 100))
+    public static decimal Bar(decimal spent, decimal of) =>
+        CategoryStatuses.Overspent(of, spent) ? 1
+        : of > 0 && spent > 0 ? (CategoryStatuses.ShowsAsNone(of - spent) ? 1 : Math.Min(spent / of, 1))
         : 0;
 
     private static ArgumentOutOfRangeException Unknown(CategoryStatus status) =>

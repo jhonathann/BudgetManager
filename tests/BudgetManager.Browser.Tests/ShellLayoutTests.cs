@@ -117,7 +117,15 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
     [BrowserFact]
     public async Task On_a_phone_editing_the_budget_pins_its_buttons_in_place_of_the_tabs()
     {
-        await AddRubroAsync(); // a category to budget
+        await using (var scope = App.Services.CreateAsyncScope()) // enough categories (made up) for a list taller than the phone
+        {
+            var tree = scope.ServiceProvider.GetRequiredService<CategoryTree>();
+            foreach (var name in new[] { "Comida", "Hogar", "Viajes", "Salud", "Ocio", "Ahorro", "Regalos", "Mascotas" })
+            {
+                await tree.AddCategoryAsync(new(name, 0m), Ct);
+            }
+        }
+
         var tab = await PairAnaAsync();
         await tab.SetViewportSizeAsync(390, 844);
         await tab.GotoAsync("/budget");
@@ -129,6 +137,15 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
         var save = tab.Locator(".budget-save");
         await Expect(save).ToBeInViewportAsync(); // pinned to the bottom, however long the list
         Assert.True((await save.BoundingBoxAsync())!.Y > 844 - 100);
+
+        // A save that fails shows its error with the buttons, and the page still scrolls clear of the taller bar.
+        await tab.RouteAsync("**/api/allocations/**", route => route.Request.Method == "PUT" ? route.FulfillAsync(new() { Status = 500 }) : route.ContinueAsync());
+        await save.ClickAsync();
+        await Expect(tab.Locator(".pinned-actions .general-error")).ToBeVisibleAsync();
+        await tab.EvaluateAsync("() => window.scrollTo(0, document.body.scrollHeight)");
+        var total = (await tab.Locator(".budget-total-row").BoundingBoxAsync())!;
+        var bar = (await tab.Locator(".pinned-actions").BoundingBoxAsync())!;
+        Assert.True(total.Y + total.Height <= bar.Y, $"The total line ends at {total.Y + total.Height}, under the pinned bar at {bar.Y}.");
         await tab.Locator(".budget-cancel").ClickAsync();
         await Expect(tab.Locator(".shell-tabbar")).ToBeVisibleAsync(); // the tabs come back
     }

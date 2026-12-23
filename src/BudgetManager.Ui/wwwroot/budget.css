@@ -1139,6 +1139,11 @@ div.mud-input-slot.mud-input-root::placeholder {
         padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
 
+    /* An error pinned with the actions makes the bar taller: room for it too, so nothing hides behind it. */
+    .shell-content:has(.pinned-actions .general-error) {
+        padding-bottom: calc(200px + env(safe-area-inset-bottom));
+    }
+
     .pinned-actions {
         position: fixed;
         right: 0;

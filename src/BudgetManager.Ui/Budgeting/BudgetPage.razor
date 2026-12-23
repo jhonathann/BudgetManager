@@ -40,7 +40,7 @@
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
     @{
-        var shown = editing ?? budget.Value!;
+        var shown = editing?.Month ?? budget.Value!;
         var source = BudgetSource.Of(shown);
     }
     <section class="hero-card budget-hero" aria-label="Ingresos del mes a repartir">
@@ -49,8 +49,8 @@
                 <span class="stat-label">Ingresos del mes a repartir</span>
                 <span class="stat-amount income">@Formats.Money(shown.Income)</span>
             </div>
-            <span class="@($"budget-source {source.Kind.ToString().ToLowerInvariant()}")">
-                <MudIcon Icon="@SourceIcon(source.Kind)" Size="Size.Small" aria-hidden="true" />
+            <span class="@($"budget-source {source.CssClass}")">
+                <MudIcon Icon="@source.Icon" Size="Size.Small" aria-hidden="true" />
                 @source.Label
             </span>
         </div>
@@ -82,7 +82,7 @@
     }
     else if (editing is not null)
     {
-        <BudgetEditor Budget="editing" Send="SendAsync" Texts="Texts" OnDone="DoneAsync" OnSharesChanged="shares => typedShares = shares" />
+        <BudgetEditor Budget="editing.Month" Send="SendAsync" Texts="Texts" OnDone="DoneAsync" OnSharesChanged="shares => editing.Typed = shares" />
     }
     else
     {
@@ -94,7 +94,7 @@
                     <span class="budget-name">@category.Name</span>
                     <ArchivedChip Archived="category.Archived" />
                     <span class="meter budget-meter" aria-hidden="true">
-                        <span class="meter-fill" style="@string.Join("; ", new[] { CompositionBar.MeterWidth(category.Share), CategoryDot.Swatch(category.Color) }.OfType<string>())"></span>
+                        <span class="meter-fill" style="@CompositionBar.Meter(CategoryDot.Swatch(category.Color), category.Share)"></span>
                     </span>
                     <span class="budget-share">@Formats.Percent(category.Share)</span>
                     @if (shown.Income > 0)
@@ -124,8 +124,15 @@
 
     private Loads<AllocationMonthResponse> budget = null!;
     private Changes changes = null!; // only to say why an edit was refused: the editor sends the change itself
-    private AllocationMonthResponse? editing; // the month as it was when editing began; null while viewing
-    private IReadOnlyDictionary<Guid, decimal>? typedShares; // while editing, the shares as typed (for the hero's bar)
+    private Editing? editing; // null while viewing
+
+    /// <summary>An edit under way: the month as it was when it began, and the shares as typed since (for the hero's bar).</summary>
+    private sealed class Editing(AllocationMonthResponse month)
+    {
+        public AllocationMonthResponse Month { get; } = month;
+
+        public IReadOnlyDictionary<Guid, decimal>? Typed { get; set; }
+    }
 
     protected override void OnInitialized()
     {
@@ -136,17 +143,10 @@
     protected override Task LoadMonthAsync() =>
         LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
-    private static string SourceIcon(BudgetSourceKind kind) => kind switch
-    {
-        BudgetSourceKind.Own => Icons.Material.Filled.Check,
-        BudgetSourceKind.Inherited => Icons.Material.Filled.Link,
-        _ => Icons.Material.Outlined.Info,
-    };
-
     /// <summary>A note under the hero: when the budget starts later, none is saved yet, or the month uses an earlier one's.</summary>
     private string? Note(AllocationMonthResponse month, BudgetSource source) => source.Kind switch
     {
-        BudgetSourceKind.BeforeStart => $"El presupuesto empieza en {Formats.MonthInText(source.From!.Value)}.", // as the editor decides
+        BudgetSourceKind.BeforeStart => $"El presupuesto empieza en {Formats.MonthInText(source.From!.Value)}.", // the editor asks before moving it back
         BudgetSourceKind.None => Session.IsAdmin ? "Todavía no hay un presupuesto guardado. Créalo con «Editar presupuesto»." : "Todavía no hay un presupuesto guardado.",
         BudgetSourceKind.Inherited => $"{Formats.Month(month.Month)} no tiene presupuesto propio, así que usa el de {Formats.MonthInText(source.From!.Value)}."
             + (Session.IsAdmin ? $" Si lo editas, {Formats.MonthInText(month.Month)} tendrá el suyo." : ""),
@@ -155,18 +155,18 @@
 
     /// <summary>The categories the hero's bar shows: as saved, or while editing as typed.</summary>
     private IEnumerable<AllocationResponse> HeroShares(AllocationMonthResponse shown) =>
-        typedShares is { } typed ? shown.Categories.Select(c => c with { Share = typed[c.CategoryId] }) : shown.Categories;
+        editing?.Typed is { } typed ? shown.Categories.Select(c => c with { Share = typed[c.CategoryId] }) : shown.Categories;
 
-    private void Edit() => (editing, typedShares) = (budget.Value, null);
+    private void Edit() => editing = new Editing(budget.Value!);
 
     private Task<ApiResult> SendAsync(IReadOnlyList<AllocationRequest> shares) =>
-        Api.PutAsync($"api/allocations/{Months.Format(editing!.Month)}", new AllocationMonthRequest(shares));
+        Api.PutAsync($"api/allocations/{Months.Format(editing!.Month.Month)}", new AllocationMonthRequest(shares));
 
     /// <summary>Editing ended: shows the month edited (even if the address moved meanwhile), or says why it was refused.</summary>
     private async Task DoneAsync(Refusal? refusal)
     {
-        var month = editing!.Month;
-        (editing, typedShares) = (null, null);
+        var month = editing!.Month.Month;
+        editing = null;
         if (refusal is null)
         {
             await GoToAsync(month);
