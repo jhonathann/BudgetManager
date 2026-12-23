@@ -2,8 +2,8 @@
    and a sheet from the bottom on phones, where it says what it acts on and offers «Cancelar» (SheetMenu). *@
 
 <SheetMenu AriaLabel="@($"Acciones: {Label}")" Title="@Title" Detail="@Detail" Disabled="Disabled">
-    <MudMenuItem OnClick="OnEdit">Editar</MudMenuItem>
-    <MudMenuItem OnClick="OnDelete" Class="danger">Eliminar</MudMenuItem>
+    <SheetMenuItem OnClick="OnEdit">Editar</SheetMenuItem>
+    <SheetMenuItem OnClick="OnDelete" Class="danger">Eliminar</SheetMenuItem>
 </SheetMenu>
 
 @code {

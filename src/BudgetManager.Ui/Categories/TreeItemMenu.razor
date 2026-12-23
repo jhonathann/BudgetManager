@@ -9,15 +9,15 @@
     <SheetMenu AriaLabel="@($"Acciones de «{Name}»")" Title="@Name" Disabled="Disabled">
         @if (Archived)
         {
-            <MudMenuItem OnClick="OnRestore">Restaurar</MudMenuItem>
+            <SheetMenuItem OnClick="OnRestore">Restaurar</SheetMenuItem>
         }
         else
         {
-            <MudMenuItem OnClick="OnEdit">Editar</MudMenuItem>
-            <MudMenuItem OnClick="OnUp" Disabled="First">Subir</MudMenuItem>
-            <MudMenuItem OnClick="OnDown" Disabled="Last">Bajar</MudMenuItem>
+            <SheetMenuItem OnClick="OnEdit">Editar</SheetMenuItem>
+            <SheetMenuItem OnClick="OnUp" Disabled="First">Subir</SheetMenuItem>
+            <SheetMenuItem OnClick="OnDown" Disabled="Last">Bajar</SheetMenuItem>
             <MudDivider Class="my-1" />
-            <MudMenuItem OnClick="OnArchive" Class="warning">Archivar</MudMenuItem>
+            <SheetMenuItem OnClick="OnArchive" Class="warning">Archivar</SheetMenuItem>
         }
     </SheetMenu>
 </span>

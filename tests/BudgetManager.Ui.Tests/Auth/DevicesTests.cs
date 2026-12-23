@@ -135,11 +135,43 @@ public class DevicesTests : UiTestContext
 
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Equal(2, app.FindAll(".device").Count));
+        app.WaitForAssertion(() => Assert.Single(app.FindAll(".device"))); // the revoked one folded
         Assert.Equal("Mis dispositivos", app.Find("h1").TextContent);
-        Assert.Contains("Este dispositivo", app.FindAll(".device")[0].TextContent, StringComparison.Ordinal);
-        Assert.Contains("Vencido tras 90 días sin uso", app.FindAll(".device")[1].TextContent, StringComparison.Ordinal);
+        Assert.Equal("Navegadores y teléfonos vinculados a tu cuenta.", app.Find(".screen-subtitle").TextContent);
+        Assert.Contains("Este dispositivo", app.Find(".device.this").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Revocar", app.Markup, StringComparison.Ordinal); // only an admin, from Familia
+
+        var toggle = app.Find(".device-revoked-toggle");
+        Assert.Equal(("Revocados (1)", "false"), (toggle.TextContent.Trim(), toggle.GetAttribute("aria-expanded")));
+        toggle.Click();
+
+        Assert.Equal(2, app.FindAll(".device").Count);
+        Assert.Equal("true", app.Find(".device-revoked-toggle").GetAttribute("aria-expanded"));
+        var revoked = app.Find(".device.revoked");
+        Assert.Contains("Vencido tras 90 días sin uso", revoked.TextContent, StringComparison.Ordinal);
+        Assert.Equal(["Android", "Revocado"], revoked.QuerySelectorAll(".tag").Select(t => t.TextContent));
+        app.Find(".device-revoked-toggle").Click();
+        Assert.Single(app.FindAll(".device")); // folded again
+    }
+
+    [Fact]
+    public void Active_devices_come_first_and_each_shows_its_kind()
+    {
+        var list = Render<DeviceList>(p => p
+            .Add(l => l.Devices,
+            [
+                Device("Viejo") with { RevokedAt = Now, RevokedReason = RevocationReason.SignedOut },
+                Device("Teléfono") with { Platform = DevicePlatform.Android },
+                Device("Portátil") with { Platform = DevicePlatform.Web },
+            ])
+            .Add(l => l.ThisDeviceId, Guid.Empty));
+
+        Assert.Equal(["Teléfono", "Portátil"], list.FindAll(".device .device-name").Select(n => n.TextContent));
+        Assert.Equal(["Android", "Navegador"], list.FindAll(".device .tag").Select(t => t.TextContent));
+        var icons = list.FindAll(".device-tile svg");
+        Assert.Equal(2, icons.Count); // a phone for the app, a globe for a browser
+        Assert.NotEqual(icons[0].InnerHtml, icons[1].InnerHtml);
+        Assert.Contains("Revocados (1)", list.Find(".device-revoked-toggle").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -198,9 +230,12 @@ public class DevicesTests : UiTestContext
         var list = Render<DeviceList>(p => p
             .Add(l => l.Devices, [Device("Teléfono") with { RevokedAt = Now, RevokedReason = reason }])
             .Add(l => l.ThisDeviceId, Guid.Empty));
+        Assert.Empty(list.FindAll(".device")); // folded under «Revocados (1)»
 
-        Assert.Contains(text, list.Markup, StringComparison.Ordinal);
-        Assert.Contains("(13 dic 2026, 3:00 p. m.)", Spaces(list.Markup), StringComparison.Ordinal);
+        list.Find(".device-revoked-toggle").Click();
+
+        Assert.Contains(text, list.Find(".device-why").TextContent, StringComparison.Ordinal);
+        Assert.Contains(" · 13 dic 2026, 3:00 p. m.", Spaces(list.Find(".device-why").TextContent), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -211,7 +246,7 @@ public class DevicesTests : UiTestContext
             .Add(l => l.ThisDeviceId, Guid.Empty));
 
         Assert.Contains("Inició sesión dos veces con el mismo acceso", list.Markup, StringComparison.Ordinal);
-        Assert.DoesNotContain("usado por última vez", list.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Último uso", list.Markup, StringComparison.Ordinal);
         Assert.Contains("Navegador", list.Markup, StringComparison.Ordinal);
     }
 

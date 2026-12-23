@@ -18,6 +18,9 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     public void RoleChanged(Guid admin, Guid device, Guid member, MemberRole role) => LogRoleChanged(logger, admin, device, member, role);
 
+    /// <summary>An admin set another member's colour (#91; their own is no admin action).</summary>
+    public void MemberColorSet(Guid admin, Guid device, Guid member) => LogMemberColorSet(logger, admin, device, member);
+
     /// <summary>A category, concept or rubro was archived, with everything under it.</summary>
     public void Archived(Guid admin, Guid device, string kind, Guid item) => LogArchived(logger, admin, device, kind, item);
 
@@ -47,6 +50,9 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin {AdminId} (device {DeviceId}) made member {MemberId} {Role}.")]
     private static partial void LogRoleChanged(ILogger logger, Guid adminId, Guid deviceId, Guid memberId, MemberRole role);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) set the colour of member {MemberId}.")]
+    private static partial void LogMemberColorSet(ILogger logger, Guid adminId, Guid deviceId, Guid memberId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) archived {Kind} {ItemId} and what was under it.")]
     private static partial void LogArchived(ILogger logger, Guid adminId, Guid deviceId, string kind, Guid itemId);

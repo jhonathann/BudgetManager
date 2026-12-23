@@ -1,7 +1,10 @@
 @page "/members"
-@* The family (admins only, D15): members and their devices; adding a member, a new pairing code, making a member
-   an admin or an ordinary member again, deactivating a member and revoking a device (those three confirmed
-   first). Kept fresh and its changes sent as D29 says (Loads, Changes, Refusal, RefreshButton), like Categorías. *@
+@* The family (admins only, D15; redesigned in #91): a card per member, with their colour, role and how many devices
+   are active, and their devices (DeviceList: revoked ones folded). Adding a member (an empty name pointed out once
+   «Agregar» is tried, as in Categorías: the user's choice), a new pairing code, and in each other member's ⋮: their
+   colour, making them an admin or an ordinary member again, and deactivating them; revoking a device (role, deactivation
+   and revocation confirmed first). Kept fresh and its changes sent as D29 says (Loads, Changes, Refusal, RefreshButton),
+   like Categorías. *@
 @using System.Net
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Domain.Members
@@ -13,7 +16,8 @@
 
 <PageTitle>Familia · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4">
+<div class="screen-wide">
+<div class="screen-header">
     <MudText Typo="Typo.h4" HtmlTag="h1">Familia</MudText>
     <MudSpacer />
     @if (Session.IsAdmin)
@@ -29,47 +33,54 @@
 else
 {
     <Loading Loaded="members.Value is not null" Failed="members.Failed" FailedText="No se pudo cargar la familia." OnRetry="ReloadAsync">
-        <EditForm Model="this" OnSubmit="AddAsync" class="mb-6">
-            <div class="d-flex gap-2 align-start">
-                <MudTextField @bind-Value="newName" Label="Nuevo miembro" Variant="Variant.Outlined" MaxLength="Names.MaxLength"
-                              HelperText="Su nombre, como aparecerá en la app." />
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="changes.Busy">Agregar</MudButton>
-            </div>
-            @if (addError is not null)
-            {
-                <MudAlert Severity="Severity.Error" Class="mt-2">@addError</MudAlert>
-            }
+        <EditForm Model="this" OnSubmit="AddAsync" class="list-card family-add">
+            <MudTextField Value="newName" ValueChanged="(string name) => Typed(name)" Immediate="true" Label="Nuevo miembro" Variant="Variant.Outlined"
+                          MaxLength="Names.MaxLength" HelperText="Su nombre, como aparecerá en la app." Error="NameError is not null" ErrorText="@NameError"
+                          Class="family-add-name" aria-required="true" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="family-add-button" Disabled="changes.Busy">Agregar</MudButton>
         </EditForm>
 
         @{ var deviceNames = DeviceNames(members.Value!); }
         @foreach (var member in members.Value!)
         {
-            <MudPaper Class="pa-4 mb-4 member" Outlined="true">
-                <div class="d-flex align-center gap-2 flex-wrap mb-2">
-                    <MudText Typo="Typo.h6" HtmlTag="h2">@member.DisplayName</MudText>
-                    <MudChip T="string" Size="Size.Small">@Labels.Role(member.Role)</MudChip>
-                    @if (member.DeactivatedAt is not null)
+            var active = member.DeactivatedAt is null;
+            <section @key="member.Id" class="list-card member @(active ? "" : "deactivated")" aria-label="@member.DisplayName">
+                <div class="family-member-head">
+                    <span class="family-avatar" style="@PersonColors.Swatch(member.Color)" aria-hidden="true">@Avatar.Initial(member.DisplayName)</span>
+                    <div class="row-text">
+                        <div class="family-member-title">
+                            <MudText Typo="Typo.h6" HtmlTag="h2" Class="family-member-name">@member.DisplayName</MudText>
+                            <span class="tag @(member.Role == MemberRole.Admin ? "primary" : "")">@Labels.Role(member.Role)</span>
+                            @if (!active)
+                            {
+                                <span class="tag danger">Desactivado</span>
+                            }
+                        </div>
+                        <span class="row-sub family-member-count">@ActiveDevices(member)</span>
+                    </div>
+                    @if (active)
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Error">Desactivado</MudChip>
-                    }
-                    <MudSpacer />
-                    @if (member.DeactivatedAt is null)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="changes.Busy" OnClick="() => IssueCodeAsync(member)">Nuevo código</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Key" Disabled="changes.Busy"
+                                   Class="family-new-code" aria-label="@($"Nuevo código para {member.DisplayName}")" OnClick="() => IssueCodeAsync(member)">
+                            <span class="wide-only">Nuevo código</span>
+                        </MudButton>
                         @if (member.Id != Session.Me!.MemberId)
                         {
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="changes.Busy" OnClick="() => ChangeRoleAsync(member)">
-                                @RoleChange(member).Action
-                            </MudButton>
-                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="changes.Busy" OnClick="() => DeactivateAsync(member)">Desactivar</MudButton>
+                            <SheetMenu AriaLabel="@($"Opciones de {member.DisplayName}")" Title="@member.DisplayName" Disabled="changes.Busy">
+                                <SheetMenuItem Icon="@Icons.Material.Outlined.Palette" OnClick="() => ChangeColorAsync(member)">Cambiar color</SheetMenuItem>
+                                <SheetMenuItem Icon="@Icons.Material.Outlined.AdminPanelSettings" OnClick="() => ChangeRoleAsync(member)">@RoleChange(member).Action</SheetMenuItem>
+                                <MudDivider />
+                                <SheetMenuItem Icon="@Icons.Material.Outlined.PersonOff" Class="danger" OnClick="() => DeactivateAsync(member)">Desactivar</SheetMenuItem>
+                            </SheetMenu>
                         }
                     }
                 </div>
                 <DeviceList Devices="member.Devices" ThisDeviceId="Session.Me!.DeviceId" DeviceNames="deviceNames" OnRevoke="RevokeAsync" Disabled="changes.Busy" />
-            </MudPaper>
+            </section>
         }
     </Loading>
 }
+</div>
 
 @code {
     /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
@@ -82,10 +93,17 @@ else
         [(HttpStatusCode.Conflict, NameField)] = "Ya hay un miembro con ese nombre (activo o desactivado).",
     };
 
+    /// <summary>What a refused colour means (D29).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> ColorTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, BudgetManager.Contracts.ContractJson.FieldName(nameof(MemberColorRequest.Color)))] = "Elige uno de estos colores.",
+    };
+
     private Loads<List<MemberResponse>> members = null!;
     private Changes changes = null!;
     private string newName = "";
-    private string? addError;
+    private bool tried; // «Agregar» was tried: an empty name is pointed out from then on
+    private string? addError; // why the server refused the name
 
     protected override Task OnInitializedAsync()
     {
@@ -100,6 +118,19 @@ else
     private static Dictionary<Guid, string> DeviceNames(List<MemberResponse> family) =>
         family.SelectMany(m => m.Devices).ToDictionary(d => d.Id, d => d.Name);
 
+    /// <summary>What the name field says: why the server refused it, or, once «Agregar» was tried, that it is empty.</summary>
+    private string? NameError => addError ?? (tried && newName.Trim().Length == 0 ? "Escribe un nombre." : null);
+
+    private void Typed(string name)
+    {
+        newName = name;
+        addError = null; // a refusal was about the name sent
+    }
+
+    /// <summary>How many of a member's devices still have access (the revoked ones are folded under their list).</summary>
+    private static string ActiveDevices(MemberResponse member) =>
+        Formats.Count(member.Devices.Count(d => d.RevokedAt is null), "dispositivo activo", "dispositivos activos");
+
     private async Task AddAsync()
     {
         if (changes.Busy)
@@ -107,11 +138,11 @@ else
             return; // Enter again while the first is sent: keep what is shown
         }
 
+        tried = true;
         var name = newName.Trim();
         if (name.Length == 0)
         {
-            addError = "Escribe el nombre del nuevo miembro.";
-            return;
+            return; // the field says so
         }
 
         addError = null;
@@ -121,7 +152,7 @@ else
             atField: refusal => addError = refusal.Message,
             done: result =>
             {
-                newName = "";
+                (newName, tried) = ("", false);
                 return ShowCodeAsync(result.Value!, name); // the code at once; the family reloads behind it
             });
     }
@@ -131,6 +162,23 @@ else
             () => Api.PostAsync<PairingCodeResponse>($"api/members/{member.Id}/pairing-codes"),
             Texts("No se pudo generar el código.", conflict: "Ese miembro ya está desactivado: la lista se actualizó."),
             done: result => ShowCodeAsync(result.Value!, member.DisplayName));
+
+    // Not asked first: it changes nothing but the look, and is easy to change back.
+    private async Task ChangeColorAsync(MemberResponse member)
+    {
+        var parameters = new DialogParameters<MemberColorDialog>
+        {
+            { d => d.MemberName, member.DisplayName },
+            { d => d.Current, member.Color },
+        };
+        var result = await (await Dialogs.ShowAsync<MemberColorDialog>(null, parameters)).Result;
+        if (result is { Canceled: false, Data: string color })
+        {
+            await changes.SendAsync(
+                () => Api.PutAsync($"api/members/{member.Id}/color", new MemberColorRequest(color)),
+                Texts("No se pudo cambiar el color.", conflict: "Ese miembro ya está desactivado: la lista se actualizó.", fields: ColorTexts));
+        }
+    }
 
     private Task DeactivateAsync(MemberResponse member) => ConfirmThenPostAsync(
         $"¿Desactivar a {member.DisplayName}?",
@@ -176,6 +224,6 @@ else
         await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters)).Result;
     }
 
-    private static ChangeTexts Texts(string failure, string? conflict = null) =>
-        new(failure, "Ya no puedes administrar la familia: tu rol cambió.", FieldTexts, conflict);
+    private static ChangeTexts Texts(string failure, string? conflict = null, Dictionary<(HttpStatusCode, string), string>? fields = null) =>
+        new(failure, "Ya no puedes administrar la familia: tu rol cambió.", fields ?? FieldTexts, conflict);
 }

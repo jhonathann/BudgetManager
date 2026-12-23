@@ -26,6 +26,7 @@ public class MemberEndpointTests(PostgresFixture postgres)
     [InlineData("POST", "/api/members/{member}/deactivate")]
     [InlineData("POST", "/api/members/{member}/role")]
     [InlineData("POST", "/api/devices/{device}/revoke")]
+    [InlineData("PUT", "/api/members/{member}/color")]
     public async Task Only_admins_manage_members(string method, string route)
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -267,6 +268,32 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_admin_sets_another_members_colour_from_familia()
+    {
+        var audit = new CapturingLogger<AdminAudit>();
+        await using var api = new ApiFactory(postgres.ConnectionString);
+        await using var factory = api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(audit)));
+        using var admin = await SignedInAsync(factory, MemberRole.Admin);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var gone = await SignedInAsync(factory, MemberRole.Member);
+        using var deactivate = await admin.Client.PostAsync(Uri($"/api/members/{gone.MemberId}/deactivate"), null, Ct);
+
+        using var set = await SetColorAsync(admin.Client, member.MemberId, "#ff7fa8");
+        using var refused = await SetColorAsync(admin.Client, member.MemberId, "#819683"); // the household's
+        using var unknown = await SetColorAsync(admin.Client, Guid.CreateVersion7(), "#FF7FA8");
+        using var deactivated = await SetColorAsync(admin.Client, gone.MemberId, "#FF7FA8");
+
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("color", (await refused.Content.ReadFromJsonAsync<ValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.Conflict), (unknown.StatusCode, deactivated.StatusCode));
+        var members = await admin.Client.GetFromJsonAsync<List<MemberResponse>>(Uri("/api/members"), ContractJson.Options, Ct);
+        Assert.Equal("#FF7FA8", members!.Single(m => m.Id == member.MemberId).Color);
+        var logged = Assert.Single(audit.Entries, e => e.Message.Contains(" set the colour of member ", StringComparison.Ordinal)); // only the one set
+        Assert.Contains(member.MemberId.ToString(), logged.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
@@ -280,13 +307,19 @@ public class MemberEndpointTests(PostgresFixture postgres)
 
     private static Uri Uri(string path) => new(path, UriKind.Relative);
 
+    private static Task<HttpResponseMessage> SetColorAsync(HttpClient client, Guid memberId, string color) =>
+        client.PutAsJsonAsync(Uri($"/api/members/{memberId}/color"), new MemberColorRequest(color), ContractJson.Options, Ct);
+
     private static Task<HttpResponseMessage> ChangeRoleAsync(HttpClient client, Guid memberId, MemberRole role) =>
         client.PostAsJsonAsync(Uri($"/api/members/{memberId}/role"), new ChangeRoleRequest(role), ContractJson.Options, Ct);
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
-        method == "GET"
-            ? client.GetAsync(Uri(path), Ct)
-            : client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), ContractJson.Options, Ct);
+        method switch
+        {
+            "GET" => client.GetAsync(Uri(path), Ct),
+            "PUT" => client.PutAsJsonAsync(Uri(path), new MemberColorRequest("#FF7FA8"), ContractJson.Options, Ct),
+            _ => client.PostAsJsonAsync(Uri(path), new AddMemberRequest("Anyone"), ContractJson.Options, Ct),
+        };
 
     private Task<AuthTestData.SignedIn> SignedInAsync(WebApplicationFactory<Program> factory, MemberRole role) =>
         AuthTestData.SignedInAsync(postgres, factory, role, Ct);

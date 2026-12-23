@@ -1,0 +1,33 @@
+@* A member's colour, set by an admin from Familia (#91; each member also picks their own in Mis dispositivos): the
+   members' palette, «Guardar» once one is picked. It returns the colour; Familia sends it. On phones it is a sheet. *@
+@using BudgetManager.Domain.Members
+@using BudgetManager.Ui.Shell
+
+<MudDialog Class="member-color-dialog sheet-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Color de @MemberName</MudText>
+    </TitleContent>
+    <DialogContent>
+        <ColorSwatches Palette="MemberColors.Palette" @bind-Value="color" Name="member-color" Label="Su color en todo el presupuesto" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="color is null || color == Current" OnClick="() => Dialog.Close(color)">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string MemberName { get; set; } = "";
+
+    /// <summary>Their colour now: shown picked, and «Guardar» waits for another.</summary>
+    [Parameter]
+    public string? Current { get; set; }
+
+    private string? color;
+
+    protected override void OnInitialized() => color = Current;
+}

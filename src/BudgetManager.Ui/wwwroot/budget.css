@@ -725,6 +725,28 @@ div.mud-input-slot.mud-input-root::placeholder {
         color: var(--text-muted);
     }
 
+/* A tag that names what something is (a device's kind, «Este dispositivo», «Revocado», a member's role): grey, or
+   purple, or coral. */
+.tag {
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: var(--bg-raised);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .tag.primary {
+        background: var(--primary-tint-18);
+        color: var(--primary-text);
+    }
+
+    .tag.danger {
+        background: var(--danger-tint-10);
+        color: var(--danger-text);
+    }
+
 /* A meter (3.4): drawn, hidden from screen readers; the text beside it says the share. */
 .meter {
     display: block;
@@ -871,6 +893,13 @@ div.mud-input-slot.mud-input-root::placeholder {
     background: var(--primary-tint-10);
     color: var(--primary-text-strong);
 }
+
+    /* A plain note (Mis dispositivos' lost device): grey, on the surface. */
+    .info-banner.neutral {
+        border-color: var(--border);
+        background: var(--bg-surface);
+        color: var(--text-2);
+    }
 
 /* The composition bar (3.4): segments as wide as their share (a flex weight), 2px apart, each in its --swatch. */
 .composition-bar {
@@ -2014,5 +2043,160 @@ button.overview-card,
 
     .tree-balance-label {
         display: none;
+    }
+}
+
+/* ---- Mis dispositivos and Familia (#91; device- for a device's row, family- for Familia): a row per device, its tile
+   by kind and state, the revoked ones folded; a card per member with their avatar and what an admin can do. ---- */
+.devices-mine {
+    margin: 0 0 16px;
+}
+
+.device-none {
+    padding: 16px;
+}
+
+.device-tile {
+    width: 40px;
+    height: 40px;
+    background: var(--bg-raised);
+    color: var(--success-text);
+}
+
+.device.this .device-tile {
+    background: var(--primary-tint-18);
+    color: var(--primary-text);
+}
+
+.device.revoked {
+    opacity: .62;
+}
+
+    .device.revoked .device-tile {
+        background: var(--bg-danger-icon);
+        color: var(--danger);
+    }
+
+.device-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 2px;
+}
+
+.device-why {
+    color: var(--danger-text);
+}
+
+.device-repeated {
+    color: var(--warning);
+}
+
+.device-revoked-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: 8px 16px;
+    border: 0;
+    border-top: 1px solid var(--divider);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .device-revoked-toggle:first-child {
+        border-top: 0;
+    }
+
+    .device-revoked-toggle:focus-visible {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: -2px;
+    }
+
+    .device-revoked-toggle[aria-expanded="true"] .device-revoked-chevron {
+        transform: rotate(180deg);
+    }
+
+.family-add {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 16px;
+}
+
+    .family-add .family-add-button {
+        margin-top: 8px;
+    }
+
+.member {
+    margin-bottom: 16px;
+}
+
+.family-member-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+}
+
+    .family-member-head + .list-row,
+    .family-member-head + .device-revoked-toggle,
+    .family-member-head + .device-none {
+        border-top: 1px solid var(--divider);
+    }
+
+.family-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--swatch, var(--text-muted)) 18%, transparent);
+    color: var(--swatch, var(--text-muted));
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.family-member-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+    .family-member-title .family-member-name {
+        font-size: 17px;
+        font-weight: 600;
+    }
+
+.member.deactivated .family-member-head {
+    opacity: .62;
+}
+
+@media (max-width: 859.98px) {
+    /* «Nuevo código» is a 44px key on phones. */
+    .family-new-code {
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+    }
+
+        .family-new-code .mud-button-icon-start {
+            margin: 0;
+        }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .device-revoked-chevron {
+        transition: transform .2s;
     }
 }
