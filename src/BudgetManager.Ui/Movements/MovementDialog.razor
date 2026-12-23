@@ -1,6 +1,7 @@
-@* Adding or editing a movement (#25): its rubro, found by typing a few letters of it, its concept or its category
-   (RubroChoices); the amount, typed without a sign, and whether it is a purchase or a refund; the day it happened;
-   an optional merchant and note. Like IncomeEntryDialog, it sends the change itself, held open meanwhile
+@* Adding or editing a movement (#25, redesigned in #91): whether it is a purchase or a refund (a segmented choice), the
+   amount (typed without a sign, kept tidy as it is typed: MoneyField), its rubro (found by typing a few letters of it,
+   its concept or its category, the list grouped by category and concept; or tapped among «Recientes», the last ones
+   the member logged), the day it happened (Hoy, Ayer, or another date), an optional merchant and note. Like IncomeEntryDialog, it sends the change itself, held open meanwhile
    (SendingDialog): a refusal about a field shows there until that field changes, a failure worth retrying (no answer,
    a server error) above the buttons, with what was typed kept (a new movement keeps its id, so a retry saves it once);
    when the data changed meanwhile it closes and the page says why (D29). A new movement can also be saved with
@@ -12,39 +13,63 @@
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
-<MudDialog>
+<MudDialog Class="movement-dialog">
     <TitleContent>
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
+        @* Real radios, drawn as a segmented choice (budget.css's .segmented): the keyboard moves between them as ever. *@
+        <MudRadioGroup T="bool" @bind-Value="refund" @bind-Value:after="() => amountRefused = null" Class="segmented movement-kind" aria-label="Tipo de movimiento">
+            <MudRadio T="bool" Value="false" Class="purchase">Compra</MudRadio>
+            <MudRadio T="bool" Value="true" Class="refund">Devolución</MudRadio>
+        </MudRadioGroup>
+        <MoneyField @bind-Value="amount" @bind-Value:after="() => amountRefused = null" Label="Valor" Class="movement-amount"
+                    AutoFocus="Start.RubroId is null" Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
         <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
-                         Label="Rubro" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null" ResetValueOnEmptyText="true" CoerceText="false"
-                         AutoFocus="Start.RubroId is null" Class="movement-rubro" Error="RubroError is not null" ErrorText="@RubroError">
+                         Label="Rubro" Placeholder="Busca un rubro o concepto" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null"
+                         ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="movement-rubro-options"
+                         Error="RubroError is not null" ErrorText="@RubroError" HelperText="@(PickedRubro?.Path ?? "")">
             <ItemTemplate Context="choice">
-                <span class="d-block rubro-option-name">@choice.Label</span>
-                <MudText Typo="Typo.caption" HtmlTag="span" Class="d-block rubro-option-path">@choice.Path</MudText>
+                @if (GroupStarts(choice))
+                {
+                    <span class="d-block movement-rubro-group">@choice.Path</span>
+                }
+                <span class="d-block movement-rubro-name">@choice.Label</span>
             </ItemTemplate>
             <NoItemsTemplate>
                 <MudText Class="px-4 py-2">Ningún rubro coincide.</MudText>
             </NoItemsTemplate>
         </MudAutocomplete>
-        <div class="d-flex align-center gap-3 flex-wrap">
-            <MudNumericField T="decimal?" @bind-Value="amount" TextChanged="AmountTyped" Label="Valor" Culture="Formats.Spanish"
-                             Immediate="true" InputMode="AmountInput.Keyboard" HideSpinButtons="true" Class="movement-amount flex-grow-1"
-                             Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
-            <MudRadioGroup T="bool" @bind-Value="refund" @bind-Value:after="() => amountRefused = null" Class="movement-kind">
-                <MudRadio T="bool" Value="false" Class="purchase">Compra</MudRadio>
-                <MudRadio T="bool" Value="true" Class="refund">Devolución</MudRadio>
-            </MudRadioGroup>
+        @if (Recent().Count > 0 && Start.RubroId is null)
+        {
+            <div class="movement-recent" role="group" aria-label="Recientes">
+                <span class="movement-recent-label">Recientes:</span>
+                @foreach (var recent in Recent())
+                {
+                    <button @key="recent.Id" type="button" class="chip" aria-pressed="@(PickedRubro?.Id == recent.Id ? "true" : "false")"
+                            @onclick="() => Pick(recent)">@recent.Label</button>
+                }
+            </div>
+        }
+        <div class="movement-day" role="group" aria-label="Fecha">
+            <button type="button" class="chip" aria-pressed="@(DayIs(today) ? "true" : "false")" @onclick="() => PickDay(today)">Hoy</button>
+            <button type="button" class="chip" aria-pressed="@(DayIs(today.AddDays(-1)) ? "true" : "false")" @onclick="() => PickDay(today.AddDays(-1))">Ayer</button>
+            <button type="button" class="chip" aria-pressed="@(otherDay ? "true" : "false")" @onclick="() => otherDay = true">Otra fecha</button>
+            <span class="movement-day-shown">@(OccurredOn is { } shownDay ? Formats.DayAndDate(shownDay) : "")</span>
         </div>
-        <MudDatePicker @bind-Date="date" @bind-Date:after="() => dateRefused = null" TextChanged="text => dateText = text" Label="Fecha"
-                       Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="movement-date"
-                       MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(today))"
-                       Error="DateError is not null" ErrorText="@DateError" />
-        <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
-                      Class="movement-merchant" Error="merchantRefused is not null" ErrorText="@merchantRefused" />
-        <MudTextField @bind-Value="note" @bind-Value:after="() => noteRefused = null" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
-                      Class="movement-note" Error="noteRefused is not null" ErrorText="@noteRefused" />
+        @if (otherDay)
+        {
+            <MudDatePicker @bind-Date="date" @bind-Date:after="() => dateRefused = null" TextChanged="text => dateText = text" Label="Fecha"
+                           Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="movement-date"
+                           MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(today))"
+                           Error="DateError is not null" ErrorText="@DateError" />
+        }
+        <div class="movement-extras">
+            <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
+                          Class="movement-merchant" Error="merchantRefused is not null" ErrorText="@merchantRefused" />
+            <MudTextField @bind-Value="note" @bind-Value:after="() => noteRefused = null" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
+                          Class="movement-note" Error="noteRefused is not null" ErrorText="@noteRefused" />
+        </div>
         @if (RecordedBy is not null)
         {
             <MudText Typo="Typo.caption" Class="mt-2 recorded-by">Lo registró @RecordedBy.</MudText>
@@ -58,7 +83,7 @@
         <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
         @if (OffersAnother)
         {
-            <MudButton Color="Color.Primary" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
         }
         <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="() => SaveAsync(another: false)">@SaveText</MudButton>
     </DialogActions>
@@ -74,8 +99,9 @@
 
     private RubroChoice? rubro; // the one picked from the list
     private string? rubroText;
-    private decimal? amount; // as typed, without a sign; null: empty, or not readable as a number
-    private string? amountText;
+    private decimal? amount; // as typed, without a sign; null: empty
+    private bool otherDay; // a date other than today or yesterday, typed or picked
+    private HashSet<Guid> groupStarts = []; // the rubros the list shows that start a category › concept
     private bool refund;
     private DateTime? date;
     private string? dateText;
@@ -122,6 +148,10 @@
     [Parameter, EditorRequired]
     public Func<Task> Reload { get; set; } = null!;
 
+    /// <summary>The last rubros the member logged movements in, that can still be picked (the form's «Recientes»).</summary>
+    [Parameter, EditorRequired]
+    public Func<IReadOnlyList<RubroChoice>> Recent { get; set; } = null!;
+
     /// <summary>Whether to offer "Agregar otro" (for a new movement).</summary>
     [Parameter]
     public bool OffersAnother { get; set; }
@@ -151,7 +181,7 @@
 
     private string? AmountError => amount switch
     {
-        null => AmountInput.Unreadable(amountText),
+        null => null,
         { } value when value <= 0 || !MovementAmounts.IsValid(value) => MovementLabels.AmountRule,
         _ => amountRefused,
     };
@@ -168,12 +198,25 @@
         rubro = Start.RubroId is { } id ? Rubros().Find(id) : null;
         rubroText = Label(rubro);
         (amount, refund, date, merchant, note) = (Start.Amount is { } a ? Math.Abs(a) : null, Start.Amount < 0, DateInput.Picker(Start.OccurredOn), Start.Merchant, Start.Note);
+        otherDay = Start.OccurredOn != today && Start.OccurredOn != today.AddDays(-1);
     }
 
-    private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken) =>
-        Task.FromResult(RubroChoices.Search(Rubros().Offered(Start.RubroId), typed));
+    private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken)
+    {
+        List<RubroChoice> found = [.. RubroChoices.Search(Rubros().Offered(Start.RubroId), typed)];
+        groupStarts = [.. found.Where((c, at) => at == 0 || found[at - 1].Path != c.Path).Select(c => c.Id)];
+        return Task.FromResult<IEnumerable<RubroChoice>>(found);
+    }
 
-    private void AmountTyped(string? text) => (amountText, amountRefused) = (text, null);
+    /// <summary>Whether a choice is the first of its category › concept in the list shown, so its header goes above it.</summary>
+    private bool GroupStarts(RubroChoice choice) => groupStarts.Contains(choice.Id);
+
+    private void Pick(RubroChoice choice) => (rubro, rubroText, rubroRefused) = (choice, Label(choice), null);
+
+    // Hoy and Ayer always set a date, so with neither «Otra fecha» there is one.
+    private bool DayIs(DateOnly day) => !otherDay && OccurredOn.GetValueOrDefault() == day;
+
+    private void PickDay(DateOnly day) => (date, otherDay, dateRefused) = (DateInput.Picker(day), false, null);
 
     private async Task SaveAsync(bool another)
     {
@@ -210,7 +253,7 @@
         }
         else if (refusal.Field == OccurredOnField)
         {
-            dateRefused = refusal.Message;
+            (dateRefused, otherDay) = (refusal.Message, true); // shown at the date field, opened to fix it
         }
         else if (refusal.Field == MerchantField)
         {

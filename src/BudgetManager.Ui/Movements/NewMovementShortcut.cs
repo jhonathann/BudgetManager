@@ -7,7 +7,7 @@ namespace BudgetManager.Ui.Movements;
 /// The phone's "+" and Inicio's «Nuevo movimiento» (#91): ask Movimientos to open "Nuevo movimiento". The button asks,
 /// then goes to Movimientos (<see cref="Open"/>). The
 /// screen acts on it as soon as it can: when its first load ends (it opens the form, or drops the ask if nothing loaded),
-/// or at once if already on view (the form, unless something is being sent; then, like its own disabled «Movimiento»
+/// or at once if already on view (the form, unless something is being sent; then, like its own disabled «Nuevo movimiento»
 /// button, nothing). Leaving the screen drops it. So an ask is acted on once, or not at all, never later out of nowhere.
 /// </summary>
 public sealed class NewMovementShortcut

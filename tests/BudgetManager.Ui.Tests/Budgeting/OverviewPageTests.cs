@@ -360,6 +360,18 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Fact]
+    public void Ver_movimientos_opens_movimientos_on_the_month_with_only_that_category()
+    {
+        var page = Open();
+
+        Assert.Equal("Ver movimientos de Hogar", page.Find("#category-panel .overview-link").TextContent);
+        Assert.Equal($"movements?mes=2026-12&categoria={Home.CategoryId}", page.Find("#category-panel .overview-link").GetAttribute("href"));
+        Toggles(page)[1].Click(); // on phones, inside the open card
+        page.WaitForAssertion(() => Assert.Equal($"movements?mes=2026-12&categoria={Food.CategoryId}",
+            page.Find(".overview-narrow .overview-detail .overview-link").GetAttribute("href")));
+    }
+
+    [Fact]
     public void A_category_picked_and_then_gone_gives_the_panel_back_to_the_first()
     {
         var page = Open();

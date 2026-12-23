@@ -74,6 +74,20 @@ public sealed class MovementEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.NotNull(december.Movements.Single().UpdatedAt);
     }
 
+    [Fact]
+    public async Task Recientes_are_the_signed_in_member_s_own()
+    {
+        using var logged = await _member.Client.PostAsJsonAsync(Uri("/api/movements"),
+            new MovementRequest(Guid.CreateVersion7(), _rubro, new DateOnly(2026, 11, 3), 10_000m, null, null), ContractJson.Options, Ct);
+
+        var mine = await _member.Client.GetFromJsonAsync<MovementMonthResponse>(Uri("/api/movements?month=2026-12"), ContractJson.Options, Ct);
+        var theirs = await _admin.Client.GetFromJsonAsync<MovementMonthResponse>(Uri("/api/movements?month=2026-12"), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, logged.StatusCode);
+        Assert.Equal([_rubro], mine!.RecentRubros); // logged in another month: still a recent one
+        Assert.Empty(theirs!.RecentRubros); // the admin logged nothing
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("2026-13")]

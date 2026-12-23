@@ -1,11 +1,15 @@
 @page "/movements"
 @inherits MonthScreen
-@* Movimientos (#25): one month's purchases and refunds at a time (‹ › between months, from 2000 to a year ahead),
-   grouped by day with the newest day first, each day with its total, and the month's total (spent, net of refunds).
+@* Movimientos (#25, redesigned in #91): one month's purchases and refunds at a time (the month switcher in the header,
+   from 2000 to a year ahead), grouped by day with the newest day first, each day with its total, and the total spent
+   (net of refunds). A category chip shows only its movements, kept in the address (?categoria=…, so Inicio's «Ver
+   movimientos de …» opens it, and it stays across months); a search finds them by rubro, merchant or note. Each
+   movement is tinted with its category's colour.
    Everyone adds, edits and deletes any movement (#24: the budget is pooled). A new movement starts on today (or on
    the 1st of the month shown); "Agregar otro" saves it and opens a new form for the next, on the same day. Once
    saved the screen shows the month it was saved in (also when the dialog closes after a save that got no answer: it
-   may have been saved there). Deleting is confirmed first, and a movement already gone counts as deleted. Rubros are named from the
+   may have been saved there). Deleting asks nothing: the movement goes, «Deshacer» shows for six seconds, and only then
+   is the delete sent (leaving the screen meanwhile keeps it); a movement already gone counts as deleted. Rubros are named from the
    whole tree, archived ones included, so old movements keep their names. Kept fresh as D29 says (Loads, Changes,
    Refusal, RefreshButton), like Ingresos. *@
 @using System.Net
@@ -14,6 +18,7 @@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Contracts.Categories
 @using BudgetManager.Contracts.Movements
+@using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -21,63 +26,97 @@
 @inject ISnackbar Snackbar
 @inject Formats Formats
 @inject NewMovementShortcut Shortcut
+@inject TimeProvider Time
+@inject NavigationManager Navigation
 
 <PageTitle>Movimientos · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4 flex-wrap">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Movimientos</MudText>
+<div class="screen-wide">
+<div class="screen-header">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Movimientos</MudText>
+        @if (movements.Value is not null)
+        {
+            <MudText Typo="Typo.body2" Class="screen-subtitle">@TotalLabel: <strong class="total">@Formats.Money(Shown.Sum(m => m.Amount))</strong></MudText>
+        }
+    </div>
     <MudSpacer />
+    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
+    @* Phones keep the search behind an icon (the design): it opens the field. *@
+    <MudIconButton Icon="@Icons.Material.Outlined.Search" aria-label="Buscar" aria-expanded="@(SearchShown ? "true" : "false")"
+                   OnClick="ToggleSearch" Class="narrow-only movement-search-toggle" />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               Disabled="!CanAdd" OnClick="AddAsync" Class="add-movement">Movimiento</MudButton>
+               Disabled="!CanAdd" OnClick="AddAsync" Class="wide-only add-movement">Nuevo movimiento</MudButton>
 </div>
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
     @{ var shownMonth = movements.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
-    <MudText Typo="Typo.subtitle1" Class="mb-4">Gastado en el mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
 
     @if (!movements.Value.Rubros.AnyActive)
     {
         <MudText Class="empty">@(Session.IsAdmin ? "Para registrar movimientos, primero crea rubros en Categorías." : "Para registrar movimientos, un administrador debe crear rubros en Categorías.")</MudText>
     }
-    else if (shownMonth.Movements.Count == 0)
+    else
     {
-        <MudText Class="empty">No hay movimientos en este mes. Agrega uno con «Movimiento».</MudText>
-    }
-    @* The API lists them as they happened, a day's in the order logged: reversed, the newest day and entry come first. *@
-    @foreach (var day in shownMonth.Movements.Reverse().GroupBy(m => m.OccurredOn))
-    {
-        <div @key="day.Key" class="day mb-3">
-            <div class="d-flex align-center py-1">
-                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading flex-grow-1">@Formats.DayHeading(day.Key)</MudText>
-                <MudText Typo="Typo.subtitle2" Class="day-total">@Formats.Money(day.Sum(m => m.Amount))</MudText>
+        <div class="@(SearchShown ? "movement-toolbar search-open" : "movement-toolbar")">
+            <MudTextField T="string" @bind-Value="search" Immediate="true" Placeholder="Buscar rubro, comercio o nota" aria-label="Buscar rubro, comercio o nota"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Clearable="true" Class="movement-search" />
+            <div class="movement-chips" role="group" aria-label="Filtrar por categoría">
+                <button type="button" class="chip" aria-pressed="@(Filter is null ? "true" : "false")" @onclick="() => FilterBy(null)">Todas</button>
+                @foreach (var (id, name) in Chips)
+                {
+                    <button @key="id" type="button" class="chip" aria-pressed="@(Filter == id ? "true" : "false")" @onclick="() => FilterBy(id)">@name</button>
+                }
             </div>
-            <MudDivider />
-            @foreach (var movement in day)
-            {
-                var rubro = movements.Value.Rubro(movement.RubroId);
-                <div @key="movement.Id" class="movement d-flex align-center gap-3 py-2">
-                    <div class="flex-grow-1">
-                        <MudText Typo="Typo.body1" Class="movement-rubro">@rubro.Name</MudText>
-                        <MudText Typo="Typo.caption" Class="movement-where">@Where(rubro, movement)</MudText>
-                        @if (movement.Note is not null)
-                        {
-                            <MudText Typo="Typo.caption" Class="movement-note d-block">@movement.Note</MudText>
-                        }
-                    </div>
-                    <MudText Typo="Typo.body1" Color="@(movement.Amount < 0 ? Color.Success : Color.Default)"
-                             Class="@(movement.Amount < 0 ? "movement-amount refund" : "movement-amount")">@Formats.Money(movement.Amount)</MudText>
-                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="changes.Busy" AriaLabel="@($"Acciones: {Describe(movement)}")">
-                        <MudMenuItem OnClick="() => EditAsync(movement)">Editar</MudMenuItem>
-                        <MudMenuItem OnClick="() => DeleteAsync(movement)">Eliminar</MudMenuItem>
-                    </MudMenu>
-                </div>
-                <MudDivider />
-            }
         </div>
+        @if (!Shown.Any())
+        {
+            <MudText Class="empty">@(Narrowed ? "Ningún movimiento coincide." : "No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».")</MudText>
+        }
+    }
+    @* The API lists them as they happened, a day's in the order logged: reversed, the newest day and entry come first.
+       A filter or a search shows only what matches, and each day's total is of what shows; days left empty go. *@
+    @foreach (var day in Shown.Reverse().GroupBy(m => m.OccurredOn))
+    {
+        <section @key="day.Key" class="movement-day-group" aria-label="@Formats.DayHeading(day.Key)">
+            <div class="movement-day-head">
+                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading">@Formats.DayHeading(day.Key)</MudText>
+                <span class="day-total">@Formats.Money(day.Sum(m => m.Amount))</span>
+            </div>
+            <div class="movement-list">
+                @foreach (var movement in day)
+                {
+                    var rubro = movements.Value.Rubro(movement.RubroId);
+                    <div @key="movement.Id" class="movement">
+                        <span class="movement-tile" style="@Tile(rubro)" aria-hidden="true">@Initial(rubro)</span>
+                        <div class="movement-text">
+                            <span class="movement-rubro">@rubro.Name</span>
+                            <span class="movement-where">@Where(rubro, movement)</span>
+                            @if (movement.Note is not null)
+                            {
+                                <span class="movement-note">@movement.Note</span>
+                            }
+                        </div>
+                        <span class="@(movement.Amount < 0 ? "movement-amount refund" : "movement-amount")">@Formats.Money(movement.Amount)</span>
+                        @* One menu: a popover on wide screens, a sheet from the bottom on phones (budget.css), with what it acts on. *@
+                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="changes.Busy" AriaLabel="@($"Acciones: {Describe(movement)}")"
+                                 PopoverClass="movement-menu">
+                            <div class="movement-menu-what narrow-only" aria-hidden="true">
+                                <strong>@rubro.Name</strong>
+                                <span>@rubro.Path · @Formats.Money(movement.Amount)</span>
+                            </div>
+                            <MudMenuItem OnClick="() => EditAsync(movement)">Editar</MudMenuItem>
+                            <MudMenuItem OnClick="() => DeleteAsync(movement)" Class="danger">Eliminar</MudMenuItem>
+                            <MudMenuItem Class="narrow-only">Cancelar</MudMenuItem>
+                        </MudMenu>
+                    </div>
+                }
+            </div>
+        </section>
     }
 </Loading>
+</div>
 
 @code {
     private const string MovementsPath = "api/movements";
@@ -94,19 +133,61 @@
         [(HttpStatusCode.Conflict, Field(nameof(MovementRequest.Id)))] = "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
     };
 
-    private Loads<ShownMovements> movements = null!;
-    private Changes changes = null!;
-    private bool firstLoadEnded;
+    /// <summary>How long «Deshacer» stays after a delete, before the delete is sent (#91).</summary>
+    public static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(6);
 
-    /// <summary>What is on screen: a month's movements, the family's rubros, and who logged each movement.</summary>
-    private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members)
+    private Loads<ShownMovements> movements = null!;
+    private Changes changes = null!; // only deletes send through it here (the form sends its own): see SendDeleteAsync
+    private bool firstLoadEnded;
+    private string? search;
+    private bool searchOpen;
+    private readonly Dictionary<Guid, CancellationTokenSource> deleting = []; // waiting out «Deshacer» or their turn: hidden
+    private Task deletes = Task.CompletedTask; // the deletes being sent, one after the other
+
+    /// <summary>The address's parameter for the category whose movements show (Inicio's «Ver movimientos de …» sets it).</summary>
+    public const string CategoryParameter = "categoria";
+
+    /// <summary>The category whose movements show, from the address (?categoria=…); null for all.</summary>
+    [SupplyParameterFromQuery(Name = CategoryParameter)]
+    public string? CategoryInAddress { get; set; }
+
+    /// <summary>The category filtered by: the one in the address, when it is in the tree.</summary>
+    private Guid? Filter => Guid.TryParse(CategoryInAddress, out var id) && movements.Value!.Tree.Exists(c => c.Id == id) ? id : null;
+
+    /// <summary>The chips: every active category in the family's order, and the one filtered by when it is archived.</summary>
+    private IEnumerable<(Guid Id, string Name)> Chips =>
+        movements.Value!.Tree.Where(c => c.ArchivedAt is null || c.Id == Filter).Select(c => (c.Id, c.Name));
+
+    /// <summary>The month's movements that show: of the category filtered by, matching the search, and not being deleted.</summary>
+    private IEnumerable<MovementResponse> Shown =>
+        movements.Value!.Month.Movements.Where(m =>
+        {
+            var rubro = movements.Value.Rubro(m.RubroId);
+            return !deleting.ContainsKey(m.Id) && (Filter is not { } category || rubro.CategoryId == category)
+                && RubroChoices.Matches(search, rubro.Name, m.Merchant, m.Note);
+        });
+
+    /// <summary>Whether a filter or a search narrows what shows.</summary>
+    private bool Narrowed => Filter is not null || !string.IsNullOrWhiteSpace(search);
+
+    /// <summary>What the total is of: the month, the category filtered by, or what the search found.</summary>
+    private string TotalLabel =>
+        !string.IsNullOrWhiteSpace(search) ? "Gastado en lo encontrado"
+        : Filter is { } category ? $"Gastado en {movements.Value!.Tree.First(c => c.Id == category).Name}"
+        : "Gastado en el mes";
+
+    /// <summary>
+    /// What is on screen: a month's movements, the family's rubros (and the tree, for the category chips), and who logged
+    /// each movement.
+    /// </summary>
+    private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members, List<CategoryResponse> Tree)
     {
         private readonly Dictionary<Guid, string> _names = Members.ToDictionary(m => m.Id, m => m.DisplayName);
 
         public string Name(Guid memberId) => _names.GetValueOrDefault(memberId, "—");
 
         /// <summary>The movement's rubro; one made after the tree was read shows as unknown until the next load.</summary>
-        public RubroChoice Rubro(Guid id) => Rubros.Find(id) ?? new RubroChoice(id, "—", "", Archived: false);
+        public RubroChoice Rubro(Guid id) => Rubros.Find(id) ?? new RubroChoice(id, "—", "", Archived: false, CategoryId: Guid.Empty, Color: null);
     }
 
     protected override void OnInitialized()
@@ -128,6 +209,11 @@
 
     protected override void Dispose(bool disposing)
     {
+        foreach (var undo in deleting.Values.ToList())
+        {
+            undo.Cancel(); // leaving within «Deshacer» keeps the movement (nothing was sent), and its message goes
+        }
+
         Shortcut.Asked -= OnShortcut;
         Shortcut.Take(); // leaving drops an ask not acted on
         base.Dispose(disposing);
@@ -142,7 +228,7 @@
 
     /// <summary>
     /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the screen's first load has ended, it is taken and opens
-    /// "Nuevo movimiento" as the «Movimiento» button does, where that button would (<see cref="CanAdd"/>); otherwise it
+    /// "Nuevo movimiento" as the «Nuevo movimiento» button does, where that button would (<see cref="CanAdd"/>); otherwise it
     /// is dropped. A screen behind the current month catches up first, so the form starts on today. A screen already left
     /// leaves the ask to the one on view.
     /// </summary>
@@ -176,7 +262,7 @@
             return new ApiResult<ShownMovements>(
                 monthLoad.Result.Status,
                 monthLoad.Result.Value is { } loaded && treeLoad.Result.Value is { } tree && namesLoad.Result.Value is { } members
-                    ? new ShownMovements(loaded, new RubroChoices(tree), members)
+                    ? new ShownMovements(loaded, new RubroChoices(tree), members, tree)
                     : null);
         }, loaded => loaded.Month.Month);
 
@@ -237,6 +323,7 @@
             { d => d.Title, title },
             { d => d.SaveText, save },
             { d => d.Rubros, () => movements.Value!.Rubros },
+            { d => d.Recent, () => Recent },
             { d => d.Start, start },
             { d => d.RecordedBy, recordedBy },
             { d => d.Send, saves.Sending(send) },
@@ -269,19 +356,97 @@
         return null;
     }
 
+    /// <summary>
+    /// Deletes without asking (#91): the movement leaves the list, «Deshacer» shows for <see cref="UndoTime"/>, and only
+    /// then is the delete sent, after any delete sent before it. «Deshacer», or leaving the screen meanwhile, keeps it
+    /// (nothing was sent); once the time is up the message goes, as it can't be undone any more.
+    /// </summary>
     private async Task DeleteAsync(MovementResponse movement)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            "¿Eliminar este movimiento?", $"{Describe(movement)}. Se elimina para siempre.", yesText: "Eliminar", cancelText: "Cancelar");
-        if (confirmed == true)
+        using var undo = new CancellationTokenSource();
+        var message = Snackbar.Add($"Movimiento eliminado: {Describe(movement)}.", Severity.Normal, config =>
         {
-            await changes.SendAsync(async () =>
+            config.Action = "Deshacer";
+            config.ActionColor = Color.Primary;
+            config.VisibleStateDuration = (int)UndoTime.TotalMilliseconds;
+            config.RequireInteraction = false;
+            config.DuplicatesBehavior = SnackbarDuplicatesBehavior.Allow; // two alike deleted: each its own «Deshacer»
+            config.OnClick = _ =>
             {
-                var result = await Api.DeleteAsync($"{MovementsPath}/{movement.Id}");
-                return result.Status == HttpStatusCode.NotFound ? result with { Status = HttpStatusCode.NoContent } : result; // already gone: deleted all the same
-            }, Texts("No se pudo eliminar el movimiento."));
+                undo.Cancel();
+                return Task.CompletedTask;
+            };
+        })!; // never null: duplicates are allowed and the text is never empty
+        deleting[movement.Id] = undo;
+        try
+        {
+            await Task.Delay(UndoTime, Time, undo.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            deleting.Remove(movement.Id);
+            Snackbar.Remove(message);
+            if (OnView)
+            {
+                StateHasChanged(); // it comes back
+            }
+
+            return;
+        }
+
+        Snackbar.Remove(message);
+        var before = deletes;
+        deletes = SendDeleteAsync(before, movement);
+        await deletes;
+    }
+
+    // Waits for the deletes sent before, then sends this one. `changes` sends one change at a time and skips one asked
+    // while another is sent; deletes are the only changes this screen sends through it, so in turn none is skipped.
+    // (Another change sent through it here would have to wait its turn the same way.)
+    private async Task SendDeleteAsync(Task before, MovementResponse movement)
+    {
+        await Task.WhenAny(before); // when it ends, whatever happened to it: one failing doesn't hold back the rest
+        await changes.SendAsync(async () =>
+        {
+            var result = await Api.DeleteAsync($"{MovementsPath}/{movement.Id}");
+            return result.Status == HttpStatusCode.NotFound ? result with { Status = HttpStatusCode.NoContent } : result; // already gone: deleted all the same
+        }, Texts("No se pudo eliminar el movimiento."));
+        deleting.Remove(movement.Id); // the list was read again: gone, or back if the delete was refused
+    }
+
+    /// <summary>
+    /// The «Recientes» the form offers: the member's last rubros that can still be picked. The server already leaves out
+    /// archived ones; this covers one archived between reading the month and reading the tree (both read at once).
+    /// </summary>
+    private IReadOnlyList<RubroChoice> Recent =>
+        [.. movements.Value!.Month.RecentRubros.Select(id => movements.Value.Rubros.Find(id)).OfType<RubroChoice>().Where(r => !r.Archived)];
+
+    // On phones the search field shows when opened, or while it has text (typed on a wider screen, say, before turning
+    // the phone): nothing filters out of sight.
+    private bool SearchShown => searchOpen || !string.IsNullOrEmpty(search);
+
+    // The phone's search icon: opens the field, or closes it and clears the search.
+    private void ToggleSearch()
+    {
+        if (SearchShown)
+        {
+            (searchOpen, search) = (false, null);
+        }
+        else
+        {
+            searchOpen = true;
         }
     }
+
+    /// <summary>Shows only a category's movements (null: all), kept in the address with the month.</summary>
+    private void FilterBy(Guid? category) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(CategoryParameter, category?.ToString()), replace: true);
+
+    /// <summary>A movement's tile: its category's colour when it is one of the palette's, else the plain tile.</summary>
+    private static string? Tile(RubroChoice rubro) => CategoryDot.Swatch(rubro.Color);
+
+    // A rubro's name is never empty (Names), nor the stand-in for one not read yet ("—").
+    private static string Initial(RubroChoice rubro) => rubro.Name[..1].ToUpper(Formats.Spanish);
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>
         new(failure, "No puedes cambiar los movimientos.", FieldTexts, conflict);

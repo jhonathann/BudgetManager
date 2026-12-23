@@ -2,11 +2,12 @@
    else gets the plain dot, budget.css's .category-dot), hidden from screen readers (the name says which). *@
 @using BudgetManager.Domain.Categories
 
-<span class="category-dot" style="@Swatch" aria-hidden="true"></span>
+<span class="category-dot" style="@Swatch(Color)" aria-hidden="true"></span>
 
 @code {
     [Parameter, EditorRequired]
     public string Color { get; set; } = "";
 
-    private string? Swatch => CategoryColors.Palette.Contains(Color) ? $"--swatch: {Color}" : null;
+    /// <summary>The style giving a category's colour to what shows it (its dot, a movement's tile), when it is one of the palette's.</summary>
+    public static string? Swatch(string? color) => color is not null && CategoryColors.Palette.Contains(color) ? $"--swatch: {color}" : null;
 }

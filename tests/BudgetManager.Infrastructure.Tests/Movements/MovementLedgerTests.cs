@@ -29,14 +29,64 @@ public class MovementLedgerTests(PostgresFixture postgres)
         await ledger.AddAsync(Guid.CreateVersion7(), new(fruit, new(2026, 11, 30), 777m, null, null), ana, Ct);                 // November
         await ledger.AddAsync(Guid.CreateVersion7(), new(fruit, new(2027, 1, 1), 999m, null, null), ana, Ct);                   // January
 
-        var december = await ledger.MonthAsync(new DateOnly(2026, 12, 1), Ct);
+        var december = await ledger.MonthAsync(new DateOnly(2026, 12, 1), Guid.Empty, Ct);
 
         Assert.Equal((new DateOnly(2026, 12, 1), 120_000.5m), (december.Month, december.Total));
         Assert.Equal([new DateOnly(2026, 12, 1), new(2026, 12, 15), new(2026, 12, 31)], december.Movements.Select(m => m.OccurredOn));
         var refund = december.Movements[2];
         Assert.Equal((fruit, -5_000m, "Plaza", "Devolución", MovementSource.Manual, ana, Now, (DateTimeOffset?)null),
             (refund.RubroId, refund.Amount, refund.Merchant, refund.Note, refund.Source, refund.CreatedBy, refund.CreatedAt, refund.UpdatedAt));
-        Assert.Empty((await ledger.MonthAsync(new DateOnly(2026, 10, 1), Ct)).Movements);
+        Assert.Empty((await ledger.MonthAsync(new DateOnly(2026, 10, 1), Guid.Empty, Ct)).Movements);
+    }
+
+    [Fact]
+    public async Task Recientes_are_the_last_four_rubros_the_member_logged_in_any_month_newest_first()
+    {
+        await using var db = await FreshAsync();
+        var (ana, luis) = (await TestData.SavedMemberAsync(db, Ct), await TestData.SavedMemberAsync(db, Ct, "Luis"));
+        var rubros = new Dictionary<string, Guid>();
+        foreach (var name in new[] { "Frutas", "Pan", "Leche", "Queso", "Carne", "Vino", "Arroz" })
+        {
+            rubros[name] = await RubroAsync(db, name);
+        }
+
+        var ledger = Ledger(db);
+        foreach (var (name, who, day) in new[]
+        {
+            ("Frutas", ana, 1), ("Pan", ana, 2), ("Leche", ana, 3), ("Frutas", ana, 4), ("Queso", ana, 5), ("Carne", ana, 6), ("Vino", luis, 7),
+        })
+        {
+            await ledger.AddAsync(Guid.CreateVersion7(), new(rubros[name], new(2026, 11, day), 1_000m, null, null), who, Ct); // November: any month counts
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        db.Movements.Add(new Movement { RubroId = rubros["Arroz"], OccurredOn = new(2026, 12, 1), Amount = 1m, CreatedBy = ana, CreatedAt = _time.GetUtcNow(), Source = MovementSource.Import });
+        await db.SaveChangesAsync(Ct); // imported, not logged in the app: it doesn't count
+
+        var december = await ledger.MonthAsync(new DateOnly(2026, 12, 1), ana, Ct);
+
+        Assert.Equal([rubros["Carne"], rubros["Queso"], rubros["Frutas"], rubros["Leche"]], december.RecentRubros); // Pan is fifth; Frutas once
+        Assert.Equal([rubros["Vino"]], (await ledger.MonthAsync(new DateOnly(2026, 12, 1), luis, Ct)).RecentRubros);
+    }
+
+    [Fact]
+    public async Task An_archived_rubro_leaves_recientes_and_the_next_one_takes_its_place()
+    {
+        await using var db = await FreshAsync();
+        var ana = await TestData.SavedMemberAsync(db, Ct);
+        var rubros = new List<Guid>();
+        foreach (var name in new[] { "Frutas", "Pan", "Leche", "Queso", "Carne" })
+        {
+            rubros.Add(await RubroAsync(db, name));
+            await Ledger(db).AddAsync(Guid.CreateVersion7(), new(rubros[^1], new(2026, 12, 1), 1_000m, null, null), ana, Ct);
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var carne = rubros[^1];
+        await db.Rubros.Where(r => r.Id == carne).ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, _time.GetUtcNow()), Ct);
+
+        var december = await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), ana, Ct);
+        Assert.Equal([rubros[3], rubros[2], rubros[1], rubros[0]], december.RecentRubros); // Carne, archived, is out: Frutas is back in
     }
 
     [Fact]
@@ -51,7 +101,7 @@ public class MovementLedgerTests(PostgresFixture postgres)
             _time.Advance(TimeSpan.FromSeconds(1));
         }
 
-        Assert.Equal(ids, (await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), Ct)).Movements.Select(m => m.Id));
+        Assert.Equal(ids, (await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), Guid.Empty, Ct)).Movements.Select(m => m.Id));
     }
 
     [Fact]
@@ -223,7 +273,7 @@ public class MovementLedgerTests(PostgresFixture postgres)
 
         await Ledger(db).UpdateAsync(added.Id, new(meat, new(2026, 12, 14), -20_000.25m, null, " Corregido "), Ct);
 
-        var saved = (await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), Ct)).Movements.Single();
+        var saved = (await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), Guid.Empty, Ct)).Movements.Single();
         Assert.Equal((meat, new DateOnly(2026, 12, 14), -20_000.25m, (string?)null, "Corregido", ana, Now, (DateTimeOffset?)Now.AddHours(2)),
             (saved.RubroId, saved.OccurredOn, saved.Amount, saved.Merchant, saved.Note, saved.CreatedBy, saved.CreatedAt, saved.UpdatedAt));
     }
@@ -286,7 +336,7 @@ public class MovementLedgerTests(PostgresFixture postgres)
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => Ledger(db).AddAsync(Guid.CreateVersion7(), null!, Guid.CreateVersion7(), Ct));
         await Assert.ThrowsAsync<ArgumentNullException>(() => Ledger(db).UpdateAsync(Guid.CreateVersion7(), null!, Ct));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Ledger(db).MonthAsync(new DateOnly(2026, 12, 15), Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Ledger(db).MonthAsync(new DateOnly(2026, 12, 15), Guid.Empty, Ct));
     }
 
     private MovementLedger Ledger(BudgetDbContext db) => new(db, _time);

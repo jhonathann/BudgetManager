@@ -36,15 +36,37 @@ public sealed class MovementLedger(BudgetDbContext db, TimeProvider time)
     private static readonly string MerchantField = ContractJson.FieldName(nameof(MovementRequest.Merchant));
     private static readonly string NoteField = ContractJson.FieldName(nameof(MovementRequest.Note));
 
-    /// <summary>A month's movements (<paramref name="month"/> is its first day), in the order they happened, and their total.</summary>
-    public async Task<MovementMonthResponse> MonthAsync(DateOnly month, CancellationToken cancellationToken)
+    /// <summary>How many rubros the form offers as «Recientes» (#91).</summary>
+    public const int RecentCount = 4;
+
+    /// <summary>
+    /// A month's movements (<paramref name="month"/> is its first day), in the order they happened, and their total;
+    /// and the last <see cref="RecentCount"/> rubros <paramref name="member"/> logged movements in, in any month, the
+    /// most recent first (<see cref="RecentRubrosAsync"/>).
+    /// </summary>
+    public async Task<MovementMonthResponse> MonthAsync(DateOnly month, Guid member, CancellationToken cancellationToken)
     {
         MonthArguments.RequireFirstDay(month);
         var movements = await db.Movements.AsNoTracking().OccurredIn(month)
             .OrderBy(m => m.OccurredOn).ThenBy(m => m.CreatedAt).ThenBy(m => m.Id)
             .ToListAsync(cancellationToken);
-        return new MovementMonthResponse(month, movements.Sum(m => m.Amount), [.. movements.Select(Response)]);
+        var recent = await RecentRubrosAsync(member, cancellationToken);
+        return new MovementMonthResponse(month, movements.Sum(m => m.Amount), [.. movements.Select(Response)], recent);
     }
+
+    // The «Recientes» (#91): the rubros a member last logged movements in, newest first, that can still be picked (an
+    // archived one would only take a place: archiving a category or concept archives its rubros too). Imported
+    // movements don't count: they weren't logged in the app.
+    private Task<List<Guid>> RecentRubrosAsync(Guid member, CancellationToken cancellationToken) =>
+        db.Movements.AsNoTracking()
+            .Where(m => m.CreatedBy == member && m.Source != MovementSource.Import
+                && db.Rubros.Any(r => r.Id == m.RubroId && r.ArchivedAt == null))
+            .GroupBy(m => m.RubroId)
+            .Select(g => new { RubroId = g.Key, Last = g.Max(m => m.CreatedAt) })
+            .OrderByDescending(r => r.Last).ThenBy(r => r.RubroId)
+            .Take(RecentCount)
+            .Select(r => r.RubroId)
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Logs a movement under the id the app made for it. Sending it again saves nothing new and answers with the one

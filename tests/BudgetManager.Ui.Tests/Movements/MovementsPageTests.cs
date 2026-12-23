@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Categories;
@@ -45,8 +46,8 @@ public class MovementsPageTests : UiTestContext
     {
         Api.Answer("api/members/names", Family);
         Api.Answer(TreePath, Tree);
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 122_999.5m, [Groceries, GasBill, Lunch, Refund]));
-        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, []));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 122_999.5m, [Groceries, GasBill, Lunch, Refund], []));
+        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, [], []));
     }
 
     // ---- Reading
@@ -75,9 +76,9 @@ public class MovementsPageTests : UiTestContext
 
         Arrow(page, "Mes anterior");
 
-        page.WaitForAssertion(() => Assert.Equal("No hay movimientos en este mes. Agrega uno con «Movimiento».", page.Find(".empty").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal("No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».", page.Find(".empty").TextContent.Trim()));
         Assert.Equal("$ 0", Spaces(page.Find(".total").TextContent));
-        Assert.Empty(page.FindAll(".day"));
+        Assert.Empty(page.FindAll(".movement-day-group"));
     }
 
     [Theory]
@@ -87,7 +88,7 @@ public class MovementsPageTests : UiTestContext
     {
         Api.Answer("api/me", Member with { Role = role });
         Api.Answer(TreePath, new List<CategoryResponse> { Category("Hogar", Concept("Servicios", Gas)) });
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 60_000m, [GasBill]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 60_000m, [GasBill], []));
 
         var page = Open();
 
@@ -100,7 +101,7 @@ public class MovementsPageTests : UiTestContext
     public void A_movement_in_a_rubro_not_in_the_tree_read_shows_as_unknown()
     {
         var unknown = Movement(Rubro("Nuevo"), new(2026, 12, 2), 1_000m, null, null, AnaId);
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 1_000m, [unknown]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 1_000m, [unknown], []));
 
         var page = Open();
 
@@ -154,6 +155,129 @@ public class MovementsPageTests : UiTestContext
         Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-11")], MonthsAsked());
     }
 
+    // ---- Filtering and searching (#91)
+
+    [Fact]
+    public void A_category_chip_shows_only_its_movements_and_their_total_and_stays_in_the_address()
+    {
+        var page = Open();
+        Assert.Equal(["Todas", "Comida", "Hogar", "Ocio"], Chips(page));
+        Assert.Equal("true", Chip(page, "Todas").GetAttribute("aria-pressed"));
+
+        Chip(page, "Comida").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Supermercado", "Almuerzos", "Supermercado"], ListRubros(page)));
+        Assert.Equal("Gastado en Comida: $ 63.000", Spaces(page.Find(".screen-subtitle").TextContent.Trim()));
+        Assert.Equal(["$ 18.000", "$ 45.000"], page.FindAll(".day-total").Select(e => Spaces(e.TextContent))); // the day of the gas bill goes
+        Assert.EndsWith($"categoria={Tree[0].Id}", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        Assert.Contains($"categoria={Tree[0].Id}", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal); // kept across months
+        Assert.Equal("true", Chip(page, "Comida").GetAttribute("aria-pressed"));
+
+        Chip(page, "Todas").Click();
+
+        page.WaitForAssertion(() => Assert.DoesNotContain("categoria", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_address_with_a_category_opens_on_it_and_an_unknown_one_shows_them_all()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/movements?mes=2026-12&categoria={Tree[1].Id}");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => Assert.Equal(["Gas"], ListRubros(page))); // Inicio's «Ver movimientos de Hogar»
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/movements?mes=2026-12&categoria={Guid.CreateVersion7()}");
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page)));
+        Assert.Equal("true", Chip(page, "Todas").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void An_archived_category_filtered_by_has_its_chip_too()
+    {
+        var old = Category("Viejo", Concept("Cosas", Rubro("Varios"))) with { ArchivedAt = Now.AddDays(-3) };
+        Api.Answer(TreePath, new List<CategoryResponse>(Tree) { old });
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/movements?mes=2026-12&categoria={old.Id}");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal(["Todas", "Comida", "Hogar", "Ocio", "Viejo"], Chips(page))); // Inicio lists an archived one with a balance
+        Assert.Equal("true", Chip(page, "Viejo").GetAttribute("aria-pressed"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/movements?mes=2026-12");
+        page.WaitForAssertion(() => Assert.Equal(["Todas", "Comida", "Hogar", "Ocio"], Chips(page))); // not otherwise
+    }
+
+    [Fact]
+    public void The_search_finds_movements_by_rubro_merchant_or_note_and_says_when_nothing_matches()
+    {
+        var page = Open();
+
+        page.Find(".movement-search input").Input("exito");
+        page.WaitForAssertion(() => Assert.Equal(["Supermercado", "Supermercado"], ListRubros(page))); // the merchant, accents ignored
+        Assert.Equal("Gastado en lo encontrado: $ 40.000", Spaces(page.Find(".screen-subtitle").TextContent.Trim()));
+        page.Find(".movement-search input").Input("luis");
+        page.WaitForAssertion(() => Assert.Equal(["Almuerzos"], ListRubros(page))); // the note
+        page.Find(".movement-search input").Input("xyz");
+
+        page.WaitForAssertion(() => Assert.Equal("Ningún movimiento coincide.", page.Find(".empty").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void On_phones_the_search_opens_from_its_icon()
+    {
+        var page = Open();
+        var toggle = page.Find(".movement-search-toggle");
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.DoesNotContain("search-open", page.Find(".movement-toolbar").ClassList);
+
+        toggle.Click();
+
+        page.WaitForAssertion(() => Assert.Contains("search-open", page.Find(".movement-toolbar").ClassList));
+        Assert.Equal("true", page.Find(".movement-search-toggle").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void A_search_with_text_stays_shown_on_phones_and_its_icon_closes_it()
+    {
+        var page = Open();
+        page.Find(".movement-search input").Input("xyz"); // typed on a wide screen, where the field always shows
+        page.WaitForAssertion(() => Assert.Contains("search-open", page.Find(".movement-toolbar").ClassList)); // turned to a phone: still in sight
+        Assert.Equal("true", page.Find(".movement-search-toggle").GetAttribute("aria-expanded"));
+
+        page.Find(".movement-search-toggle").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page)));
+        Assert.DoesNotContain("search-open", page.Find(".movement-toolbar").ClassList);
+    }
+
+    [Fact]
+    public void Closing_the_phone_search_clears_it()
+    {
+        var page = Open();
+        page.Find(".movement-search-toggle").Click();
+        page.Find(".movement-search input").Input("xyz");
+        page.WaitForAssertion(() => Assert.Equal(0, ListRows(page)));
+
+        page.Find(".movement-search-toggle").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page))); // nothing filters out of sight
+        Assert.DoesNotContain("search-open", page.Find(".movement-toolbar").ClassList);
+    }
+
+    [Fact]
+    public void Each_movement_is_tinted_with_its_category_s_colour_and_its_menu_says_what_it_acts_on()
+    {
+        Api.Answer(TreePath, new List<CategoryResponse> { Tree[0] with { Color = "#F49AC1" }, Tree[1], Tree[2] with { Color = "#000000" } });
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 0m, [Movement(Tinto, new(2026, 12, 2), 3_000m, null, null, AnaId), Lunch], [])); // as they happened
+        var page = Open();
+
+        Assert.Equal(["--swatch: #F49AC1", null], page.FindAll(".movement-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
+        Assert.Equal(["A", "T"], page.FindAll(".movement-tile").Select(t => t.TextContent));
+        page.FindAll("button[aria-label]").First(b => b.GetAttribute("aria-label")!.StartsWith("Acciones: Almuerzos", StringComparison.Ordinal)).Click();
+        page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".movement-menu-what").TextContent), StringComparison.Ordinal));
+    }
+
     // ---- Adding
 
     [Fact]
@@ -163,8 +287,9 @@ public class MovementsPageTests : UiTestContext
         var page = Open();
 
         page.Find(".add-movement").Click();
-        page.WaitForAssertion(() => Assert.Equal("13/12/2026", Input(page, "movement-date")));
-        Assert.Equal(("", (string?)null), (Input(page, "movement-rubro") ?? "", Input(page, "movement-amount")));
+        page.WaitForAssertion(() => Assert.Equal("Domingo 13/12/2026", Day(page)));
+        Assert.Equal(("", ""), (Input(page, "movement-rubro") ?? "", Input(page, "movement-amount")));
+        Assert.Equal("true", page.FindAll(".mud-dialog .movement-day .chip").Single(c => c.TextContent == "Hoy").GetAttribute("aria-pressed"));
         Assert.True(Radio(page, "Compra").IsChecked);
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
         PickRubro(page, "almu", "Almuerzos");
@@ -202,10 +327,8 @@ public class MovementsPageTests : UiTestContext
 
     [Theory]
     [InlineData("0", MovementLabels.AmountRule)]
-    [InlineData("-5", MovementLabels.AmountRule)] // the sign comes from «Devolución»
-    [InlineData("0,001", MovementLabels.AmountRule)]
+    [InlineData("0,00", MovementLabels.AmountRule)]
     [InlineData("1000000000000", MovementLabels.AmountRule)]
-    [InlineData("abc", AmountInput.NotANumber)]
     public void An_amount_that_breaks_the_rules_cant_be_saved(string typed, string message)
     {
         var page = Open();
@@ -220,13 +343,25 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void Signs_and_letters_typed_in_the_amount_are_dropped_and_its_dots_come_as_the_digits_do()
+    {
+        var page = Open();
+        page.Find(".add-movement").Click();
+
+        Amount(page, "-1250000a"); // the sign comes from «Devolución»
+
+        page.WaitForAssertion(() => Assert.Equal("1.250.000", Input(page, "movement-amount")));
+        Assert.Equal("decimal", page.Find(".mud-dialog .movement-amount input").GetAttribute("inputmode")); // the phone's number keyboard
+    }
+
+    [Fact]
     public void An_empty_amount_cant_be_saved_but_isnt_called_wrong()
     {
         var page = Open();
         page.Find(".add-movement").Click();
         PickRubro(page, "super", "Supermercado");
         Assert.Null(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error"));
-        Amount(page, "abc");
+        Amount(page, "0");
         page.WaitForAssertion(() => Assert.NotNull(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error")));
 
         Amount(page, ""); // cleared: empty, not wrong (the same in every amount field, AmountInput)
@@ -259,12 +394,81 @@ public class MovementsPageTests : UiTestContext
         page.Find(".add-movement").Click();
 
         Search(page, "CAFE");
-        page.WaitForAssertion(() => Assert.Equal(["Tinto | Ocio › Café"], Options(page)));
+        page.WaitForAssertion(() => Assert.Equal(["Tinto"], RubroOptions(page)));
+        Assert.Equal(["Ocio › Café"], Groups(page)); // under their category › concept
         Search(page, "comida merc");
-        page.WaitForAssertion(() => Assert.Equal(["Supermercado | Comida › Mercado", "Plaza | Comida › Mercado"], Options(page)));
+        page.WaitForAssertion(() => Assert.Equal(["Supermercado", "Plaza"], RubroOptions(page)));
+        Assert.Equal(["Comida › Mercado"], Groups(page)); // one heading for the two
         Search(page, "xyz");
 
         page.WaitForAssertion(() => Assert.Contains("Ningún rubro coincide.", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Recientes_are_the_member_s_last_rubros_still_active_and_one_tap_picks_it()
+    {
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 0m, [], [Tinto.Id, Gas.Id, Plaza.Id]));
+        var page = Open();
+        page.Find(".add-movement").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Tinto", "Plaza"], page.FindAll(".mud-dialog .movement-recent .chip").Select(c => c.TextContent))); // Gas is archived
+        page.FindAll(".mud-dialog .movement-recent .chip")[1].Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Plaza", Input(page, "movement-rubro")));
+        Assert.Contains("Comida › Mercado", page.Find(".mud-dialog .movement-rubro").TextContent, StringComparison.Ordinal); // its path under it
+        Assert.Equal("true", page.FindAll(".mud-dialog .movement-recent .chip")[1].GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void An_edit_offers_no_recientes()
+    {
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 0m, [Lunch], [Tinto.Id]));
+        var page = Open();
+
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Editar");
+
+        page.WaitForAssertion(() => page.Find(".mud-dialog .movement-rubro"));
+        Assert.Empty(page.FindAll(".mud-dialog .movement-recent"));
+    }
+
+    [Fact]
+    public void The_day_is_picked_with_hoy_ayer_or_another_date()
+    {
+        Api.Answer("api/movements", Lunch, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-movement").Click();
+        page.WaitForAssertion(() => Assert.Equal("Domingo 13/12/2026", Day(page)));
+        Assert.Empty(page.FindAll(".mud-dialog .movement-date")); // no date field until «Otra fecha»
+
+        DayChip(page, "Ayer").Click();
+        page.WaitForAssertion(() => Assert.Equal("Sábado 12/12/2026", Day(page)));
+        Assert.Equal("true", DayChip(page, "Ayer").GetAttribute("aria-pressed"));
+        DayChip(page, "Hoy").Click();
+        page.WaitForAssertion(() => Assert.Equal("Domingo 13/12/2026", Day(page)));
+        DayChip(page, "Otra fecha").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .movement-date input"));
+        Date(page, "3/12/2026");
+        page.WaitForAssertion(() => Assert.Equal("Jueves 03/12/2026", Day(page)));
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/movements", "POST")));
+        Assert.Equal(new DateOnly(2026, 12, 3), Api.Body<MovementRequest>(Api.To("api/movements", "POST").Single()).OccurredOn);
+    }
+
+    [Fact]
+    public void A_new_movement_on_a_past_month_starts_on_its_first_day_as_another_date()
+    {
+        var page = Open();
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+
+        page.Find(".add-movement").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Domingo 01/11/2026", Day(page)));
+        Assert.Equal("true", DayChip(page, "Otra fecha").GetAttribute("aria-pressed"));
+        Assert.NotEmpty(page.FindAll(".mud-dialog .movement-date"));
     }
 
     [Fact]
@@ -295,7 +499,7 @@ public class MovementsPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // the list behind shows it
         Assert.Contains("Movimiento agregado.", page.Markup, StringComparison.Ordinal);
         page.WaitForAssertion(() => Assert.Equal("", Input(page, "movement-rubro") ?? ""));
-        Assert.Equal(("1/12/2026", (string?)null, ""), (Input(page, "movement-date"), Input(page, "movement-amount"), Input(page, "movement-merchant") ?? ""));
+        Assert.Equal(("Martes 01/12/2026", "", ""), (Day(page), Input(page, "movement-amount") ?? "", Input(page, "movement-merchant") ?? ""));
         Assert.True(Radio(page, "Compra").IsChecked);
         Assert.Null(page.Find(".mud-dialog .movement-amount").QuerySelector(".mud-input-error")); // empty again, not wrong
         PickRubro(page, "plaza", "Plaza");
@@ -374,7 +578,7 @@ public class MovementsPageTests : UiTestContext
 
         page.Find(".add-movement").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("1/11/2026", Input(page, "movement-date")));
+        page.WaitForAssertion(() => Assert.Equal("Domingo 01/11/2026", Day(page)));
     }
 
     [Fact]
@@ -612,7 +816,7 @@ public class MovementsPageTests : UiTestContext
 
         Action(page, "Supermercado · 13 dic · -$ 5.000,50", "Editar");
         page.WaitForAssertion(() => Assert.Equal("Supermercado", Input(page, "movement-rubro")));
-        Assert.Equal(("5000,5", "13/12/2026", "Éxito"), (Input(page, "movement-amount"), Input(page, "movement-date"), Input(page, "movement-merchant")));
+        Assert.Equal(("5.000,5", "Domingo 13/12/2026", "Éxito"), (Input(page, "movement-amount"), Day(page), Input(page, "movement-merchant")));
         Assert.True(Radio(page, "Devolución").IsChecked);
         Assert.Equal("Lo registró Ana.", page.Find(".mud-dialog .recorded-by").TextContent);
         Assert.DoesNotContain(page.FindAll(".mud-dialog button"), b => b.TextContent.Trim() == "Agregar otro");
@@ -692,21 +896,126 @@ public class MovementsPageTests : UiTestContext
     // ---- Deleting
 
     [Fact]
-    public void Deleting_is_confirmed_first()
+    public void A_delete_asks_nothing_and_is_sent_only_once_deshacer_has_gone()
     {
         Api.Respond($"api/movements/{Lunch.Id}", HttpStatusCode.NoContent, "DELETE");
         var page = Open();
 
         Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
-        page.WaitForAssertion(() => Assert.Contains("Almuerzos · 13 dic · $ 23.000. Se elimina para siempre.", Spaces(page.Find(".mud-dialog").TextContent), StringComparison.Ordinal));
-        DialogButton(page, "Cancelar");
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
-        Assert.Empty(Api.To($"api/movements/{Lunch.Id}", "DELETE"));
-        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
-        DialogButton(page, "Eliminar");
 
+        page.WaitForAssertion(() => Assert.Equal(3, ListRows(page))); // gone from the list at once
+        Assert.Empty(page.FindAll(".mud-dialog")); // no question
+        Assert.Contains("Movimiento eliminado: Almuerzos · 13 dic · $ 23.000.", Spaces(page.Markup), StringComparison.Ordinal);
+        Clock.Advance(TimeSpan.FromSeconds(5.9));
+        Assert.Empty(Api.To($"api/movements/{Lunch.Id}", "DELETE")); // not yet
+        Assert.Equal(1, UndoButtons(page));
+        Clock.Advance(TimeSpan.FromSeconds(0.1));
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // sent: it can't be undone, so «Deshacer» goes
+    }
+
+    [Fact]
+    public void Deleting_the_month_s_only_movement_says_the_month_has_none()
+    {
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 23_000m, [Lunch], []));
+        var page = Open();
+
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+
+        page.WaitForAssertion(() => Assert.StartsWith("No hay movimientos en este mes.", page.Find(".empty").TextContent.Trim(), StringComparison.Ordinal)); // nothing was filtered out
+    }
+
+    [Fact]
+    public void Two_alike_deleted_each_get_their_own_deshacer()
+    {
+        var twin = Lunch with { Id = Guid.CreateVersion7() };
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 46_000m, [Lunch, twin], []));
+        var page = Open();
+
+        page.FindAll("button[aria-label]").First(b => Spaces(b.GetAttribute("aria-label")!) == "Acciones: Almuerzos · 13 dic · $ 23.000").Click(); // the two read alike
+        page.WaitForAssertion(() => MenuItem(page, "Eliminar").Click());
+        page.WaitForAssertion(() => Assert.Equal(1, ListRows(page)));
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+
+        page.WaitForAssertion(() => Assert.Equal(2, UndoButtons(page)));
+    }
+
+    [Fact]
+    public void A_delete_whose_time_ends_while_another_is_sent_is_sent_after_it()
+    {
+        Api.Respond($"api/movements/{GasBill.Id}", HttpStatusCode.NoContent, "DELETE");
+        var lunch = Api.Hold($"api/movements/{Lunch.Id}", "DELETE");
+        var page = Open();
+
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        Action(page, "Gas · 5 dic · $ 60.000", "Eliminar");
+        Clock.Advance(TimeSpan.FromSeconds(5));
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE"))); // being sent, held
+        Clock.Advance(TimeSpan.FromSeconds(1)); // the gas bill's time ends meanwhile: it waits its turn
+        Assert.Empty(Api.To($"api/movements/{GasBill.Id}", "DELETE"));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // its time is up: no more «Deshacer»
+        Assert.Equal(2, ListRows(page)); // and it stays out of the list
+
+        lunch.SetResult();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{GasBill.Id}", "DELETE")));
+    }
+
+    [Fact]
+    public async Task A_delete_whose_time_is_up_is_sent_even_after_leaving_the_screen()
+    {
+        Api.Respond($"api/movements/{GasBill.Id}", HttpStatusCode.NoContent, "DELETE");
+        var lunch = Api.Hold($"api/movements/{Lunch.Id}", "DELETE");
+        var page = Open();
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        Action(page, "Gas · 5 dic · $ 60.000", "Eliminar");
+        Clock.Advance(PageUndo); // both can't be undone any more: the lunch is being sent, the gas bill waits its turn
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".movement-toolbar")));
+        lunch.SetResult();
+
+        // The screen is gone, so nothing renders to check again on: wait for the sends themselves.
+        for (var wait = Stopwatch.StartNew(); !Api.To($"api/movements/{GasBill.Id}", "DELETE").Any() && wait.Elapsed < DefaultWaitTimeout;)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
+
+        Assert.Single(Api.To($"api/movements/{GasBill.Id}", "DELETE"));
+    }
+
+    [Fact]
+    public async Task Deshacer_keeps_the_movement_and_sends_nothing()
+    {
+        var page = Open();
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        page.WaitForAssertion(() => Assert.Equal(3, ListRows(page)));
+
+        page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Deshacer").Click());
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page))); // back
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        await page.InvokeAsync(() => { }); // what the clock let run, has run
+        Assert.Empty(Api.To($"api/movements/{Lunch.Id}", "DELETE"));
+    }
+
+    [Fact]
+    public async Task Leaving_the_screen_before_deshacer_has_gone_keeps_the_movement()
+    {
+        var page = Open();
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        page.WaitForAssertion(() => Assert.Equal(3, ListRows(page)));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".movement-toolbar")));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // its «Deshacer» doesn't follow to the next screen
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        await page.InvokeAsync(() => { }); // what the clock let run, has run
+
+        Assert.Empty(Api.To($"api/movements/{Lunch.Id}", "DELETE"));
     }
 
     [Fact]
@@ -716,23 +1025,28 @@ public class MovementsPageTests : UiTestContext
         var page = Open();
 
         Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
-        DialogButton(page, "Eliminar");
+        Clock.Advance(PageUndo);
 
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
         Assert.DoesNotContain(Refusal.Gone, page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_delete_that_fails_says_to_try_again()
+    public void A_delete_that_fails_says_to_try_again_and_the_movement_comes_back()
     {
         Api.Respond($"api/movements/{Lunch.Id}", HttpStatusCode.InternalServerError, "DELETE");
         var page = Open();
 
         Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
-        DialogButton(page, "Eliminar");
+        Clock.Advance(PageUndo);
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo eliminar el movimiento. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page)));
     }
+
+    private static readonly TimeSpan PageUndo = BudgetManager.Ui.Movements.MovementsPage.UndoTime;
+
+    private static int UndoButtons(IRenderedComponent<Routes> page) => page.FindAll("button").Count(b => b.TextContent.Trim() == "Deshacer");
 
     // ---- Helpers
 
@@ -837,8 +1151,8 @@ public class MovementsPageTests : UiTestContext
         Api.Respond($"api/movements/{Lunch.Id}", HttpStatusCode.NoContent, "DELETE");
         var page = Open();
         Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
-        DialogButton(page, "Eliminar");
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Clock.Advance(PageUndo);
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
 
         page.Find(".shell-fab").Click(); // while the delete is held
         delete.SetResult();
@@ -877,7 +1191,7 @@ public class MovementsPageTests : UiTestContext
         var tinto = Movement(Tinto, new(2026, 12, 13), 3_000m, null, null, AnaId);
         Api.Answer("api/movements", tinto, "POST", HttpStatusCode.Created);
         var page = Open();
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto], []));
 
         page.Find(".shell-fab").Click();
         PickRubro(page, "tinto", "Tinto");
@@ -891,13 +1205,13 @@ public class MovementsPageTests : UiTestContext
     [Fact]
     public void The_phone_s_plus_after_the_month_turned_catches_up_and_starts_on_today()
     {
-        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, []));
+        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, [], []));
         var page = Open(); // December, left open
         Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
 
         page.Find(".shell-fab").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("2/1/2027", Input(page, "movement-date")));
+        page.WaitForAssertion(() => Assert.Equal("Sábado 02/01/2027", Day(page)));
         Assert.Equal("Enero de 2027", page.Find(".month").TextContent);
     }
 
@@ -939,7 +1253,7 @@ public class MovementsPageTests : UiTestContext
 
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
         Assert.Equal(4, ListRows(page)); // drawn behind the form
-        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto]));
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, tinto], []));
         PickRubro(page, "tinto", "Tinto");
         Amount(page, "3000");
         DialogButton(page, "Agregar");
@@ -947,6 +1261,18 @@ public class MovementsPageTests : UiTestContext
     }
 
     private static string MonthPath(string month) => $"api/movements?month={month}";
+
+    private static List<string> Chips(IRenderedComponent<Routes> page) => [.. page.FindAll(".movement-chips .chip").Select(c => c.TextContent)];
+
+    private static AngleSharp.Dom.IElement Chip(IRenderedComponent<Routes> page, string name) =>
+        page.FindAll(".movement-chips .chip").Single(c => c.TextContent == name);
+
+    private static AngleSharp.Dom.IElement DayChip(IRenderedComponent<Routes> page, string name) =>
+        page.FindAll(".mud-dialog .movement-day .chip").Single(c => c.TextContent == name);
+
+    // The list's rubros, newest day first (not the form's rubro field).
+    private static List<string> ListRubros(IRenderedComponent<Routes> page) =>
+        [.. page.FindAll(".movement .movement-rubro").Select(e => e.TextContent)];
 
     // The movements in the list (not the form's rubro field).
     private static int ListRows(IRenderedComponent<Routes> page) => page.FindAll(".movement-rubro").Count(e => e.Closest(".mud-dialog") is null);
@@ -964,7 +1290,7 @@ public class MovementsPageTests : UiTestContext
     private IRenderedComponent<Routes> Open()
     {
         var page = Navigate();
-        page.WaitForAssertion(() => Assert.NotNull(page.Find(".month")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".movement-toolbar, .empty"))); // the month loaded, not just the header
         return page;
     }
 
@@ -1002,14 +1328,14 @@ public class MovementsPageTests : UiTestContext
     }
 
     /// <summary>The matches listed, each as its name and path run together.</summary>
-    private static List<string> Options(IRenderedComponent<Routes> page) =>
-        [.. page.FindAll(".mud-popover-open .mud-list-item").Select(i => $"{Name(i)} | {i.QuerySelector(".rubro-option-path")!.TextContent}")];
+    private static List<string> Groups(IRenderedComponent<Routes> page) =>
+        [.. page.FindAll(".mud-popover-open .movement-rubro-group").Select(g => g.TextContent)];
 
     /// <summary>The rubros listed, by name.</summary>
     private static List<string> RubroOptions(IRenderedComponent<Routes> page) =>
         [.. page.FindAll(".mud-popover-open .mud-list-item").Select(Name)];
 
-    private static string Name(AngleSharp.Dom.IElement option) => option.QuerySelector(".rubro-option-name")!.TextContent;
+    private static string Name(AngleSharp.Dom.IElement option) => option.QuerySelector(".movement-rubro-name")!.TextContent;
 
     private void PickRubro(IRenderedComponent<Routes> page, string typed, string rubro)
     {
@@ -1024,8 +1350,17 @@ public class MovementsPageTests : UiTestContext
         page.Find(".mud-dialog .movement-amount input").Input(typed);
     }
 
+    /// <summary>The day the form will save, as it reads beside the date chips ("Domingo 13/12/2026").</summary>
+    private static string Day(IRenderedComponent<Routes> page) => page.Find(".mud-dialog .movement-day-shown").TextContent;
+
+    /// <summary>Opens «Otra fecha» (if not open yet) and types a date.</summary>
     private static void Date(IRenderedComponent<Routes> page, string typed)
     {
+        if (page.FindAll(".mud-dialog .movement-date input").Count == 0)
+        {
+            page.FindAll(".mud-dialog .movement-day .chip").Single(c => c.TextContent == "Otra fecha").Click();
+        }
+
         page.WaitForAssertion(() => page.Find(".mud-dialog .movement-date input"));
         page.Find(".mud-dialog .movement-date input").Change(typed);
     }

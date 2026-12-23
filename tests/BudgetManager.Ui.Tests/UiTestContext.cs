@@ -35,6 +35,7 @@ public abstract class UiTestContext : BunitContext
         Services.AddSingleton<TimeProvider>(Clock);
         Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
+        Money = JSInterop.SetupModule(MoneyField.Module);
         Auth = JSInterop.SetupModule(DeviceSession.Module);
         Auth.Setup<int>("subscribe", _ => true).SetResult(7);
         Auth.SetupVoid("unsubscribe", _ => true).SetVoidResult();
@@ -50,6 +51,9 @@ public abstract class UiTestContext : BunitContext
     protected FakeTimeProvider Clock { get; } = new(Now);
 
     protected BunitJSModuleInterop Auth { get; }
+
+    /// <summary>money.js, which an amount field calls (loose: it answers every call).</summary>
+    protected BunitJSModuleInterop Money { get; }
 
     protected JSRuntimeInvocationHandler<AuthResult> SignIn { get; }
 

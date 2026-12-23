@@ -1,0 +1,92 @@
+@* An amount field (#91): a "$" in front, the digits kept tidy while typing (MoneyText: "1.250.000"), and the phone's
+   number keyboard with the decimal comma. Its value is the amount (null when empty); no sign, the form says which way
+   it goes. The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where
+   it was (fixing a digit mid-number); without it, the field still works, the caret at the end. *@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<MudTextField @ref="field" T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label" InputMode="AmountInput.Keyboard"
+              Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus" Class="@($"money-field {Class}".TrimEnd())"
+              Error="Error" ErrorText="@ErrorText" HelperText="@HelperText" autocomplete="off" />
+
+@code {
+    public const string Module = "./_content/BudgetManager.Ui/money.js";
+
+    private MudTextField<string> field = null!;
+    private IJSObjectReference? module; // set once the script watches the field
+    private bool typed; // the last change was typed: the script shows its tidy text
+    private string text = "";
+    private decimal? shown;
+
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<decimal?> ValueChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public bool AutoFocus { get; set; }
+
+    [Parameter]
+    public bool Error { get; set; }
+
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    // A value set from outside (the form starting, or cleared) shows as it would be typed; one typed here keeps its text.
+    protected override void OnParametersSet()
+    {
+        if (Value != shown)
+        {
+            (text, shown) = (MoneyText.Of(Value), Value);
+        }
+    }
+
+    private Task Typed(string? typedText)
+    {
+        (text, shown) = MoneyText.Tidy(typedText);
+        typed = true;
+        return ValueChanged.InvokeAsync(shown);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var input = field.InputReference!.ElementReference; // drawn by now: this runs after the render
+        try
+        {
+            if (firstRender)
+            {
+                var script = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+                await script.InvokeVoidAsync("track", input);
+                module = script;
+            }
+            else if (typed && module is not null)
+            {
+                typed = false;
+                await module.InvokeVoidAsync("show", input, text);
+            }
+        }
+        catch (JSException)
+        {
+            // Without the script the field still works: its text tidies, with the caret at the end.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+        {
+            await module.DisposeAsync();
+        }
+    }
+}
