@@ -104,6 +104,26 @@ public class DevicesTests : UiTestContext
     }
 
     [Fact]
+    public void A_pick_that_fails_while_another_waits_says_so_and_the_waiting_one_is_still_sent()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        var first = Api.Hold("api/me/color", "PUT");
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Api.FailOnce("api/me/color", HttpStatusCode.InternalServerError, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8"); // fails
+        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // waits its turn
+        first.SetResult();
+
+        app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/color", "PUT").Count()));
+        Assert.Equal("#6FD6A8", Api.Body<MemberColorRequest>(Api.To("api/me/color", "PUT").Last()).Color);
+        Assert.Contains("No se pudo guardar tu color.", app.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void My_devices_lists_them_and_marks_this_one()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse>

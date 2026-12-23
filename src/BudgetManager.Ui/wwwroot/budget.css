@@ -623,9 +623,8 @@ div.mud-input-slot.mud-input-root::placeholder {
 /* ---- Screen pieces (#91, the design spec's shared components; D28 lists them): any screen may use them. A screen's
    own rules carry its prefix (overview-, movement-, ...) so they never reach another screen. ---- */
 
-/* Round swatches to pick a colour from (ColorSwatches: a category's, a member's own), radios underneath. */
-
-/* A fieldset drawn plain, its legend as a field's label: a colour to pick (ColorSwatches), a category's kind. */
+/* A fieldset drawn plain, its legend as a field's label: a colour to pick (ColorSwatches), and on purpose the
+   category dialog's kind beside it (.item-kind), so the two headings always look alike. */
 .color-swatches,
 .item-kind {
     margin-inline: 0;
@@ -640,6 +639,7 @@ div.mud-input-slot.mud-input-root::placeholder {
         color: var(--text-muted);
     }
 
+/* Round swatches to pick a colour from (ColorSwatches: a category's, a member's own), radios underneath. */
 .swatches {
     display: flex;
     flex-wrap: wrap;

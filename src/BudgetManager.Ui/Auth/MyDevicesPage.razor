@@ -22,7 +22,7 @@
 <Loading Loaded="mine.Value is not null" Failed="mine.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
     @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
        picked is what stays. *@
-    <ColorSwatches @key="failedPicks" Palette="MemberColors.Palette" Value="@mine.Value!.Color" ValueChanged="PickAsync" Name="my-color"
+    <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
                    Label="Tu color" Class="my-color mb-1" />
     <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
     <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
@@ -49,7 +49,7 @@
     private Loads<Mine> mine = null!;
     private Changes changes = null!;
     private string? picked; // the colour last picked, not sent yet
-    private int failedPicks; // drawn anew after a pick that didn't save, so the swatches show the saved colour again
+    private bool showingNone; // for a moment after a pick that didn't save (see ShowSavedAgainAsync)
 
     /// <summary>What is on screen: the member's colour and devices.</summary>
     private sealed record Mine(string Color, List<DeviceResponse> Devices);
@@ -88,8 +88,20 @@
             var result = await changes.SendAsync(() => Api.PutAsync("api/me/color", new MemberColorRequest(next)), ColorTexts);
             if (!result!.Succeeded) // never null: this screen sends one at a time (above)
             {
-                failedPicks++;
+                await ShowSavedAgainAsync();
             }
         }
+    }
+
+    // The browser keeps the radio tapped checked though it didn't save (the saved one's "checked" never changed, so it
+    // isn't written again). Drawn once with none checked, then with the saved one, the browser checks the saved one
+    // again and unchecks the tapped one; the same inputs stay, so the keyboard keeps its place.
+    private async Task ShowSavedAgainAsync()
+    {
+        showingNone = true;
+        StateHasChanged();
+        await Task.Yield();
+        showingNone = false;
+        StateHasChanged();
     }
 }
