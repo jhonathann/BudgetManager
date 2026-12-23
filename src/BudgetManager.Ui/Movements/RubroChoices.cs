@@ -8,7 +8,7 @@ namespace BudgetManager.Ui.Movements;
 /// A rubro as the movement screen shows it: its name, where it sits in the tree ("Comida › Mercado"), whether it is
 /// archived, and its category (to filter by it, and colour its movements, #91).
 /// </summary>
-public sealed record RubroChoice(Guid Id, string Name, string Path, bool Archived, Guid CategoryId = default, string? Color = null)
+public sealed record RubroChoice(Guid Id, string Name, string Path, bool Archived, Guid CategoryId, string? Color)
 {
     /// <summary>How it reads in the form: an archived one says so.</summary>
     public string Label => Archived ? $"{Name} (archivado)" : Name;

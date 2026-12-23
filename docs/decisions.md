@@ -534,13 +534,17 @@ Budget transfers between categories are planned for after the MVP.
     on it; an unknown id shows them all. The search text isn't kept. The total and each day's total are of what
     shows, and a day left empty goes. Each row is tinted with its category's colour (a palette colour only).
   - **Deleting asks nothing:** the movement leaves the list, «Deshacer» shows for six seconds, and only then is the
-    delete sent; «Deshacer», or leaving the screen meanwhile, keeps it (nothing was sent). On phones the row's menu
-    is a sheet from the bottom that says what it acts on.
+    delete sent; «Deshacer», or leaving the screen meanwhile, keeps it (nothing was sent). Once sent, «Deshacer»
+    goes (it can't undo any more). Each delete has its own «Deshacer», and deletes whose time ends together are sent
+    one after the other. Closing the phone's search clears it, so nothing is filtered out of sight. On phones the
+    row's menu is a sheet from the bottom that says what it acts on.
   - **The form:** «Compra» / «Devolución» first (real radios drawn as a segmented choice), the amount typed with its
     dots added as the digits come (`MoneyText`, `MoneyField`: «1.250.000», the number keyboard; letters and signs
-    are dropped), the rubro (the list grouped by category › concept; «Recientes»: the last four rubros the member
-    logged movements in, any month, imports left out, from the month's answer, `RecentRubros`), the day (Hoy, Ayer
-    or Otra fecha; it starts on Hoy, or on the 1st of a past month shown with «Otra fecha»), and the merchant and
+    are dropped, and past 13 whole digits more are ignored; `money.js` keeps the caret after the digits it was
+    after, so a digit fixed mid-number stays there), the rubro (the list grouped by category › concept;
+    «Recientes»: the last four rubros the member logged movements in that can still be picked, any month, imports
+    left out, from the month's answer, `RecentRubros`), the day (Hoy, Ayer or Otra fecha; it starts on Hoy, or on
+    the 1st of another month shown, with «Otra fecha»), and the merchant and
     note side by side. On phones the form is a sheet from the bottom. «Agregar» waits for a rubro and an amount.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
@@ -687,7 +691,7 @@ Budget transfers between categories are planned for after the MVP.
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
-  `AmountInput`). Namespaces follow folders (IDE0130).
+  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -907,7 +911,8 @@ Budget transfers between categories are planned for after the MVP.
   placeholders, and spinners under reduced motion. Tokens no screen uses by the end of #91 are removed then.
   Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
   switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
-  colours, `wide-only`), which any screen may use. By convention a screen's own rules carry its prefix
+  colours, `wide-only`; since PR 5 also chips, the segmented choice, the money field, `narrow-only` and
+  `screen-wide`), which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
   Categorías (whose class names are still generic).
@@ -932,7 +937,7 @@ Budget transfers between categories are planned for after the MVP.
   picked month goes back to the month shown. A load that ends after its screen was left changes neither the month nor
   the next screen's address, and a left screen's arrows and saves change nothing. The four screens share this as
   `MonthScreen`. "+" is acted on once or not at all: when Movimientos' first load ends (the form opens, or the ask is
-  dropped if nothing loaded), at once afterwards (it opens where the «Movimiento» button is enabled, and is dropped
+  dropped if nothing loaded), at once afterwards (it opens where the «Nuevo movimiento» button is enabled, and is dropped
   otherwise), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
   a spinner.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
@@ -1066,7 +1071,8 @@ no push (#63):
 
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
-  reloads when the app comes back to the front) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
+  reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
+  is typed) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
   opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and

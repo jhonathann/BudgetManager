@@ -70,6 +70,26 @@ public class MovementLedgerTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_archived_rubro_leaves_recientes_and_the_next_one_takes_its_place()
+    {
+        await using var db = await FreshAsync();
+        var ana = await TestData.SavedMemberAsync(db, Ct);
+        var rubros = new List<Guid>();
+        foreach (var name in new[] { "Frutas", "Pan", "Leche", "Queso", "Carne" })
+        {
+            rubros.Add(await RubroAsync(db, name));
+            await Ledger(db).AddAsync(Guid.CreateVersion7(), new(rubros[^1], new(2026, 12, 1), 1_000m, null, null), ana, Ct);
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var carne = rubros[^1];
+        await db.Rubros.Where(r => r.Id == carne).ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedAt, _time.GetUtcNow()), Ct);
+
+        var december = await Ledger(db).MonthAsync(new DateOnly(2026, 12, 1), ana, Ct);
+        Assert.Equal([rubros[3], rubros[2], rubros[1], rubros[0]], december.RecentRubros); // Carne, archived, is out: Frutas is back in
+    }
+
+    [Fact]
     public async Task Movements_on_the_same_day_are_listed_in_the_order_they_were_logged()
     {
         await using var db = await FreshAsync();

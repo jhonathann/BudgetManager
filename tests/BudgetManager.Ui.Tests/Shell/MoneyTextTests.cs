@@ -22,6 +22,11 @@ public class MoneyTextTests
     [InlineData("007", "7", "7")]
     [InlineData("0", "0", "0")]
     [InlineData(",5", "0,5", "0.5")]
+    [InlineData("00", "0", "0")]
+    [InlineData("12345678901234", "1.234.567.890.123", "1234567890123")]   // past 13 whole digits, more are ignored
+    [InlineData("1234567890123456789012345678901234567890", "1.234.567.890.123", "1234567890123")] // pasted: no overflow
+    [InlineData("0000000000000000001234", "1.234", "1234")]                // zeros in front don't count
+    [InlineData("12345678901234,5", "1.234.567.890.123,5", "1234567890123.5")]
     public void An_amount_is_kept_tidy_as_it_is_typed(string? typed, string shown, string? value)
     {
         var (text, amount) = MoneyText.Tidy(typed);

@@ -237,6 +237,20 @@ public class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void Closing_the_phone_search_clears_it()
+    {
+        var page = Open();
+        page.Find(".movement-search-toggle").Click();
+        page.Find(".movement-search input").Input("xyz");
+        page.WaitForAssertion(() => Assert.Equal(0, ListRows(page)));
+
+        page.Find(".movement-search-toggle").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page))); // nothing filters out of sight
+        Assert.DoesNotContain("search-open", page.Find(".movement-toolbar").ClassList);
+    }
+
+    [Fact]
     public void Each_movement_is_tinted_with_its_category_s_colour_and_its_menu_says_what_it_acts_on()
     {
         Api.Answer(TreePath, new List<CategoryResponse> { Tree[0] with { Color = "#F49AC1" }, Tree[1], Tree[2] with { Color = "#000000" } });
@@ -879,9 +893,57 @@ public class MovementsPageTests : UiTestContext
         Assert.Contains("Movimiento eliminado: Almuerzos · 13 dic · $ 23.000.", Spaces(page.Markup), StringComparison.Ordinal);
         Clock.Advance(TimeSpan.FromSeconds(5.9));
         Assert.Empty(Api.To($"api/movements/{Lunch.Id}", "DELETE")); // not yet
+        Assert.Equal(1, UndoButtons(page));
         Clock.Advance(TimeSpan.FromSeconds(0.1));
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // sent: it can't be undone, so «Deshacer» goes
+    }
+
+    [Fact]
+    public void Deleting_the_month_s_only_movement_says_the_month_has_none()
+    {
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 23_000m, [Lunch], []));
+        var page = Open();
+
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+
+        page.WaitForAssertion(() => Assert.StartsWith("No hay movimientos en este mes.", page.Find(".empty").TextContent.Trim(), StringComparison.Ordinal)); // nothing was filtered out
+    }
+
+    [Fact]
+    public void Two_alike_deleted_each_get_their_own_deshacer()
+    {
+        var twin = Lunch with { Id = Guid.CreateVersion7() };
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 46_000m, [Lunch, twin], []));
+        var page = Open();
+
+        page.FindAll("button[aria-label]").First(b => Spaces(b.GetAttribute("aria-label")!) == "Acciones: Almuerzos · 13 dic · $ 23.000").Click(); // the two read alike
+        page.WaitForAssertion(() => MenuItem(page, "Eliminar").Click());
+        page.WaitForAssertion(() => Assert.Equal(1, ListRows(page)));
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+
+        page.WaitForAssertion(() => Assert.Equal(2, UndoButtons(page)));
+    }
+
+    [Fact]
+    public void A_delete_whose_time_ends_while_another_is_sent_is_sent_after_it()
+    {
+        Api.Respond($"api/movements/{GasBill.Id}", HttpStatusCode.NoContent, "DELETE");
+        var lunch = Api.Hold($"api/movements/{Lunch.Id}", "DELETE");
+        var page = Open();
+
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        Action(page, "Gas · 5 dic · $ 60.000", "Eliminar");
+        Clock.Advance(TimeSpan.FromSeconds(5));
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE"))); // being sent, held
+        Clock.Advance(TimeSpan.FromSeconds(1)); // the gas bill's time ends meanwhile: it waits its turn
+        Assert.Empty(Api.To($"api/movements/{GasBill.Id}", "DELETE"));
+
+        lunch.SetResult();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{GasBill.Id}", "DELETE")));
     }
 
     [Fact]
@@ -908,6 +970,7 @@ public class MovementsPageTests : UiTestContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".movement-toolbar")));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // its «Deshacer» doesn't follow to the next screen
         Clock.Advance(TimeSpan.FromSeconds(10));
         await page.InvokeAsync(() => { }); // what the clock let run, has run
 
@@ -941,6 +1004,8 @@ public class MovementsPageTests : UiTestContext
     }
 
     private static readonly TimeSpan PageUndo = BudgetManager.Ui.Movements.MovementsPage.UndoTime;
+
+    private static int UndoButtons(IRenderedComponent<Routes> page) => page.FindAll("button").Count(b => b.TextContent.Trim() == "Deshacer");
 
     // ---- Helpers
 
@@ -1223,13 +1288,13 @@ public class MovementsPageTests : UiTestContext
 
     /// <summary>The matches listed, each as its name and path run together.</summary>
     private static List<string> Groups(IRenderedComponent<Routes> page) =>
-        [.. page.FindAll(".mud-popover-open .rubro-group").Select(g => g.TextContent)];
+        [.. page.FindAll(".mud-popover-open .movement-rubro-group").Select(g => g.TextContent)];
 
     /// <summary>The rubros listed, by name.</summary>
     private static List<string> RubroOptions(IRenderedComponent<Routes> page) =>
         [.. page.FindAll(".mud-popover-open .mud-list-item").Select(Name)];
 
-    private static string Name(AngleSharp.Dom.IElement option) => option.QuerySelector(".rubro-option-name")!.TextContent;
+    private static string Name(AngleSharp.Dom.IElement option) => option.QuerySelector(".movement-rubro-name")!.TextContent;
 
     private void PickRubro(IRenderedComponent<Routes> page, string typed, string rubro)
     {

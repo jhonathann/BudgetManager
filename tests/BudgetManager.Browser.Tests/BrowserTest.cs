@@ -1,3 +1,5 @@
+using BudgetManager.Infrastructure.Categories;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 namespace BudgetManager.Browser.Tests;
@@ -46,4 +48,14 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
 
     /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
     protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
+
+    /// <summary>A category with a concept and a rubro (made up): Categorías shows a panel, and a movement can be logged.</summary>
+    protected async Task AddRubroAsync()
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var tree = scope.ServiceProvider.GetRequiredService<CategoryTree>();
+        var category = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
+        var concept = await tree.AddConceptAsync(category.Id, "Transporte", Ct);
+        await tree.AddRubroAsync(concept.Id, "Bus", Ct);
+    }
 }

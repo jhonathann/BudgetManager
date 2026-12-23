@@ -154,14 +154,4 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
 
         throw new InvalidOperationException("Tab never reached the element");
     }
-
-    // A category with a concept and a rubro (made up): Categorías shows a panel, and a movement can be logged.
-    private async Task AddRubroAsync()
-    {
-        await using var scope = App.Services.CreateAsyncScope();
-        var tree = scope.ServiceProvider.GetRequiredService<CategoryTree>();
-        var category = await tree.AddCategoryAsync(new("Viajes", 0m), Ct);
-        var concept = await tree.AddConceptAsync(category.Id, "Transporte", Ct);
-        await tree.AddRubroAsync(concept.Id, "Bus", Ct);
-    }
 }

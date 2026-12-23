@@ -1240,6 +1240,19 @@ button.overview-card,
     text-align: center;
 }
 
+/* «Ver movimientos de …»: opens Movimientos on that category (its chip on). */
+.overview-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    border: 1px solid var(--primary-outline);
+    border-radius: var(--r-12);
+    color: var(--primary-text-strong);
+    font-weight: 600;
+    text-decoration: none;
+}
+
 /* Wide screens show the four cards and the panel; phones the hero card, the banner and the accordion. */
 .overview-hero,
 .overview-narrow {
@@ -1345,8 +1358,8 @@ button.overview-card,
     font-weight: 600;
 }
 
-.movement-where,
-.movement-note {
+.movement .movement-where,
+.movement .movement-note {
     color: var(--text-muted);
     font-size: 12px;
 }
@@ -1388,7 +1401,7 @@ button.overview-card,
     margin-bottom: 16px;
 }
 
-.rubro-options .rubro-group {
+.movement-rubro-options .movement-rubro-group {
     padding: 8px 0 4px;
     color: var(--primary-text);
     font-size: 11px;
@@ -1475,16 +1488,4 @@ button.overview-card,
         border-radius: var(--r-24) var(--r-24) 0 0;
         padding-bottom: env(safe-area-inset-bottom);
     }
-}
-
-.overview-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 44px;
-    border: 1px solid var(--primary-outline);
-    border-radius: var(--r-12);
-    color: var(--primary-text-strong);
-    font-weight: 600;
-    text-decoration: none;
 }

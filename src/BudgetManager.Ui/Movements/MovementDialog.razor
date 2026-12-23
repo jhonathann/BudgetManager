@@ -27,14 +27,14 @@
                     AutoFocus="Start.RubroId is null" Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
         <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
                          Label="Rubro" Placeholder="Busca un rubro o concepto" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null"
-                         ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="rubro-options"
+                         ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="movement-rubro-options"
                          Error="RubroError is not null" ErrorText="@RubroError" HelperText="@(PickedRubro?.Path ?? "")">
             <ItemTemplate Context="choice">
                 @if (GroupStarts(choice))
                 {
-                    <span class="d-block rubro-group">@choice.Path</span>
+                    <span class="d-block movement-rubro-group">@choice.Path</span>
                 }
-                <span class="d-block rubro-option-name">@choice.Label</span>
+                <span class="d-block movement-rubro-name">@choice.Label</span>
             </ItemTemplate>
             <NoItemsTemplate>
                 <MudText Class="px-4 py-2">Ningún rubro coincide.</MudText>
@@ -101,7 +101,7 @@
     private string? rubroText;
     private decimal? amount; // as typed, without a sign; null: empty
     private bool otherDay; // a date other than today or yesterday, typed or picked
-    private IReadOnlyList<RubroChoice> found = []; // what the rubro list shows, to start a group where the path changes
+    private HashSet<Guid> groupStarts = []; // the rubros the list shows that start a category › concept
     private bool refund;
     private DateTime? date;
     private string? dateText;
@@ -203,16 +203,13 @@
 
     private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken)
     {
-        found = [.. RubroChoices.Search(Rubros().Offered(Start.RubroId), typed)];
+        List<RubroChoice> found = [.. RubroChoices.Search(Rubros().Offered(Start.RubroId), typed)];
+        groupStarts = [.. found.Where((c, at) => at == 0 || found[at - 1].Path != c.Path).Select(c => c.Id)];
         return Task.FromResult<IEnumerable<RubroChoice>>(found);
     }
 
     /// <summary>Whether a choice is the first of its category › concept in the list shown, so its header goes above it.</summary>
-    private bool GroupStarts(RubroChoice choice)
-    {
-        var at = found.ToList().FindIndex(c => c.Id == choice.Id);
-        return at <= 0 || found[at - 1].Path != choice.Path;
-    }
+    private bool GroupStarts(RubroChoice choice) => groupStarts.Contains(choice.Id);
 
     private void Pick(RubroChoice choice) => (rubro, rubroText, rubroRefused) = (choice, Label(choice), null);
 

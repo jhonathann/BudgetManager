@@ -155,7 +155,7 @@
 
     /// <summary>Movimientos on this month, showing only this category's movements (#91).</summary>
     private static string MovementsOf(DateOnly month, CategoryOverviewResponse category) =>
-        $"movements?{ShownMonth.Parameter}={Months.Format(month)}&categoria={category.CategoryId}";
+        $"{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={Months.Format(month)}&{MovementsPage.CategoryParameter}={category.CategoryId}";
 
     private static string CardClass(CategoryOverviewResponse c, bool selected) =>
         $"overview-card {(c.Archived ? "archived" : "active")}{(selected ? " selected" : "")}";
