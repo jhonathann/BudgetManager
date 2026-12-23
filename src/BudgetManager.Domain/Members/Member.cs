@@ -9,6 +9,9 @@ public class Member
 
     public MemberRole Role { get; set; } = MemberRole.Member;
 
+    /// <summary>The member's colour, "#RRGGBB", one of <see cref="MemberColors.Palette"/> (#91).</summary>
+    public string Color { get; set; } = MemberColors.Palette[0];
+
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>When set, the member can no longer use the app and their devices are revoked.</summary>

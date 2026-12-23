@@ -1,8 +1,12 @@
 using BudgetManager.Domain.Categories;
+using BudgetManager.Domain.Members;
 
-namespace BudgetManager.Ui.Categories;
+namespace BudgetManager.Ui.Shell;
 
-/// <summary>The name of each colour of the palette (<see cref="CategoryColors"/>), for screen readers (#91).</summary>
+/// <summary>
+/// The name of each colour a category or member can have (<see cref="CategoryColors"/>; <see cref="MemberColors"/> takes
+/// its colours from the same ones), for screen readers (#91).
+/// </summary>
 public static class ColorNames
 {
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)

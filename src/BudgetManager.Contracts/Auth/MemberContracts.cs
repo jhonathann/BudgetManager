@@ -28,6 +28,10 @@ public sealed record MemberResponse(Guid Id, string DisplayName, MemberRole Role
 
 /// <summary>
 /// A family member as every screen may show them (who earned an income, who logged a movement): no role, no
-/// devices. <see cref="Active"/> is false once deactivated; their past entries still name them.
+/// devices. <see cref="Active"/> is false once deactivated; their past entries still name them. <see cref="Color"/>
+/// is theirs on every screen ("#RRGGBB", #91).
 /// </summary>
-public sealed record FamilyMemberResponse(Guid Id, string DisplayName, bool Active);
+public sealed record FamilyMemberResponse(Guid Id, string DisplayName, bool Active, string Color);
+
+/// <summary>The signed-in member's new colour, one of the members' palette (#91: each member picks their own).</summary>
+public sealed record MemberColorRequest(string? Color);

@@ -16,6 +16,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 {
     /// <summary>The request field a member's name comes from, for refusals, as spelled on the wire.</summary>
     private static readonly string NameField = ContractJson.FieldName(nameof(AddMemberRequest.DisplayName));
+    private static readonly string ColorField = ContractJson.FieldName(nameof(MemberColorRequest.Color));
 
     /// <summary>Arbitrary constant identifying the bootstrap lock (PostgreSQL advisory lock).</summary>
     private const long BootstrapLockKey = 0x4275_6467_6574_4D67;
@@ -68,7 +69,17 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     /// <summary>The family, by name, as every screen may show it (who earned an income, who logged a movement).</summary>
     public async Task<IReadOnlyList<FamilyMemberResponse>> ListFamilyAsync(CancellationToken cancellationToken) =>
         await db.Members.AsNoTracking().OrderBy(m => m.DisplayName)
-            .Select(m => new FamilyMemberResponse(m.Id, m.DisplayName, m.DeactivatedAt == null)).ToListAsync(cancellationToken);
+            .Select(m => new FamilyMemberResponse(m.Id, m.DisplayName, m.DeactivatedAt == null, m.Color)).ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Sets a member's colour, one of <see cref="MemberColors.Palette"/> (any of them, even one another member has); any
+    /// other is refused naming the field. Who may set whose is the endpoint's to say (#91: each member their own).
+    /// </summary>
+    public async Task SetColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
+    {
+        var stored = MemberColors.Valid(color, ColorField);
+        await db.Members.Where(m => m.Id == memberId).ExecuteUpdateAsync(set => set.SetProperty(m => m.Color, stored), cancellationToken);
+    }
 
     /// <summary>A member by id. Callers pass an id from a validated access token, so it exists.</summary>
     public Task<Member> GetMemberAsync(Guid memberId, CancellationToken cancellationToken) =>
@@ -282,7 +293,8 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             throw new ConflictException($"A member named '{displayName}' already exists.", NameField);
         }
 
-        var member = new Member { DisplayName = displayName, Role = role, CreatedAt = time.GetUtcNow() };
+        var used = await db.Members.Where(m => m.DeactivatedAt == null).Select(m => m.Color).ToListAsync(cancellationToken);
+        var member = new Member { DisplayName = displayName, Role = role, Color = MemberColors.FirstFree(used), CreatedAt = time.GetUtcNow() };
         db.Members.Add(member);
         try
         {

@@ -1,4 +1,4 @@
-using BudgetManager.Domain.Refusals;
+using BudgetManager.Domain.Colors;
 
 namespace BudgetManager.Domain.Categories;
 
@@ -19,25 +19,12 @@ public static class CategoryColors
     /// <summary>The colour as stored (upper case), or a refusal naming the request field when it isn't in the palette.</summary>
     /// <param name="color">The colour asked for, e.g. <c>#5bd46a</c>.</param>
     /// <param name="field">The request field it came from.</param>
-    public static string Valid(string? color, string field)
-    {
-        var stored = color?.ToUpperInvariant();
-        if (stored is null || !Palette.Contains(stored, StringComparer.Ordinal))
-        {
-            throw new InvalidValueException(field, $"A category's colour is one of {string.Join(", ", Palette)}.");
-        }
-
-        return stored;
-    }
+    public static string Valid(string? color, string field) => Palettes.Valid(Palette, color, field, "category");
 
     /// <summary>
     /// The colour a new category gets: the first in the palette that no category in <paramref name="used"/> has; with all
     /// of them used, the palette starts again (the 15th category gets the first colour, the 16th the second…).
     /// </summary>
     /// <param name="used">The colours of the active categories.</param>
-    public static string FirstFree(IReadOnlyCollection<string> used)
-    {
-        ArgumentNullException.ThrowIfNull(used);
-        return Palette.FirstOrDefault(c => !used.Contains(c, StringComparer.Ordinal)) ?? Palette[used.Count % Palette.Count];
-    }
+    public static string FirstFree(IReadOnlyCollection<string> used) => Palettes.FirstFree(Palette, used);
 }

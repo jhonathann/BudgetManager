@@ -1,7 +1,11 @@
 @page "/devices"
-@* The signed-in member's own devices (D15). Only an admin can revoke them, from Familia. Kept fresh as D29 says:
-   loaded when the page opens, when the app comes back to the front, and with "Actualizar". *@
+@* The signed-in member's own colour and devices. Each member picks their colour (#91: theirs on every screen, e.g.
+   Ingresos), saved when picked. Only an admin can revoke a device, from Familia (D15). Kept fresh as D29 says: loaded
+   when the page opens, when the app comes back to the front, and with "Actualizar". *@
+@using System.Net
+@using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
+@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -12,11 +16,16 @@
 <div class="d-flex align-center gap-2 mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
     <MudSpacer />
-    <RefreshButton OnRefresh="ReloadAsync" />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
 </div>
 
-<Loading Loaded="devices.Value is not null" Failed="devices.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
-    <DeviceList Devices="devices.Value!" ThisDeviceId="Session.Me!.DeviceId" />
+<Loading Loaded="mine.Value is not null" Failed="mine.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
+    @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
+       picked is what stays. *@
+    <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
+                   Label="Tu color" Class="my-color mb-1" />
+    <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
+    <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
     <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
         @if (Session.IsAdmin)
         {
@@ -30,13 +39,69 @@
 </Loading>
 
 @code {
-    private Loads<List<DeviceResponse>> devices = null!;
+    private static readonly ChangeTexts ColorTexts = new(
+        "No se pudo guardar tu color.", "No puedes cambiar tu color.",
+        new Dictionary<(HttpStatusCode, string), string>
+        {
+            [(HttpStatusCode.BadRequest, ContractJson.FieldName(nameof(MemberColorRequest.Color)))] = "Elige uno de estos colores.",
+        });
+
+    private Loads<Mine> mine = null!;
+    private Changes changes = null!;
+    private string? picked; // the colour last picked, not sent yet
+    private bool showingNone; // for a moment after a pick that didn't save (see ShowSavedAgainAsync)
+
+    /// <summary>What is on screen: the member's colour and devices.</summary>
+    private sealed record Mine(string Color, List<DeviceResponse> Devices);
 
     protected override Task OnInitializedAsync()
     {
-        devices = new Loads<List<DeviceResponse>>(Snackbar);
+        mine = new Loads<Mine>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         return ReloadAsync();
     }
 
-    private Task ReloadAsync() => devices.LoadAsync(() => Api.GetAsync<List<DeviceResponse>>("api/me/devices"));
+    // The colour is the member's own in the family's list (the same one every screen reads).
+    private Task ReloadAsync() => mine.LoadAsync(async () =>
+    {
+        var devicesLoad = Api.GetAsync<List<DeviceResponse>>("api/me/devices");
+        var familyLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
+        await Task.WhenAll(devicesLoad, familyLoad);
+        var me = familyLoad.Result.Value?.Find(m => m.Id == Session.Me!.MemberId);
+        return new ApiResult<Mine>(
+            devicesLoad.Result.Status,
+            devicesLoad.Result.Value is { } devices && me is not null ? new Mine(me.Color, devices) : null);
+    });
+
+    // Sends the colour picked; one picked while another is sent goes after it, so the last one picked is what stays.
+    private async Task PickAsync(string color)
+    {
+        picked = color;
+        if (changes.Busy)
+        {
+            return;
+        }
+
+        while (picked is { } next)
+        {
+            picked = null;
+            var result = await changes.SendAsync(() => Api.PutAsync("api/me/color", new MemberColorRequest(next)), ColorTexts);
+            if (!result!.Succeeded) // never null: this screen sends one at a time (above)
+            {
+                await ShowSavedAgainAsync();
+            }
+        }
+    }
+
+    // The browser keeps the radio tapped checked though it didn't save (the saved one's "checked" never changed, so it
+    // isn't written again). Drawn once with none checked, then with the saved one, the browser checks the saved one
+    // again and unchecks the tapped one; the same inputs stay, so the keyboard keeps its place.
+    private async Task ShowSavedAgainAsync()
+    {
+        showingNone = true;
+        StateHasChanged();
+        await Task.Yield();
+        showingNone = false;
+        StateHasChanged();
+    }
 }

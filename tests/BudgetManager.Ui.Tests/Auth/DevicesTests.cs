@@ -10,6 +10,119 @@ namespace BudgetManager.Ui.Tests.Auth;
 
 public class DevicesTests : UiTestContext
 {
+    public DevicesTests() =>
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#B69CFF"), new(Guid.CreateVersion7(), "Luis", true, "#5BD46A") });
+
+    [Fact]
+    public void My_colour_shows_picked_among_the_members_palette()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Equal(MemberColors.Palette.Count, app.FindAll(".my-color input[type=radio]").Count));
+        Assert.Equal("Tu color", app.Find(".my-color legend").TextContent);
+        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // Ana's, not Luis's
+    }
+
+    [Fact]
+    public void Picking_a_colour_saves_it_as_mine_and_shows_it()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#FF7FA8") }); // as saved
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+
+        app.WaitForAssertion(() => Assert.Equal("Fucsia", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")));
+        Assert.Equal("#FF7FA8", Api.Body<MemberColorRequest>(Api.To("api/me/color", "PUT").Single()).Color);
+    }
+
+    [Fact]
+    public void A_colour_refused_says_to_pick_one_of_these()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Api.Raw("api/me/color", HttpStatusCode.BadRequest, FakeApi.Problem("color"), "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+
+        app.WaitForAssertion(() => Assert.Contains("Elige uno de estos colores.", app.Markup, StringComparison.Ordinal));
+        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // still the one saved
+    }
+
+    [Theory]
+    [InlineData(true)] // the family's names can't be read
+    [InlineData(false)] // they can, but without the member signed in
+    public void Without_my_colour_the_screen_offers_to_retry(bool namesFail)
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        if (namesFail)
+        {
+            Api.Respond("api/members/names", HttpStatusCode.InternalServerError);
+        }
+        else
+        {
+            Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Guid.CreateVersion7(), "Luis", true, "#5BD46A") });
+        }
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
+        Assert.Contains(app.FindAll("button"), b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal));
+        Assert.Empty(app.FindAll(".my-color"));
+    }
+
+    [Fact]
+    public void A_colour_picked_while_another_saves_is_sent_after_it_and_the_swatches_stay_usable()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        var first = Api.Hold("api/me/color", "PUT");
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+        app.WaitForAssertion(() => Assert.True(app.Find("button[aria-label='Actualizar']").HasAttribute("disabled"))); // saving
+        Assert.All(app.FindAll(".my-color input"), i => Assert.False(i.HasAttribute("disabled"))); // the keyboard keeps its place
+        app.Find(".my-color input[aria-label=Azul]").Change("#7FB2FF");
+        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // the last one picked
+        Assert.Single(Api.To("api/me/color", "PUT"));
+
+        first.SetResult();
+
+        app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/color", "PUT").Count()));
+        Assert.Equal(["#FF7FA8", "#6FD6A8"], Api.To("api/me/color", "PUT").Select(r => Api.Body<MemberColorRequest>(r).Color));
+    }
+
+    [Fact]
+    public void A_pick_that_fails_while_another_waits_says_so_and_the_waiting_one_is_still_sent()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        var first = Api.Hold("api/me/color", "PUT");
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Api.FailOnce("api/me/color", HttpStatusCode.InternalServerError, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8"); // fails
+        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // waits its turn
+        first.SetResult();
+
+        app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/color", "PUT").Count()));
+        Assert.Equal("#6FD6A8", Api.Body<MemberColorRequest>(Api.To("api/me/color", "PUT").Last()).Color);
+        Assert.Contains("No se pudo guardar tu color.", app.Markup, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void My_devices_lists_them_and_marks_this_one()
     {

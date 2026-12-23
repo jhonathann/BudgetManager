@@ -1,0 +1,39 @@
+@* A colour to pick from a palette (#91: a category's, a member's own): round swatches that are radio buttons, so the
+   keyboard moves between them and screen readers hear each colour's name (ColorNames). The look is budget.css's
+   .swatches. *@
+
+<fieldset class="@($"color-swatches {Class}".TrimEnd())">
+    <legend class="mud-typography mud-typography-caption">@Label</legend>
+    <div class="swatches" role="radiogroup" aria-label="@Label">
+        @foreach (var swatch in Palette)
+        {
+            <label @key="swatch" class="swatch @(swatch == Value ? "chosen" : "")" style="--swatch: @swatch" title="@ColorNames.Of(swatch)">
+                <input type="radio" name="@Name" class="visually-hidden" value="@swatch" checked="@(swatch == Value)"
+                       aria-label="@ColorNames.Of(swatch)" @onchange="() => ValueChanged.InvokeAsync(swatch)" />
+            </label>
+        }
+    </div>
+</fieldset>
+
+@code {
+    /// <summary>The colours to pick from, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Palette { get; set; } = [];
+
+    /// <summary>The colour picked.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The radios' group name, unique on the page.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter]
+    public string Label { get; set; } = "Color";
+
+    [Parameter]
+    public string? Class { get; set; }
+}

@@ -70,7 +70,7 @@ public class MigrationTests(PostgresFixture postgres)
             [.. palette.Select((color, order) => ("Categoría " + order, color)), ("Categoría 14", palette[0]), ("Zeta", palette[1]), ("Archivada", palette[2])],
             colors.Select(c => (c.Name, c.Color))); // the archived one last
         Assert.All(colors, c => Assert.Equal(CategoryKind.Spending, c.Kind)); // none was a savings one
-        Assert.Null(await ColumnDefaultAsync(db, "color")); // only for the rows there: a new one is given its colour
+        Assert.Null(await ColumnDefaultAsync(db, "categories", "color")); // only for the rows there: a new one is given its colour
 
         await migrator.MigrateAsync("CaseInsensitiveTreeNames", cancellationToken: Ct);
 
@@ -99,8 +99,37 @@ public class MigrationTests(PostgresFixture postgres)
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name = 'kind'").SingleAsync(Ct));
     }
 
-    private static async Task<string?> ColumnDefaultAsync(BudgetDbContext db, string column) =>
-        await db.Database.SqlQuery<string?>($"SELECT column_default AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name = {column}").SingleAsync(Ct);
+    [Fact]
+    public async Task Existing_members_take_the_palette_in_the_family_s_order()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("CategoryKinds", cancellationToken: Ct);
+        // Nine active members, added out of name order, and one deactivated (made up): the 9th starts the palette again.
+        foreach (var name in new[] { "Inés", "Ana", "Hugo", "Beto", "Gabi", "Caro", "Fabio", "Dani", "Eva" })
+        {
+            await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role) VALUES ({Guid.CreateVersion7()}, {name}, 'member')", Ct);
+        }
+
+        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role, deactivated_at) VALUES ({Guid.CreateVersion7()}, 'Abel', 'member', now())", Ct);
+
+        await migrator.MigrateAsync(cancellationToken: Ct);
+
+        string[] palette = ["#5BD46A", "#B69CFF", "#7FB2FF", "#F5C451", "#FF9F6B", "#6FD6A8", "#FF7FA8", "#9CC3FF"]; // as on 2026-12-22
+        Assert.Equal(
+            [("Ana", palette[0]), ("Beto", palette[1]), ("Caro", palette[2]), ("Dani", palette[3]), ("Eva", palette[4]),
+             ("Fabio", palette[5]), ("Gabi", palette[6]), ("Hugo", palette[7]), ("Inés", palette[0]), ("Abel", palette[1])], // the deactivated one last
+            (await db.Members.AsNoTracking().OrderBy(m => m.DeactivatedAt != null).ThenBy(m => m.DisplayName).ToListAsync(Ct)).Select(m => (m.DisplayName, m.Color)));
+        Assert.Null(await ColumnDefaultAsync(db, "members", "color")); // only for the rows there: a new one is given its colour
+
+        await migrator.MigrateAsync("CategoryKinds", cancellationToken: Ct);
+
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'members' AND column_name = 'color'").SingleAsync(Ct));
+    }
+
+    private static async Task<string?> ColumnDefaultAsync(BudgetDbContext db, string table, string column) =>
+        await db.Database.SqlQuery<string?>($"SELECT column_default AS \"Value\" FROM information_schema.columns WHERE table_name = {table} AND column_name = {column}").SingleAsync(Ct);
 
     [Fact]
     public async Task Moving_to_pending_tokens_keeps_old_tokens_retired_never_valid()
@@ -160,7 +189,7 @@ public class MigrationTests(PostgresFixture postgres)
         var idle = Guid.CreateVersion7();
         var reused = Guid.CreateVersion7();
         var revokedAt = new DateTimeOffset(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
-        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role) VALUES ({member}, 'Migrated member', 'member')", Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role, color) VALUES ({member}, 'Migrated member', 'member', '#5BD46A')", Ct);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at, revoked_at, revoked_reason)
             VALUES ({idle}, {member}, 'Lost phone', 'android', {new byte[] { 1 }}, {revokedAt}, {revokedAt}, 'idle'),
@@ -185,7 +214,7 @@ public class MigrationTests(PostgresFixture postgres)
         var signedOut = Guid.CreateVersion7();
         var idle = Guid.CreateVersion7();
         var revokedAt = new DateTimeOffset(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
-        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role) VALUES ({member}, 'Migrated member', 'member')", Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO members (id, display_name, role, color) VALUES ({member}, 'Migrated member', 'member', '#5BD46A')", Ct);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO devices (id, member_id, name, platform, token_hash, token_rotated_at, revoked_at, revoked_reason)
             VALUES ({signedOut}, {member}, 'Shared laptop', 'web', {new byte[] { 1 }}, {revokedAt}, {revokedAt}, 'signed_out'),

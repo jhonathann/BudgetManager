@@ -248,6 +248,25 @@ public class MemberEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Each_member_sets_their_own_colour_which_the_family_s_names_carry()
+    {
+        await using var factory = new ApiFactory(postgres.ConnectionString);
+        using var member = await SignedInAsync(factory, MemberRole.Member);
+        using var anonymous = factory.CreateClient();
+
+        using var set = await member.Client.PutAsJsonAsync(Uri("/api/me/color"), new MemberColorRequest("#ff7fa8"), ContractJson.Options, Ct);
+        using var refused = await member.Client.PutAsJsonAsync(Uri("/api/me/color"), new MemberColorRequest("#819683"), ContractJson.Options, Ct); // the household's
+        using var noToken = await anonymous.PutAsJsonAsync(Uri("/api/me/color"), new MemberColorRequest("#5BD46A"), ContractJson.Options, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("color", (await refused.Content.ReadFromJsonAsync<ValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+        Assert.Equal(HttpStatusCode.Unauthorized, noToken.StatusCode);
+        var names = await member.Client.GetFromJsonAsync<List<FamilyMemberResponse>>(Uri("/api/members/names"), ContractJson.Options, Ct);
+        Assert.Equal("#FF7FA8", names!.Single(m => m.Id == member.MemberId).Color);
+    }
+
+    [Fact]
     public async Task Members_see_only_their_own_devices()
     {
         await using var factory = new ApiFactory(postgres.ConnectionString);
