@@ -17,16 +17,16 @@
     </TitleContent>
     <DialogContent>
         <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" MaxLength="Names.MaxLength"
-                      Placeholder="@(Category is null ? null : "Ej. Mascotas")" AutoFocus="true" Immediate="true" Class="item-name"
-                      Error="NameError is not null" ErrorText="@NameError" />
+                      Placeholder="@(Category is null ? null : "Ej. Mascotas")" AutoFocus="true" Immediate="true" Class="tree-item-name"
+                      Error="NameError is not null" ErrorText="@NameError" aria-required="true" />
         @if (Category is not null)
         {
             <MoneyField @bind-Value="balance" @bind-Value:after="() => balanceRefused = null" Label="Saldo inicial" WithSign="true"
-                        Class="@(balance < 0 ? "item-balance negative" : "item-balance")" Error="BalanceError is not null" ErrorText="@BalanceError"
+                        Class="@(balance < 0 ? "tree-item-balance negative" : "tree-item-balance")" Error="BalanceError is not null" ErrorText="@BalanceError"
                         HelperText="@AmountInput.Preview(balance)" />
-            <MudText Typo="Typo.caption" Class="d-block item-balance-help">Lo que tenía disponible al empezar a registrar. Puede ser negativo: escribe un signo − al inicio.</MudText>
-            <ColorSwatches Palette="CategoryColors.Offered(TakenColors, Category.Color)" @bind-Value="color" Name="category-color" Class="item-color mt-4" />
-            <fieldset class="plain-fieldset item-kind mt-4">
+            <MudText Typo="Typo.caption" Class="d-block tree-item-balance-help">Lo que tenía disponible al empezar a registrar. Puede ser negativo: toca «−» o escribe un signo − al inicio.</MudText>
+            <ColorSwatches Palette="Colors" @bind-Value="color" Name="category-color" Class="tree-item-color mt-4" />
+            <fieldset class="plain-fieldset tree-item-kind mt-4">
                 <legend class="mud-typography mud-typography-caption">Tipo</legend>
                 <MudRadioGroup T="CategoryKind" @bind-Value="kind">
                     @* The hint sits inside the radio's label, so screen readers hear what each kind means. *@
@@ -46,7 +46,7 @@
         }
         @if (Parent is not null)
         {
-            <MudSelect T="Guid" @bind-Value="parentId" Label="@Parent.Label" Class="item-parent">
+            <MudSelect T="Guid" @bind-Value="parentId" Label="@Parent.Label" Class="tree-item-parent">
                 @foreach (var (id, label) in Parent.Options)
                 {
                     <MudSelectItem T="Guid" Value="id">@label</MudSelectItem>
@@ -91,9 +91,9 @@
     [Parameter]
     public CategoryFields? Category { get; set; }
 
-    /// <summary>The colours the other active categories have: a category is offered the rest (and its own).</summary>
+    /// <summary>The colours a category is offered (CategoryColors.Offered: the free ones and its own).</summary>
     [Parameter]
-    public IReadOnlyCollection<string> TakenColors { get; set; } = [];
+    public IReadOnlyList<string> Colors { get; set; } = [];
 
     /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]

@@ -21,7 +21,7 @@
 <div class="screen-header">
     <div>
         <MudText Typo="Typo.h4" HtmlTag="h1">Categorías</MudText>
-        <div class="tree-legend" aria-label="Cómo se organizan: categoría, concepto, rubro">
+        <div class="tree-legend" role="note" aria-label="Cómo se organizan: categoría, concepto, rubro">
             <span>Categoría</span>›<span>Concepto</span>›<span>Rubro</span>
         </div>
     </div>
@@ -30,7 +30,7 @@
     @if (Session.IsAdmin)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || tree.Value is null"
-                   OnClick="AddCategoryAsync" Class="add-category" aria-label="Nueva categoría"><span class="wide-only">Nueva categoría</span></MudButton>
+                   OnClick="AddCategoryAsync" Class="tree-add-category" aria-label="Nueva categoría"><span class="wide-only">Nueva categoría</span></MudButton>
     }
 </div>
 
@@ -87,7 +87,7 @@
                                 <div class="tree-concept-head">
                                     <div class="tree-concept-text">
                                         <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="tree-concept-name">@concept.Name</MudText>
-                                        <span class="tree-count">@RubroCount(concept.Rubros.Count(r => r.ArchivedAt is null))</span>
+                                        <span class="tree-count">@Formats.Count(Counted(concept.Rubros, r => r.ArchivedAt, concept.ArchivedAt).Count(), "rubro", "rubros")</span>
                                     </div>
                                     <ArchivedChip Archived="concept.ArchivedAt is not null" />
                                     @if (editable)
@@ -120,14 +120,14 @@
                                 }
                                 @if (rubrosEditable)
                                 {
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="add-rubro"
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="tree-add-rubro"
                                                Disabled="changes.Busy" OnClick="() => AddRubroAsync(concept)">Rubro</MudButton>
                                 }
                             </div>
                         }
                         @if (editable)
                         {
-                            <button type="button" class="tree-add-concept add-concept" disabled="@changes.Busy" @onclick="() => AddConceptAsync(category)">
+                            <button type="button" class="tree-add-concept" disabled="@changes.Busy" @onclick="() => AddConceptAsync(category)">
                                 <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" /> Nuevo concepto
                             </button>
                         }
@@ -140,7 +140,7 @@
     @if (Session.IsAdmin)
     {
         <MudSwitch T="bool" @key="switchResets" Value="showArchived" ValueChanged="ShowArchivedAsync" Color="Color.Primary" Disabled="changes.Busy"
-                   Label="Mostrar archivadas" Class="show-archived" />
+                   Label="Mostrar archivadas" Class="tree-show-archived" />
     }
 </Loading>
 </div>
@@ -214,13 +214,16 @@
 
     // ---- Adding and editing (the dialog sends; see TreeItemDialog)
 
-    // A new category starts on the first colour no active category has (the server's rule too), as «Del mes»: so
-    // its button waits for the tree.
-    private Task AddCategoryAsync() =>
-        AskAsync("Nueva categoría", "Agregar", "",
-            new CategoryFields(0m, CategoryColors.FirstFree([.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)]), CategoryKind.Spending),
+    // A new category starts on the first colour no active category has (the server's rule too), as «Del mes», and is
+    // offered the free ones (CategoryColors.Offered): so its button waits for the tree.
+    private Task AddCategoryAsync()
+    {
+        var used = ActiveColors();
+        return AskAsync("Nueva categoría", "Agregar", "", new CategoryFields(0m, CategoryColors.FirstFree(used), CategoryKind.Spending),
             parent: null, "No se pudo agregar la categoría.",
-            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.Kind)));
+            async v => await Api.PostAsync<CategoryResponse>("api/categories", new CategoryRequest(v.Name, v.Category!.Balance, v.Category.Color, v.Category.Kind)),
+            CategoryColors.Offered(used, own: null));
+    }
 
     // The colour and the kind are sent only when changed (null keeps them): an untouched one doesn't undo another
     // admin's change meanwhile, nor block a rename when its colour has left the palette.
@@ -230,7 +233,7 @@
             v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(
                 v.Name, v.Category!.Balance,
                 v.Category.Color == category.Color ? null : v.Category.Color,
-                v.Category.Kind == category.Kind ? null : v.Category.Kind)), self: category.Id);
+                v.Category.Kind == category.Kind ? null : v.Category.Kind)), CategoryColors.Offered(ActiveColors(), category.Color));
 
     private Task AddConceptAsync(CategoryResponse category) =>
         AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el concepto.",
@@ -257,11 +260,11 @@
 
     /// <summary>
     /// Opens the add/edit dialog, which sends the change; then reloads, or says why it was refused. A category's dialog
-    /// is told which colours the other active categories have (<paramref name="self"/>: the one being edited).
+    /// offers <paramref name="colors"/>.
     /// </summary>
     private async Task AskAsync(
         string title, string save, string name, CategoryFields? category, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send,
-        Guid? self = null)
+        IReadOnlyList<string>? colors = null)
     {
         var parameters = new DialogParameters<TreeItemDialog>
         {
@@ -269,7 +272,7 @@
             { d => d.SaveText, save },
             { d => d.Name, name },
             { d => d.Category, category },
-            { d => d.TakenColors, [.. tree.Value!.Categories.Where(c => c.ArchivedAt is null && c.Id != self).Select(c => c.Color)] },
+            { d => d.Colors, colors ?? [] },
             { d => d.Parent, parent },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
@@ -321,13 +324,21 @@
 
     private static string Classes(string kind, DateTimeOffset? archivedAt) => archivedAt is null ? kind : $"{kind} archived";
 
-    /// <summary>What a category holds: its active concepts, and the active rubros in them.</summary>
+    /// <summary>The colours of the active categories.</summary>
+    private List<string> ActiveColors() => [.. tree.Value!.Categories.Where(c => c.ArchivedAt is null).Select(c => c.Color)];
+
+    /// <summary>
+    /// What a category holds: its active concepts and the active rubros in them; an archived one, everything in it
+    /// (archived with it), so the count matches what it opens to (the user's choice).
+    /// </summary>
     private static string Counts(CategoryResponse category)
     {
-        var concepts = category.Concepts.Where(c => c.ArchivedAt is null).ToList();
-        var rubros = concepts.Sum(c => c.Rubros.Count(r => r.ArchivedAt is null));
-        return $"{(concepts.Count == 1 ? "1 concepto" : $"{concepts.Count} conceptos")} · {RubroCount(rubros)}";
+        var concepts = Counted(category.Concepts, c => c.ArchivedAt, category.ArchivedAt).ToList();
+        var rubros = concepts.Sum(c => Counted(c.Rubros, r => r.ArchivedAt, category.ArchivedAt ?? c.ArchivedAt).Count());
+        return $"{Formats.Count(concepts.Count, "concepto", "conceptos")} · {Formats.Count(rubros, "rubro", "rubros")}";
     }
 
-    private static string RubroCount(int count) => count == 1 ? "1 rubro" : $"{count} rubros";
+    // The items that count: all of them under an archived parent, otherwise the active ones.
+    private static IEnumerable<T> Counted<T>(IEnumerable<T> items, Func<T, DateTimeOffset?> archivedAt, DateTimeOffset? parentArchivedAt) =>
+        parentArchivedAt is null ? items.Where(i => archivedAt(i) is null) : items;
 }

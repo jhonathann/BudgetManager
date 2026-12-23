@@ -36,6 +36,9 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A budget month within a sentence, e.g. "noviembre de 2026".</summary>
     public static string MonthInText(DateOnly month) => month.ToString("MMMM 'de' yyyy", Spanish);
 
+    /// <summary>How many of something, in Spanish: "1 rubro", "3 rubros", "0 rubros".</summary>
+    public static string Count(int count, string one, string many) => count == 1 ? $"1 {one}" : $"{count} {many}";
+
     /// <summary>A share of 0 to 1 as a percentage, e.g. "35 %" or "12,5 %".</summary>
     public static string Percent(decimal share) => $"{(share * 100).ToString("0.##", Spanish)}\u00A0%";
 

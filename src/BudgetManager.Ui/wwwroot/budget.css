@@ -977,9 +977,14 @@ div.mud-input-slot.mud-input-root::placeholder {
         color: var(--success-text);
     }
 
-/* A row's menu (3.7, RowMenu): Eliminar in red; on phones a sheet that says what it acts on (below). */
+/* A ⋮ menu (3.7, SheetMenu): Eliminar in red, Archivar in amber (below a line); on phones a sheet that says what it
+   acts on (below). */
 .row-menu .danger {
     color: var(--danger);
+}
+
+.row-menu .warning {
+    color: var(--warning);
 }
 
 .row-menu-what {
@@ -1104,6 +1109,24 @@ div.mud-input-slot.mud-input-root::placeholder {
     .segmented .mud-radio:has(input:focus-visible) {
         outline: 2px solid var(--primary-focus);
         outline-offset: 2px;
+    }
+
+/* A money field that takes a sign: the «−» beside it, on when the amount is negative. */
+.money-field-signed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+    .money-field-signed .money-field {
+        flex: 1;
+    }
+
+    .money-field-signed .money-sign {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        font-size: 20px;
     }
 
 /* A money field (3.9): taller, the amount and its "$" in the display face. */
@@ -1819,15 +1842,10 @@ button.overview-card,
 }
 
     .tree-categories .mud-expand-panel.tree-category {
-        margin: 0 !important;
         border: 1px solid var(--border);
         border-radius: var(--r-16) !important;
         background: var(--bg-surface);
     }
-
-        .tree-categories .mud-expand-panel.tree-category::before {
-            display: none; /* MudBlazor's line between panels: each is its own card here */
-        }
 
 .tree-category-head {
     display: flex;
@@ -1838,9 +1856,7 @@ button.overview-card,
 }
 
     .tree-category-head .category-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 3px;
+        border-radius: 3px; /* a square here */
     }
 
 .tree-category-text,
@@ -1927,7 +1943,7 @@ button.overview-card,
         flex: 1;
     }
 
-.tree-concept .add-rubro {
+.tree-concept .tree-add-rubro {
     align-self: flex-start;
     margin-top: 4px;
 }
@@ -1964,22 +1980,17 @@ button.overview-card,
     opacity: .6;
 }
 
-/* An item's menu: «Archivar» in amber, below a line. */
-.row-menu .warning {
-    color: var(--warning);
-}
-
 /* The item form: what will be saved in green, or coral when negative, and how the balance is meant. */
-.tree-dialog .item-balance .mud-input-helper-text {
+.tree-dialog .tree-item-balance .mud-input-helper-text {
     color: var(--success-text);
     font-weight: 600;
 }
 
-.tree-dialog .item-balance.negative .mud-input-helper-text {
+.tree-dialog .tree-item-balance.negative .mud-input-helper-text {
     color: var(--danger-text);
 }
 
-.tree-dialog .item-balance-help {
+.tree-dialog .tree-item-balance-help {
     margin: 4px 0 8px;
     color: var(--text-muted);
 }
@@ -1990,13 +2001,13 @@ button.overview-card,
     }
 
     /* «Nueva categoría» is a 44px "+" on phones. */
-    .add-category {
+    .tree-add-category {
         min-width: 44px;
         height: 44px;
         padding: 0;
     }
 
-        .add-category .mud-button-icon-start {
+        .tree-add-category .mud-button-icon-start {
             margin: 0;
         }
 

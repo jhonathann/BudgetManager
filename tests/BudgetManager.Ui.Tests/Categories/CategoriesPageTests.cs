@@ -58,9 +58,9 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Expand(page, "Comida");
 
-        Assert.Empty(page.FindAll(".item-menu"));
-        Assert.Empty(page.FindAll(".add-concept, .add-rubro, .show-archived"));
-        Assert.Empty(page.FindAll(".add-category"));
+        Assert.Empty(page.FindAll(".tree-item-menu"));
+        Assert.Empty(page.FindAll(".tree-add-concept, .tree-add-rubro, .tree-show-archived"));
+        Assert.Empty(page.FindAll(".tree-add-category"));
         Assert.Contains(Menu(page), l => l == "Categorías"); // in everyone's menu
     }
 
@@ -137,7 +137,7 @@ public class CategoriesPageTests : UiTestContext
         Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 50_000m, null, [], "#A6EBAE", CategoryKind.Spending), "POST", HttpStatusCode.Created);
         var page = Open();
 
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
         Fill(page, "Viajes", balance: "50000");
         DialogButton(page, "Agregar");
 
@@ -150,17 +150,17 @@ public class CategoriesPageTests : UiTestContext
     public void An_empty_name_is_pointed_out_once_agregar_is_tried_and_cancelling_sends_nothing()
     {
         var page = Open();
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
         Assert.DoesNotContain("Escribe un nombre.", page.Find(".mud-dialog").TextContent, StringComparison.Ordinal); // not as it opens
-        Assert.Equal("Ej. Mascotas", page.Find(".mud-dialog .item-name input").GetAttribute("placeholder"));
+        Assert.Equal("Ej. Mascotas", page.Find(".mud-dialog .tree-item-name input").GetAttribute("placeholder"));
 
         DialogButton(page, "Agregar"); // clickable: it says what's missing
 
-        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
         Assert.Empty(Api.To("api/categories", "POST"));
         Fill(page, "Viajes");
-        page.WaitForAssertion(() => Assert.DoesNotContain("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.DoesNotContain("Escribe un nombre.", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
         DialogButton(page, "Cancelar");
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
         Assert.Empty(Api.To("api/categories", "POST"));
@@ -174,11 +174,11 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Expand(page, "Comida");
 
-        page.FindAll(".tree-category")[0].QuerySelector(".add-concept")!.Click();
+        page.FindAll(".tree-category")[0].QuerySelector(".tree-add-concept")!.Click();
         Fill(page, "Domicilios");
         DialogButton(page, "Agregar");
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{FoodId}/concepts", "POST")));
-        page.FindAll(".tree-category")[0].QuerySelector(".add-rubro")!.Click();
+        page.FindAll(".tree-category")[0].QuerySelector(".tree-add-rubro")!.Click();
         Fill(page, "Lácteos");
         DialogButton(page, "Agregar");
 
@@ -194,7 +194,7 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
 
         Action(page, "Comida", "Editar");
-        page.WaitForAssertion(() => Assert.Equal("Comida", page.Find(".mud-dialog .item-name input").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal("Comida", page.Find(".mud-dialog .tree-item-name input").GetAttribute("value")));
         Fill(page, "Alimentación", balance: "160000");
         DialogButton(page, "Guardar");
 
@@ -222,7 +222,7 @@ public class CategoriesPageTests : UiTestContext
 
         Assert.Equal([null, "--swatch: #8FA3B8"], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
         Action(page, "Comida", "Editar");
-        page.WaitForAssertion(() => page.Find(".mud-dialog .item-color"));
+        page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-color"));
         Assert.DoesNotContain(page.FindAll(".mud-dialog .swatch input"), i => Input(i).IsChecked);
         Fill(page, "Alimentación");
         DialogButton(page, "Guardar");
@@ -244,7 +244,7 @@ public class CategoriesPageTests : UiTestContext
     }
 
     private static AngleSharp.Dom.IElement AddCategoryButton(IRenderedComponent<Routes> page) =>
-        page.Find(".add-category");
+        page.Find(".tree-add-category");
 
     [Fact]
     public void Archived_categories_don_t_hold_a_colour_for_a_new_one()
@@ -252,10 +252,10 @@ public class CategoriesPageTests : UiTestContext
         var travel = new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, Now, [], "#A6EBAE", CategoryKind.Spending);
         var page = Open();
         Api.Answer("api/categories", new List<CategoryResponse>(Tree) { travel });
-        page.Find(".show-archived input").Change(true);
+        page.Find(".tree-show-archived input").Change(true);
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".tree-category").Count));
 
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
 
         page.WaitForAssertion(() => Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label"))); // #A6EBAE, though the archived one has it
     }
@@ -265,15 +265,15 @@ public class CategoriesPageTests : UiTestContext
     {
         Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Ahorros", 0m, null, [], "#B69CFF", CategoryKind.Savings), "POST", HttpStatusCode.Created);
         var page = Open();
-        page.Find(".add-category").Click();
-        page.WaitForAssertion(() => page.Find(".mud-dialog .item-color"));
+        page.Find(".tree-add-category").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-color"));
 
         Assert.Equal(12, page.FindAll(".mud-dialog .swatch input[type=radio]").Count); // the 14, but the two the other categories have
         Assert.DoesNotContain(page.FindAll(".mud-dialog .swatch input"), i => i.GetAttribute("aria-label") is "Verde" or "Gris azulado");
         Assert.Equal("Verde claro", Checked(page).GetAttribute("aria-label")); // #A6EBAE: the first not used
         Assert.Equal("Del mes", CheckedKind(page));
-        Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .item-kind .kind-label").Select(r => r.TextContent));
-        Assert.All(page.FindAll(".mud-dialog .item-kind .mud-radio"), r => Assert.NotNull(r.QuerySelector(".kind-hint"))); // read with the radio
+        Assert.Equal(["Del mes", "Fondo", "Ahorro"], page.FindAll(".mud-dialog .tree-item-kind .kind-label").Select(r => r.TextContent));
+        Assert.All(page.FindAll(".mud-dialog .tree-item-kind .mud-radio"), r => Assert.NotNull(r.QuerySelector(".kind-hint"))); // read with the radio
         Fill(page, "Ahorros");
         page.FindAll(".mud-dialog .swatch input").Single(i => i.GetAttribute("aria-label") == "Lila").Change(true);
         PickKind(page, "Ahorro");
@@ -321,18 +321,18 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Expand(page, "Comida");
 
-        page.FindAll(".tree-category")[0].QuerySelector(".add-concept")!.Click();
-        page.WaitForAssertion(() => page.Find(".mud-dialog .item-name"));
+        page.FindAll(".tree-category")[0].QuerySelector(".tree-add-concept")!.Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-name"));
 
-        Assert.Empty(page.FindAll(".mud-dialog .item-color"));
-        Assert.Empty(page.FindAll(".mud-dialog .item-kind"));
+        Assert.Empty(page.FindAll(".mud-dialog .tree-item-color"));
+        Assert.Empty(page.FindAll(".mud-dialog .tree-item-kind"));
     }
 
     private static string CheckedKind(IRenderedComponent<Routes> page) =>
-        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => Input(r.QuerySelector("input")!).IsChecked).QuerySelector(".kind-label")!.TextContent;
+        page.FindAll(".mud-dialog .tree-item-kind .mud-radio").Single(r => Input(r.QuerySelector("input")!).IsChecked).QuerySelector(".kind-label")!.TextContent;
 
     private static void PickKind(IRenderedComponent<Routes> page, string kind) =>
-        page.FindAll(".mud-dialog .item-kind .mud-radio").Single(r => r.QuerySelector(".kind-label")!.TextContent == kind).QuerySelector("input")!.Click();
+        page.FindAll(".mud-dialog .tree-item-kind .mud-radio").Single(r => r.QuerySelector(".kind-label")!.TextContent == kind).QuerySelector("input")!.Click();
 
     private static AngleSharp.Dom.IElement Checked(IRenderedComponent<Routes> page) =>
         page.FindAll(".mud-dialog .swatch input").Single(i => Input(i).IsChecked);
@@ -443,12 +443,12 @@ public class CategoriesPageTests : UiTestContext
         Api.Answer("api/categories", withArchived);
         Api.Respond($"api/categories/{travel.Id}/restore", HttpStatusCode.NoContent, "POST");
 
-        page.Find(".show-archived input").Change(true);
+        page.Find(".tree-show-archived input").Change(true);
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".tree-category").Count));
         Assert.Equal("?includeArchived=true", Api.To("api/categories").Last().RequestUri!.Query);
         Assert.Contains("Archivado", page.FindAll(".tree-category")[2].TextContent, StringComparison.Ordinal);
         Expand(page, "Viajes");
-        Assert.Empty(page.FindAll(".tree-category")[2].QuerySelectorAll(".tree-concept .item-menu, .add-concept")); // nothing to change inside until restored
+        Assert.Empty(page.FindAll(".tree-category")[2].QuerySelectorAll(".tree-concept .tree-item-menu, .tree-add-concept")); // nothing to change inside until restored
         Action(page, "Viajes", "Restaurar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{travel.Id}/restore", "POST")));
@@ -457,9 +457,9 @@ public class CategoriesPageTests : UiTestContext
     // ---- When a change is refused
 
     [Theory]
-    [InlineData(HttpStatusCode.Conflict, "name", ".item-name", "Ya hay uno activo con ese nombre en el mismo lugar.", true)]
-    [InlineData(HttpStatusCode.BadRequest, "name", ".item-name", "El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", false)]
-    [InlineData(HttpStatusCode.BadRequest, "openingBalance", ".item-balance", "Hasta 2 decimales y 12 cifras.", false)]
+    [InlineData(HttpStatusCode.Conflict, "name", ".tree-item-name", "Ya hay uno activo con ese nombre en el mismo lugar.", true)]
+    [InlineData(HttpStatusCode.BadRequest, "name", ".tree-item-name", "El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", false)]
+    [InlineData(HttpStatusCode.BadRequest, "openingBalance", ".tree-item-balance", "Hasta 2 decimales y 12 cifras.", false)]
     [InlineData(HttpStatusCode.InternalServerError, null, ".general-error", "No se pudo guardar. Inténtalo de nuevo.", false)]
     public void A_refusal_about_what_was_typed_keeps_the_dialog_open_with_the_text(
         HttpStatusCode status, string? field, string where, string message, bool reloads)
@@ -472,7 +472,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Contains(message, page.Find($".mud-dialog {where}").TextContent, StringComparison.Ordinal));
-        Assert.Equal("Hogar nuevo", page.Find(".mud-dialog .item-name input").GetAttribute("value")); // what was typed is kept
+        Assert.Equal("Hogar nuevo", page.Find(".mud-dialog .tree-item-name input").GetAttribute("value")); // what was typed is kept
         page.WaitForAssertion(() => Assert.Equal(reloads ? 2 : 1, Api.To("api/categories").Count())); // a clash: the list behind may be old
     }
 
@@ -485,16 +485,16 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Comida", "Editar");
         Fill(page, "Hogar", balance: "100");
         DialogButton(page, "Guardar");
-        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .tree-item-balance").TextContent, StringComparison.Ordinal));
 
-        page.Find(".mud-dialog .item-balance input").Input("200");
+        page.Find(".mud-dialog .tree-item-balance input").Input("200");
 
-        page.WaitForAssertion(() => Assert.DoesNotContain("Hasta 2 decimales", page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.DoesNotContain("Hasta 2 decimales", page.Find(".mud-dialog .tree-item-balance").TextContent, StringComparison.Ordinal));
         Api.Raw($"api/categories/{FoodId}", HttpStatusCode.Conflict, FakeApi.Problem("name"), "PUT");
         DialogButton(page, "Guardar");
-        page.WaitForAssertion(() => Assert.Contains("Ya hay uno activo", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
-        page.Find(".mud-dialog .item-name input").Input("Hogar 2");
-        page.WaitForAssertion(() => Assert.DoesNotContain("Ya hay uno activo", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Ya hay uno activo", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
+        page.Find(".mud-dialog .tree-item-name input").Input("Hogar 2");
+        page.WaitForAssertion(() => Assert.DoesNotContain("Ya hay uno activo", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -552,7 +552,7 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Hogar", "Subir");
 
         page.WaitForAssertion(() => Assert.True(page.Find("button[aria-label='Actualizar']").HasAttribute("disabled")));
-        Assert.True(page.Find(".add-category").HasAttribute("disabled"));
+        Assert.True(page.Find(".tree-add-category").HasAttribute("disabled"));
         release.SetResult();
         page.WaitForAssertion(() => Assert.False(page.Find("button[aria-label='Actualizar']").HasAttribute("disabled")));
     }
@@ -651,10 +651,10 @@ public class CategoriesPageTests : UiTestContext
         Api.Answer("api/categories", new CategoryResponse(Guid.CreateVersion7(), "Viajes", 0m, null, [], "#A6EBAE", CategoryKind.Spending), "POST", HttpStatusCode.Created);
         var page = Open();
 
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
         Fill(page, "Viajes", balance: typed);
 
-        page.WaitForAssertion(() => Assert.Contains($"Se guardará: {shown}", Spaces(page.Find(".mud-dialog .item-balance").TextContent), StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains($"Se guardará: {shown}", Spaces(page.Find(".mud-dialog .tree-item-balance").TextContent), StringComparison.Ordinal));
         DialogButton(page, "Agregar");
         page.WaitForAssertion(() => Assert.Single(Api.To("api/categories", "POST")));
         Assert.Equal(decimal.Parse(saved, System.Globalization.CultureInfo.InvariantCulture), Api.Body<CategoryRequest>(Api.To("api/categories", "POST").Single()).OpeningBalance);
@@ -664,11 +664,11 @@ public class CategoriesPageTests : UiTestContext
     public void A_balance_keeps_two_decimals_at_most_as_it_is_typed()
     {
         var page = Open();
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
 
         Fill(page, "Viajes", balance: "0,001");
 
-        page.WaitForAssertion(() => Assert.Equal("0,00", page.Find(".mud-dialog .item-balance input").GetAttribute("value"))); // the third never shows
+        page.WaitForAssertion(() => Assert.Equal("0,00", page.Find(".mud-dialog .tree-item-balance input").GetAttribute("value"))); // the third never shows
         Assert.False(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
@@ -683,7 +683,7 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Comida", "Editar");
         Fill(page, "Comida", balance: typed);
 
-        page.WaitForAssertion(() => Assert.Equal(shown, page.Find(".mud-dialog .item-balance input").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal(shown, page.Find(".mud-dialog .tree-item-balance input").GetAttribute("value")));
         Assert.Equal(shown is "" or "-", DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
         Assert.DoesNotContain("Not a valid", page.Markup, StringComparison.Ordinal);
     }
@@ -692,11 +692,11 @@ public class CategoriesPageTests : UiTestContext
     public void A_balance_past_the_largest_amount_says_so_and_cant_be_saved()
     {
         var page = Open();
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
 
         Fill(page, "Viajes", balance: "9999999999999"); // 13 digits: one more than the largest amount has
 
-        page.WaitForAssertion(() => Assert.Contains(RuleTexts.Amount, page.Find(".mud-dialog .item-balance").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(RuleTexts.Amount, page.Find(".mud-dialog .tree-item-balance").TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
@@ -704,15 +704,15 @@ public class CategoriesPageTests : UiTestContext
     public void A_negative_balance_reads_in_coral_and_a_positive_one_in_green()
     {
         var page = Open();
-        page.Find(".add-category").Click();
+        page.Find(".tree-add-category").Click();
 
         Fill(page, "Viajes", balance: "-20000");
 
-        page.WaitForAssertion(() => Assert.Contains("negative", page.Find(".mud-dialog .item-balance").ClassList));
-        Assert.Equal("-20.000", page.Find(".mud-dialog .item-balance input").GetAttribute("value"));
-        Assert.Equal("Lo que tenía disponible al empezar a registrar. Puede ser negativo: escribe un signo − al inicio.", page.Find(".mud-dialog .item-balance-help").TextContent);
+        page.WaitForAssertion(() => Assert.Contains("negative", page.Find(".mud-dialog .tree-item-balance").ClassList));
+        Assert.Equal("-20.000", page.Find(".mud-dialog .tree-item-balance input").GetAttribute("value"));
+        Assert.Equal("Lo que tenía disponible al empezar a registrar. Puede ser negativo: toca «−» o escribe un signo − al inicio.", page.Find(".mud-dialog .tree-item-balance-help").TextContent);
         Fill(page, "Viajes", balance: "20000");
-        page.WaitForAssertion(() => Assert.DoesNotContain("negative", page.Find(".mud-dialog .item-balance").ClassList));
+        page.WaitForAssertion(() => Assert.DoesNotContain("negative", page.Find(".mud-dialog .tree-item-balance").ClassList));
     }
 
     [Fact]
@@ -724,7 +724,7 @@ public class CategoriesPageTests : UiTestContext
         Fill(page, "Comida", balance: "");
 
         page.WaitForAssertion(() => Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
-        Assert.Null(page.Find(".mud-dialog .item-balance").QuerySelector(".mud-input-error")); // the same in every amount field (AmountInput)
+        Assert.Null(page.Find(".mud-dialog .tree-item-balance").QuerySelector(".mud-input-error")); // the same in every amount field (AmountInput)
     }
 
     [Fact]
@@ -734,11 +734,11 @@ public class CategoriesPageTests : UiTestContext
         Action(page, "Comida", "Editar");
 
         Fill(page, "");
-        page.Find(".mud-dialog .item-name input").Blur();
-        Assert.DoesNotContain("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal); // not on leaving the field
+        page.Find(".mud-dialog .tree-item-name input").Blur();
+        Assert.DoesNotContain("Escribe un nombre.", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal); // not on leaving the field
         DialogButton(page, "Guardar");
 
-        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain("Required", page.Markup, StringComparison.Ordinal);
         Assert.Empty(Api.To($"api/categories/{FoodId}", "PUT"));
     }
@@ -748,13 +748,13 @@ public class CategoriesPageTests : UiTestContext
     {
         var page = Open();
         Expand(page, "Comida");
-        page.FindAll(".tree-category")[0].QuerySelector(".add-concept")!.Click();
+        page.FindAll(".tree-category")[0].QuerySelector(".tree-add-concept")!.Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
-        Assert.Null(page.Find(".mud-dialog .item-name input").GetAttribute("placeholder")); // the example is a category's
+        Assert.Null(page.Find(".mud-dialog .tree-item-name input").GetAttribute("placeholder")); // the example is a category's
 
         DialogButton(page, "Agregar");
 
-        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .item-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Escribe un nombre.", page.Find(".mud-dialog .tree-item-name").TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -796,10 +796,10 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
 
-        page.Find(".show-archived input").Change(true);
+        page.Find(".tree-show-archived input").Change(true);
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
-        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".show-archived input").GetAttribute("aria-checked")));
+        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".tree-show-archived input").GetAttribute("aria-checked")));
         Assert.DoesNotContain(page.FindAll(".tree-category"), c => c.ClassList.Contains("archived"));
     }
 
@@ -809,14 +809,14 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         var held = Api.Hold("api/categories");
 
-        page.Find(".show-archived input").Change(true);                                  // its load, held
+        page.Find(".tree-show-archived input").Change(true);                                  // its load, held
         page.Find("button[aria-label='Actualizar']").Click();                              // a newer one, which fails
         Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
         Api.FailOnce("api/categories", HttpStatusCode.InternalServerError);
         held.SetResult();
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
-        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".show-archived input").GetAttribute("aria-checked")));
+        page.WaitForAssertion(() => Assert.Equal("false", page.Find(".tree-show-archived input").GetAttribute("aria-checked")));
     }
 
     [Fact]
@@ -825,7 +825,7 @@ public class CategoriesPageTests : UiTestContext
         var page = Open();
         Api.Answer("api/categories", new List<CategoryResponse>());
 
-        page.Find(".show-archived input").Change(true);
+        page.Find(".tree-show-archived input").Change(true);
 
         page.WaitForAssertion(() => Assert.Equal("Todavía no hay categorías. Agrega la primera con «Nueva categoría».", page.Find(".empty").TextContent.Trim()));
     }
@@ -879,9 +879,61 @@ public class CategoriesPageTests : UiTestContext
         });
         var page = Open();
 
-        page.Find(".show-archived input").Change(true);
+        page.Find(".tree-show-archived input").Change(true);
 
         page.WaitForAssertion(() => Assert.Equal(["1 concepto · 1 rubro"], page.FindAll(".tree-category-head .tree-count").Select(c => c.TextContent)));
+    }
+
+    [Fact]
+    public void An_archived_category_counts_everything_in_it()
+    {
+        Api.Answer("api/categories?includeArchived=true", new List<CategoryResponse>
+        {
+            new(HomeId, "Viejo", 0m, Now,
+            [
+                new(Guid.CreateVersion7(), HomeId, "Vuelos", Now, [new(Guid.CreateVersion7(), HomeId, "Tiquetes", Now), new(Guid.CreateVersion7(), HomeId, "Maletas", Now)]),
+                new(Guid.CreateVersion7(), HomeId, "Hoteles", Now, [new(Guid.CreateVersion7(), HomeId, "Noche", Now)]),
+            ], "#7FB2FF", CategoryKind.Fund),
+        });
+        var page = Open();
+
+        page.Find(".tree-show-archived input").Change(true);
+
+        page.WaitForAssertion(() => Assert.Equal(["2 conceptos · 3 rubros"], page.FindAll(".tree-category-head .tree-count").Select(c => c.TextContent))); // what it opens to
+        Assert.Equal(["2 rubros", "1 rubro"], page.FindAll(".tree-concept .tree-count").Select(c => c.TextContent));
+    }
+
+    [Fact]
+    public void With_every_colour_taken_a_new_category_is_offered_all_of_them()
+    {
+        Api.Answer("api/categories", new List<CategoryResponse>(
+            BudgetManager.Domain.Categories.CategoryColors.Palette.Select((color, i) => new CategoryResponse(Guid.CreateVersion7(), $"Categoría {i}", 0m, null, [], color, CategoryKind.Spending))));
+        var page = Open();
+
+        page.Find(".tree-add-category").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(14, page.FindAll(".mud-dialog .swatch input[type=radio]").Count));
+    }
+
+    [Fact]
+    public void A_negative_balance_edited_keeps_its_sign_and_the_minus_button_flips_it()
+    {
+        Api.Respond($"api/categories/{HomeId}", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Action(page, "Hogar", "Editar");
+        page.WaitForAssertion(() => Assert.Equal("-20.000,5", page.Find(".mud-dialog .tree-item-balance input").GetAttribute("value")));
+        Assert.Contains("negative", page.Find(".mud-dialog .tree-item-balance").ClassList);
+        Assert.Equal("true", page.Find(".mud-dialog .money-sign").GetAttribute("aria-pressed"));
+
+        page.Find(".mud-dialog .money-sign").Click(); // positive
+        page.WaitForAssertion(() => Assert.Equal("20.000,5", page.Find(".mud-dialog .tree-item-balance input").GetAttribute("value")));
+        Assert.Equal("false", page.Find(".mud-dialog .money-sign").GetAttribute("aria-pressed"));
+        page.Find(".mud-dialog .money-sign").Click(); // negative again
+        Fill(page, "Casa");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/categories/{HomeId}", "PUT")));
+        Assert.Equal(-20_000.5m, Api.Body<CategoryRequest>(Api.To($"api/categories/{HomeId}", "PUT").Single()).OpeningBalance);
     }
 
     [Fact]
@@ -918,7 +970,7 @@ public class CategoriesPageTests : UiTestContext
     private static void Expand(IRenderedComponent<Routes> page, string category)
     {
         page.FindAll(".tree-category").Single(c => c.QuerySelector("h2")!.TextContent == category).QuerySelector(".mud-expand-panel-header")!.Click();
-        page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".tree-category").Single(c => c.QuerySelector("h2")!.TextContent == category).QuerySelector(".tree-concept, .add-concept, .mud-expand-panel-content")));
+        page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".tree-category").Single(c => c.QuerySelector("h2")!.TextContent == category).QuerySelector(".tree-concept, .tree-add-concept, .mud-expand-panel-content")));
     }
 
     private static string MenuLabel(string item) => $"Acciones de «{item}»";
@@ -927,15 +979,15 @@ public class CategoriesPageTests : UiTestContext
 
     private static void Fill(IRenderedComponent<Routes> page, string name, string? balance = null)
     {
-        page.WaitForAssertion(() => page.Find(".mud-dialog .item-name input"));
-        page.Find(".mud-dialog .item-name input").Input(name);
+        page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-name input"));
+        page.Find(".mud-dialog .tree-item-name input").Input(name);
         if (balance is not null)
         {
-            page.Find(".mud-dialog .item-balance input").Input(balance); // read as typed: the amount to be saved shows at once
+            page.Find(".mud-dialog .tree-item-balance input").Input(balance); // read as typed: the amount to be saved shows at once
         }
     }
 
-    private static void Choose(IRenderedComponent<Routes> page, string place) => Choose(page, "item-parent", place);
+    private static void Choose(IRenderedComponent<Routes> page, string place) => Choose(page, "tree-item-parent", place);
 
     private static IEnumerable<string> Menu(IRenderedComponent<Routes> page) =>
         page.FindAll("nav a, .mud-nav-link").Select(a => a.TextContent.Trim());

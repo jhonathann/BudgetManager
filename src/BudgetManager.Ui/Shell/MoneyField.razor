@@ -1,19 +1,28 @@
 @* An amount field (#91): a "$" in front, the digits kept tidy while typing (MoneyText: "1.250.000"), and the phone's
-   number keyboard with the decimal comma. Its value is the amount (null when empty); no sign, the form says which way
-   it goes. The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where
+   number keyboard with the decimal comma. Its value is the amount (null when empty); no sign (the form says which way
+   it goes), unless it takes one (WithSign: a category's opening balance): then a minus typed before the digits, or the
+   «−» beside it (phone keypads may have no minus), makes it negative. The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where
    it was (fixing a digit mid-number); without it, the field still works, the caret at the end. *@
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<MudTextField @ref="field" T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label" InputMode="AmountInput.Keyboard"
-              Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus" Class="@($"money-field {Class}".TrimEnd())"
-              Error="Error" ErrorText="@ErrorText" HelperText="@HelperText" autocomplete="off" />
+@if (WithSign)
+{
+    <div class="money-field-signed">
+        @Field
+        <button type="button" class="chip money-sign" aria-pressed="@(Negative ? "true" : "false")" aria-label="Negativo" @onclick="FlipAsync">−</button>
+    </div>
+}
+else
+{
+    @Field
+}
 
 @code {
     public const string Module = "./_content/BudgetManager.Ui/money.js";
 
-    private MudTextField<string> field = null!;
+    private MudTextField<string> textField = null!;
     private IJSObjectReference? module; // set once the script watches the field
     private bool typed; // the last change was typed: the script shows its tidy text
     private string text = "";
@@ -56,6 +65,21 @@
         }
     }
 
+    private RenderFragment Field => @<MudTextField @ref="textField" T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label"
+                                                    InputMode="AmountInput.Keyboard" Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus"
+                                                    Class="@($"money-field {Class}".TrimEnd())" Error="Error" ErrorText="@ErrorText" HelperText="@HelperText"
+                                                    autocomplete="off" />;
+
+    /// <summary>Whether the amount shows as negative (its minus leads the text).</summary>
+    private bool Negative => text.StartsWith('-');
+
+    // The «−» beside a field that takes a sign: puts the minus in front, or takes it away.
+    private Task FlipAsync()
+    {
+        (text, shown) = MoneyText.Tidy(Negative ? text[1..] : "-" + text, withSign: true);
+        return ValueChanged.InvokeAsync(shown);
+    }
+
     private Task Typed(string? typedText)
     {
         (text, shown) = MoneyText.Tidy(typedText, WithSign);
@@ -65,7 +89,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var input = field.InputReference!.ElementReference; // drawn by now: this runs after the render
+        var input = textField.InputReference!.ElementReference; // drawn by now: this runs after the render
         try
         {
             if (firstRender)

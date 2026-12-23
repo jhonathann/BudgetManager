@@ -1,0 +1,35 @@
+@* A ⋮ menu (#91: a list row's, RowMenu; a category tree item's): a popover on wide screens, a sheet from the bottom on
+   phones (budget.css's .row-menu) that says what it acts on and offers «Cancelar». The items are the caller's. *@
+
+<MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@AriaLabel" PopoverClass="row-menu">
+    <div class="row-menu-what narrow-only" aria-hidden="true">
+        <strong>@Title</strong>
+        @if (Detail is not null)
+        {
+            <span>@Detail</span>
+        }
+    </div>
+    @ChildContent
+    <MudMenuItem Class="narrow-only">Cancelar</MudMenuItem>
+</MudMenu>
+
+@code {
+    /// <summary>The menu button's name for screen readers.</summary>
+    [Parameter, EditorRequired]
+    public string AriaLabel { get; set; } = "";
+
+    /// <summary>The sheet's heading on phones (what it acts on).</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>A line under the heading (where it is, its amount); none when null.</summary>
+    [Parameter]
+    public string? Detail { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The menu's items.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+}

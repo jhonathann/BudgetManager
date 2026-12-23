@@ -46,7 +46,7 @@
         <section class="hero-card income-hero" aria-label="Total del mes">
             <span class="stat-label">Total del mes</span>
             <span class="stat-amount total">@Formats.Money(total)</span>
-            <span class="stat-caption income-count">@(shown.Count == 1 ? "1 ingreso" : $"{shown.Count} ingresos")</span>
+            <span class="stat-caption income-count">@Formats.Count(shown.Count, "ingreso", "ingresos")</span>
             @{ var shares = Shares(shown); }
             @* Each person's share, in their colour; the cards below say it in words, so the bar is hidden from screen readers. *@
             <div class="composition-bar income-shares" aria-hidden="true">

@@ -29,8 +29,8 @@ public class TreeItemDialogTests : UiTestContext
         };
         await dialogs.InvokeAsync(() => Services.GetRequiredService<IDialogService>().ShowAsync<TreeItemDialog>(null, parameters));
 
-        dialogs.WaitForAssertion(() => dialogs.Find(".item-name input"));
-        dialogs.Find(".item-name input").Input("Mercado");
+        dialogs.WaitForAssertion(() => dialogs.Find(".tree-item-name input"));
+        dialogs.Find(".tree-item-name input").Input("Mercado");
         dialogs.FindAll("button").Single(b => b.TextContent.Trim() == "Agregar").Click();
 
         dialogs.WaitForAssertion(() => Assert.NotNull(sent));

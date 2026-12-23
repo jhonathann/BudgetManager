@@ -6,11 +6,11 @@
 const counted = /[0-9,-]/;
 
 // How many of the tidy text's minus, digits and comma come before the caret, from what was typed before it: a minus
-// typed first stays when the field takes one, zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second
+// before the digits stays when the field takes one, zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second
 // comma is dropped, and so are cents past two.
 function keptBefore(typed, text) {
     let whole = 0, cents = 0, zero = false, comma = false;
-    const minus = /^\s*[-−]/.test(typed) && text.startsWith('-') ? 1 : 0;
+    const minus = /^[^0-9]*[-−]/.test(typed) && text.startsWith('-') ? 1 : 0; // a minus before the digits is the sign
     for (const c of typed) {
         if (c === ',') {
             comma = true;
