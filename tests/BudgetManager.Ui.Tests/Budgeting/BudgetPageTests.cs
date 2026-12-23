@@ -402,7 +402,10 @@ public class BudgetPageTests : UiTestContext
         var november = Api.Hold("api/allocations/2026-11");
         page.Find("button[aria-label='Mes anterior']").Click();
         page.Find(".edit-budget").Click();
+        var screen = page.FindComponent<BudgetPage>();
+        var renders = screen.RenderCount;
         november.SetResult(); // lands behind the editor
+        screen.WaitForState(() => screen.RenderCount > renders); // landed: only then cancel, on the buttons drawn after it
 
         page.Find(".budget-cancel").Click();
 
