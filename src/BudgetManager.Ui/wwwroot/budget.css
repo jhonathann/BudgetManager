@@ -55,6 +55,7 @@
     /* Brand */
     --brand: var(--mud-palette-secondary);
     --on-brand-muted: #CFE8D2;
+    --on-brand-inset-strong: rgba(7, 18, 10, .55);
     --on-brand-inset: rgba(7, 18, 10, .4);
 
     /* Text */
@@ -846,18 +847,29 @@ div.mud-input-slot.mud-input-root::placeholder {
         font-size: 11px;
     }
 
-/* Banners (3.10): the alert one in coral. */
-.alert-banner {
+/* Banners (3.10): an icon and a line of text; the alert one in coral, the info one in purple. */
+.alert-banner,
+.info-banner {
     display: flex;
     align-items: center;
     gap: 10px;
     margin-bottom: 16px;
     padding: 12px 16px;
-    border: 1px solid var(--danger-outline);
+    border: 1px solid;
     border-radius: var(--r-12);
+    font-size: 13px;
+}
+
+.alert-banner {
+    border-color: var(--danger-outline);
     background: var(--danger-tint-10);
     color: var(--danger-text-soft);
-    font-size: 13px;
+}
+
+.info-banner {
+    border-color: var(--primary-outline);
+    background: var(--primary-tint-10);
+    color: var(--primary-text-strong);
 }
 
 /* The composition bar (3.4): segments as wide as their share (a flex weight), 2px apart, each in its --swatch. */
@@ -1115,6 +1127,35 @@ div.mud-input-slot.mud-input-root::placeholder {
    last redesign makes this the shell's width and drops the opt-in. */
 .shell-content:has(.screen-wide) {
     max-width: 1440px;
+}
+
+/* A screen's actions pinned to the bottom on phones, in place of the tabs, while they show (editing in place). */
+@media (max-width: 859.98px) {
+    body:has(.pinned-actions) .shell-tabbar {
+        display: none;
+    }
+
+    .shell-content:has(.pinned-actions) {
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    /* An error pinned with the actions makes the bar taller: room for it too, so nothing hides behind it. */
+    .shell-content:has(.pinned-actions .general-error) {
+        padding-bottom: calc(200px + env(safe-area-inset-bottom));
+    }
+
+    .pinned-actions {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: var(--mud-zindex-drawer); /* where the tabs were: under dialogs and snackbars */
+        flex-wrap: wrap;
+        margin: 0;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--border);
+        background: var(--bg-surface);
+    }
 }
 
 /* Wide screens only (under 860px, the shell's breakpoint, they're gone, out of reach of the keyboard too). */
@@ -1581,5 +1622,173 @@ button.overview-card,
 @media (max-width: 859.98px) {
     .income-people {
         grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* ---- Presupuesto (#91): the month's income with whose budget it uses, a row per category, and editing in place (its
+   actions pinned on phones: .pinned-actions). ---- */
+.budget-hero {
+    margin-bottom: 16px;
+}
+
+    .budget-hero .composition-bar {
+        margin-top: 10px;
+    }
+
+.budget-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.budget-hero-income {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* Whose budget the month uses: its own or none (inset), an earlier month's (outlined in purple). */
+.budget-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: var(--on-brand-inset);
+    color: var(--on-brand-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+    .budget-source.inherited {
+        border-color: var(--primary-border);
+        background: var(--on-brand-inset-strong);
+        color: var(--primary-text-pale);
+    }
+
+    .budget-source .mud-icon-root {
+        width: 16px;
+        height: 16px;
+    }
+
+/* A category's row: viewing (a bar as long as its share, the %, its pesos) or editing (its pesos and a stepper). */
+.budget-row .budget-name {
+    flex: none;
+    width: 120px;
+    font-weight: 600;
+}
+
+.budget-row .budget-meter {
+    flex: 1;
+}
+
+    .budget-row .budget-meter .meter-fill {
+        background: var(--swatch, var(--text-muted));
+    }
+
+.budget-row .budget-share {
+    width: 64px;
+    color: var(--text-2);
+    text-align: end;
+}
+
+.budget-row .budget-pesos {
+    min-width: 120px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: end;
+}
+
+.budget-row .budget-amount {
+    flex: 1;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: end;
+}
+
+    .budget-row .budget-amount.changed {
+        color: var(--primary-text);
+    }
+
+.budget-stepper {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+}
+
+    .budget-stepper .budget-percent {
+        width: 96px;
+    }
+
+        .budget-stepper .budget-percent input {
+            text-align: end;
+        }
+
+.budget-total-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 16px;
+}
+
+    .budget-total-row > :last-child {
+        margin-left: auto;
+    }
+
+.budget-status {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+    .budget-status.success {
+        color: var(--success-text);
+    }
+
+    .budget-status.danger {
+        color: var(--danger-text);
+    }
+
+.budget-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+    .budget-edit-actions .general-error {
+        flex-basis: 100%;
+    }
+
+@media (max-width: 859.98px) {
+    /* The name and amounts on one line; the bar or the stepper on the next. */
+    .budget-row {
+        flex-wrap: wrap;
+    }
+
+        .budget-row .budget-name {
+            flex: 1;
+            width: auto;
+        }
+
+        .budget-row .budget-meter {
+            order: 9;
+            flex-basis: 100%;
+        }
+
+        .budget-row .budget-stepper {
+            flex-basis: 100%;
+            justify-content: flex-end;
+        }
+
+    .budget-edit-actions .budget-save {
+        flex: 1;
     }
 }

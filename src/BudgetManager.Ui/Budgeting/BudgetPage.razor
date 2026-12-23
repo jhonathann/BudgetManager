@@ -1,71 +1,113 @@
 @page "/budget"
 @inherits MonthScreen
-@* Presupuesto (#23): one month's budget at a time (‹ › as in Ingresos): each category's share of the month's income,
-   in % and in pesos, and the total, with a warning when it isn't 100 %. A month never saved follows the last saved
-   month before it, and says so. Everyone reads it; admins change it with "Editar" (BudgetDialog). Kept fresh as D29
-   says (Loads, Changes, Refusal, RefreshButton), like the other screens. *@
+@* Presupuesto (#23, redesigned in #91): one month's budget at a time (‹ › as in Ingresos). «Ingresos del mes a repartir»
+   says the month's income, whether the month has its own budget or uses an earlier one's (a label, and a note when it
+   uses another), and each category's share as a bar in its colour. Below, a row per category: its colour, name, a bar
+   as long as its share, the % and its pesos; then the total, all assigned or what's missing or over (a warning, not a
+   rule). A month never saved follows the last saved month before it. Everyone reads it; admins change it in place
+   with «Editar presupuesto» (BudgetEditor; meanwhile the month stays put). Kept fresh as D29 says (Loads, Changes,
+   Refusal, RefreshButton), like the other screens. *@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
+@using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
-@inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
 
 <PageTitle>Presupuesto · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4 flex-wrap">
+<div class="screen-wide">
+<div class="screen-header">
     <MudText Typo="Typo.h4" HtmlTag="h1">Presupuesto</MudText>
     <MudSpacer />
-    <RefreshButton OnRefresh="ReloadAsync" />
-    @if (Session.IsAdmin)
+    @if (editing is null)
     {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Class="edit-budget"
-                   Disabled="budget.Value is not { Categories.Count: > 0 }" OnClick="EditAsync">Editar</MudButton>
+        <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
+        <RefreshButton OnRefresh="ReloadAsync" />
+        @if (Session.IsAdmin)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Class="edit-budget"
+                       Disabled="budget.Value is not { Categories.Count: > 0 }" OnClick="Edit">
+                <span class="wide-only">Editar presupuesto</span><span class="narrow-only">Editar</span>
+            </MudButton>
+        }
     }
 </div>
 
 <Loading Loaded="budget.Value is not null" Failed="budget.Failed" FailedText="No se pudo cargar el presupuesto." OnRetry="ReloadAsync">
-    @{ var shown = budget.Value!; }
-    <MonthArrows Shown="shown.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
-    <MudText Typo="Typo.subtitle1">Ingresos del mes: <strong class="income">@Formats.Money(shown.Income)</strong></MudText>
-    <MudText Typo="Typo.body2" Class="mb-4 source">@Source(shown)</MudText>
+    @{
+        var shown = editing?.Month ?? budget.Value!;
+        var source = BudgetSource.Of(shown);
+    }
+    <section class="hero-card budget-hero" aria-label="Ingresos del mes a repartir">
+        <div class="budget-hero-top">
+            <div class="budget-hero-income">
+                <span class="stat-label">Ingresos del mes a repartir</span>
+                <span class="stat-amount income">@Formats.Money(shown.Income)</span>
+            </div>
+            <span class="@($"budget-source {source.CssClass}")">
+                <MudIcon Icon="@source.Icon" Size="Size.Small" aria-hidden="true" />
+                @source.Label
+            </span>
+        </div>
+        @* Each category's share, in its colour (while editing, as typed); the rows say it in words, so the bar is hidden
+           from screen readers. *@
+        @{ var shared = HeroShares(shown).Where(c => c.Share > 0).ToList(); }
+        @if (shared.Count > 0)
+        {
+            <div class="composition-bar budget-shares" aria-hidden="true">
+                @foreach (var category in shared)
+                {
+                    <span @key="category.CategoryId" class="composition-segment" title="@($"{category.Name}: {Formats.Percent(category.Share)}")"
+                          style="@CompositionBar.Segment(CategoryDot.Swatch(category.Color), category.Share, shared.Sum(c => c.Share))"></span>
+                }
+            </div>
+        }
+    </section>
+    @if (editing is null && Note(shown, source) is { } note)
+    {
+        <div class="info-banner budget-note">
+            <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" aria-hidden="true" />
+            <span>@note</span>
+        </div>
+    }
 
     @if (shown.Categories.Count == 0)
     {
         <MudText Class="empty">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</MudText>
     }
+    else if (editing is not null)
+    {
+        <BudgetEditor Budget="editing.Month" Send="SendAsync" Texts="Texts" OnDone="DoneAsync" OnSharesChanged="shares => editing.Typed = shares" />
+    }
     else
     {
-        @foreach (var category in shown.Categories)
-        {
-            <div @key="category.CategoryId" class="allocation d-flex align-center gap-3 py-2">
-                <MudText Class="flex-grow-1 allocation-name">@category.Name</MudText>
-                <ArchivedChip Archived="category.Archived" />
-                <MudText Class="allocation-percent">@Formats.Percent(category.Share)</MudText>
-                @if (shown.Income > 0)
-                {
-                    <MudText Class="allocation-pesos" Style="min-width: 8em; text-align: end">@Formats.Money(AllocationShares.Target(shown.Income, category.Share))</MudText>
-                }
-            </div>
-            <MudDivider />
-        }
-        var total = shown.Categories.Sum(c => c.Share);
-        <div class="d-flex align-center gap-3 py-2">
-            <MudText Class="flex-grow-1"><strong>Total</strong></MudText>
-            <MudText Class="total"><strong>@Formats.Percent(total)</strong></MudText>
+        <div class="list-card">
+            @foreach (var category in shown.Categories)
+            {
+                <div @key="category.CategoryId" class="list-row budget-row">
+                    <CategoryDot Color="@category.Color" />
+                    <span class="budget-name">@category.Name</span>
+                    <ArchivedChip Archived="category.Archived" />
+                    <span class="meter budget-meter" aria-hidden="true">
+                        <span class="meter-fill" style="@CompositionBar.Meter(CategoryDot.Swatch(category.Color), category.Share)"></span>
+                    </span>
+                    <span class="budget-share">@Formats.Percent(category.Share)</span>
+                    @if (shown.Income > 0)
+                    {
+                        <span class="budget-pesos">@Formats.Money(AllocationShares.Target(shown.Income, category.Share))</span>
+                    }
+                </div>
+            }
         </div>
-        @if (!AllocationShares.AddUpToWhole(shown.Categories.Select(c => c.Share)))
-        {
-            <MudAlert Severity="Severity.Warning" Class="mt-2 not-whole">
-                Los porcentajes suman @Formats.Percent(total), no 100 %.@(Session.IsAdmin ? " Corrígelos con «Editar»." : "")
-            </MudAlert>
-        }
+        <BudgetTotal Total="shown.Categories.Sum(c => c.Share)" Income="shown.Income" />
     }
 </Loading>
+</div>
 
 @code {
     private static readonly string SharesField = ContractJson.FieldName(nameof(AllocationMonthRequest.Shares));
@@ -78,8 +120,19 @@
         [(HttpStatusCode.BadRequest, SharesField)] = "El servidor no aceptó estos porcentajes (de 0 a 100, con hasta 2 decimales). Revísalos.",
     };
 
+    private static readonly ChangeTexts Texts = new("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts);
+
     private Loads<AllocationMonthResponse> budget = null!;
-    private Changes changes = null!; // only to say why a dialog's change was refused: this page sends none itself
+    private Changes changes = null!; // only to say why an edit was refused: the editor sends the change itself
+    private Editing? editing; // null while viewing
+
+    /// <summary>An edit under way: the month as it was when it began, and the shares as typed since (for the hero's bar).</summary>
+    private sealed class Editing(AllocationMonthResponse month)
+    {
+        public AllocationMonthResponse Month { get; } = month;
+
+        public IReadOnlyDictionary<Guid, decimal>? Typed { get; set; }
+    }
 
     protected override void OnInitialized()
     {
@@ -90,31 +143,41 @@
     protected override Task LoadMonthAsync() =>
         LoadAsync(budget, asked => Api.GetAsync<AllocationMonthResponse>($"api/allocations/{Months.Format(asked)}"), b => b.Month);
 
-    /// <summary>Where the month's shares come from: its own, an earlier month's, or none saved yet.</summary>
-    private string Source(AllocationMonthResponse month) => month.SharesFrom switch
+    /// <summary>A note under the hero: when the budget starts later, none is saved yet, or the month uses an earlier one's.</summary>
+    private string? Note(AllocationMonthResponse month, BudgetSource source) => source.Kind switch
     {
-        _ when month.BudgetStartsOn is { } start && start > month.Month => $"El presupuesto empieza en {Formats.MonthInText(start)}.", // as the dialog decides
-        null => Session.IsAdmin ? "Todavía no hay un presupuesto guardado. Créalo con «Editar»." : "Todavía no hay un presupuesto guardado.",
-        { } from when from == month.Month => "Presupuesto de este mes.",
-        { } from => $"Sigue el presupuesto de {Formats.MonthInText(from)}.",
+        BudgetSourceKind.BeforeStart => $"El presupuesto empieza en {Formats.MonthInText(source.From!.Value)}.", // the editor asks before moving it back
+        BudgetSourceKind.None => Session.IsAdmin ? "Todavía no hay un presupuesto guardado. Créalo con «Editar presupuesto»." : "Todavía no hay un presupuesto guardado.",
+        BudgetSourceKind.Inherited => $"{Formats.Month(month.Month)} no tiene presupuesto propio, así que usa el de {Formats.MonthInText(source.From!.Value)}."
+            + (Session.IsAdmin ? $" Si lo editas, {Formats.MonthInText(month.Month)} tendrá el suyo." : ""),
+        _ => null,
     };
 
-    /// <summary>Opens the dialog, which sends the change; then reloads, or says why it was refused.</summary>
-    private async Task EditAsync()
+    /// <summary>The categories the hero's bar shows: as saved, or while editing as typed.</summary>
+    private IEnumerable<AllocationResponse> HeroShares(AllocationMonthResponse shown) =>
+        editing?.Typed is { } typed ? shown.Categories.Select(c => c with { Share = typed[c.CategoryId] }) : shown.Categories;
+
+    private void Edit() => editing = new Editing(budget.Value!);
+
+    private Task<ApiResult> SendAsync(IReadOnlyList<AllocationRequest> shares) =>
+        Api.PutAsync($"api/allocations/{Months.Format(editing!.Month.Month)}", new AllocationMonthRequest(shares));
+
+    /// <summary>Editing ended: shows the month edited (even if the address moved meanwhile), or says why it was refused.</summary>
+    private async Task DoneAsync(Refusal? refusal)
     {
-        var shown = budget.Value!;
-        var parameters = new DialogParameters<BudgetDialog>
+        var month = editing!.Month.Month;
+        editing = null;
+        if (refusal is null)
         {
-            { d => d.Budget, shown },
-            { d => d.Send, shares => Api.PutAsync($"api/allocations/{Months.Format(shown.Month)}", new AllocationMonthRequest(shares)) },
-            { d => d.Texts, new ChangeTexts("No se pudo guardar el presupuesto.", "Ya no puedes cambiar el presupuesto: tu rol cambió.", FieldTexts) },
-        };
-        var result = await (await Dialogs.ShowAsync<BudgetDialog>(null, parameters)).Result;
-        if (result is not { Data: Refusal { Then: AfterRefusal.Stop } })
-        {
-            Pick(shown.Month); // it reloads: the month edited, even if the arrows had moved on while it loaded
+            await GoToAsync(month);
+            return;
         }
 
-        await changes.AfterDialogAsync(result);
+        if (refusal.Then != AfterRefusal.Stop)
+        {
+            Pick(month);
+        }
+
+        await changes.ShowRefusalAsync(refusal);
     }
 }

@@ -42,14 +42,14 @@ public sealed class Allocations(BudgetDbContext db, TimeProvider time)
         var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // a few rows a month
         var (from, shares) = AllocationShares.InForce(saved, month);
         var categories = await db.Categories.AsNoTracking().InFamilyOrder()
-            .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null })
+            .Select(c => new { c.Id, c.Name, Archived = c.ArchivedAt != null, c.Color })
             .ToListAsync(cancellationToken);
         var income = await db.IncomeEntries.ReceivedIn(month).SumAsync(i => i.Amount, cancellationToken);
 
         return new AllocationMonthResponse(month, from, income,
         [
             .. categories
-                .Select(c => new AllocationResponse(c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id)))
+                .Select(c => new AllocationResponse(c.Id, c.Name, c.Archived, shares.GetValueOrDefault(c.Id), c.Color))
                 .Where(c => !c.Archived || c.Share > 0),
         ], BudgetMonths.Start(saved));
     }

@@ -1,0 +1,32 @@
+@* A budget's total line (#91: Presupuesto, viewing and editing): «Total», whether all the income is assigned or what's
+   missing or over (with what it is in pesos when the month has income), and the total %. A warning, not a rule. *@
+@using BudgetManager.Domain.Budgeting
+@using BudgetManager.Ui.Shell
+
+<div class="budget-total-row">
+    <strong>Total</strong>
+    <span class="@($"budget-status {(AllocationShares.AddUpToWhole([Total]) ? "success" : "danger")}")">@Status(Total, Income)</span>
+    <strong class="budget-total">@Formats.Percent(Total)</strong>
+</div>
+
+@code {
+    /// <summary>The shares added up (as a share: 1 is 100 %).</summary>
+    [Parameter, EditorRequired]
+    public decimal Total { get; set; }
+
+    /// <summary>The month's income, to say the gap in pesos (none when 0).</summary>
+    [Parameter, EditorRequired]
+    public decimal Income { get; set; }
+
+    private static string Status(decimal total, decimal income)
+    {
+        var gap = Math.Abs(1 - total);
+        var pesos = income > 0 ? $" ({Formats.Money(AllocationShares.Target(income, gap))})" : "";
+        return total switch
+        {
+            var whole when AllocationShares.AddUpToWhole([whole]) => "✓ Todo el ingreso está asignado",
+            < 1 => $"Faltan {Formats.Percent(gap)} por asignar{pesos}",
+            _ => $"Te pasaste por {Formats.Percent(gap)}{pesos}",
+        };
+    }
+}

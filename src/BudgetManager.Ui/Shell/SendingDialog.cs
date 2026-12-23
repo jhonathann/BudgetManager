@@ -3,7 +3,7 @@ using MudBlazor;
 namespace BudgetManager.Ui.Shell;
 
 /// <summary>
-/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog, BudgetDialog,
+/// What a dialog that sends its own change does (D29; TreeItemDialog, IncomeEntryDialog,
 /// MovementDialog): it stays open while the change is sent, and shows a refusal where it belongs.
 /// </summary>
 public static class SendingDialog
@@ -27,13 +27,6 @@ public static class SendingDialog
             await dialog.SetOptionsAsync(options);
         }
     }
-
-    /// <summary>
-    /// Places a refused change, for a form with no field a refusal can name: above the buttons when it is worth trying
-    /// again, with what was typed kept; otherwise the dialog closes with it, for the page to say why.
-    /// </summary>
-    public static Task PlaceRefusalAsync(this IMudDialogInstance dialog, Refusal refusal, Action<string> aboveButtons) =>
-        PlaceRefusalAsync(dialog, refusal, aboveButtons, _ => false, () => Task.CompletedTask);
 
     /// <summary>
     /// Places a refused change (the page's own refusals go through <see cref="Changes.ShowRefusalAsync"/>): at one of

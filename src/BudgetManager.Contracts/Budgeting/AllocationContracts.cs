@@ -14,8 +14,9 @@ public sealed record AllocationMonthResponse(
 /// <summary>
 /// A category's share of the month's income, from 0 to 1 (0.35 = 35 %). <see cref="Archived"/> is a flag, not a
 /// moment like the category tree's: here it only says the share can be kept or dropped to 0, not changed.
+/// <see cref="Color"/> is the category's ("#RRGGBB", #91), for its dot and its part of the month's bar.
 /// </summary>
-public sealed record AllocationResponse(Guid CategoryId, string Name, bool Archived, decimal Share);
+public sealed record AllocationResponse(Guid CategoryId, string Name, bool Archived, decimal Share, string Color);
 
 /// <summary>A month's shares, all of them: saving replaces the month's own shares (a category left out gets 0).</summary>
 public sealed record AllocationMonthRequest(IReadOnlyList<AllocationRequest>? Shares);
