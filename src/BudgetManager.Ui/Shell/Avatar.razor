@@ -1,9 +1,14 @@
-@* A member's initial in a round tile (#91): the sidebar's account and the "Más" sheet. Decorative: the name is beside it.
-   The first character as a person sees it (an emoji or an accented letter is one, though made of several chars). *@
+@* A member's initial in a round tile (#91): the sidebar's account and the "Más" sheet. Decorative: the name is beside it. *@
 @using System.Globalization
-<span class="shell-avatar" aria-hidden="true">@StringInfo.GetNextTextElement(Name).ToUpperInvariant()</span>
+<span class="shell-avatar" aria-hidden="true">@Initial(Name)</span>
 
 @code {
     [Parameter, EditorRequired]
     public string Name { get; set; } = "";
+
+    /// <summary>
+    /// A name's initial on a tile (an avatar, a movement's rubro, an income's receiver): the first character as a person
+    /// sees it (an emoji or an accented letter is one, though made of several chars), in upper case. Names are never empty.
+    /// </summary>
+    public static string Initial(string name) => StringInfo.GetNextTextElement(name).ToUpper(Formats.Spanish);
 }

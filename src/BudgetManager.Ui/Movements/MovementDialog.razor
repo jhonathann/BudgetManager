@@ -13,7 +13,7 @@
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
-<MudDialog Class="movement-dialog">
+<MudDialog Class="movement-dialog sheet-dialog">
     <TitleContent>
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
@@ -51,19 +51,8 @@
                 }
             </div>
         }
-        <div class="movement-day" role="group" aria-label="Fecha">
-            <button type="button" class="chip" aria-pressed="@(DayIs(today) ? "true" : "false")" @onclick="() => PickDay(today)">Hoy</button>
-            <button type="button" class="chip" aria-pressed="@(DayIs(today.AddDays(-1)) ? "true" : "false")" @onclick="() => PickDay(today.AddDays(-1))">Ayer</button>
-            <button type="button" class="chip" aria-pressed="@(otherDay ? "true" : "false")" @onclick="() => otherDay = true">Otra fecha</button>
-            <span class="movement-day-shown">@(OccurredOn is { } shownDay ? Formats.DayAndDate(shownDay) : "")</span>
-        </div>
-        @if (otherDay)
-        {
-            <MudDatePicker @bind-Date="date" @bind-Date:after="() => dateRefused = null" TextChanged="text => dateText = text" Label="Fecha"
-                           Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="movement-date"
-                           MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(today))"
-                           Error="DateError is not null" ErrorText="@DateError" />
-        }
+        <DayChoice @bind-Value="occurredOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" Refused="@dateRefused"
+                   Class="movement-day" PickerClass="movement-date" />
         <div class="movement-extras">
             <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
                           Class="movement-merchant" Error="merchantRefused is not null" ErrorText="@merchantRefused" />
@@ -100,11 +89,9 @@
     private RubroChoice? rubro; // the one picked from the list
     private string? rubroText;
     private decimal? amount; // as typed, without a sign; null: empty
-    private bool otherDay; // a date other than today or yesterday, typed or picked
     private HashSet<Guid> groupStarts = []; // the rubros the list shows that start a category › concept
     private bool refund;
-    private DateTime? date;
-    private string? dateText;
+    private DateOnly? occurredOn; // null while the typed date can't be read
     private string? merchant;
     private string? note;
     private DateOnly today;
@@ -156,7 +143,8 @@
     [Parameter]
     public bool OffersAnother { get; set; }
 
-    private DateOnly? OccurredOn => DateInput.Chosen(date);
+    /// <summary>The days a tap picks: today and yesterday.</summary>
+    private QuickDay[] QuickDays => [new("Hoy", today), new("Ayer", today.AddDays(-1))];
 
     /// <summary>The amount with its sign: negative for a refund.</summary>
     private decimal? Signed => refund ? -amount : amount;
@@ -177,7 +165,6 @@
     /// </summary>
     private RubroChoice? PickedRubro => rubro is { } chosen && rubroText == chosen.Label ? chosen : null;
 
-    private string? DateError => DateInput.Error(OccurredOn, dateText, today, dateRefused);
 
     private string? AmountError => amount switch
     {
@@ -190,15 +177,14 @@
     private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
 
     private bool CanSave =>
-        !sending && PickedRubro is { } picked && Offered(picked) && OccurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
+        !sending && PickedRubro is { } picked && Offered(picked) && occurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
 
     protected override void OnInitialized()
     {
         today = Formats.Today();
         rubro = Start.RubroId is { } id ? Rubros().Find(id) : null;
         rubroText = Label(rubro);
-        (amount, refund, date, merchant, note) = (Start.Amount is { } a ? Math.Abs(a) : null, Start.Amount < 0, DateInput.Picker(Start.OccurredOn), Start.Merchant, Start.Note);
-        otherDay = Start.OccurredOn != today && Start.OccurredOn != today.AddDays(-1);
+        (amount, refund, occurredOn, merchant, note) = (Start.Amount is { } a ? Math.Abs(a) : null, Start.Amount < 0, Start.OccurredOn, Start.Merchant, Start.Note);
     }
 
     private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken)
@@ -213,17 +199,13 @@
 
     private void Pick(RubroChoice choice) => (rubro, rubroText, rubroRefused) = (choice, Label(choice), null);
 
-    // Hoy and Ayer always set a date, so with neither «Otra fecha» there is one.
-    private bool DayIs(DateOnly day) => !otherDay && OccurredOn.GetValueOrDefault() == day;
-
-    private void PickDay(DateOnly day) => (date, otherDay, dateRefused) = (DateInput.Picker(day), false, null);
 
     private async Task SaveAsync(bool another)
     {
         (sending, rubroRefused, amountRefused, dateRefused, merchantRefused, noteRefused, generalError) = (true, null, null, null, null, null, null);
         try
         {
-            var values = new MovementValues(rubro!.Id, OccurredOn!.Value, Signed, merchant, note);
+            var values = new MovementValues(rubro!.Id, occurredOn!.Value, Signed, merchant, note);
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (!result.Succeeded)
             {
@@ -253,7 +235,7 @@
         }
         else if (refusal.Field == OccurredOnField)
         {
-            (dateRefused, otherDay) = (refusal.Message, true); // shown at the date field, opened to fix it
+            dateRefused = refusal.Message; // shown at the date field, opened to fix it
         }
         else if (refusal.Field == MerchantField)
         {

@@ -8,5 +8,5 @@ namespace BudgetManager.Ui.Budgeting;
 /// </summary>
 public sealed record IncomeEntryValues(Guid? MemberId, IncomeKind Kind, DateOnly ReceivedOn, decimal? Amount, string? Description);
 
-/// <summary>Someone who can be named as the earner: their id (null: the household) and how they read.</summary>
-public sealed record Earner(Guid? Id, string Label);
+/// <summary>Someone who can be named as the earner: their id (null: the household), how they read, and their colour.</summary>
+public sealed record Earner(Guid? Id, string Label, string Color);

@@ -25,7 +25,7 @@ else
                 {
                     @if (concepts[i].Spent > 0)
                     {
-                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {Width(concepts[i].Spent, spent)}")"
+                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {CompositionBar.Weight(concepts[i].Spent, spent)}")"
                               title="@($"{concepts[i].Name}: {Formats.Money(concepts[i].Spent)} · {Share(concepts[i].Spent, spent)}")"></span>
                     }
                 }
@@ -66,9 +66,6 @@ else
 
     private static string Swatch(int index) => $"var(--series-{(index % Swatches) + 1})";
 
-    /// <summary>A segment's width, as a flex weight: its share of the bar, at least 0.8 % so a small one still shows.</summary>
-    private static string Width(decimal amount, decimal spent) =>
-        Math.Max(amount / spent * 100, 0.8m).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A concept's share of what was spent, to one decimal; none for a refund (or when nothing was spent).</summary>
     private static string Share(decimal amount, decimal spent) =>

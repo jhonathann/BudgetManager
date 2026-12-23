@@ -65,7 +65,7 @@ public class MovementsPageTests : UiTestContext
         Assert.Equal(["Comida › Mercado · Éxito", "Comida › Restaurantes", "Hogar › Servicios", "Comida › Mercado · Éxito"], page.FindAll(".movement-where").Select(e => e.TextContent));
         Assert.Equal(["Con Luis"], page.FindAll(".movement-note").Select(e => e.TextContent));
         Assert.Equal(["-$ 5.001", "$ 23.000", "$ 60.000", "$ 45.000"], page.FindAll(".movement-amount").Select(e => Spaces(e.TextContent)));
-        Assert.Equal(["-$ 5.001"], page.FindAll(".movement-amount.refund").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["-$ 5.001"], page.FindAll(".movement-amount.success").Select(e => Spaces(e.TextContent)));
         Assert.Contains(page.FindAll("nav a, .mud-nav-link"), a => a.TextContent.Trim() == "Movimientos"); // in everyone's menu
     }
 
@@ -78,7 +78,7 @@ public class MovementsPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Equal("No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».", page.Find(".empty").TextContent.Trim()));
         Assert.Equal("$ 0", Spaces(page.Find(".total").TextContent));
-        Assert.Empty(page.FindAll(".movement-day-group"));
+        Assert.Empty(page.FindAll(".day-group"));
     }
 
     [Theory]
@@ -272,10 +272,10 @@ public class MovementsPageTests : UiTestContext
         Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 0m, [Movement(Tinto, new(2026, 12, 2), 3_000m, null, null, AnaId), Lunch], [])); // as they happened
         var page = Open();
 
-        Assert.Equal(["--swatch: #F49AC1", null], page.FindAll(".movement-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
-        Assert.Equal(["A", "T"], page.FindAll(".movement-tile").Select(t => t.TextContent));
+        Assert.Equal(["--swatch: #F49AC1", null], page.FindAll(".movement .row-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
+        Assert.Equal(["A", "T"], page.FindAll(".movement .row-tile").Select(t => t.TextContent));
         page.FindAll("button[aria-label]").First(b => b.GetAttribute("aria-label")!.StartsWith("Acciones: Almuerzos", StringComparison.Ordinal)).Click();
-        page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".movement-menu-what").TextContent), StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".row-menu-what").TextContent), StringComparison.Ordinal));
     }
 
     // ---- Adding
@@ -1044,7 +1044,7 @@ public class MovementsPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(4, ListRows(page)));
     }
 
-    private static readonly TimeSpan PageUndo = BudgetManager.Ui.Movements.MovementsPage.UndoTime;
+    private static readonly TimeSpan PageUndo = PendingDeletes.UndoTime;
 
     private static int UndoButtons(IRenderedComponent<Routes> page) => page.FindAll("button").Count(b => b.TextContent.Trim() == "Deshacer");
 
@@ -1351,7 +1351,7 @@ public class MovementsPageTests : UiTestContext
     }
 
     /// <summary>The day the form will save, as it reads beside the date chips ("Domingo 13/12/2026").</summary>
-    private static string Day(IRenderedComponent<Routes> page) => page.Find(".mud-dialog .movement-day-shown").TextContent;
+    private static string Day(IRenderedComponent<Routes> page) => page.Find(".mud-dialog .day-choice-shown").TextContent;
 
     /// <summary>Opens «Otra fecha» (if not open yet) and types a date.</summary>
     private static void Date(IRenderedComponent<Routes> page, string typed)

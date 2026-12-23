@@ -1,0 +1,96 @@
+@* The day something happened, picked in a tap (#91: a movement's Hoy · Ayer, an income's 1 del mes · Hoy), or «Otra
+   fecha», which opens a date field (typed or picked, from 2000 to a year ahead). The day reads beside the chips
+   ("Lunes 30/11/2026"). The value is null while the typed date can't be read. A refusal from the server shows at the
+   date field, opened to fix it; the form clears it when the day changes, as for its other fields. The chips are
+   budget.css's .chip; the row is .day-choice. *@
+@using BudgetManager.Domain.Refusals
+@inject Formats Formats
+
+<div class="@($"day-choice {Class}".TrimEnd())" role="group" aria-label="Fecha">
+    @foreach (var quick in Quick)
+    {
+        <button @key="quick.Label" type="button" class="chip" aria-pressed="@(Pressed(quick) ? "true" : "false")" @onclick="() => PickAsync(quick.Day)">@quick.Label</button>
+    }
+    <button type="button" class="chip" aria-pressed="@(otherDay ? "true" : "false")" @onclick="() => otherDay = true">Otra fecha</button>
+    <span class="day-choice-shown">@(Value is { } shown ? Formats.DayAndDate(shown) : "")</span>
+</div>
+@if (otherDay)
+{
+    <MudDatePicker @bind-Date="date" @bind-Date:after="ChosenAsync" TextChanged="text => dateText = text" Label="Fecha"
+                   Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="@PickerClass"
+                   MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(Today))"
+                   Error="Error is not null" ErrorText="@Error" />
+}
+
+@code {
+    private DateTime? date;
+    private string? dateText;
+    private bool otherDay; // a day other than the quick ones, typed or picked
+    private DateOnly picked; // the quick day last picked (or started on), while «Otra fecha» is off
+    private DateOnly? told; // the day the form was last told (or started on), to tell a day it sets apart
+    private string? shownRefusal; // the refusal last shown, so a new one opens the field once
+
+    /// <summary>The days a tap picks, in order («Hoy», «Ayer»…). When two are the same day, the first shows picked.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<QuickDay> Quick { get; set; } = [];
+
+    /// <summary>The day picked; a form always starts with one. Null while the typed date can't be read.</summary>
+    [Parameter]
+    public DateOnly? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<DateOnly?> ValueChanged { get; set; }
+
+    /// <summary>Today, for the field's limits and its rule.</summary>
+    [Parameter, EditorRequired]
+    public DateOnly Today { get; set; }
+
+    /// <summary>Why the server refused the date, shown at the field; the form clears it when the day changes.</summary>
+    [Parameter]
+    public string? Refused { get; set; }
+
+    /// <summary>A class for the row of chips.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>A class for the date field.</summary>
+    [Parameter]
+    public string? PickerClass { get; set; }
+
+    private string? Error => DateInput.Error(DateInput.Chosen(date), dateText, Today, Refused);
+
+    protected override void OnInitialized() => Show(Value!.Value); // a form always starts with a day
+
+    protected override void OnParametersSet()
+    {
+        // A day set by the form (not picked here) shows as it would have been picked.
+        if (Value is { } day && !Equals(day, told))
+        {
+            Show(day);
+        }
+
+        // A new refusal opens the field, to fix it there.
+        if (Refused != shownRefusal)
+        {
+            shownRefusal = Refused;
+            otherDay |= Refused is not null;
+        }
+    }
+
+    private void Show(DateOnly day) => (date, picked, told, otherDay) = (DateInput.Picker(day), day, day, !Quick.Any(q => q.Day == day));
+
+    // A quick day always sets the day, so with «Otra fecha» off there is one.
+    private bool Pressed(QuickDay quick) => !otherDay && Quick.First(q => q.Day == picked) == quick;
+
+    private Task PickAsync(DateOnly day)
+    {
+        (date, picked, told, otherDay) = (DateInput.Picker(day), day, day, false);
+        return ValueChanged.InvokeAsync(day);
+    }
+
+    private Task ChosenAsync()
+    {
+        told = DateInput.Chosen(date);
+        return ValueChanged.InvokeAsync(told);
+    }
+}
