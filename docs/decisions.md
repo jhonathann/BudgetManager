@@ -214,7 +214,8 @@ Test fixtures use made-up amounts and merchants.
     member deactivated since. Its amount is more than 0 (`IncomeAmounts`, in Domain so the form checks it too), its
     date from 2000 to a year from today (`Dates`: a typo like 2062 would file it where nobody looks), its
     description an optional note (`Notes`).
-  - Deleting is for good, after a confirmation on screen: nothing points at an entry. Additions (#24), edits and
+  - Deleting is for good, after a confirmation on screen (since #91, PR 6b: after «Deshacer» has gone, as in
+    Movimientos): nothing points at an entry. Additions (#24), edits and
     deletes are logged (`IncomeAudit`: member, device, entry; no amounts; a retry that saved nothing isn't).
   - `GET /api/members/names` gives every screen the members' names (no roles or devices), for "who earned it" and,
     later, "who logged it". `?month=` is "yyyy-MM" (`Months`, in Contracts); responses and code carry the month's
@@ -556,6 +557,24 @@ Budget transfers between categories are planned for after the MVP.
   saves, so the last one picked is what stays. Admins changing anyone's comes with Familia's redesign. «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
   (`/api/members/names`) carry each one's colour, and the category dialog and «Tu color» share one swatch picker
   (`ColorSwatches`).
+- **Amended 2026-12-22 (#91, PR 6b): Ingresos redesigned.**
+  - **The month:** the month switcher in the header, up to 1440px wide, «Nuevo ingreso» on every screen size. A
+    «Total del mes» card says how much came in and how many entries («N ingresos»; not the share assigned to
+    categories, which Inicio and Presupuesto already say, the user's choice), with each person's share: a bar and a
+    card per person ("Ana · 53 %" and their total), in their colour (`MemberColors`; «Hogar» in its own), in the
+    family's order and the household last. The entries come in days, the newest first (each day's total beside it),
+    each row a round avatar in the person's colour, the kind as its title, who received it under it, and the amount
+    in green with a "+". The totals are of what shows.
+  - **Deleting asks nothing:** as in Movimientos, «Deshacer» for six seconds, then the delete is sent
+    (`PendingDeletes`, shared by both screens); the message names the exact amount with its centavos.
+  - **The form:** who received it as one card per person (their avatar and name; the household last), the kind as a
+    segmented choice (Salario · Bonificación · Otro), the amount typed tidy (`MoneyField`), and the day as chips: «1
+    del mes» (the 1st of the month shown, where a new entry starts, the user's choice; before, today on the current
+    month), «Hoy», or «Otra fecha» with a date field (`DayChoice`, shared with Movimientos' Hoy · Ayer). «Agregar»
+    waits for an amount. On phones the form and a row's menu are sheets from the bottom.
+  - Shared since this PR (budget.css's Screen pieces, `Shell`): days of rows (`day-group`, `list-card`, `list-row`,
+    `row-tile`), a row's menu (`RowMenu`), the day chips (`DayChoice`), the form as a sheet on phones
+    (`sheet-dialog`) and a plain fieldset; Movimientos uses them too, unchanged to the eye.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -702,8 +721,9 @@ Budget transfers between categories are planned for after the MVP.
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
-  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, and the colour picker, `ColorSwatches`
-  with `ColorNames`, #91). Namespaces follow folders (IDE0130).
+  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
+  with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a row's menu, `RowMenu`, and the day chips,
+  `DayChoice`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -924,7 +944,8 @@ Budget transfers between categories are planned for after the MVP.
   Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
   switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
   colours, `wide-only`; since PR 5 also chips, the segmented choice, the money field, `narrow-only` and
-  `screen-wide`; since PR 6a the colour swatches), which any screen may use. By convention a screen's own rules carry its prefix
+  `screen-wide`; since PR 6a the colour swatches; since PR 6b days of rows, a row's menu, the day chips, the form as a
+  sheet on phones and a plain fieldset), which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
   Categorías (whose class names are still generic).
@@ -1064,8 +1085,9 @@ no push (#63):
     refuses it, and the import says so plainly (it clashes with another name under the same parent, in the file or in
     the app: "rename one of them"), with nothing imported.
   - Income and movements are logged by that member, now, with no note, a microsecond apart so each screen lists a
-    day's rows top-down as the sheet had them: income in the file's order (Ingresos lists the oldest first), movements
-    in reverse (Movimientos lists the newest first). Movements are marked `import`.
+    day's rows top-down as the sheet had them: income in the file's order (Ingresos listed the oldest first; since #91,
+    PR 6b, it lists the newest first, so a day's imported income now reads bottom-up), movements in reverse
+    (Movimientos lists the newest first). Movements are marked `import`.
   - It locks the tree, budget, income and movement tables against writes (and members against changes) while it runs,
     about a second, so what it checked still holds when it saves: the app's writes wait, reads go on. (A serializable
     transaction wouldn't do: PostgreSQL only checks serializable transactions against each other.) It waits at most

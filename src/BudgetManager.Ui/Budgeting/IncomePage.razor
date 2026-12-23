@@ -1,62 +1,105 @@
 @page "/income"
 @inherits MonthScreen
-@* Ingresos (#22): one month's income at a time (‹ › move between months, from 2000 to a year ahead), its entries in
-   the order received and the month's total. Everyone adds, edits and deletes any entry (D14: the budget is
-   pooled); a new entry starts as the person signed in, received today (or on the 1st of the month shown), and
-   once saved the screen shows the month it was saved in (also when the dialog closes after a save that got no
-   answer: it may have been saved there). Deleting is confirmed first, and an entry already gone counts as
-   deleted. Kept fresh as D29 says (Loads, Changes, Refusal, RefreshButton), like Categorías. *@
+@* Ingresos (#22, redesigned in #91): one month's income at a time (‹ › move between months, from 2000 to a year
+   ahead). «Total del mes» says how much came in, how many entries, and each person's share (a bar and a card per
+   person, in their colour: the members' and «Hogar»'s, MemberColors). The entries come in days, the newest first, each
+   with who received it under its kind. Everyone adds, edits and deletes any entry (D14: the budget is pooled); a new
+   entry starts as the person signed in, received on the 1st of the month shown, and once saved the screen shows the
+   month it was saved in (also when the dialog closes after a save that got no answer: it may have been saved there).
+   Deleting asks nothing: «Deshacer» shows for a few seconds first (PendingDeletes), and an entry already gone counts
+   as deleted. Kept fresh as D29 says (Loads, Changes, Refusal, RefreshButton). *@
+@using System.Globalization
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
+@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject Formats Formats
+@inject TimeProvider Time
 
 <PageTitle>Ingresos · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4 flex-wrap">
+<div class="screen-wide">
+<div class="screen-header">
     <MudText Typo="Typo.h4" HtmlTag="h1">Ingresos</MudText>
     <MudSpacer />
+    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || income.Value is null"
-               OnClick="AddAsync" Class="add-income">Ingreso</MudButton>
+               OnClick="AddAsync" Class="add-income">Nuevo ingreso</MudButton>
 </div>
 
 <Loading Loaded="income.Value is not null" Failed="income.Failed" FailedText="No se pudieron cargar los ingresos." OnRetry="ReloadAsync">
-    @{ var shownMonth = income.Value!.Month; }
-    <MonthArrows Shown="shownMonth.Month" Wanted="ArrowsFrom" OnGo="GoAsync" />
-    <MudText Typo="Typo.subtitle1" Class="mb-4">Total del mes: <strong class="total">@Formats.Money(shownMonth.Total)</strong></MudText>
-
-    @if (shownMonth.Entries.Count == 0)
+    @{ var shown = Shown.ToList(); }
+    @if (shown.Count == 0)
     {
-        <MudText Class="empty">No hay ingresos en este mes. Agrega uno con «Ingreso».</MudText>
+        <MudText Class="empty">No hay ingresos en este mes. Agrega uno con «Nuevo ingreso».</MudText>
     }
-    @foreach (var entry in shownMonth.Entries)
+    else
     {
-        <div @key="entry.Id" class="entry d-flex align-center gap-3 py-2">
-            <MudText Typo="Typo.body2" Class="entry-day">@Formats.Day(entry.ReceivedOn)</MudText>
-            <div class="flex-grow-1">
-                <MudText Typo="Typo.body1" Class="entry-what">@What(entry)</MudText>
-                @if (entry.Description is not null)
+        var total = shown.Sum(e => e.Amount);
+        <section class="hero-card income-hero" aria-label="Total del mes">
+            <span class="stat-label">Total del mes</span>
+            <span class="stat-amount total">@Formats.Money(total)</span>
+            <span class="stat-caption income-count">@(shown.Count == 1 ? "1 ingreso" : $"{shown.Count} ingresos")</span>
+            @{ var people = People(shown); }
+            @* Each person's share, in their colour; the cards below say it in words, so the bar is hidden from screen readers. *@
+            <div class="composition-bar income-shares" aria-hidden="true">
+                @foreach (var person in people)
                 {
-                    <MudText Typo="Typo.caption" Class="entry-note">@entry.Description</MudText>
+                    <span @key="person.Id" class="composition-segment" style="@($"{IncomeLabels.Swatch(person.Color)}; flex-grow: {Width(person.Total, total)}")"
+                          title="@($"{person.Name}: {Share(person.Total, total)}")"></span>
                 }
             </div>
-            <MudText Typo="Typo.body1" Class="entry-amount">@Formats.Money(entry.Amount)</MudText>
-            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="changes.Busy" AriaLabel="@($"Acciones: {Describe(entry)}")">
-                <MudMenuItem OnClick="() => EditAsync(entry)">Editar</MudMenuItem>
-                <MudMenuItem OnClick="() => DeleteAsync(entry)">Eliminar</MudMenuItem>
-            </MudMenu>
-        </div>
-        <MudDivider />
+            <div class="hero-insets income-people">
+                @foreach (var person in people)
+                {
+                    <div @key="person.Id" class="income-person">
+                        <span><span class="income-person-dot" style="@IncomeLabels.Swatch(person.Color)" aria-hidden="true"></span>@person.Name · @Share(person.Total, total)</span>
+                        <strong>@Formats.Money(person.Total)</strong>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+    @* The API lists them in the order received, a day's in the order recorded: reversed, the newest day and entry come first. *@
+    @foreach (var day in Enumerable.Reverse(shown).GroupBy(e => e.ReceivedOn))
+    {
+        <section @key="day.Key" class="day-group" aria-label="@Formats.DayHeading(day.Key)">
+            <div class="day-head">
+                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading">@Formats.DayHeading(day.Key)</MudText>
+                <span class="day-total">@Formats.Money(day.Sum(e => e.Amount))</span>
+            </div>
+            <div class="list-card">
+                @foreach (var entry in day)
+                {
+                    var who = Who(entry);
+                    <div @key="entry.Id" class="list-row entry">
+                        <span class="row-tile round" style="@IncomeLabels.Swatch(ColorOf(entry))" aria-hidden="true">@IncomeLabels.Initial(who)</span>
+                        <div class="row-text">
+                            <span class="row-title entry-kind">@IncomeLabels.Kind(entry.Kind)</span>
+                            <span class="row-sub entry-who">@who</span>
+                            @if (entry.Description is not null)
+                            {
+                                <span class="row-sub entry-note">@entry.Description</span>
+                            }
+                        </div>
+                        <span class="row-amount success entry-amount">+ @Formats.Money(entry.Amount)</span>
+                        <RowMenu Label="@Describe(entry)" Title="@IncomeLabels.Kind(entry.Kind)" Detail="@($"{who} · {Formats.Money(entry.Amount)}")"
+                                 OnEdit="() => EditAsync(entry)" OnDelete="() => DeleteAsync(entry)" Disabled="changes.Busy" />
+                    </div>
+                }
+            </div>
+        </section>
     }
 </Loading>
+</div>
 
 @code {
     private const string IncomePath = "api/income";
@@ -73,20 +116,44 @@
     };
 
     private Loads<ShownIncome> income = null!;
-    private Changes changes = null!;
+    private Changes changes = null!; // only deletes send through it here (the form sends its own): see PendingDeletes
+    private PendingDeletes deleting = null!;
 
-    /// <summary>What is on screen: a month's income, and the family's names (earners, and who recorded each entry).</summary>
+    /// <summary>
+    /// What is on screen: a month's income, and the family (earners, who recorded each entry, and each one's colour).
+    /// </summary>
     private sealed record ShownIncome(IncomeMonthResponse Month, List<FamilyMemberResponse> Members)
     {
-        private readonly Dictionary<Guid, string> _names = Members.ToDictionary(m => m.Id, m => m.DisplayName);
+        private readonly Dictionary<Guid, FamilyMemberResponse> _members = Members.ToDictionary(m => m.Id);
 
-        public string Name(Guid memberId) => _names.GetValueOrDefault(memberId, "—");
+        public string Name(Guid memberId) => _members.GetValueOrDefault(memberId)?.DisplayName ?? "—";
+
+        public string? Color(Guid memberId) => _members.GetValueOrDefault(memberId)?.Color;
     }
+
+    /// <summary>A person's part of the month: who (null: the household), how they read, their colour, and their total.</summary>
+    private sealed record Person(Guid? Id, string Name, string? Color, decimal Total);
+
+    /// <summary>The month's entries that show: all but those being deleted.</summary>
+    private IEnumerable<IncomeEntryResponse> Shown => income.Value!.Month.Entries.Where(e => !deleting.Hides(e.Id));
 
     protected override void OnInitialized()
     {
         income = new Loads<ShownIncome>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        deleting = new PendingDeletes(Snackbar, Time, changes, () =>
+        {
+            if (OnView)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        deleting.Dispose(); // leaving within «Deshacer» keeps the entry (nothing was sent), and its message goes
+        base.Dispose(disposing);
     }
 
     /// <summary>Loads the month asked for, and the names (<see cref="ShownMonth"/>).</summary>
@@ -106,9 +173,8 @@
     private Task AddAsync()
     {
         var id = Guid.CreateVersion7(); // once per form: sending it again after no answer saves it once (#22)
-        var today = Formats.Today();
         var shownMonth = income.Value!.Month.Month;
-        var start = new IncomeEntryValues(Session.Me!.MemberId, IncomeKind.Salary, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null);
+        var start = new IncomeEntryValues(Session.Me!.MemberId, IncomeKind.Salary, shownMonth, Amount: null, null); // on the 1st: «1 del mes»
         return AskAsync("Nuevo ingreso", "Agregar", start, recordedBy: null,
             Texts("No se pudo agregar el ingreso.", conflict: "El ingreso se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta."),
             async v => await Api.PostAsync<IncomeEntryResponse>(IncomePath, Request(id, v)));
@@ -148,26 +214,17 @@
         await GoToAsync(saves.DayToShow(result is { Data: IncomeEntryValues saved } ? saved : null) ?? Wanted); // after any close: what was done shows
     }
 
-    private async Task DeleteAsync(IncomeEntryResponse entry)
-    {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            "¿Eliminar este ingreso?", $"{Describe(entry)}, {Formats.ExactMoney(entry.Amount)}. Se elimina para siempre.", yesText: "Eliminar", cancelText: "Cancelar");
-        if (confirmed == true)
-        {
-            await changes.SendAsync(async () =>
-            {
-                var result = await Api.DeleteAsync($"{IncomePath}/{entry.Id}");
-                return result.Status == HttpStatusCode.NotFound ? result with { Status = HttpStatusCode.NoContent } : result; // already gone: deleted all the same
-            }, Texts("No se pudo eliminar el ingreso."));
-        }
-    }
+    /// <summary>Deletes without asking, with «Deshacer» for a few seconds (<see cref="PendingDeletes"/>).</summary>
+    private Task DeleteAsync(IncomeEntryResponse entry) =>
+        deleting.DeleteAsync(entry.Id, $"Ingreso eliminado: {Describe(entry)}, {Formats.ExactMoney(entry.Amount)}.",
+            () => Api.DeleteAsync($"{IncomePath}/{entry.Id}"), Texts("No se pudo eliminar el ingreso."));
 
     /// <summary>Who can be named as earner: the active members, the entry's own earner if deactivated since, and the household.</summary>
     private List<Earner> Earners(Guid? current) =>
     [
         .. income.Value!.Members.Where(m => m.Active || m.Id == current)
-            .Select(m => new Earner(m.Id, m.Active ? m.DisplayName : $"{m.DisplayName} (desactivado)")),
-        new Earner(null, IncomeLabels.Household),
+            .Select(m => new Earner(m.Id, m.Active ? m.DisplayName : $"{m.DisplayName} (desactivado)", m.Color)),
+        new Earner(null, IncomeLabels.Household, MemberColors.Household),
     ];
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>
@@ -177,10 +234,31 @@
 
     // ---- Small helpers
 
-    private string What(IncomeEntryResponse entry) =>
-        $"{IncomeLabels.Kind(entry.Kind)} · {(entry.MemberId is { } earner ? income.Value!.Name(earner) : IncomeLabels.Household)}";
+    /// <summary>Who received it: a member's name, or the household.</summary>
+    private string Who(IncomeEntryResponse entry) => entry.MemberId is { } earner ? income.Value!.Name(earner) : IncomeLabels.Household;
 
-    private string Describe(IncomeEntryResponse entry) => $"{What(entry)} · {Formats.Day(entry.ReceivedOn)}";
+    private string? ColorOf(IncomeEntryResponse entry) => entry.MemberId is { } earner ? income.Value!.Color(earner) : MemberColors.Household;
+
+    private string Describe(IncomeEntryResponse entry) => $"{IncomeLabels.Kind(entry.Kind)} · {Who(entry)} · {Formats.Day(entry.ReceivedOn)}";
+
+    /// <summary>Each person who received something this month, in the family's order (by name), the household last.</summary>
+    private List<Person> People(List<IncomeEntryResponse> shown)
+    {
+        var members = income.Value!.Members;
+        return
+        [
+            .. shown.GroupBy(e => e.MemberId)
+                .Select(g => new Person(g.Key, Who(g.First()), ColorOf(g.First()), g.Sum(e => e.Amount)))
+                .OrderBy(p => p.Id is null)
+                .ThenBy(p => members.FindIndex(m => m.Id == p.Id) is var at and >= 0 ? at : members.Count),
+        ];
+    }
+
+    /// <summary>A person's share of the month, as a whole percentage.</summary>
+    private static string Share(decimal amount, decimal total) => Formats.Percent(Math.Round(amount / total, 2, MidpointRounding.AwayFromZero));
+
+    /// <summary>A segment's width, as a flex weight: the person's share of the bar.</summary>
+    private static string Width(decimal amount, decimal total) => (amount / total * 100).ToString("0.###", CultureInfo.InvariantCulture);
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

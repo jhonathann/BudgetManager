@@ -1,0 +1,35 @@
+@* A list row's actions (#91: a movement's, an income's): «Editar» and «Eliminar» in one menu, a popover on wide screens
+   and a sheet from the bottom on phones (budget.css's .row-menu), where it says what it acts on and offers «Cancelar». *@
+
+<MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@($"Acciones: {Label}")" PopoverClass="row-menu">
+    <div class="row-menu-what narrow-only" aria-hidden="true">
+        <strong>@Title</strong>
+        <span>@Detail</span>
+    </div>
+    <MudMenuItem OnClick="OnEdit">Editar</MudMenuItem>
+    <MudMenuItem OnClick="OnDelete" Class="danger">Eliminar</MudMenuItem>
+    <MudMenuItem Class="narrow-only">Cancelar</MudMenuItem>
+</MudMenu>
+
+@code {
+    /// <summary>What the menu acts on, for screen readers («Acciones: …»).</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>The sheet's heading on phones (the entry's name).</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>The sheet's line under it (where it is, and its amount).</summary>
+    [Parameter, EditorRequired]
+    public string Detail { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+}

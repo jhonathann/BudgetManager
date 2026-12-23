@@ -623,17 +623,14 @@ div.mud-input-slot.mud-input-root::placeholder {
 /* ---- Screen pieces (#91, the design spec's shared components; D28 lists them): any screen may use them. A screen's
    own rules carry its prefix (overview-, movement-, ...) so they never reach another screen. ---- */
 
-/* A fieldset drawn plain, its legend as a field's label: a colour to pick (ColorSwatches), and on purpose the
-   category dialog's kind beside it (.item-kind), so the two headings always look alike. */
-.color-swatches,
-.item-kind {
+/* A fieldset drawn plain, its legend as a field's label (a colour to pick, a category's kind, who received an income). */
+.plain-fieldset {
     margin-inline: 0;
     padding: 0;
     border: 0;
 }
 
-    .color-swatches legend,
-    .item-kind legend {
+    .plain-fieldset legend {
         margin-bottom: 8px;
         padding: 0;
         color: var(--text-muted);
@@ -881,6 +878,152 @@ div.mud-input-slot.mud-input-root::placeholder {
         .composition-segment:hover {
             filter: brightness(1.2);
         }
+
+/* Days of entries (3.6: Movimientos, Ingresos): a day's heading and total over a card of rows. */
+.day-group {
+    margin-bottom: 20px;
+}
+
+.day-head {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px 8px;
+}
+
+    .day-head .day-heading {
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .day-head .day-total {
+        color: var(--text-muted);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+.list-card {
+    border: 1px solid var(--border);
+    border-radius: var(--r-16);
+    background: var(--bg-surface);
+}
+
+/* A row: its tile (a category's colour, square-ish; a person's, round), what it is, its amount, its menu. */
+.list-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 12px 12px 16px;
+}
+
+    .list-row + .list-row {
+        border-top: 1px solid var(--divider);
+    }
+
+.row-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--r-12);
+    background: color-mix(in srgb, var(--swatch, var(--text-muted)) 12%, transparent);
+    color: var(--swatch, var(--text-muted));
+    font-weight: 600;
+}
+
+    .row-tile.round {
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--swatch, var(--text-muted)) 14%, transparent);
+    }
+
+.row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.row-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.row-sub {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.row-amount {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .row-amount.success {
+        color: var(--success-text);
+    }
+
+/* A row's menu (3.7, RowMenu): Eliminar in red; on phones a sheet that says what it acts on (below). */
+.row-menu .danger {
+    color: var(--danger);
+}
+
+.row-menu-what {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 16px 12px;
+    border-bottom: 1px solid var(--divider);
+}
+
+    .row-menu-what span {
+        color: var(--text-muted);
+        font-size: 12px;
+    }
+
+/* A day picked in a tap, or «Otra fecha» (DayChoice), the day reading beside the chips. */
+.day-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.day-choice-shown {
+    margin-left: auto;
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+/* On phones a row's menu and a form (.sheet-dialog) are sheets from the bottom (3.11). */
+@media (max-width: 859.98px) {
+    .mud-popover.row-menu {
+        position: fixed !important;
+        top: auto !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        max-width: none;
+        border-radius: var(--r-24) var(--r-24) 0 0;
+        box-shadow: 0 0 0 100vmax var(--scrim-sheet);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .mud-dialog-container:has(> .sheet-dialog) {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .mud-dialog.sheet-dialog {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        border-radius: var(--r-24) var(--r-24) 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}
 
 /* Chips (3.8): a filter or a quick choice, as a button that says whether it is on (aria-pressed). */
 .chip {
@@ -1278,8 +1421,8 @@ button.overview-card,
     }
 }
 
-/* ---- Movimientos (#91): the toolbar (search and category chips), days of movements, a movement's row and menu, and
-   the movement form. ---- */
+/* ---- Movimientos (#91): the toolbar (search and category chips) and the movement form (its days, rows, menu and sheet
+   are screen pieces). ---- */
 .movement-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -1297,103 +1440,6 @@ button.overview-card,
     flex-wrap: wrap;
     gap: 8px;
 }
-
-.movement-day-group {
-    margin-bottom: 20px;
-}
-
-.movement-day-head {
-    display: flex;
-    justify-content: space-between;
-    padding: 0 4px 8px;
-}
-
-    .movement-day-head .day-heading {
-        color: var(--text-2);
-        font-size: 13px;
-        font-weight: 600;
-    }
-
-    .movement-day-head .day-total {
-        color: var(--text-muted);
-        font-size: 13px;
-        font-weight: 600;
-    }
-
-.movement-list {
-    border: 1px solid var(--border);
-    border-radius: var(--r-16);
-    background: var(--bg-surface);
-}
-
-.movement {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 12px 12px 16px;
-}
-
-    .movement + .movement {
-        border-top: 1px solid var(--divider);
-    }
-
-.movement-tile {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--r-12);
-    background: color-mix(in srgb, var(--swatch, var(--text-muted)) 12%, transparent);
-    color: var(--swatch, var(--text-muted));
-    font-weight: 600;
-}
-
-.movement-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.movement .movement-rubro {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.movement .movement-where,
-.movement .movement-note {
-    color: var(--text-muted);
-    font-size: 12px;
-}
-
-.movement .movement-amount {
-    font-family: var(--font-display);
-    font-size: 16px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-    .movement .movement-amount.refund {
-        color: var(--success-text);
-    }
-
-.movement-menu .danger {
-    color: var(--danger);
-}
-
-.movement-menu-what {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 16px 12px;
-    border-bottom: 1px solid var(--divider);
-}
-
-    .movement-menu-what span {
-        color: var(--text-muted);
-        font-size: 12px;
-    }
 
 /* The movement form. */
 .movement-dialog .movement-kind,
@@ -1430,19 +1476,6 @@ button.overview-card,
     font-size: 12px;
 }
 
-.movement-day {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.movement-day-shown {
-    margin-left: auto;
-    color: var(--text-2);
-    font-size: 13px;
-}
-
 .movement-extras {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1464,31 +1497,89 @@ button.overview-card,
     .movement-extras {
         grid-template-columns: 1fr;
     }
+}
 
-    /* The row's menu is a sheet from the bottom. */
-    .mud-popover.movement-menu {
-        position: fixed !important;
-        top: auto !important;
-        right: 0 !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        max-width: none;
-        border-radius: var(--r-24) var(--r-24) 0 0;
-        box-shadow: 0 0 0 100vmax var(--scrim-sheet);
-        padding-bottom: env(safe-area-inset-bottom);
+/* ---- Ingresos (#91): «Total del mes» with each person's share, and the income form (its days, rows, menu and sheet
+   are screen pieces). ---- */
+.income-hero {
+    margin-bottom: 24px;
+}
+
+    .income-hero .composition-bar {
+        margin: 8px 0 6px;
     }
 
-    /* The form is a sheet from the bottom too. */
-    .mud-dialog-container:has(> .movement-dialog) {
-        align-items: flex-end;
-        padding: 0;
+.income-people {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+    .income-person strong {
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 600;
     }
 
-    .mud-dialog.movement-dialog {
-        width: 100%;
-        max-width: none;
-        margin: 0;
-        border-radius: var(--r-24) var(--r-24) 0 0;
-        padding-bottom: env(safe-area-inset-bottom);
+.income-person-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--swatch, var(--text-muted));
+}
+
+.income-dialog .income-earner,
+.income-dialog .income-kind,
+.income-dialog .income-amount,
+.income-dialog .income-day {
+    margin-bottom: 16px;
+}
+
+/* Who received it: a card per person, two to a row, the one chosen in purple. */
+.income-receivers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.income-receiver {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-12);
+    background: var(--bg-nav);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+    .income-receiver .row-tile {
+        width: 32px;
+        height: 32px;
+        font-size: 13px;
+    }
+
+    .income-receiver.chosen {
+        border-color: var(--primary-border);
+        background: var(--primary-tint-16);
+    }
+
+    .income-receiver:has(input:focus-visible) {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: 2px;
+    }
+
+.income-receiver-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 859.98px) {
+    .income-people {
+        grid-template-columns: 1fr 1fr;
     }
 }

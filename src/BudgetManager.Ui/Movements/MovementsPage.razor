@@ -79,37 +79,28 @@
        A filter or a search shows only what matches, and each day's total is of what shows; days left empty go. *@
     @foreach (var day in Shown.Reverse().GroupBy(m => m.OccurredOn))
     {
-        <section @key="day.Key" class="movement-day-group" aria-label="@Formats.DayHeading(day.Key)">
-            <div class="movement-day-head">
+        <section @key="day.Key" class="day-group" aria-label="@Formats.DayHeading(day.Key)">
+            <div class="day-head">
                 <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading">@Formats.DayHeading(day.Key)</MudText>
                 <span class="day-total">@Formats.Money(day.Sum(m => m.Amount))</span>
             </div>
-            <div class="movement-list">
+            <div class="list-card">
                 @foreach (var movement in day)
                 {
                     var rubro = movements.Value.Rubro(movement.RubroId);
-                    <div @key="movement.Id" class="movement">
-                        <span class="movement-tile" style="@Tile(rubro)" aria-hidden="true">@Initial(rubro)</span>
-                        <div class="movement-text">
-                            <span class="movement-rubro">@rubro.Name</span>
-                            <span class="movement-where">@Where(rubro, movement)</span>
+                    <div @key="movement.Id" class="list-row movement">
+                        <span class="row-tile" style="@Tile(rubro)" aria-hidden="true">@Initial(rubro)</span>
+                        <div class="row-text">
+                            <span class="row-title movement-rubro">@rubro.Name</span>
+                            <span class="row-sub movement-where">@Where(rubro, movement)</span>
                             @if (movement.Note is not null)
                             {
-                                <span class="movement-note">@movement.Note</span>
+                                <span class="row-sub movement-note">@movement.Note</span>
                             }
                         </div>
-                        <span class="@(movement.Amount < 0 ? "movement-amount refund" : "movement-amount")">@Formats.Money(movement.Amount)</span>
-                        @* One menu: a popover on wide screens, a sheet from the bottom on phones (budget.css), with what it acts on. *@
-                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="changes.Busy" AriaLabel="@($"Acciones: {Describe(movement)}")"
-                                 PopoverClass="movement-menu">
-                            <div class="movement-menu-what narrow-only" aria-hidden="true">
-                                <strong>@rubro.Name</strong>
-                                <span>@rubro.Path · @Formats.Money(movement.Amount)</span>
-                            </div>
-                            <MudMenuItem OnClick="() => EditAsync(movement)">Editar</MudMenuItem>
-                            <MudMenuItem OnClick="() => DeleteAsync(movement)" Class="danger">Eliminar</MudMenuItem>
-                            <MudMenuItem Class="narrow-only">Cancelar</MudMenuItem>
-                        </MudMenu>
+                        <span class="@(movement.Amount < 0 ? "row-amount movement-amount success" : "row-amount movement-amount")">@Formats.Money(movement.Amount)</span>
+                        <RowMenu Label="@Describe(movement)" Title="@rubro.Name" Detail="@($"{rubro.Path} · {Formats.Money(movement.Amount)}")"
+                                 OnEdit="() => EditAsync(movement)" OnDelete="() => DeleteAsync(movement)" Disabled="changes.Busy" />
                     </div>
                 }
             </div>
@@ -133,16 +124,12 @@
         [(HttpStatusCode.Conflict, Field(nameof(MovementRequest.Id)))] = "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
     };
 
-    /// <summary>How long «Deshacer» stays after a delete, before the delete is sent (#91).</summary>
-    public static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(6);
-
     private Loads<ShownMovements> movements = null!;
-    private Changes changes = null!; // only deletes send through it here (the form sends its own): see SendDeleteAsync
+    private Changes changes = null!; // only deletes send through it here (the form sends its own): see PendingDeletes
     private bool firstLoadEnded;
     private string? search;
     private bool searchOpen;
-    private readonly Dictionary<Guid, CancellationTokenSource> deleting = []; // waiting out «Deshacer» or their turn: hidden
-    private Task deletes = Task.CompletedTask; // the deletes being sent, one after the other
+    private PendingDeletes deleting = null!;
 
     /// <summary>The address's parameter for the category whose movements show (Inicio's «Ver movimientos de …» sets it).</summary>
     public const string CategoryParameter = "categoria";
@@ -163,7 +150,7 @@
         movements.Value!.Month.Movements.Where(m =>
         {
             var rubro = movements.Value.Rubro(m.RubroId);
-            return !deleting.ContainsKey(m.Id) && (Filter is not { } category || rubro.CategoryId == category)
+            return !deleting.Hides(m.Id) && (Filter is not { } category || rubro.CategoryId == category)
                 && RubroChoices.Matches(search, rubro.Name, m.Merchant, m.Note);
         });
 
@@ -195,6 +182,13 @@
         Shortcut.Asked += OnShortcut;
         movements = new Loads<ShownMovements>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        deleting = new PendingDeletes(Snackbar, Time, changes, () =>
+        {
+            if (OnView)
+            {
+                StateHasChanged();
+            }
+        });
     }
 
     /// <summary>Whether a movement can be added now: loaded, with a rubro to log it under, nothing else being sent.</summary>
@@ -209,10 +203,7 @@
 
     protected override void Dispose(bool disposing)
     {
-        foreach (var undo in deleting.Values.ToList())
-        {
-            undo.Cancel(); // leaving within «Deshacer» keeps the movement (nothing was sent), and its message goes
-        }
+        deleting.Dispose(); // leaving within «Deshacer» keeps the movement (nothing was sent), and its message goes
 
         Shortcut.Asked -= OnShortcut;
         Shortcut.Take(); // leaving drops an ask not acted on
@@ -356,63 +347,10 @@
         return null;
     }
 
-    /// <summary>
-    /// Deletes without asking (#91): the movement leaves the list, «Deshacer» shows for <see cref="UndoTime"/>, and only
-    /// then is the delete sent, after any delete sent before it. «Deshacer», or leaving the screen meanwhile, keeps it
-    /// (nothing was sent); once the time is up the message goes, as it can't be undone any more.
-    /// </summary>
-    private async Task DeleteAsync(MovementResponse movement)
-    {
-        using var undo = new CancellationTokenSource();
-        var message = Snackbar.Add($"Movimiento eliminado: {Describe(movement)}.", Severity.Normal, config =>
-        {
-            config.Action = "Deshacer";
-            config.ActionColor = Color.Primary;
-            config.VisibleStateDuration = (int)UndoTime.TotalMilliseconds;
-            config.RequireInteraction = false;
-            config.DuplicatesBehavior = SnackbarDuplicatesBehavior.Allow; // two alike deleted: each its own «Deshacer»
-            config.OnClick = _ =>
-            {
-                undo.Cancel();
-                return Task.CompletedTask;
-            };
-        })!; // never null: duplicates are allowed and the text is never empty
-        deleting[movement.Id] = undo;
-        try
-        {
-            await Task.Delay(UndoTime, Time, undo.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            deleting.Remove(movement.Id);
-            Snackbar.Remove(message);
-            if (OnView)
-            {
-                StateHasChanged(); // it comes back
-            }
-
-            return;
-        }
-
-        Snackbar.Remove(message);
-        var before = deletes;
-        deletes = SendDeleteAsync(before, movement);
-        await deletes;
-    }
-
-    // Waits for the deletes sent before, then sends this one. `changes` sends one change at a time and skips one asked
-    // while another is sent; deletes are the only changes this screen sends through it, so in turn none is skipped.
-    // (Another change sent through it here would have to wait its turn the same way.)
-    private async Task SendDeleteAsync(Task before, MovementResponse movement)
-    {
-        await Task.WhenAny(before); // when it ends, whatever happened to it: one failing doesn't hold back the rest
-        await changes.SendAsync(async () =>
-        {
-            var result = await Api.DeleteAsync($"{MovementsPath}/{movement.Id}");
-            return result.Status == HttpStatusCode.NotFound ? result with { Status = HttpStatusCode.NoContent } : result; // already gone: deleted all the same
-        }, Texts("No se pudo eliminar el movimiento."));
-        deleting.Remove(movement.Id); // the list was read again: gone, or back if the delete was refused
-    }
+    /// <summary>Deletes without asking, with «Deshacer» for a few seconds (<see cref="PendingDeletes"/>).</summary>
+    private Task DeleteAsync(MovementResponse movement) =>
+        deleting.DeleteAsync(movement.Id, $"Movimiento eliminado: {Describe(movement)}.",
+            () => Api.DeleteAsync($"{MovementsPath}/{movement.Id}"), Texts("No se pudo eliminar el movimiento."));
 
     /// <summary>
     /// The «Recientes» the form offers: the member's last rubros that can still be picked. The server already leaves out

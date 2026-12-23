@@ -2,7 +2,7 @@
    keyboard moves between them and screen readers hear each colour's name (ColorNames). The look is budget.css's
    .swatches. *@
 
-<fieldset class="@($"color-swatches {Class}".TrimEnd())">
+<fieldset class="@($"plain-fieldset color-swatches {Class}".TrimEnd())">
     <legend class="mud-typography mud-typography-caption">@Label</legend>
     <div class="swatches" role="radiogroup" aria-label="@Label">
         @foreach (var swatch in Palette)
