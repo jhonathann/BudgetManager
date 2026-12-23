@@ -392,6 +392,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -421,6 +427,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.ToTable("members", null, t =>
                         {
+                            t.HasCheckConstraint("ck_members_color", "color ~ '^#[0-9A-F]{6}$'");
+
                             t.HasCheckConstraint("ck_members_role", "role IN ('admin', 'member')");
                         });
                 });

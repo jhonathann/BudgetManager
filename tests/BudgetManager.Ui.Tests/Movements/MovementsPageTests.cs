@@ -40,7 +40,7 @@ public class MovementsPageTests : UiTestContext
     private static readonly MovementResponse Lunch = Movement(Almuerzos, new(2026, 12, 13), 23_000m, null, "Con Luis", LuisId);
     private static readonly MovementResponse Refund = Movement(Supermercado, new(2026, 12, 13), -5_000.5m, "Éxito", null, AnaId);
 
-    private static readonly List<FamilyMemberResponse> Family = [new(AnaId, "Ana", true), new(LuisId, "Luis", true)];
+    private static readonly List<FamilyMemberResponse> Family = [new(AnaId, "Ana", true, "#5BD46A"), new(LuisId, "Luis", true, "#B69CFF")];
 
     public MovementsPageTests()
     {

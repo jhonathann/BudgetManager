@@ -637,8 +637,38 @@ public class MemberAdministrationTests(PostgresFixture postgres)
 
         var family = await Administration(db).ListFamilyAsync(Ct);
 
-        Assert.Equal([("Ana", true), ("Bea", true), ("Luis", false)], family.Select(m => (m.DisplayName, m.Active)));
+        Assert.Equal([("Ana", true, "#5BD46A"), ("Bea", true, "#7FB2FF"), ("Luis", false, "#B69CFF")], family.Select(m => (m.DisplayName, m.Active, m.Color)));
         Assert.Equal([ana, bea, luis], family.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task A_new_member_takes_the_first_colour_no_active_member_has()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db); // the first colour
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId; // the second
+        await Administration(db).AddMemberAsync("Bea", Ct); // the third
+        await Administration(db).DeactivateMemberAsync(luis, ana, null, Ct); // the second is free again
+
+        var carla = (await Administration(db).AddMemberAsync("Carla", Ct)).MemberId;
+
+        Assert.Equal(MemberColors.Palette[1], (await db.Members.SingleAsync(m => m.Id == carla, Ct)).Color);
+    }
+
+    [Fact]
+    public async Task A_member_sets_their_own_colour_and_only_theirs()
+    {
+        await using var db = await FreshDatabaseAsync();
+        var ana = await BootstrapAsync(db);
+        var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
+
+        await Administration(db).SetOwnColorAsync(luis, "#ff7fa8", Ct);
+
+        Assert.Equal([("Ana", "#5BD46A"), ("Luis", "#FF7FA8")], // stored in upper case; Ana keeps hers
+            (await db.Members.AsNoTracking().OrderBy(m => m.DisplayName).ToListAsync(Ct)).Select(m => (m.DisplayName, m.Color)));
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Administration(db).SetOwnColorAsync(ana, MemberColors.Household, Ct));
+        Assert.Equal("color", refusal.Field);
+        Assert.Equal("#5BD46A", (await db.Members.AsNoTracking().SingleAsync(m => m.Id == ana, Ct)).Color);
     }
 
     private async Task<Guid> BootstrapAsync(BudgetDbContext db)

@@ -546,6 +546,15 @@ Budget transfers between categories are planned for after the MVP.
     left out, from the month's answer, `RecentRubros`), the day (Hoy, Ayer or Otra fecha; it starts on Hoy, or on
     the 1st of another month shown, with «Otra fecha»), and the merchant and
     note side by side. On phones the form is a sheet from the bottom. «Agregar» waits for a rubro and an amount.
+- **Amended 2026-12-22 (#91, PR 6a): each member has a colour.** The design gives every person one colour on every
+  screen (their avatar, their share of the month's income, their card in the income form). It is stored with the
+  member (`members.color`), from the members' palette (`MemberColors`): the design's four person colours, then four
+  of the category palette's free ones, so up to eight people are all different. Existing members took them in the
+  family's order (by name, the deactivated last); a new member gets the first colour no active member has. **Each
+  member picks their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos); admins changing anyone's comes with
+  Familia's redesign. «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
+  (`/api/members/names`) carry each one's colour, and the category dialog and «Tu color» share one swatch picker
+  (`ColorSwatches`).
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -691,7 +700,8 @@ Budget transfers between categories are planned for after the MVP.
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
-  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, #91). Namespaces follow folders (IDE0130).
+  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, and the colour picker, `ColorSwatches`
+  with `ColorNames`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -912,7 +922,7 @@ Budget transfers between categories are planned for after the MVP.
   Since #91's PR 4, `budget.css` has a "Screen pieces" section for the spec's shared components (screen header, month
   switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
   colours, `wide-only`; since PR 5 also chips, the segmented choice, the money field, `narrow-only` and
-  `screen-wide`), which any screen may use. By convention a screen's own rules carry its prefix
+  `screen-wide`; since PR 6a the colour swatches), which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
   Categorías (whose class names are still generic).

@@ -10,6 +10,53 @@ namespace BudgetManager.Ui.Tests.Auth;
 
 public class DevicesTests : UiTestContext
 {
+    public DevicesTests() =>
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#B69CFF"), new(Guid.CreateVersion7(), "Luis", true, "#5BD46A") });
+
+    [Fact]
+    public void My_colour_shows_picked_among_the_members_palette()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Equal(MemberColors.Palette.Count, app.FindAll(".my-color input[type=radio]").Count));
+        Assert.Equal("Tu color", app.Find(".my-color legend").TextContent);
+        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // Ana's, not Luis's
+    }
+
+    [Fact]
+    public void Picking_a_colour_saves_it_as_mine_and_shows_it()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#FF7FA8") }); // as saved
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+
+        app.WaitForAssertion(() => Assert.Equal("Fucsia", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")));
+        Assert.Equal("#FF7FA8", Api.Body<MemberColorRequest>(Api.To("api/me/color", "PUT").Single()).Color);
+    }
+
+    [Fact]
+    public void A_colour_refused_says_to_pick_one_of_these()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Api.Raw("api/me/color", HttpStatusCode.BadRequest, FakeApi.Problem("color"), "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+
+        app.WaitForAssertion(() => Assert.Contains("Elige uno de estos colores.", app.Markup, StringComparison.Ordinal));
+        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // still the one saved
+    }
+
     [Fact]
     public void My_devices_lists_them_and_marks_this_one()
     {

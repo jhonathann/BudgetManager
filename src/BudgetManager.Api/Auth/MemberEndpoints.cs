@@ -18,6 +18,7 @@ public static class MemberEndpoints
     {
         app.MapGet("/me/devices", MyDevicesAsync);
         app.MapGet("/members/names", NamesAsync); // everyone: names for the screens, no roles or devices (not Familia's list)
+        app.MapPut("/me/color", SetMyColorAsync); // everyone: their own colour (#91), never another member's
 
         var admin = app.MapGroup("/").RequireAuthorization(AdminPolicy);
         admin.MapGet("/members", ListMembersAsync);
@@ -34,6 +35,13 @@ public static class MemberEndpoints
 
     private static async Task<Ok<IReadOnlyList<FamilyMemberResponse>>> NamesAsync(MemberAdministration members, CancellationToken cancellationToken) =>
         TypedResults.Ok(await members.ListFamilyAsync(cancellationToken));
+
+    private static async Task<NoContent> SetMyColorAsync(
+        MemberColorRequest request, ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
+    {
+        await members.SetOwnColorAsync(MemberId(user), request.Color, cancellationToken); // a colour not in the palette: 400
+        return TypedResults.NoContent();
+    }
 
     private static async Task<Ok<IReadOnlyList<MemberResponse>>> ListMembersAsync(MemberAdministration members, CancellationToken cancellationToken) =>
         TypedResults.Ok(await members.ListMembersAsync(cancellationToken));

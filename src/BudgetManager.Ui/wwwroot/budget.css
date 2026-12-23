@@ -603,8 +603,8 @@ div.mud-input-slot.mud-input-root::placeholder {
     border: 0;
 }
 
-/* ---- A category's colour and kind (#91): the swatches and the kind to pick in its dialog (its dot is a screen
-   piece). Each kind's hint sits under its radio, lined up with the label. ---- */
+/* ---- A category's kind (#91): the kind to pick in its dialog (its colour's swatches and dot are screen pieces).
+   Each kind's hint sits under its radio, lined up with the label. ---- */
 .kind-label,
 .kind-hint {
     display: block;
@@ -619,15 +619,30 @@ div.mud-input-slot.mud-input-root::placeholder {
     font-size: 12px;
 }
 
-.item-color,
 .item-kind {
     margin-inline: 0;
     padding: 0;
     border: 0;
 }
 
-    .item-color legend,
     .item-kind legend {
+        margin-bottom: 8px;
+        padding: 0;
+        color: var(--text-muted);
+    }
+
+/* ---- Screen pieces (#91, the design spec's shared components): screen headers, the month switcher, category dots,
+   status tags and meters, stat and hero cards, banners and the composition bar. Any screen may use them; a screen's own rules
+   carry its prefix (overview-, ...) so they never reach another screen. ---- */
+
+/* A colour to pick (ColorSwatches: a category's, a member's own): round swatches that are radios. */
+.color-swatches {
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
+}
+
+    .color-swatches legend {
         margin-bottom: 8px;
         padding: 0;
         color: var(--text-muted);
@@ -660,9 +675,10 @@ div.mud-input-slot.mud-input-root::placeholder {
         outline-offset: 2px;
     }
 
-/* ---- Screen pieces (#91, the design spec's shared components): screen headers, the month switcher, category dots,
-   status tags and meters, stat and hero cards, banners and the composition bar. Any screen may use them; a screen's own rules
-   carry its prefix (overview-, ...) so they never reach another screen. ---- */
+    .swatch:has(input:disabled) {
+        cursor: default;
+        opacity: .6;
+    }
 .screen-header {
     display: flex;
     flex-wrap: wrap;

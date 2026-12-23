@@ -23,18 +23,7 @@
                              Class="item-balance" HideSpinButtons="true"
                              Error="BalanceError is not null" ErrorText="@BalanceError"
                              HelperText="@(balance is null ? "" : $"{AmountInput.Preview(balance)} Lo que tenía disponible al empezar a registrar; puede ser negativo.")" />
-            <fieldset class="item-color mt-4">
-                <legend class="mud-typography mud-typography-caption">Color</legend>
-                <div class="swatches" role="radiogroup" aria-label="Color">
-                    @foreach (var swatch in CategoryColors.Palette)
-                    {
-                        <label @key="swatch" class="swatch @(swatch == color ? "chosen" : "")" style="--swatch: @swatch" title="@ColorNames.Of(swatch)">
-                            <input type="radio" name="category-color" class="visually-hidden" value="@swatch" checked="@(swatch == color)"
-                                   aria-label="@ColorNames.Of(swatch)" @onchange="() => color = swatch" />
-                        </label>
-                    }
-                </div>
-            </fieldset>
+            <ColorSwatches Palette="CategoryColors.Palette" @bind-Value="color" Name="category-color" Class="item-color mt-4" />
             <fieldset class="item-kind mt-4">
                 <legend class="mud-typography mud-typography-caption">Tipo</legend>
                 <MudRadioGroup T="CategoryKind" @bind-Value="kind">

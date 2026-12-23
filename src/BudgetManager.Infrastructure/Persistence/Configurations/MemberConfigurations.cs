@@ -8,8 +8,11 @@ internal sealed class MemberConfiguration : IEntityTypeConfiguration<Member>
 {
     public void Configure(EntityTypeBuilder<Member> entity)
     {
-        entity.ToTable("members");
+        // A colour is "#RRGGBB" in upper case; which colours are allowed is the palette's rule (MemberColors), checked
+        // where it is set, as for categories.
+        entity.ToTable("members", t => t.HasCheckConstraint("ck_members_color", "color ~ '^#[0-9A-F]{6}$'"));
         entity.Property(m => m.Id).ValueGeneratedNever();
+        entity.Property(m => m.Color).HasMaxLength(7);
         entity.HasIndex(m => m.DisplayName).IsUnique();
         entity.IsSnakeCaseEnum(m => m.Role, "members", "role");
         entity.Property(m => m.CreatedAt).HasDefaultValueSql("now()");

@@ -20,7 +20,7 @@ public class IncomePageTests : UiTestContext
     private static readonly IncomeEntryResponse Interest = Entry(null, IncomeKind.Other, new(2026, 12, 31), 120_000.5m, "Intereses", LuisId);
     private static readonly IncomeEntryResponse MartaBonus = Entry(MartaId, IncomeKind.Bonus, new(2026, 11, 30), 850_000m, null, LuisId);
 
-    private static readonly List<FamilyMemberResponse> Family = [new(AnaId, "Ana", true), new(LuisId, "Luis", true), new(MartaId, "Marta", false)];
+    private static readonly List<FamilyMemberResponse> Family = [new(AnaId, "Ana", true, "#5BD46A"), new(LuisId, "Luis", true, "#B69CFF"), new(MartaId, "Marta", false, "#7FB2FF")];
 
     public IncomePageTests()
     {

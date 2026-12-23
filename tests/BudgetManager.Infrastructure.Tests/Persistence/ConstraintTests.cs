@@ -117,6 +117,18 @@ public class ConstraintTests(PostgresFixture postgres)
     [Theory]
     [InlineData("#5bd46a")] // upper case only: the app stores it so
     [InlineData("verde")]
+    public async Task A_member_s_colour_is_written_hash_and_six_upper_case_hex_digits(string color)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        db.Members.Add(new Member { DisplayName = TestData.Unique("Luis"), Color = color });
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_members_color");
+    }
+
+    [Theory]
+    [InlineData("#5bd46a")] // upper case only: the app stores it so
+    [InlineData("verde")]
     [InlineData("")]
     public async Task A_category_s_colour_is_written_hash_and_six_upper_case_hex_digits(string color)
     {
@@ -290,7 +302,7 @@ public class ConstraintTests(PostgresFixture postgres)
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
 
         var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
-            $"INSERT INTO members (id, display_name, role) VALUES ({Guid.CreateVersion7()}, {TestData.Unique("x")}, {"superuser"})", Ct));
+            $"INSERT INTO members (id, display_name, role, color) VALUES ({Guid.CreateVersion7()}, {TestData.Unique("x")}, {"superuser"}, '#5BD46A')", Ct));
 
         Assert.Equal(DbAssert.CheckViolation, error.SqlState);
         Assert.Equal("ck_members_role", error.ConstraintName);
