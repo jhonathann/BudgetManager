@@ -664,11 +664,11 @@ public class MemberAdministrationTests(PostgresFixture postgres)
         var ana = await BootstrapAsync(db);
         var luis = (await Administration(db).AddMemberAsync("Luis", Ct)).MemberId;
 
-        await Administration(db).SetColorAsync(luis, "#ff7fa8", Ct);
+        await Administration(db).SetOwnColorAsync(luis, "#ff7fa8", Ct);
 
         Assert.Equal([("Ana", "#5BD46A"), ("Luis", "#FF7FA8")], // stored in upper case; Ana keeps hers
             (await db.Members.AsNoTracking().OrderBy(m => m.DisplayName).ToListAsync(Ct)).Select(m => (m.DisplayName, m.Color)));
-        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Administration(db).SetColorAsync(ana, MemberColors.Household, Ct));
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => Administration(db).SetOwnColorAsync(ana, MemberColors.Household, Ct));
         Assert.Equal("color", refusal.Field);
         Assert.Equal("#5BD46A", (await db.Members.AsNoTracking().SingleAsync(m => m.Id == ana, Ct)).Color);
     }

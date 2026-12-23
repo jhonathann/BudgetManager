@@ -30,7 +30,7 @@ public class FamilyPageTests : UiTestContext
     {
         var page = Open();
 
-        var cards = page.FindAll(".member");
+        var cards = page.FindAll(".family-member");
         Assert.Equal("Familia", page.Find("h1").TextContent);
         Assert.Equal(["Admin", "Luis", "Ex"], cards.Select(c => c.QuerySelector("h2")!.TextContent));
         Assert.Equal(["Administrador", "Miembro", "Miembro"], cards.Select(c => c.QuerySelector(".family-member-title .tag")!.TextContent));
@@ -49,7 +49,7 @@ public class FamilyPageTests : UiTestContext
     {
         var page = Open();
 
-        page.FindAll(".member")[1].QuerySelector("button[aria-label='Opciones de Luis']")!.Click();
+        page.FindAll(".family-member")[1].QuerySelector("button[aria-label='Opciones de Luis']")!.Click();
 
         page.WaitForAssertion(() => Assert.Equal("Luis", page.Find(".sheet-menu .sheet-menu-what").TextContent.Trim()));
         var items = page.FindAll(".sheet-menu .mud-menu-item, .sheet-menu .mud-divider").Select(i => i.ClassList.Contains("mud-divider") ? "—" : i.TextContent.Trim()).ToList();
@@ -60,7 +60,7 @@ public class FamilyPageTests : UiTestContext
     [Fact]
     public void Each_member_shows_in_their_colour()
     {
-        var cards = Open().FindAll(".member");
+        var cards = Open().FindAll(".family-member");
 
         Assert.Equal(["--swatch: #5BD46A", "--swatch: #B69CFF", "--swatch: #7FB2FF"], cards.Select(c => c.QuerySelector(".family-avatar")!.GetAttribute("style")));
         Assert.Equal(["A", "L", "E"], cards.Select(c => c.QuerySelector(".family-avatar")!.TextContent));
@@ -97,7 +97,7 @@ public class FamilyPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest, "Elige uno de estos colores.", 1)]
+    [InlineData(HttpStatusCode.BadRequest, "Ese color ya no está disponible: elige otro.", 1)]
     [InlineData(HttpStatusCode.Conflict, "Ese miembro ya está desactivado: la lista se actualizó.", 2)]
     [InlineData(HttpStatusCode.InternalServerError, "No se pudo cambiar el color. Inténtalo de nuevo.", 1)]
     public void A_colour_that_cannot_be_set_says_why(HttpStatusCode status, string message, int loads)
@@ -125,12 +125,14 @@ public class FamilyPageTests : UiTestContext
     public void Each_device_says_which_device_issued_its_code()
     {
         var page = Open();
-        page.FindAll(".member")[1].QuerySelector(".device-revoked-toggle")!.Click(); // the revoked tablet
-        var cards = page.FindAll(".member");
+        page.FindAll(".family-member")[1].QuerySelector(".device-revoked-toggle")!.Click(); // the revoked tablet
+        var cards = page.FindAll(".family-member");
 
         Assert.Contains("con un código del servidor", cards[0].TextContent, StringComparison.Ordinal);    // bootstrap
         Assert.Contains("desde «Mi portátil»", cards[1].QuerySelectorAll(".device")[0].TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("desde", cards[1].QuerySelectorAll(".device")[1].TextContent, StringComparison.Ordinal); // issuer not listed
+        Assert.Empty(cards[1].QuerySelector(".device.revoked")!.QuerySelectorAll("button")); // opened, still no «Revocar»
+        Assert.Equal(["Revocar"], Buttons(cards[1]).Where(b => b == "Revocar")); // only the active phone's
     }
 
     [Fact]
@@ -142,7 +144,7 @@ public class FamilyPageTests : UiTestContext
 
         page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
         release.SetResult();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
     }
 
     [Fact]
@@ -168,7 +170,7 @@ public class FamilyPageTests : UiTestContext
         SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
         await page.InvokeAsync(Session.AccessTokenAsync); // the next request from any screen gets the new token
 
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
         Assert.Contains("Familia", Menu(page));
     }
 
@@ -182,7 +184,7 @@ public class FamilyPageTests : UiTestContext
         await page.InvokeAsync(Session.AccessTokenAsync);
 
         page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
-        Assert.Empty(page.FindAll(".member"));
+        Assert.Empty(page.FindAll(".family-member"));
         Assert.DoesNotContain("Familia", Menu(page));
     }
 
@@ -196,7 +198,7 @@ public class FamilyPageTests : UiTestContext
         Api.Answer("api/members", new List<MemberResponse> { Me });
         page.FindAll("button").Single(b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal)).Click();
 
-        page.WaitForAssertion(() => Assert.Single(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".family-member")));
     }
 
     [Fact]
@@ -290,7 +292,7 @@ public class FamilyPageTests : UiTestContext
 
         Click(page, 1, "Nuevo código");
 
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".family-member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
         release.SetResult();
     }
 
@@ -534,7 +536,7 @@ public class FamilyPageTests : UiTestContext
     private IRenderedComponent<Routes> Open()
     {
         var page = Navigate();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
         return page;
     }
 
@@ -545,12 +547,12 @@ public class FamilyPageTests : UiTestContext
         card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());
 
     private static void Click(IRenderedComponent<Routes> page, int card, string button) =>
-        page.FindAll(".member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+        page.FindAll(".family-member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
 
     // An item of a member's ⋮ (SheetMenu: its popover is drawn outside the card).
     private static void MenuItem(IRenderedComponent<Routes> page, int card, string item)
     {
-        page.FindAll(".member")[card].QuerySelector("button[aria-label^='Opciones de']")!.Click();
+        page.FindAll(".family-member")[card].QuerySelector("button[aria-label^='Opciones de']")!.Click();
         page.WaitForAssertion(() => page.FindAll(".sheet-menu .mud-menu-item").Single(i => i.TextContent.Trim() == item).Click());
     }
 

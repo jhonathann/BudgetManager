@@ -28,12 +28,12 @@
     @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
        picked is what stays. *@
     <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
-                   Label="Tu color" Class="my-color mb-1" />
+                   Label="Tu color" Class="device-my-color mb-1" />
     <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
-    <div class="list-card devices-mine">
+    <div class="list-card device-card">
         <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
     </div>
-    <div class="info-banner neutral devices-lost" role="note">
+    <div class="info-banner neutral" role="note">
         <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" aria-hidden="true" />
         @if (Session.IsAdmin)
         {

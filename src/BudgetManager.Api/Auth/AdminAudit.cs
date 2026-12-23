@@ -18,7 +18,10 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     public void RoleChanged(Guid admin, Guid device, Guid member, MemberRole role) => LogRoleChanged(logger, admin, device, member, role);
 
-    /// <summary>An admin set another member's colour (#91; their own is no admin action).</summary>
+    /// <summary>
+    /// A member's colour, set by an admin from Familia (#91): another member's, or their own through this route. Setting
+    /// one's own from Mis dispositivos is no admin action and isn't logged.
+    /// </summary>
     public void MemberColorSet(Guid admin, Guid device, Guid member) => LogMemberColorSet(logger, admin, device, member);
 
     /// <summary>A category, concept or rubro was archived, with everything under it.</summary>

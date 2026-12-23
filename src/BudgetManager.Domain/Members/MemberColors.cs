@@ -6,7 +6,7 @@ namespace BudgetManager.Domain.Members;
 /// The colours a member can have (#91): the person's avatar, their share of the month's income, their card in the
 /// income form. The design's four person colours, then four of the category palette's free ones. New members, and the
 /// existing ones when colours came in, take them in this order (<see cref="FirstFree"/>), so up to eight start apart;
-/// each member then picks their own, any of them, even one someone else has. The household («Hogar», no member) has <see cref="Household"/>, which no
+/// each member then picks their own (or an admin sets it from Familia), any of them, even one someone else has. The household («Hogar», no member) has <see cref="Household"/>, which no
 /// member can have.
 /// </summary>
 public static class MemberColors

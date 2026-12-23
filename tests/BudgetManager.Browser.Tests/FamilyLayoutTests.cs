@@ -19,7 +19,7 @@ public sealed class FamilyLayoutTests(BrowserDatabase database, BrowserFixture b
         await LuisWithARevokedPhoneAsync();
         await tab.SetViewportSizeAsync(390, 844);
         await tab.GotoAsync("/members");
-        var luis = tab.Locator(".member", new() { HasText = "Luis" });
+        var luis = tab.Locator(".family-member", new() { HasText = "Luis" });
 
         var code = luis.Locator(".family-new-code");
         await Expect(code).ToBeVisibleAsync();

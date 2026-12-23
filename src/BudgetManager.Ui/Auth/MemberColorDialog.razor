@@ -12,7 +12,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="color is null || color == Current" OnClick="() => Dialog.Close(color)">Guardar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="color == Current" OnClick="() => Dialog.Close(color)">Guardar</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -24,10 +24,10 @@
     public string MemberName { get; set; } = "";
 
     /// <summary>Their colour now: shown picked, and «Guardar» waits for another.</summary>
-    [Parameter]
-    public string? Current { get; set; }
+    [Parameter, EditorRequired]
+    public string Current { get; set; } = "";
 
-    private string? color;
+    private string color = "";
 
     protected override void OnInitialized() => color = Current;
 }

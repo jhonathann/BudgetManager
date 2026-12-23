@@ -1,6 +1,6 @@
 @* A member's devices (redesigned in #91): each a row with its icon (a phone for the Android app, a globe for a browser,
-   which may be a phone or a computer: nothing stored says which), name and tags («Navegador», «Este dispositivo» or
-   «Revocado»), when it was paired (and, on Familia, from which device) and last used. The active ones first; revoked
+   which may be a phone or a computer: nothing stored says which), name and tags («Navegador» or «Android», «Este
+   dispositivo» or «Revocado»), when it was paired (and, on Familia, from which device) and last used. The active ones first; revoked
    ones (kept for good: D15) fold under «Revocados (N)», dimmed, each saying why (the user's choice). An admin can
    revoke any active device but the one they're using (the API refuses that too, D15). The rows' look is budget.css's
    device- rules; the list goes inside a card (the page's). *@
@@ -107,8 +107,12 @@
         device.RevokedAt is not null ? "revoked" : device.Id == ThisDeviceId ? "this" : "";
 
     /// <summary>A phone for the Android app; a globe for a browser, which may run on a phone or a computer.</summary>
-    private static string Icon(DevicePlatform platform) =>
-        platform == DevicePlatform.Android ? Icons.Material.Outlined.PhoneAndroid : Icons.Material.Outlined.Language;
+    private static string Icon(DevicePlatform platform) => platform switch
+    {
+        DevicePlatform.Android => Icons.Material.Outlined.PhoneAndroid,
+        DevicePlatform.Web => Icons.Material.Outlined.Language,
+        _ => throw new ArgumentOutOfRangeException(nameof(platform), platform, $"No icon for {nameof(DevicePlatform)}.{platform}."),
+    };
 
     private string PairedFrom(DeviceResponse device) => (DeviceNames, device.PairedByDeviceId) switch
     {

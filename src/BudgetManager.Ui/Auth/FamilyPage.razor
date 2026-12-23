@@ -34,7 +34,7 @@ else
 {
     <Loading Loaded="members.Value is not null" Failed="members.Failed" FailedText="No se pudo cargar la familia." OnRetry="ReloadAsync">
         <EditForm Model="this" OnSubmit="AddAsync" class="list-card family-add">
-            <MudTextField Value="newName" ValueChanged="(string name) => Typed(name)" Immediate="true" Label="Nuevo miembro" Variant="Variant.Outlined"
+            <MudTextField @bind-Value="newName" @bind-Value:after="() => nameRefused = null" Immediate="true" Label="Nuevo miembro" Variant="Variant.Outlined"
                           MaxLength="Names.MaxLength" HelperText="Su nombre, como aparecerá en la app." Error="NameError is not null" ErrorText="@NameError"
                           Class="family-add-name" aria-required="true" />
             <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="family-add-button" Disabled="changes.Busy">Agregar</MudButton>
@@ -44,9 +44,9 @@ else
         @foreach (var member in members.Value!)
         {
             var active = member.DeactivatedAt is null;
-            <section @key="member.Id" class="list-card member @(active ? "" : "deactivated")" aria-label="@member.DisplayName">
+            <section @key="member.Id" class="list-card family-member @(active ? "" : "deactivated")" aria-label="@member.DisplayName">
                 <div class="family-member-head">
-                    <span class="family-avatar" style="@PersonColors.Swatch(member.Color)" aria-hidden="true">@Avatar.Initial(member.DisplayName)</span>
+                    <span class="row-tile round family-avatar" style="@PersonColors.Swatch(member.Color)" aria-hidden="true">@Avatar.Initial(member.DisplayName)</span>
                     <div class="row-text">
                         <div class="family-member-title">
                             <MudText Typo="Typo.h6" HtmlTag="h2" Class="family-member-name">@member.DisplayName</MudText>
@@ -86,24 +86,20 @@ else
     /// <summary>The request field a refusal about the new member's name is under (D25).</summary>
     private static readonly string NameField = BudgetManager.Contracts.ContractJson.FieldName(nameof(AddMemberRequest.DisplayName));
 
-    /// <summary>What a refusal about the new member's name means, by status (D29).</summary>
+    /// <summary>What a refusal about the new member's name, or a member's colour, means, by status (D29).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
         [(HttpStatusCode.BadRequest, NameField)] = RuleTexts.Name,
         [(HttpStatusCode.Conflict, NameField)] = "Ya hay un miembro con ese nombre (activo o desactivado).",
-    };
-
-    /// <summary>What a refused colour means (D29).</summary>
-    private static readonly Dictionary<(HttpStatusCode, string), string> ColorTexts = new()
-    {
-        [(HttpStatusCode.BadRequest, BudgetManager.Contracts.ContractJson.FieldName(nameof(MemberColorRequest.Color)))] = "Elige uno de estos colores.",
+        // Shown once the colour dialog has closed (a palette changed by a deploy meanwhile): no swatches on screen.
+        [(HttpStatusCode.BadRequest, BudgetManager.Contracts.ContractJson.FieldName(nameof(MemberColorRequest.Color)))] = "Ese color ya no está disponible: elige otro.",
     };
 
     private Loads<List<MemberResponse>> members = null!;
     private Changes changes = null!;
     private string newName = "";
     private bool tried; // «Agregar» was tried: an empty name is pointed out from then on
-    private string? addError; // why the server refused the name
+    private string? nameRefused; // why the server refused the name sent
 
     protected override Task OnInitializedAsync()
     {
@@ -119,13 +115,7 @@ else
         family.SelectMany(m => m.Devices).ToDictionary(d => d.Id, d => d.Name);
 
     /// <summary>What the name field says: why the server refused it, or, once «Agregar» was tried, that it is empty.</summary>
-    private string? NameError => addError ?? (tried && newName.Trim().Length == 0 ? "Escribe un nombre." : null);
-
-    private void Typed(string name)
-    {
-        newName = name;
-        addError = null; // a refusal was about the name sent
-    }
+    private string? NameError => nameRefused ?? (tried && string.IsNullOrWhiteSpace(newName) ? "Escribe un nombre." : null);
 
     /// <summary>How many of a member's devices still have access (the revoked ones are folded under their list).</summary>
     private static string ActiveDevices(MemberResponse member) =>
@@ -139,17 +129,17 @@ else
         }
 
         tried = true;
-        var name = newName.Trim();
-        if (name.Length == 0)
+        if (string.IsNullOrWhiteSpace(newName))
         {
             return; // the field says so
         }
 
-        addError = null;
+        var name = newName.Trim();
+        nameRefused = null;
         await changes.SendAsync(
             () => Api.PostAsync<PairingCodeResponse>("api/members", new AddMemberRequest(name)),
             Texts("No se pudo agregar el miembro."),
-            atField: refusal => addError = refusal.Message,
+            atField: refusal => nameRefused = refusal.Message,
             done: result =>
             {
                 (newName, tried) = ("", false);
@@ -176,7 +166,7 @@ else
         {
             await changes.SendAsync(
                 () => Api.PutAsync($"api/members/{member.Id}/color", new MemberColorRequest(color)),
-                Texts("No se pudo cambiar el color.", conflict: "Ese miembro ya está desactivado: la lista se actualizó.", fields: ColorTexts));
+                Texts("No se pudo cambiar el color.", conflict: "Ese miembro ya está desactivado: la lista se actualizó."));
         }
     }
 
@@ -224,6 +214,6 @@ else
         await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters)).Result;
     }
 
-    private static ChangeTexts Texts(string failure, string? conflict = null, Dictionary<(HttpStatusCode, string), string>? fields = null) =>
-        new(failure, "Ya no puedes administrar la familia: tu rol cambió.", fields ?? FieldTexts, conflict);
+    private static ChangeTexts Texts(string failure, string? conflict = null) =>
+        new(failure, "Ya no puedes administrar la familia: tu rol cambió.", FieldTexts, conflict);
 }

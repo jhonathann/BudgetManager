@@ -21,9 +21,9 @@ public class DevicesTests : UiTestContext
 
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Equal(MemberColors.Palette.Count, app.FindAll(".my-color input[type=radio]").Count));
-        Assert.Equal("Tu color", app.Find(".my-color legend").TextContent);
-        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // Ana's, not Luis's
+        app.WaitForAssertion(() => Assert.Equal(MemberColors.Palette.Count, app.FindAll(".device-my-color input[type=radio]").Count));
+        Assert.Equal("Tu color", app.Find(".device-my-color legend").TextContent);
+        Assert.Equal("Lila", app.Find(".device-my-color .swatch.chosen input").GetAttribute("aria-label")); // Ana's, not Luis's
     }
 
     [Fact]
@@ -33,12 +33,12 @@ public class DevicesTests : UiTestContext
         Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
         Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#FF7FA8") }); // as saved
 
-        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+        app.Find(".device-my-color input[aria-label=Fucsia]").Change("#FF7FA8");
 
-        app.WaitForAssertion(() => Assert.Equal("Fucsia", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")));
+        app.WaitForAssertion(() => Assert.Equal("Fucsia", app.Find(".device-my-color .swatch.chosen input").GetAttribute("aria-label")));
         Assert.Equal("#FF7FA8", Api.Body<MemberColorRequest>(Api.To("api/me/color", "PUT").Single()).Color);
     }
 
@@ -49,12 +49,12 @@ public class DevicesTests : UiTestContext
         Api.Raw("api/me/color", HttpStatusCode.BadRequest, FakeApi.Problem("color"), "PUT");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
-        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+        app.Find(".device-my-color input[aria-label=Fucsia]").Change("#FF7FA8");
 
         app.WaitForAssertion(() => Assert.Contains("Elige uno de estos colores.", app.Markup, StringComparison.Ordinal));
-        Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // still the one saved
+        Assert.Equal("Lila", app.Find(".device-my-color .swatch.chosen input").GetAttribute("aria-label")); // still the one saved
     }
 
     [Theory]
@@ -77,7 +77,7 @@ public class DevicesTests : UiTestContext
 
         app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
         Assert.Contains(app.FindAll("button"), b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal));
-        Assert.Empty(app.FindAll(".my-color"));
+        Assert.Empty(app.FindAll(".device-my-color"));
     }
 
     [Fact]
@@ -88,13 +88,13 @@ public class DevicesTests : UiTestContext
         Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
-        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+        app.Find(".device-my-color input[aria-label=Fucsia]").Change("#FF7FA8");
         app.WaitForAssertion(() => Assert.True(app.Find("button[aria-label='Actualizar']").HasAttribute("disabled"))); // saving
-        Assert.All(app.FindAll(".my-color input"), i => Assert.False(i.HasAttribute("disabled"))); // the keyboard keeps its place
-        app.Find(".my-color input[aria-label=Azul]").Change("#7FB2FF");
-        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // the last one picked
+        Assert.All(app.FindAll(".device-my-color input"), i => Assert.False(i.HasAttribute("disabled"))); // the keyboard keeps its place
+        app.Find(".device-my-color input[aria-label=Azul]").Change("#7FB2FF");
+        app.Find(".device-my-color input[aria-label=Menta]").Change("#6FD6A8"); // the last one picked
         Assert.Single(Api.To("api/me/color", "PUT"));
 
         first.SetResult();
@@ -112,10 +112,10 @@ public class DevicesTests : UiTestContext
         Api.FailOnce("api/me/color", HttpStatusCode.InternalServerError, "PUT");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
-        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8"); // fails
-        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // waits its turn
+        app.Find(".device-my-color input[aria-label=Fucsia]").Change("#FF7FA8"); // fails
+        app.Find(".device-my-color input[aria-label=Menta]").Change("#6FD6A8"); // waits its turn
         first.SetResult();
 
         app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/color", "PUT").Count()));
@@ -265,6 +265,16 @@ public class DevicesTests : UiTestContext
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Role((MemberRole)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Platform((DevicePlatform)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Revocation((RevocationReason)99));
+    }
+
+    [Fact]
+    public void A_platform_without_an_icon_fails_loudly()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => Render<DeviceList>(p => p
+            .Add(l => l.Devices, [Device("Teléfono") with { Platform = (DevicePlatform)99 }])
+            .Add(l => l.ThisDeviceId, Guid.Empty)));
+
+        Assert.Contains("No icon", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -1,9 +1,9 @@
 @* "Archivado" next to an archived item: in Categorías (with «Mostrar archivadas»), and in Presupuesto for an
-   archived category that still has a share. *@
+   archived category that still has a share. A grey tag (budget.css's .tag, #91: one look for labels like this). *@
 
 @if (Archived)
 {
-    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="archived-chip">Archivado</MudChip>
+    <span class="tag archived-chip">Archivado</span>
 }
 
 @code {

@@ -2048,7 +2048,7 @@ button.overview-card,
 
 /* ---- Mis dispositivos and Familia (#91; device- for a device's row, family- for Familia): a row per device, its tile
    by kind and state, the revoked ones folded; a card per member with their avatar and what an admin can do. ---- */
-.devices-mine {
+.device-card {
     margin: 0 0 16px;
 }
 
@@ -2135,7 +2135,7 @@ button.overview-card,
         margin-top: 8px;
     }
 
-.member {
+.family-member {
     margin-bottom: 16px;
 }
 
@@ -2152,18 +2152,13 @@ button.overview-card,
         border-top: 1px solid var(--divider);
     }
 
-.family-avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
+/* A member's avatar: the person tile (row-tile round), bigger. */
+.row-tile.family-avatar {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
     background: color-mix(in srgb, var(--swatch, var(--text-muted)) 18%, transparent);
-    color: var(--swatch, var(--text-muted));
     font-family: var(--font-display);
     font-size: 18px;
-    font-weight: 600;
 }
 
 .family-member-title {
@@ -2178,7 +2173,7 @@ button.overview-card,
         font-weight: 600;
     }
 
-.member.deactivated .family-member-head {
+.family-member.deactivated .family-member-head {
     opacity: .62;
 }
 

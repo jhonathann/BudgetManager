@@ -76,14 +76,14 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
     /// other is refused naming the field. For the signed-in member's own (#91: each member their own); an admin sets
     /// another's with <see cref="SetMemberColorAsync"/>.
     /// </summary>
-    public async Task SetColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
+    public async Task SetOwnColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
     {
         var stored = MemberColors.Valid(color, ColorField);
         await StoreColorAsync(memberId, stored, cancellationToken);
     }
 
     /// <summary>
-    /// Sets an active member's colour from Familia, by an admin (#91), as <see cref="SetColorAsync"/> checks it. Like
+    /// Sets an active member's colour from Familia, by an admin (#91), as <see cref="SetOwnColorAsync"/> checks it. Like
     /// every admin action it takes its turn and checks the admin first; an unknown member is refused (404), and so is a
     /// deactivated one (409: their colour stays as their past entries show it).
     /// </summary>

@@ -633,6 +633,8 @@ Budget transfers between categories are planned for after the MVP.
     no way to demote another admin). The colour is picked in a small dialog and saved without asking first; the role
     and deactivation are still confirmed. «Revocar» shows on the active devices but the admin's own. Its rules carry
     the `family-` prefix.
+  - **«Archivado»** (Categorías, Presupuesto) is the same grey tag, no longer MudBlazor's outlined chip (the user's
+    choice: one look for such labels).
   - **Every ⋮ menu** now closes as soon as an item is picked (`SheetMenuItem`): MudBlazor closes it only once the
     item's work is done, so an item that opens a dialog (Editar, Archivar, a question first) left the menu open behind
     it, on every screen with one.
@@ -783,8 +785,8 @@ Budget transfers between categories are planned for after the MVP.
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
   `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
-  with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` with its items, `SheetMenuItem` (a row's,
-  `RowMenu`; the category tree's items), and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
+  with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
+  `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
