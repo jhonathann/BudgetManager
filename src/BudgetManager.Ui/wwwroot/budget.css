@@ -619,30 +619,22 @@ div.mud-input-slot.mud-input-root::placeholder {
     font-size: 12px;
 }
 
+
+/* ---- Screen pieces (#91, the design spec's shared components; D28 lists them): any screen may use them. A screen's
+   own rules carry its prefix (overview-, movement-, ...) so they never reach another screen. ---- */
+
+/* Round swatches to pick a colour from (ColorSwatches: a category's, a member's own), radios underneath. */
+
+/* A fieldset drawn plain, its legend as a field's label: a colour to pick (ColorSwatches), a category's kind. */
+.color-swatches,
 .item-kind {
     margin-inline: 0;
     padding: 0;
     border: 0;
 }
 
+    .color-swatches legend,
     .item-kind legend {
-        margin-bottom: 8px;
-        padding: 0;
-        color: var(--text-muted);
-    }
-
-/* ---- Screen pieces (#91, the design spec's shared components): screen headers, the month switcher, category dots,
-   status tags and meters, stat and hero cards, banners and the composition bar. Any screen may use them; a screen's own rules
-   carry its prefix (overview-, ...) so they never reach another screen. ---- */
-
-/* A colour to pick (ColorSwatches: a category's, a member's own): round swatches that are radios. */
-.color-swatches {
-    margin-inline: 0;
-    padding: 0;
-    border: 0;
-}
-
-    .color-swatches legend {
         margin-bottom: 8px;
         padding: 0;
         color: var(--text-muted);
@@ -673,11 +665,6 @@ div.mud-input-slot.mud-input-root::placeholder {
     .swatch:has(input:focus-visible) {
         outline: 2px solid var(--primary-focus);
         outline-offset: 2px;
-    }
-
-    .swatch:has(input:disabled) {
-        cursor: default;
-        opacity: .6;
     }
 .screen-header {
     display: flex;

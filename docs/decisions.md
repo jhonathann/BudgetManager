@@ -320,7 +320,7 @@ Test fixtures use made-up amounts and merchants.
   `POST /api/members/{id}/pairing-codes`, `POST /api/devices/{id}/revoke` (reason `admin`; an already revoked device
   keeps its original reason), `POST /api/members/{id}/deactivate` (also revokes all their devices, in one
   transaction; an admin can't deactivate themselves, so an active admin always remains). Any member:
-  `GET /api/me/devices`. Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
+  `GET /api/me/devices`, and `PUT /api/me/color` (their own colour; 400 for one not in the palette, #91). Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
   retired-token history. An admin can't revoke the device they're using (they'd lock themselves out mid-request).
   Audit: each pairing code records the admin device that issued it (`created_by_device_id`) and each device the
   code that paired it (`pairing_code_id`), so Familia shows which device each one was paired from ("Mis
@@ -549,10 +549,11 @@ Budget transfers between categories are planned for after the MVP.
 - **Amended 2026-12-22 (#91, PR 6a): each member has a colour.** The design gives every person one colour on every
   screen (their avatar, their share of the month's income, their card in the income form). It is stored with the
   member (`members.color`), from the members' palette (`MemberColors`): the design's four person colours, then four
-  of the category palette's free ones, so up to eight people are all different. Existing members took them in the
-  family's order (by name, the deactivated last); a new member gets the first colour no active member has. **Each
-  member picks their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos); admins changing anyone's comes with
-  Familia's redesign. «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
+  of the category palette's free ones. Existing members took them in the family's order (by name, the deactivated
+  last); a new member gets the first colour no active member has, so up to eight start apart. **Each member picks
+  their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos), any of the eight, even one someone else has (the
+  user's choice: nothing is refused or marked as taken); it saves when picked, and the swatches stay usable while it
+  saves, so the last one picked is what stays. Admins changing anyone's comes with Familia's redesign. «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
   (`/api/members/names`) carry each one's colour, and the category dialog and «Tu color» share one swatch picker
   (`ColorSwatches`).
 
@@ -696,7 +697,8 @@ Budget transfers between categories are planned for after the MVP.
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
   configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
-  movements); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
+  movements); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
+  in upper case; a new item takes the first one free), for `CategoryColors` and `MemberColors` (#91); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
@@ -956,7 +958,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
   adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
   not yourself, not the device you're using), one action at a time; making a member an admin or not came with
-  #62 (D15), also confirmed first. "Mis dispositivos" (everyone): your own
+  #62 (D15), also confirmed first. "Mis dispositivos" (everyone): «Tu color» (saved when picked, #91) and your own
   devices, read only. A new code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it
   with its own camera app, which opens `/pair#CODE`; the pairing screen fills in the code and the person still
   taps "Vincular", then lands on the home page. So the app needs no camera access (camera stays off). When the

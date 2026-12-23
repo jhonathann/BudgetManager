@@ -57,6 +57,52 @@ public class DevicesTests : UiTestContext
         Assert.Equal("Lila", app.Find(".my-color .swatch.chosen input").GetAttribute("aria-label")); // still the one saved
     }
 
+    [Theory]
+    [InlineData(true)] // the family's names can't be read
+    [InlineData(false)] // they can, but without the member signed in
+    public void Without_my_colour_the_screen_offers_to_retry(bool namesFail)
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        if (namesFail)
+        {
+            Api.Respond("api/members/names", HttpStatusCode.InternalServerError);
+        }
+        else
+        {
+            Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Guid.CreateVersion7(), "Luis", true, "#5BD46A") });
+        }
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
+        Assert.Contains(app.FindAll("button"), b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal));
+        Assert.Empty(app.FindAll(".my-color"));
+    }
+
+    [Fact]
+    public void A_colour_picked_while_another_saves_is_sent_after_it_and_the_swatches_stay_usable()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        var first = Api.Hold("api/me/color", "PUT");
+        Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".my-color input")));
+
+        app.Find(".my-color input[aria-label=Fucsia]").Change("#FF7FA8");
+        app.WaitForAssertion(() => Assert.True(app.Find("button[aria-label='Actualizar']").HasAttribute("disabled"))); // saving
+        Assert.All(app.FindAll(".my-color input"), i => Assert.False(i.HasAttribute("disabled"))); // the keyboard keeps its place
+        app.Find(".my-color input[aria-label=Azul]").Change("#7FB2FF");
+        app.Find(".my-color input[aria-label=Menta]").Change("#6FD6A8"); // the last one picked
+        Assert.Single(Api.To("api/me/color", "PUT"));
+
+        first.SetResult();
+
+        app.WaitForAssertion(() => Assert.Equal(2, Api.To("api/me/color", "PUT").Count()));
+        Assert.Equal(["#FF7FA8", "#6FD6A8"], Api.To("api/me/color", "PUT").Select(r => Api.Body<MemberColorRequest>(r).Color));
+    }
+
     [Fact]
     public void My_devices_lists_them_and_marks_this_one()
     {

@@ -19,7 +19,7 @@ public static class CategoryColors
     /// <summary>The colour as stored (upper case), or a refusal naming the request field when it isn't in the palette.</summary>
     /// <param name="color">The colour asked for, e.g. <c>#5bd46a</c>.</param>
     /// <param name="field">The request field it came from.</param>
-    public static string Valid(string? color, string field) => Palettes.Valid(Palette, color, field, "A category's");
+    public static string Valid(string? color, string field) => Palettes.Valid(Palette, color, field, "category");
 
     /// <summary>
     /// The colour a new category gets: the first in the palette that no category in <paramref name="used"/> has; with all

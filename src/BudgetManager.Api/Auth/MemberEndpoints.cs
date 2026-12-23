@@ -39,7 +39,7 @@ public static class MemberEndpoints
     private static async Task<NoContent> SetMyColorAsync(
         MemberColorRequest request, ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
     {
-        await members.SetOwnColorAsync(MemberId(user), request.Color, cancellationToken); // a colour not in the palette: 400
+        await members.SetColorAsync(MemberId(user), request.Color, cancellationToken); // a colour not in the palette: 400
         return TypedResults.NoContent();
     }
 

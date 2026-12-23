@@ -20,8 +20,10 @@
 </div>
 
 <Loading Loaded="mine.Value is not null" Failed="mine.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
-    <ColorSwatches Palette="MemberColors.Palette" Value="@mine.Value!.Color" ValueChanged="PickAsync" Name="my-color" Label="Tu color"
-                   Disabled="changes.Busy" Class="my-color mb-1" />
+    @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
+       picked is what stays. *@
+    <ColorSwatches @key="failedPicks" Palette="MemberColors.Palette" Value="@mine.Value!.Color" ValueChanged="PickAsync" Name="my-color"
+                   Label="Tu color" Class="my-color mb-1" />
     <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
     <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
     <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
@@ -46,6 +48,8 @@
 
     private Loads<Mine> mine = null!;
     private Changes changes = null!;
+    private string? picked; // the colour last picked, not sent yet
+    private int failedPicks; // drawn anew after a pick that didn't save, so the swatches show the saved colour again
 
     /// <summary>What is on screen: the member's colour and devices.</summary>
     private sealed record Mine(string Color, List<DeviceResponse> Devices);
@@ -69,6 +73,23 @@
             devicesLoad.Result.Value is { } devices && me is not null ? new Mine(me.Color, devices) : null);
     });
 
-    private Task PickAsync(string color) =>
-        changes.SendAsync(() => Api.PutAsync("api/me/color", new MemberColorRequest(color)), ColorTexts);
+    // Sends the colour picked; one picked while another is sent goes after it, so the last one picked is what stays.
+    private async Task PickAsync(string color)
+    {
+        picked = color;
+        if (changes.Busy)
+        {
+            return;
+        }
+
+        while (picked is { } next)
+        {
+            picked = null;
+            var result = await changes.SendAsync(() => Api.PutAsync("api/me/color", new MemberColorRequest(next)), ColorTexts);
+            if (!result!.Succeeded) // never null: this screen sends one at a time (above)
+            {
+                failedPicks++;
+            }
+        }
+    }
 }

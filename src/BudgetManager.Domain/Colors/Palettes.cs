@@ -13,13 +13,13 @@ internal static class Palettes
     /// <param name="palette">The colours allowed.</param>
     /// <param name="color">The colour asked for, e.g. <c>#5bd46a</c>.</param>
     /// <param name="field">The request field it came from.</param>
-    /// <param name="what">Whose colour it is, for the refusal ("A category's").</param>
+    /// <param name="what">What has the colour, for the refusal ("category").</param>
     public static string Valid(IReadOnlyList<string> palette, string? color, string field, string what)
     {
         var stored = color?.ToUpperInvariant();
         if (stored is null || !palette.Contains(stored, StringComparer.Ordinal))
         {
-            throw new InvalidValueException(field, $"{what} colour is one of {string.Join(", ", palette)}.");
+            throw new InvalidValueException(field, $"A {what}'s colour is one of {string.Join(", ", palette)}.");
         }
 
         return stored;

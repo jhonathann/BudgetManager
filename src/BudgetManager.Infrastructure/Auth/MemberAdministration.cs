@@ -72,10 +72,10 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
             .Select(m => new FamilyMemberResponse(m.Id, m.DisplayName, m.DeactivatedAt == null, m.Color)).ToListAsync(cancellationToken);
 
     /// <summary>
-    /// Sets a member's own colour (#91: each member picks theirs), one of <see cref="MemberColors.Palette"/>; any other is
-    /// refused naming the field. The member is the one signed in, so they exist.
+    /// Sets a member's colour, one of <see cref="MemberColors.Palette"/> (any of them, even one another member has); any
+    /// other is refused naming the field. Who may set whose is the endpoint's to say (#91: each member their own).
     /// </summary>
-    public async Task SetOwnColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
+    public async Task SetColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
     {
         var stored = MemberColors.Valid(color, ColorField);
         await db.Members.Where(m => m.Id == memberId).ExecuteUpdateAsync(set => set.SetProperty(m => m.Color, stored), cancellationToken);
