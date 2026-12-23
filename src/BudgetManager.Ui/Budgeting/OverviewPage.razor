@@ -240,7 +240,7 @@
 
     /// <summary>A bar of what was spent of what was available (budget.css's meter); the text beside it says the share.</summary>
     private static RenderFragment Meter(decimal spent, decimal available, string size = "") =>
-        @<span class="@($"meter {size}".TrimEnd())" aria-hidden="true"><span class="meter-fill" style="@($"width: {OverviewFigures.Bar(spent, available).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%")"></span></span>;
+        @<span class="@($"meter {size}".TrimEnd())" aria-hidden="true"><span class="meter-fill" style="@CompositionBar.MeterWidth((decimal)OverviewFigures.Bar(spent, available) / 100)"></span></span>;
 
     /// <summary>A category's card: name and status, the figure beside it, target and carry-in, a bar, spent of available.</summary>
     private RenderFragment CardFace(CategoryOverviewResponse c)

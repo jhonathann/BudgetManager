@@ -581,19 +581,23 @@ Budget transfers between categories are planned for after the MVP.
 - **Amended 2026-12-23 (#91, PR 7): Presupuesto redesigned.**
   - **The month:** the month switcher in the header, up to 1440px wide. «Ingresos del mes a repartir» says the month's
     income with a label for whose budget it uses («Presupuesto propio de este mes», «Usando el presupuesto de {mes}»,
-    or «Sin presupuesto guardado») and each category's share as a bar in its colour; a month that uses an earlier one's
+    «Sin presupuesto guardado», or «Antes del inicio del presupuesto» for a month before it starts, the user's choice;
+    `BudgetSource` decides it once) and each category's share as a bar in its colour (while editing, as typed: the
+    user's choice); a month that uses an earlier one's
     says so in a note (and that editing gives it its own). Each category is a row: its colour, name, a bar as long as
     its share, the % and its pesos; the total says «✓ Todo el ingreso está asignado», or «Faltan N % por asignar ($X)»
     / «Te pasaste por N % ($X)». The budget's answer now carries each category's colour (`AllocationResponse.Color`,
     the user's choice over loading the categories too).
   - **Editing in place** («Editar presupuesto», admins), not in a dialog: a note says what saving does to this month
-    and the ones after it; each row has − and + (1 % a tap, stopping at 0 and 100) and the % can be typed; its pesos
+    and the ones after it; each row has − and + (1 % a tap, stopping at 0 and 100, a typed % kept as typed; on an
+    archived category, which can only keep its % or drop to 0, − drops it to 0 and + puts it back, the user's choice)
+    and the % can be typed; its pesos
     show as it changes, in purple once they differ from what was saved; the total and what's missing or over show live.
     It still saves at any total (the user kept it a warning, not a rule), and a % typed outside 0–100 says so and is
     never changed (the user's choice over clamping). While editing, the month stays put (the switcher and refresh are
     hidden) and the editor works on the month as it was when editing began; on phones Cancelar and Guardar are pinned
-    to the bottom in place of the tabs. A refusal is placed as the dialog placed it: one worth retrying above the
-    buttons, a change of the categories or of the role ends the editing and the page says why.
+    to the bottom in place of the tabs (`pinned-actions`, a screen piece). A refusal is placed as the dialog placed it:
+    one worth retrying with the buttons (pinned with them on phones), gone once a value changes, a change of the categories or of the role ends the editing and the page says why.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -964,7 +968,8 @@ Budget transfers between categories are planned for after the MVP.
   switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
   colours, `wide-only`; since PR 5 also chips, the segmented choice, the money field, `narrow-only` and
   `screen-wide`; since PR 6a the colour swatches; since PR 6b days of rows, a row's menu, the day chips, the form as a
-  sheet on phones and a plain fieldset; since PR 7 the info banner), which any screen may use. By convention a screen's own rules carry its prefix
+  sheet on phones and a plain fieldset; since PR 7 the info banner and actions pinned on phones, `pinned-actions`),
+  which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
   Categorías (whose class names are still generic).

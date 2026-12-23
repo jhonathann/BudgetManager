@@ -52,7 +52,7 @@
             <div class="composition-bar income-shares" aria-hidden="true">
                 @foreach (var share in shares)
                 {
-                    <span @key="share.Id" class="composition-segment" style="@SegmentStyle(share, total)" title="@($"{share.Name}: {share.Percent}")"></span>
+                    <span @key="share.Id" class="composition-segment" style="@CompositionBar.Segment(PersonColors.Swatch(share.Color), share.Total, total)" title="@($"{share.Name}: {share.Percent}")"></span>
                 }
             </div>
             <div class="hero-insets income-people">
@@ -252,10 +252,6 @@
             }),
         ];
     }
-
-    // A segment of the bar: the earner's colour (the plain one otherwise) and their share of it.
-    private static string SegmentStyle(EarnerShare share, decimal total) =>
-        string.Join("; ", new[] { PersonColors.Swatch(share.Color), $"flex-grow: {CompositionBar.Weight(share.Total, total)}" }.OfType<string>());
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

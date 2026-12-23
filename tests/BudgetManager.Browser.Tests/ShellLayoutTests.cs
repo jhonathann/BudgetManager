@@ -114,6 +114,25 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
         await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Septiembre de 2026" })).ToBeVisibleAsync();
     }
 
+    [BrowserFact]
+    public async Task On_a_phone_editing_the_budget_pins_its_buttons_in_place_of_the_tabs()
+    {
+        await AddRubroAsync(); // a category to budget
+        var tab = await PairAnaAsync();
+        await tab.SetViewportSizeAsync(390, 844);
+        await tab.GotoAsync("/budget");
+        await Expect(tab.Locator(".shell-tabbar")).ToBeVisibleAsync();
+
+        await tab.Locator(".edit-budget").ClickAsync();
+
+        await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
+        var save = tab.Locator(".budget-save");
+        await Expect(save).ToBeInViewportAsync(); // pinned to the bottom, however long the list
+        Assert.True((await save.BoundingBoxAsync())!.Y > 844 - 100);
+        await tab.Locator(".budget-cancel").ClickAsync();
+        await Expect(tab.Locator(".shell-tabbar")).ToBeVisibleAsync(); // the tabs come back
+    }
+
     // Where an element's bottom edge ends up once it stops moving (an opening animation).
     private static async Task<double> SettledBottomAsync(ILocator target)
     {

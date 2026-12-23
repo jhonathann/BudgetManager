@@ -40,10 +40,10 @@ public class BudgetPageTests : UiTestContext
         Assert.Equal("Presupuesto propio de este mes", page.Find(".budget-source").TextContent.Trim());
         Assert.Contains("own", page.Find(".budget-source").ClassList);
         Assert.Empty(page.FindAll(".budget-note")); // nothing to explain
-        Assert.Equal(["Vivienda", "Comida", "Ahorro", "Ocio"], page.FindAll(".allocation-name").Select(e => e.TextContent));
-        Assert.Equal(["35 %", "30 %", "25 %", "10 %"], page.FindAll(".allocation-percent").Select(e => Spaces(e.TextContent)));
-        Assert.Equal(["$ 2.982.000", "$ 2.556.000", "$ 2.130.000", "$ 852.000"], page.FindAll(".allocation-pesos").Select(e => Spaces(e.TextContent)));
-        Assert.Equal("100 %", Spaces(page.Find(".total").TextContent));
+        Assert.Equal(["Vivienda", "Comida", "Ahorro", "Ocio"], page.FindAll(".budget-name").Select(e => e.TextContent));
+        Assert.Equal(["35 %", "30 %", "25 %", "10 %"], page.FindAll(".budget-share").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["$ 2.982.000", "$ 2.556.000", "$ 2.130.000", "$ 852.000"], page.FindAll(".budget-pesos").Select(e => Spaces(e.TextContent)));
+        Assert.Equal("100 %", Spaces(page.Find(".budget-total").TextContent));
         Assert.Equal("✓ Todo el ingreso está asignado", page.Find(".budget-status").TextContent);
         Assert.Contains("success", page.Find(".budget-status").ClassList);
         Assert.Empty(page.FindAll(".edit-budget")); // a member reads it
@@ -57,12 +57,12 @@ public class BudgetPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(["--swatch: #5BD46A", null, "--swatch: #A6EBAE", "--swatch: #7FB2FF"], page.FindAll(".allocation .category-dot").Select(d => d.GetAttribute("style")));
+        Assert.Equal(["--swatch: #5BD46A", null, "--swatch: #A6EBAE", "--swatch: #7FB2FF"], page.FindAll(".budget-row .category-dot").Select(d => d.GetAttribute("style")));
         Assert.Equal(
-            ["width: 35%; --status: #5BD46A", "width: 30%; --status: var(--text-muted)", "width: 25%; --status: #A6EBAE", "width: 0%; --status: #7FB2FF"],
-            page.FindAll(".allocation .meter-fill").Select(f => f.GetAttribute("style")));
+            ["width: 35%; --swatch: #5BD46A", "width: 30%", "width: 25%; --swatch: #A6EBAE", "width: 0%; --swatch: #7FB2FF"], // one not the palette's in the plain colour
+            page.FindAll(".budget-row .meter-fill").Select(f => f.GetAttribute("style")));
         Assert.Equal( // the month's bar: the categories with a share, in their colours (one not the palette's in the plain one)
-            ["--swatch: #5BD46A; flex-grow: 38.889", "--swatch: var(--text-muted); flex-grow: 33.333", "--swatch: #A6EBAE; flex-grow: 27.778"],
+            ["--swatch: #5BD46A; flex-grow: 38.889", "flex-grow: 33.333", "--swatch: #A6EBAE; flex-grow: 27.778"],
             page.FindAll(".budget-shares .composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("Vivienda: 35 %", Spaces(page.FindAll(".budget-shares .composition-segment")[0].GetAttribute("title")!));
     }
@@ -80,7 +80,7 @@ public class BudgetPageTests : UiTestContext
         Assert.Equal("Usando el presupuesto de noviembre de 2026", page.Find(".budget-source").TextContent.Trim());
         Assert.Contains("inherited", page.Find(".budget-source").ClassList);
         Assert.Equal(note, page.Find(".budget-note").TextContent.Trim());
-        Assert.Empty(page.FindAll(".allocation-pesos"));
+        Assert.Empty(page.FindAll(".budget-pesos"));
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public class BudgetPageTests : UiTestContext
 
         Assert.Equal(text, Spaces(page.Find(".budget-status").TextContent));
         Assert.Contains("danger", page.Find(".budget-status").ClassList);
-        Assert.Equal("90 %", Spaces(page.Find(".total").TextContent));
+        Assert.Equal("90 %", Spaces(page.Find(".budget-total").TextContent));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class BudgetPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Contains("Archivado", page.FindAll(".allocation")[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Archivado", page.FindAll(".budget-row")[1].TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class BudgetPageTests : UiTestContext
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
 
-        page.WaitForAssertion(() => Assert.Equal(4, page.FindAll(".allocation").Count));
+        page.WaitForAssertion(() => Assert.Equal(4, page.FindAll(".budget-row").Count));
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class BudgetPageTests : UiTestContext
         page.Find("button[aria-label='Mes anterior']").Click(); // November again, not October
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
-        Assert.Equal(["40 %", "30 %", "25 %", "5 %"], page.FindAll(".allocation-percent").Select(e => Spaces(e.TextContent)));
+        Assert.Equal(["40 %", "30 %", "25 %", "5 %"], page.FindAll(".budget-share").Select(e => Spaces(e.TextContent)));
         Assert.Equal(2, Api.To("api/allocations/2026-11").Count());
     }
 
@@ -224,6 +224,80 @@ public class BudgetPageTests : UiTestContext
         Percent(page, 1, "abc");
         Step(page, 1, "up"); // not a number: from 0
         page.WaitForAssertion(() => Assert.Equal("1", page.FindAll(".budget-editor .budget-percent input")[1].GetAttribute("value")));
+    }
+
+    [Fact]
+    public void Minus_and_plus_keep_the_decimals_typed_and_step_from_a_value_out_of_range()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, "12,5");
+        Step(page, 0, "up");
+        page.WaitForAssertion(() => Assert.Equal("13,5", page.FindAll(".budget-editor .budget-percent input")[0].GetAttribute("value")));
+        Percent(page, 0, "12,345");
+        Step(page, 0, "up"); // not rounded: it still shows its rule
+        page.WaitForAssertion(() => Assert.Equal("13,345", page.FindAll(".budget-editor .budget-percent input")[0].GetAttribute("value")));
+        Assert.Contains(BudgetEditor.PercentRule, page.FindAll(".budget-editor .budget-percent")[0].TextContent, StringComparison.Ordinal);
+        Percent(page, 1, "150");
+        Step(page, 1, "down"); // back within 0–100
+        Percent(page, 2, "-5");
+        Step(page, 2, "up");
+
+        page.WaitForAssertion(() => Assert.Equal(["13,345", "100", "0"], page.FindAll(".budget-editor .budget-percent input").Take(3).Select(i => i.GetAttribute("value"))));
+    }
+
+    [Fact]
+    public void An_archived_category_s_minus_drops_it_to_0_and_its_plus_puts_its_share_back()
+    {
+        var old = new AllocationResponse(Guid.CreateVersion7(), "Viejo", true, 0.3m, "#8FA3B8");
+        Api.Answer("api/allocations/2026-12", Month(December, from: December, income: 0m, Home with { Share = 0.7m }, old));
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".budget-editor .budget-row").Count));
+        Assert.True(page.FindAll(".budget-editor .budget-up")[1].HasAttribute("disabled")); // already at its share
+
+        Step(page, 1, "down");
+        page.WaitForAssertion(() => Assert.Equal("0", page.FindAll(".budget-editor .budget-percent input")[1].GetAttribute("value")));
+        Assert.Equal("Poner en 0 a Viejo", page.FindAll(".budget-editor .budget-down")[1].GetAttribute("aria-label"));
+        Step(page, 1, "up");
+
+        page.WaitForAssertion(() => Assert.Equal("30", page.FindAll(".budget-editor .budget-percent input")[1].GetAttribute("value")));
+        Assert.Empty(page.FindAll(".budget-editor .budget-percent")[1].QuerySelectorAll(".mud-input-error")); // a value it keeps
+    }
+
+    [Fact]
+    public void While_editing_the_month_s_bar_follows_what_is_typed()
+    {
+        var page = Open();
+        page.Find(".edit-budget").Click();
+
+        Percent(page, 0, "60");
+        Percent(page, 1, "abc"); // can't be read: counts as 0
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["--swatch: #5BD46A; flex-grow: 63.158", "--swatch: #A6EBAE; flex-grow: 26.316", "--swatch: #7FB2FF; flex-grow: 10.526"],
+            page.FindAll(".budget-shares .composition-segment").Select(s => s.GetAttribute("style"))));
+        page.Find(".budget-cancel").Click();
+        page.WaitForAssertion(() => Assert.Equal(4, page.FindAll(".budget-shares .composition-segment").Count)); // back to what's saved
+    }
+
+    [Fact]
+    public void An_error_from_saving_shows_with_the_buttons_and_goes_once_a_value_changes()
+    {
+        Api.TimesOut("api/allocations/2026-12", "PUT");
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        Save(page);
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".budget-edit-actions .general-error"))); // pinned with them on phones
+
+        Step(page, 0, "up");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".general-error")));
+        Save(page);
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".general-error")));
+        Percent(page, 0, "20");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".general-error"))); // typing too
     }
 
     [Fact]
@@ -495,6 +569,7 @@ public class BudgetPageTests : UiTestContext
         Api.Respond("api/allocations/2026-12", HttpStatusCode.NoContent, "PUT");
         var page = Open();
         Assert.Equal("El presupuesto empieza en enero de 2027.", page.Find(".budget-note").TextContent.Trim());
+        Assert.Equal("Antes del inicio del presupuesto", page.Find(".budget-source").TextContent.Trim()); // not «Sin presupuesto guardado»
         page.Find(".edit-budget").Click();
         Percent(page, 0, "100");
 
@@ -558,7 +633,7 @@ public class BudgetPageTests : UiTestContext
     private IRenderedComponent<Routes> Open()
     {
         var page = Navigate();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".allocation")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".budget-row")));
         return page;
     }
 

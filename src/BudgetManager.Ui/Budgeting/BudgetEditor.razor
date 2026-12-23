@@ -1,5 +1,6 @@
 @* Editing a month's budget in place (#23, redesigned in #91; admins): each category's share of the month's income, as
-   a percentage, with − and + (1 % a tap, stopping at 0 and 100) or typed, what it means in pesos as it changes (in
+   a percentage, with − and + (1 % a tap, stopping at 0 and 100; on an archived one, which can only keep its % or drop
+   to 0, − drops it to 0 and + puts it back, the user's choice) or typed, what it means in pesos as it changes (in
    purple once it differs from what was saved), and the total with what's missing or over (a warning, not a rule: the
    user's choice, so it saves at any total). An archived category can keep its % or drop to 0. A percentage is read as
    typed, with "," or "." as its decimal mark, and never rewritten: one outside 0–100 says so (the user's choice). Saving
@@ -31,27 +32,24 @@
                 <ArchivedChip Archived="category.Archived" />
                 <span class="@(Changed(category, percent) ? "budget-amount changed" : "budget-amount")">@Target(percent)</span>
                 <div class="budget-stepper">
-                    <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" aria-label="@($"Bajar 1 % a {category.Name}")"
-                                   Disabled="sending || percent <= 0" OnClick="() => Step(category, -1)" Class="budget-down" />
-                    <MudTextField T="string" Value="text" ValueChanged="typed => texts[category.CategoryId] = typed" Immediate="true"
+                    <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" aria-label="@($"{(category.Archived ? "Poner en 0" : "Bajar 1 %")} a {category.Name}")"
+                                   Disabled="sending || percent <= 0" OnClick="() => StepAsync(category, -1)" Class="budget-down" />
+                    <MudTextField T="string" Value="text" ValueChanged="typed => TypedAsync(category, typed)" Immediate="true"
                                   InputMode="AmountInput.Keyboard" Adornment="Adornment.End" AdornmentText="%" aria-label="@($"Porcentaje de {category.Name}")"
                                   Class="budget-percent" Error="Problem(category, text) is not null" ErrorText="@Problem(category, text)" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-label="@($"Subir 1 % a {category.Name}")"
-                                   Disabled="sending || percent >= 100" OnClick="() => Step(category, 1)" Class="budget-up" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-label="@($"{(category.Archived ? "Devolver su %" : "Subir 1 %")} a {category.Name}")"
+                                   Disabled="sending || percent >= Highest(category)" OnClick="() => StepAsync(category, 1)" Class="budget-up" />
                 </div>
             </div>
         }
     </div>
-    <div class="budget-total-row">
-        <strong>Total</strong>
-        <span class="@($"budget-status {(AllocationShares.AddUpToWhole([Total]) ? "success" : "danger")}")">@TotalStatus(Total, Budget.Income)</span>
-        <strong class="budget-total">@Formats.Percent(Total)</strong>
-    </div>
-    @if (generalError is not null)
-    {
-        <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
-    }
-    <div class="budget-edit-actions">
+    <BudgetTotal Total="Total" Income="Budget.Income" />
+    @* On phones these are pinned to the bottom, in place of the tabs (budget.css's .pinned-actions), the error with them. *@
+    <div class="budget-edit-actions pinned-actions">
+        @if (generalError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="general-error">@generalError</MudAlert>
+        }
         <MudButton Variant="Variant.Outlined" Disabled="sending" OnClick="() => OnDone.InvokeAsync(null)" Class="budget-cancel">Cancelar</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="SaveAsync" Class="budget-save">Guardar</MudButton>
     </div>
@@ -74,7 +72,7 @@
     [Parameter, EditorRequired]
     public AllocationMonthResponse Budget { get; set; } = null!;
 
-    /// <summary>Sends the shares; the dialog reads the answer.</summary>
+    /// <summary>Sends the shares; the editor reads the answer.</summary>
     [Parameter, EditorRequired]
     public Func<IReadOnlyList<AllocationRequest>, Task<ApiResult>> Send { get; set; } = null!;
 
@@ -85,24 +83,12 @@
     [Parameter, EditorRequired]
     public EventCallback<Refusal?> OnDone { get; set; }
 
-    /// <summary>
-    /// How a total of shares reads (as a share: 1 is 100 %): all assigned, or what's missing or over, with what it is in
-    /// pesos when the month has income.
-    /// </summary>
-    public static string TotalStatus(decimal total, decimal income)
-    {
-        var gap = Math.Abs(1 - total);
-        var pesos = income > 0 ? $" ({Formats.Money(AllocationShares.Target(income, gap))})" : "";
-        return total switch
-        {
-            var whole when AllocationShares.AddUpToWhole([whole]) => "✓ Todo el ingreso está asignado",
-            < 1 => $"Faltan {Formats.Percent(gap)} por asignar{pesos}",
-            _ => $"Te pasaste por {Formats.Percent(gap)}{pesos}",
-        };
-    }
+    /// <summary>The shares as typed, after each change (one that can't be read counts as 0), for the page's bar.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<IReadOnlyDictionary<Guid, decimal>> OnSharesChanged { get; set; }
 
     /// <summary>What the banner says: what saving does to this month and the ones after it.</summary>
-    private string Note => Budget.SharesFrom is { } from && from != Budget.Month
+    private string Note => BudgetSource.Of(Budget) is { Kind: BudgetSourceKind.Inherited, From: { } from }
         ? $"Al guardar, {Formats.MonthInText(Budget.Month)} tendrá su propio presupuesto y dejará de usar el de {Formats.MonthInText(from)}. Los meses siguientes sin presupuesto propio seguirán este."
         : $"Editando {Formats.MonthInText(Budget.Month)}. Los meses siguientes sin presupuesto propio seguirán este.";
 
@@ -132,11 +118,24 @@
     /// <summary>Whether a row's percentage differs from what was saved (its pesos then show in purple).</summary>
     private static bool Changed(AllocationResponse category, decimal? percent) => Share(percent) != category.Share;
 
-    // − and +: 1 % from what is typed (from 0 when it isn't a number), stopping at 0 and 100; decimals typed are kept.
-    private void Step(AllocationResponse category, int by)
+    // − and +: 1 % from what is typed (from 0 when it isn't a number), stopping at 0 and 100, decimals typed kept as typed
+    // (so one with too many still shows its rule); an archived category's − drops it to 0 and its + puts its % back.
+    private Task StepAsync(AllocationResponse category, int by)
     {
-        var stepped = Math.Clamp((Percent(texts[category.CategoryId]) ?? 0) + by, 0, 100);
-        (texts[category.CategoryId], generalError) = (stepped.ToString("0.##", Formats.Spanish), null);
+        var stepped = category.Archived
+            ? (by < 0 ? 0 : category.Share * 100)
+            : Math.Clamp((Percent(texts[category.CategoryId]) ?? 0) + by, 0, 100);
+        return TypedAsync(category, stepped.ToString("0.############################", Formats.Spanish));
+    }
+
+    /// <summary>The most a row's + goes to: 100, or an archived category's own %.</summary>
+    private static decimal Highest(AllocationResponse category) => category.Archived ? category.Share * 100 : 100;
+
+    // A row changed (typed or stepped): an error from the last save goes, and the page's bar follows.
+    private Task TypedAsync(AllocationResponse category, string text)
+    {
+        (texts[category.CategoryId], generalError) = (text, null);
+        return OnSharesChanged.InvokeAsync(Budget.Categories.ToDictionary(c => c.CategoryId, c => Valid(Percent(texts[c.CategoryId])) ?? 0));
     }
 
     /// <summary>A percentage's target in pesos this month; nothing when the month has no income yet.</summary>

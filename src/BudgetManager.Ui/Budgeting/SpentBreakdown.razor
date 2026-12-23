@@ -25,7 +25,7 @@ else
                 {
                     @if (concepts[i].Spent > 0)
                     {
-                        <span class="composition-segment" style="@($"--swatch: {Swatch(i)}; flex-grow: {CompositionBar.Weight(concepts[i].Spent, spent)}")"
+                        <span class="composition-segment" style="@CompositionBar.Segment($"--swatch: {Swatch(i)}", concepts[i].Spent, spent)"
                               title="@($"{concepts[i].Name}: {Formats.Money(concepts[i].Spent)} · {Share(concepts[i].Spent, spent)}")"></span>
                     }
                 }
