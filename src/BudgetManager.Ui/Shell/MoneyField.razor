@@ -34,6 +34,10 @@
     [Parameter]
     public bool AutoFocus { get; set; }
 
+    /// <summary>Whether the amount may be negative: a "-" typed first (a category's opening balance).</summary>
+    [Parameter]
+    public bool WithSign { get; set; }
+
     [Parameter]
     public bool Error { get; set; }
 
@@ -48,13 +52,13 @@
     {
         if (Value != shown)
         {
-            (text, shown) = (MoneyText.Of(Value), Value);
+            (text, shown) = (MoneyText.Of(Value, WithSign), Value);
         }
     }
 
     private Task Typed(string? typedText)
     {
-        (text, shown) = MoneyText.Tidy(typedText);
+        (text, shown) = MoneyText.Tidy(typedText, WithSign);
         typed = true;
         return ValueChanged.InvokeAsync(shown);
     }

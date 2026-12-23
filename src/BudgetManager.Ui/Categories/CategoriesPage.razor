@@ -1,6 +1,8 @@
 @page "/categories"
-@* The category tree (#21): categories, each opening to its concepts and their rubros, in the family's order.
-   Everyone reads it; admins add, edit (rename and move), reorder (Subir/Bajar), archive and restore. Kept fresh
+@* The category tree (#21, redesigned in #91): categories, each a card that opens (one at a time) to its concepts, as
+   cards with their rubros, in the family's order; each card says how many concepts and rubros it holds and its opening
+   balance (in coral when negative). Everyone reads it; admins add, edit (rename and move), reorder (Subir/Bajar),
+   archive (asked first) and restore (archived items show dimmed with «Mostrar archivadas»). Kept fresh
    as D29 says (Loads, Changes, Refusal, RefreshButton): loaded when the page opens, again when the app comes back to
    the front and with "Actualizar", and after a refused change when the tree changed meanwhile. *@
 @using System.Net
@@ -15,13 +17,20 @@
 
 <PageTitle>Categorías · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4 flex-wrap">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Categorías</MudText>
+<div class="screen-wide">
+<div class="screen-header">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Categorías</MudText>
+        <div class="tree-legend" aria-label="Cómo se organizan: categoría, concepto, rubro">
+            <span>Categoría</span>›<span>Concepto</span>›<span>Rubro</span>
+        </div>
+    </div>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     @if (Session.IsAdmin)
     {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || tree.Value is null" OnClick="AddCategoryAsync">Categoría</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || tree.Value is null"
+                   OnClick="AddCategoryAsync" Class="add-category" aria-label="Nueva categoría"><span class="wide-only">Nueva categoría</span></MudButton>
     }
 </div>
 
@@ -30,27 +39,31 @@
     {
         <MudText Class="empty mb-4">
             @(!Session.IsAdmin ? "Todavía no hay categorías. Quien administra el presupuesto las agrega."
-                : showArchived ? "Todavía no hay categorías. Agrega la primera con «Categoría»."
-                : "No hay categorías activas. Agrega una con «Categoría», o activa «Mostrar archivadas» para restaurar alguna.")
+                : showArchived ? "Todavía no hay categorías. Agrega la primera con «Nueva categoría»."
+                : "No hay categorías activas. Agrega una con «Nueva categoría», o activa «Mostrar archivadas» para restaurar alguna.")
         </MudText>
     }
 
     @{ var categoryIds = ActiveIds(tree.Value.Categories, c => c.ArchivedAt, c => c.Id); }
-    <MudExpansionPanels MultiExpansion="true" Class="mb-4">
+    @* One category open at a time (the user's choice): its concepts take the width. *@
+    <MudExpansionPanels MultiExpansion="false" Elevation="0" Class="tree-categories mb-4">
         @foreach (var category in tree.Value.Categories)
         {
             var conceptIds = ActiveIds(category.Concepts, c => c.ArchivedAt, c => c.Id);
             var editable = Session.IsAdmin && category.ArchivedAt is null;
-            <MudExpansionPanel @key="category.Id" Class="@Classes("category", category.ArchivedAt)">
+            <MudExpansionPanel @key="category.Id" Class="@Classes("tree-category", category.ArchivedAt)">
                 <TitleContent>
-                    <div class="d-flex align-center gap-2">
+                    <div class="tree-category-head">
                         <CategoryDot Color="@category.Color" />
-                        <MudText Typo="Typo.h6" HtmlTag="h2">@category.Name</MudText>
+                        <div class="tree-category-text">
+                            <MudText Typo="Typo.h6" HtmlTag="h2" Class="tree-category-name">@category.Name</MudText>
+                            <span class="tree-count">@Counts(category)</span>
+                        </div>
                         <ArchivedChip Archived="category.ArchivedAt is not null" />
                         <MudSpacer />
-                        <div class="d-flex flex-column align-end">
-                            <MudText Typo="Typo.caption">Saldo inicial</MudText>
-                            <MudText Typo="Typo.body2" Class="balance">@Formats.Money(category.OpeningBalance)</MudText>
+                        <div class="tree-balance">
+                            <span class="tree-balance-label">Saldo inicial</span>
+                            <span class="@(category.OpeningBalance < 0 ? "balance negative" : "balance")">@Formats.Money(category.OpeningBalance)</span>
                         </div>
                         @if (Session.IsAdmin)
                         {
@@ -65,59 +78,60 @@
                     </div>
                 </TitleContent>
                 <ChildContent>
-                    @foreach (var concept in category.Concepts)
-                    {
-                        var rubroIds = ActiveIds(concept.Rubros, r => r.ArchivedAt, r => r.Id);
-                        <div @key="concept.Id" class="@Classes("concept mb-3", concept.ArchivedAt)">
-                            <div class="d-flex align-center gap-2">
-                                <MudText Typo="Typo.subtitle1" HtmlTag="h3">@concept.Name</MudText>
-                                <ArchivedChip Archived="concept.ArchivedAt is not null" />
-                                <MudSpacer />
-                                @if (editable)
-                                {
-                                    <TreeItemMenu Name="@concept.Name" Archived="concept.ArchivedAt is not null" Disabled="changes.Busy"
-                                                  First="IsFirst(conceptIds, concept.Id)" Last="IsLast(conceptIds, concept.Id)"
-                                                  OnEdit="() => EditConceptAsync(concept)"
-                                                  OnUp="() => MoveAsync(conceptIds, concept.Id, -1, Path(Categories, category.Id, Order(Concepts)))"
-                                                  OnDown="() => MoveAsync(conceptIds, concept.Id, +1, Path(Categories, category.Id, Order(Concepts)))"
-                                                  OnArchive="() => ArchiveAsync(concept.Name, ConceptArchive, Path(Concepts, concept.Id, Archive))"
-                                                  OnRestore="() => RestoreAsync(Path(Concepts, concept.Id, Restore), ChildRestoreConflict)" />
-                                }
-                            </div>
-                            <MudList T="string" Dense="true" Class="pl-4">
+                    <div class="tree-concepts">
+                        @foreach (var concept in category.Concepts)
+                        {
+                            var rubroIds = ActiveIds(concept.Rubros, r => r.ArchivedAt, r => r.Id);
+                            var rubrosEditable = editable && concept.ArchivedAt is null;
+                            <div @key="concept.Id" class="@Classes("tree-concept", concept.ArchivedAt)">
+                                <div class="tree-concept-head">
+                                    <div class="tree-concept-text">
+                                        <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="tree-concept-name">@concept.Name</MudText>
+                                        <span class="tree-count">@RubroCount(concept.Rubros.Count(r => r.ArchivedAt is null))</span>
+                                    </div>
+                                    <ArchivedChip Archived="concept.ArchivedAt is not null" />
+                                    @if (editable)
+                                    {
+                                        <TreeItemMenu Name="@concept.Name" Archived="concept.ArchivedAt is not null" Disabled="changes.Busy"
+                                                      First="IsFirst(conceptIds, concept.Id)" Last="IsLast(conceptIds, concept.Id)"
+                                                      OnEdit="() => EditConceptAsync(concept)"
+                                                      OnUp="() => MoveAsync(conceptIds, concept.Id, -1, Path(Categories, category.Id, Order(Concepts)))"
+                                                      OnDown="() => MoveAsync(conceptIds, concept.Id, +1, Path(Categories, category.Id, Order(Concepts)))"
+                                                      OnArchive="() => ArchiveAsync(concept.Name, ConceptArchive, Path(Concepts, concept.Id, Archive))"
+                                                      OnRestore="() => RestoreAsync(Path(Concepts, concept.Id, Restore), ChildRestoreConflict)" />
+                                    }
+                                </div>
                                 @foreach (var rubro in concept.Rubros)
                                 {
-                                    <MudListItem T="string" @key="rubro.Id" Class="@Classes("rubro", rubro.ArchivedAt)">
-                                        <div class="d-flex align-center gap-2">
-                                            <MudText Typo="Typo.body2">@rubro.Name</MudText>
-                                            <ArchivedChip Archived="rubro.ArchivedAt is not null" />
-                                            <MudSpacer />
-                                            @if (editable && concept.ArchivedAt is null)
-                                            {
-                                                <TreeItemMenu Name="@rubro.Name" Archived="rubro.ArchivedAt is not null" Disabled="changes.Busy"
-                                                              First="IsFirst(rubroIds, rubro.Id)" Last="IsLast(rubroIds, rubro.Id)"
-                                                              OnEdit="() => EditRubroAsync(rubro)"
-                                                              OnUp="() => MoveAsync(rubroIds, rubro.Id, -1, Path(Concepts, concept.Id, Order(Rubros)))"
-                                                              OnDown="() => MoveAsync(rubroIds, rubro.Id, +1, Path(Concepts, concept.Id, Order(Rubros)))"
-                                                              OnArchive="() => ArchiveAsync(rubro.Name, RubroArchive, Path(Rubros, rubro.Id, Archive))"
-                                                              OnRestore="() => RestoreAsync(Path(Rubros, rubro.Id, Restore), ChildRestoreConflict)" />
-                                            }
-                                        </div>
-                                    </MudListItem>
+                                    <div @key="rubro.Id" class="@Classes("tree-rubro", rubro.ArchivedAt)">
+                                        <span class="tree-rubro-name">@rubro.Name</span>
+                                        <ArchivedChip Archived="rubro.ArchivedAt is not null" />
+                                        @if (rubrosEditable)
+                                        {
+                                            <TreeItemMenu Name="@rubro.Name" Archived="rubro.ArchivedAt is not null" Disabled="changes.Busy"
+                                                          First="IsFirst(rubroIds, rubro.Id)" Last="IsLast(rubroIds, rubro.Id)"
+                                                          OnEdit="() => EditRubroAsync(rubro)"
+                                                          OnUp="() => MoveAsync(rubroIds, rubro.Id, -1, Path(Concepts, concept.Id, Order(Rubros)))"
+                                                          OnDown="() => MoveAsync(rubroIds, rubro.Id, +1, Path(Concepts, concept.Id, Order(Rubros)))"
+                                                          OnArchive="() => ArchiveAsync(rubro.Name, RubroArchive, Path(Rubros, rubro.Id, Archive))"
+                                                          OnRestore="() => RestoreAsync(Path(Rubros, rubro.Id, Restore), ChildRestoreConflict)" />
+                                        }
+                                    </div>
                                 }
-                            </MudList>
-                            @if (editable && concept.ArchivedAt is null)
-                            {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Class="ml-4 add-rubro"
-                                           Disabled="changes.Busy" OnClick="() => AddRubroAsync(concept)">Rubro</MudButton>
-                            }
-                        </div>
-                    }
-                    @if (editable)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Class="add-concept"
-                                   Disabled="changes.Busy" OnClick="() => AddConceptAsync(category)">Concepto</MudButton>
-                    }
+                                @if (rubrosEditable)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="add-rubro"
+                                               Disabled="changes.Busy" OnClick="() => AddRubroAsync(concept)">Rubro</MudButton>
+                                }
+                            </div>
+                        }
+                        @if (editable)
+                        {
+                            <button type="button" class="tree-add-concept add-concept" disabled="@changes.Busy" @onclick="() => AddConceptAsync(category)">
+                                <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" /> Nuevo concepto
+                            </button>
+                        }
+                    </div>
                 </ChildContent>
             </MudExpansionPanel>
         }
@@ -129,6 +143,7 @@
                    Label="Mostrar archivadas" Class="show-archived" />
     }
 </Loading>
+</div>
 
 @code {
     private const string Categories = "categories";
@@ -215,7 +230,7 @@
             v => Api.PutAsync(Path(Categories, category.Id), new CategoryRequest(
                 v.Name, v.Category!.Balance,
                 v.Category.Color == category.Color ? null : v.Category.Color,
-                v.Category.Kind == category.Kind ? null : v.Category.Kind)));
+                v.Category.Kind == category.Kind ? null : v.Category.Kind)), self: category.Id);
 
     private Task AddConceptAsync(CategoryResponse category) =>
         AskAsync($"Nuevo concepto en «{category.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el concepto.",
@@ -240,9 +255,13 @@
             v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId)));
     }
 
-    /// <summary>Opens the add/edit dialog, which sends the change; then reloads, or says why it was refused.</summary>
+    /// <summary>
+    /// Opens the add/edit dialog, which sends the change; then reloads, or says why it was refused. A category's dialog
+    /// is told which colours the other active categories have (<paramref name="self"/>: the one being edited).
+    /// </summary>
     private async Task AskAsync(
-        string title, string save, string name, CategoryFields? category, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send)
+        string title, string save, string name, CategoryFields? category, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send,
+        Guid? self = null)
     {
         var parameters = new DialogParameters<TreeItemDialog>
         {
@@ -250,6 +269,7 @@
             { d => d.SaveText, save },
             { d => d.Name, name },
             { d => d.Category, category },
+            { d => d.TakenColors, [.. tree.Value!.Categories.Where(c => c.ArchivedAt is null && c.Id != self).Select(c => c.Color)] },
             { d => d.Parent, parent },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
@@ -300,4 +320,14 @@
     private static string Field(string property) => ContractJson.FieldName(property);
 
     private static string Classes(string kind, DateTimeOffset? archivedAt) => archivedAt is null ? kind : $"{kind} archived";
+
+    /// <summary>What a category holds: its active concepts, and the active rubros in them.</summary>
+    private static string Counts(CategoryResponse category)
+    {
+        var concepts = category.Concepts.Where(c => c.ArchivedAt is null).ToList();
+        var rubros = concepts.Sum(c => c.Rubros.Count(r => r.ArchivedAt is null));
+        return $"{(concepts.Count == 1 ? "1 concepto" : $"{concepts.Count} conceptos")} · {RubroCount(rubros)}";
+    }
+
+    private static string RubroCount(int count) => count == 1 ? "1 rubro" : $"{count} rubros";
 }

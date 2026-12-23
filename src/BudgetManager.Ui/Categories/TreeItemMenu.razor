@@ -1,8 +1,13 @@
-@* An item's actions (admins only, #21): edit, move up or down among its active siblings, archive (confirmed
-   first) or, when archived, restore. Clicks don't reach the row behind it (a category's row opens and closes). *@
+@* An item's actions (admins only, #21, redesigned in #91): edit, move up or down among its active siblings (Subir off
+   on the first, Bajar on the last), and, apart below a line, archive (asked first); when archived, restore. A popover
+   on wide screens, a sheet from the bottom on phones titled with the item's name (budget.css's .row-menu). Clicks don't
+   reach the row behind it (a category's row opens and closes). *@
 
 <span @onclick:stopPropagation="true" class="item-menu">
-    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@($"Acciones de «{Name}»")">
+    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@($"Acciones de «{Name}»")" PopoverClass="row-menu">
+        <div class="row-menu-what narrow-only" aria-hidden="true">
+            <strong>@Name</strong>
+        </div>
         @if (Archived)
         {
             <MudMenuItem OnClick="OnRestore">Restaurar</MudMenuItem>
@@ -12,8 +17,10 @@
             <MudMenuItem OnClick="OnEdit">Editar</MudMenuItem>
             <MudMenuItem OnClick="OnUp" Disabled="First">Subir</MudMenuItem>
             <MudMenuItem OnClick="OnDown" Disabled="Last">Bajar</MudMenuItem>
-            <MudMenuItem OnClick="OnArchive">Archivar</MudMenuItem>
+            <MudDivider Class="my-1" />
+            <MudMenuItem OnClick="OnArchive" Class="warning">Archivar</MudMenuItem>
         }
+        <MudMenuItem Class="narrow-only">Cancelar</MudMenuItem>
     </MudMenu>
 </span>
 

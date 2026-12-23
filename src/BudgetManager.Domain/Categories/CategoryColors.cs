@@ -27,4 +27,18 @@ public static class CategoryColors
     /// </summary>
     /// <param name="used">The colours of the active categories.</param>
     public static string FirstFree(IReadOnlyCollection<string> used) => Palettes.FirstFree(Palette, used);
+
+    /// <summary>
+    /// The colours a category is offered to pick (#91, the user's choice): those no other active category has, and its
+    /// own (when editing); with all of them taken, the whole palette again. The server accepts any of the palette, so
+    /// two can still share one (an import, two admins at once).
+    /// </summary>
+    /// <param name="used">The colours of the other active categories.</param>
+    /// <param name="own">The category's own colour, or null for a new one.</param>
+    public static IReadOnlyList<string> Offered(IReadOnlyCollection<string> used, string? own)
+    {
+        ArgumentNullException.ThrowIfNull(used);
+        List<string> free = [.. Palette.Where(c => c == own || !used.Contains(c, StringComparer.Ordinal))];
+        return free.Count > 0 ? free : Palette;
+    }
 }

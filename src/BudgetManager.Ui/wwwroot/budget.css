@@ -1792,3 +1792,215 @@ button.overview-card,
         flex: 1;
     }
 }
+
+/* ---- Categorías (#91; tree- for the category tree): the levels' legend, a card per category that opens to its
+   concepts as cards with their rubros, and the item form. ---- */
+.tree-legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+    .tree-legend span {
+        padding: 2px 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--r-pill);
+        color: var(--text-2);
+        font-weight: 600;
+    }
+
+.tree-categories {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+    .tree-categories .mud-expand-panel.tree-category {
+        margin: 0 !important;
+        border: 1px solid var(--border);
+        border-radius: var(--r-16) !important;
+        background: var(--bg-surface);
+    }
+
+        .tree-categories .mud-expand-panel.tree-category::before {
+            display: none; /* MudBlazor's line between panels: each is its own card here */
+        }
+
+.tree-category-head {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+    .tree-category-head .category-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+    }
+
+.tree-category-text,
+.tree-concept-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.tree-category-name {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.tree-count {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.tree-balance {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.tree-balance-label {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.tree-balance .balance {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+    .tree-balance .balance.negative {
+        color: var(--danger-text);
+    }
+
+/* Open: the concepts as cards in a grid (one column on phones), then a dashed tile to add one. */
+.tree-concepts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.tree-concept {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px;
+    border-radius: var(--r-14);
+    background: var(--bg-nav);
+}
+
+.tree-concept-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+    .tree-concept-head .tree-concept-text {
+        flex: 1;
+    }
+
+.tree-concept-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.tree-rubro {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-strong);
+    font-size: 14px;
+}
+
+    .tree-rubro .tree-rubro-name {
+        flex: 1;
+    }
+
+.tree-concept .add-rubro {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+
+.tree-add-concept {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 64px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--r-14);
+    background: transparent;
+    color: var(--primary-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .tree-add-concept:disabled {
+        cursor: default;
+        opacity: .6;
+    }
+
+    .tree-add-concept:focus-visible {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: 2px;
+    }
+
+/* Archived items (with «Mostrar archivadas»): dimmed, with their tag. */
+.tree-category.archived .tree-category-head,
+.tree-concept.archived,
+.tree-rubro.archived {
+    opacity: .6;
+}
+
+/* An item's menu: «Archivar» in amber, below a line. */
+.row-menu .warning {
+    color: var(--warning);
+}
+
+/* The item form: what will be saved in green, or coral when negative, and how the balance is meant. */
+.tree-dialog .item-balance .mud-input-helper-text {
+    color: var(--success-text);
+    font-weight: 600;
+}
+
+.tree-dialog .item-balance.negative .mud-input-helper-text {
+    color: var(--danger-text);
+}
+
+.tree-dialog .item-balance-help {
+    margin: 4px 0 8px;
+    color: var(--text-muted);
+}
+
+@media (max-width: 859.98px) {
+    .tree-concepts {
+        grid-template-columns: 1fr;
+    }
+
+    /* «Nueva categoría» is a 44px "+" on phones. */
+    .add-category {
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+    }
+
+        .add-category .mud-button-icon-start {
+            margin: 0;
+        }
+
+    .tree-balance-label {
+        display: none;
+    }
+}

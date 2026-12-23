@@ -598,6 +598,20 @@ Budget transfers between categories are planned for after the MVP.
     hidden) and the editor works on the month as it was when editing began; on phones Cancelar and Guardar are pinned
     to the bottom in place of the tabs (`pinned-actions`, a screen piece). A refusal is placed as the dialog placed it:
     one worth retrying with the buttons (pinned with them on phones), gone once a value changes, a change of the categories or of the role ends the editing and the page says why.
+- **Amended 2026-12-23 (#91, PR 8): Categorías redesigned.**
+  - **The tree:** a legend of the three levels (Categoría › Concepto › Rubro) under the title; a card per category
+    with its colour (a small square), name, «N conceptos · M rubros» (the active ones), and its opening balance (in
+    coral when negative); one open at a time (the user's choice). Open, its concepts are cards in a grid (one column on
+    phones), each with «N rubros», its rubros as rows and «+ Rubro», then a dashed «Nuevo concepto». Each item's menu
+    is Editar · Subir · Bajar, then «Archivar» in amber below a line (still asked first); on phones it is a sheet
+    titled with the item's name. Archived items (with «Mostrar archivadas») show dimmed, with their tag and
+    «Restaurar». «Nueva categoría» is a 44px "+" on phones. Its own rules carry the `tree-` prefix.
+  - **The form:** a category's colour is offered only among those no other active category has, and its own when
+    editing; with all of them taken, all again (`CategoryColors.Offered`, the user's choice; the server still accepts
+    any of the palette, so an import or two admins at once can share one). An empty name is pointed out only once
+    «Agregar» is tried (the user's choice; «Agregar» stays clickable), for concepts and rubros too. The opening balance
+    is typed tidy, a "-" first for a negative one (`MoneyField` with `WithSign`), with what will be saved in green, or
+    coral when negative. On phones the form is a sheet.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -971,8 +985,8 @@ Budget transfers between categories are planned for after the MVP.
   sheet on phones and a plain fieldset; since PR 7 the info banner and actions pinned on phones, `pinned-actions`),
   which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
-  generic class names. Nothing enforces the convention; a browser test checks that Inicio's rules don't reach
-  Categorías (whose class names are still generic).
+  generic class names. Nothing enforces the convention; since PR 8 every redesigned screen's own rules carry their
+  prefix (Categorías': `tree-`, the category tree), so no screen's rules reach another's.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

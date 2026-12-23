@@ -42,4 +42,29 @@ public class MoneyTextTests
     [InlineData("85000.25", "85.000,25")]
     public void An_amount_starts_as_it_would_be_typed(string? amount, string shown) =>
         Assert.Equal(shown, MoneyText.Of(amount is null ? null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("-1250000", "-1.250.000", "-1250000")]
+    [InlineData(" −5,5", "-5,5", "-5.5")]                  // the minus sign too, after spaces
+    [InlineData("-", "-", null)]                           // just begun
+    [InlineData("5-", "5", "5")]                           // a minus only counts first
+    [InlineData("1250", "1.250", "1250")]
+    [InlineData(null, "", null)]
+    public void A_field_that_takes_a_sign_keeps_a_minus_typed_first(string? typed, string shown, string? value)
+    {
+        var (text, amount) = MoneyText.Tidy(typed, withSign: true);
+
+        Assert.Equal(shown, text);
+        Assert.Equal(value is null ? null : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), amount);
+    }
+
+    [Fact]
+    public void A_field_without_a_sign_drops_it_and_one_with_it_starts_negative()
+    {
+        Assert.Equal(("5", 5m), MoneyText.Tidy("-5", withSign: false));
+        Assert.Equal("-5.000,5", MoneyText.Of(-5000.5m, withSign: true));
+        Assert.Equal("5.000,5", MoneyText.Of(-5000.5m, withSign: false));
+        Assert.Equal("5.000,5", MoneyText.Of(5000.5m, withSign: true));
+        Assert.Equal("", MoneyText.Of(null, withSign: true));
+    }
 }
