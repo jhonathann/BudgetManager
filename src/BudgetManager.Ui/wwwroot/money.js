@@ -5,12 +5,12 @@
 
 const counted = /[0-9,-]/;
 
-// How many of the tidy text's minus, digits and comma come before the caret, from what was typed before it: a minus
-// before the digits stays when the field takes one, zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second
+// How many of the tidy text's minus, digits and comma come before the caret, from what was typed before it: the minus
+// leads the text when the field takes one (any minus typed is the sign), so it is before the caret once anything is, zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second
 // comma is dropped, and so are cents past two.
 function keptBefore(typed, text) {
     let whole = 0, cents = 0, zero = false, comma = false;
-    const minus = /^[^0-9]*[-−]/.test(typed) && text.startsWith('-') ? 1 : 0; // a minus before the digits is the sign
+    const minus = typed.length > 0 && text.startsWith('-') ? 1 : 0; // the sign leads the text, wherever it was typed
     for (const c of typed) {
         if (c === ',') {
             comma = true;
@@ -56,4 +56,12 @@ export function show(input, text) {
     }
 
     input.setSelectionRange(at, at);
+}
+
+// After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing goes
+// on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
+export function focusEnd(input, text) {
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
 }

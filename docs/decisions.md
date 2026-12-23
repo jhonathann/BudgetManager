@@ -610,8 +610,8 @@ Budget transfers between categories are planned for after the MVP.
     editing; when none is free apart from its own, all again, so there is always a choice (`CategoryColors.Offered`,
     the user's choice; the server still accepts any of the palette, so an import or two admins at once can share one). An empty name is pointed out only once
     «Agregar» is tried (the user's choice; «Agregar» stays clickable), for concepts and rubros too. The opening balance
-    is typed tidy (`MoneyField` with `WithSign`): a minus anywhere before the digits makes it negative («$ -1.250» pasted
-    too), and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
+    is typed tidy (`MoneyField` with `WithSign`): a minus typed anywhere makes it negative («$ -1.250» pasted, «5-», or a digit typed in front of «-5»,
+    which once silently turned it positive), and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
     what will be saved in green, or coral when negative. On phones the form is a sheet.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)

@@ -979,15 +979,15 @@ div.mud-input-slot.mud-input-root::placeholder {
 
 /* A ⋮ menu (3.7, SheetMenu): Eliminar in red, Archivar in amber (below a line); on phones a sheet that says what it
    acts on (below). */
-.row-menu .danger {
+.sheet-menu .danger {
     color: var(--danger);
 }
 
-.row-menu .warning {
+.sheet-menu .warning {
     color: var(--warning);
 }
 
-.row-menu-what {
+.sheet-menu-what {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -995,7 +995,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     border-bottom: 1px solid var(--divider);
 }
 
-    .row-menu-what span {
+    .sheet-menu-what span {
         color: var(--text-muted);
         font-size: 12px;
     }
@@ -1014,9 +1014,9 @@ div.mud-input-slot.mud-input-root::placeholder {
     font-size: 13px;
 }
 
-/* On phones a row's menu and a form (.sheet-dialog) are sheets from the bottom (3.11). */
+/* On phones a SheetMenu and a form (.sheet-dialog) are sheets from the bottom (3.11). */
 @media (max-width: 859.98px) {
-    .mud-popover.row-menu {
+    .mud-popover.sheet-menu {
         position: fixed !important;
         top: auto !important;
         right: 0 !important;
@@ -1842,6 +1842,7 @@ button.overview-card,
 }
 
     .tree-categories .mud-expand-panel.tree-category {
+        margin: 0; /* MudBlazor gives an open panel 16px above and below (but the first and last): the gap spaces them */
         border: 1px solid var(--border);
         border-radius: var(--r-16) !important;
         background: var(--bg-surface);

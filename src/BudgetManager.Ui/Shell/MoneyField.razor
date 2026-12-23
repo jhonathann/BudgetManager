@@ -1,6 +1,6 @@
 @* An amount field (#91): a "$" in front, the digits kept tidy while typing (MoneyText: "1.250.000"), and the phone's
    number keyboard with the decimal comma. Its value is the amount (null when empty); no sign (the form says which way
-   it goes), unless it takes one (WithSign: a category's opening balance): then a minus typed before the digits, or the
+   it goes), unless it takes one (WithSign: a category's opening balance): then a minus typed anywhere, or the
    «−» beside it (phone keypads may have no minus), makes it negative. The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where
    it was (fixing a digit mid-number); without it, the field still works, the caret at the end. *@
 @using Microsoft.JSInterop
@@ -25,6 +25,7 @@ else
     private MudTextField<string> textField = null!;
     private IJSObjectReference? module; // set once the script watches the field
     private bool typed; // the last change was typed: the script shows its tidy text
+    private bool flipped; // the «−» was tapped: the script puts the focus back in the field
     private string text = "";
     private decimal? shown;
 
@@ -43,7 +44,7 @@ else
     [Parameter]
     public bool AutoFocus { get; set; }
 
-    /// <summary>Whether the amount may be negative: a "-" typed first (a category's opening balance).</summary>
+    /// <summary>Whether the amount may be negative: a minus typed anywhere makes it negative, and the «−» button beside the field flips it (MoneyText; a category's opening balance).</summary>
     [Parameter]
     public bool WithSign { get; set; }
 
@@ -77,6 +78,7 @@ else
     private Task FlipAsync()
     {
         (text, shown) = MoneyText.Tidy(Negative ? text[1..] : "-" + text, withSign: true);
+        flipped = true;
         return ValueChanged.InvokeAsync(shown);
     }
 
@@ -102,6 +104,11 @@ else
             {
                 typed = false;
                 await module.InvokeVoidAsync("show", input, text);
+            }
+            else if (flipped && module is not null)
+            {
+                flipped = false;
+                await module.InvokeVoidAsync("focusEnd", input, text);
             }
         }
         catch (JSException)

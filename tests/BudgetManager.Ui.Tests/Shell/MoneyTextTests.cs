@@ -47,13 +47,13 @@ public class MoneyTextTests
     [InlineData("-1250000", "-1.250.000", "-1250000")]
     [InlineData(" −5,5", "-5,5", "-5.5")]                  // the minus sign too, after spaces
     [InlineData("-", "-", null)]                           // just begun
-    [InlineData("5-", "5", "5")]                           // a minus after a digit is dropped
-    [InlineData("3-5", "35", "35")]                        // typed before an existing "-5": the digit came first
-    [InlineData("$ -1.250", "-1.250", "-1250")]            // pasted: a minus before the digits is the sign
+    [InlineData("5-", "-5", "-5")]                         // a minus after the digits is the sign too
+    [InlineData("1-20.000", "-120.000", "-120000")]        // a digit typed in front of "-20.000" keeps it negative
+    [InlineData("$ -1.250", "-1.250", "-1250")]            // pasted: any minus is the sign
     [InlineData("--5", "-5", "-5")]
     [InlineData("1250", "1.250", "1250")]
     [InlineData(null, "", null)]
-    public void A_field_that_takes_a_sign_keeps_a_minus_typed_first(string? typed, string shown, string? value)
+    public void A_field_that_takes_a_sign_is_negative_with_a_minus_anywhere(string? typed, string shown, string? value)
     {
         var (text, amount) = MoneyText.Tidy(typed, withSign: true);
 

@@ -882,6 +882,9 @@ public class CategoriesPageTests : UiTestContext
         page.Find(".tree-show-archived input").Change(true);
 
         page.WaitForAssertion(() => Assert.Equal(["1 concepto · 1 rubro"], page.FindAll(".tree-category-head .tree-count").Select(c => c.TextContent)));
+        Expand(page, "Viajes");
+        // «Vuelos» counts its active rubro; «Hoteles», archived, everything in it.
+        Assert.Equal(["1 rubro", "1 rubro"], page.FindAll(".tree-concept .tree-count").Select(c => c.TextContent));
     }
 
     [Fact]
@@ -954,10 +957,10 @@ public class CategoriesPageTests : UiTestContext
 
         page.FindAll("button[aria-label]").Single(b => b.GetAttribute("aria-label") == MenuLabel("Comida")).Click();
 
-        page.WaitForAssertion(() => Assert.Equal("Comida", page.Find(".row-menu .row-menu-what").TextContent.Trim()));
-        var items = page.FindAll(".row-menu .mud-menu-item, .row-menu .mud-divider").Select(i => i.ClassList.Contains("mud-divider") ? "—" : i.TextContent.Trim()).ToList();
+        page.WaitForAssertion(() => Assert.Equal("Comida", page.Find(".sheet-menu .sheet-menu-what").TextContent.Trim()));
+        var items = page.FindAll(".sheet-menu .mud-menu-item, .sheet-menu .mud-divider").Select(i => i.ClassList.Contains("mud-divider") ? "—" : i.TextContent.Trim()).ToList();
         Assert.Equal(["Editar", "Subir", "Bajar", "—", "Archivar", "Cancelar"], items);
-        Assert.Contains("warning", page.FindAll(".row-menu .mud-menu-item").Single(i => i.TextContent.Trim() == "Archivar").ClassList);
+        Assert.Contains("warning", page.FindAll(".sheet-menu .mud-menu-item").Single(i => i.TextContent.Trim() == "Archivar").ClassList);
     }
 
     private IRenderedComponent<Routes> Open()

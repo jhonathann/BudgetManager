@@ -1,8 +1,8 @@
 @* A ⋮ menu (#91: a list row's, RowMenu; a category tree item's): a popover on wide screens, a sheet from the bottom on
-   phones (budget.css's .row-menu) that says what it acts on and offers «Cancelar». The items are the caller's. *@
+   phones (budget.css's .sheet-menu) that says what it acts on and offers «Cancelar». The items are the caller's. *@
 
-<MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@AriaLabel" PopoverClass="row-menu">
-    <div class="row-menu-what narrow-only" aria-hidden="true">
+<MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Disabled="Disabled" AriaLabel="@AriaLabel" PopoverClass="sheet-menu">
+    <div class="sheet-menu-what narrow-only" aria-hidden="true">
         <strong>@Title</strong>
         @if (Detail is not null)
         {

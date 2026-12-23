@@ -275,7 +275,7 @@ public class MovementsPageTests : UiTestContext
         Assert.Equal(["--swatch: #F49AC1", null], page.FindAll(".movement .row-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
         Assert.Equal(["A", "T"], page.FindAll(".movement .row-tile").Select(t => t.TextContent));
         page.FindAll("button[aria-label]").First(b => b.GetAttribute("aria-label")!.StartsWith("Acciones: Almuerzos", StringComparison.Ordinal)).Click();
-        page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".row-menu-what").TextContent), StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".sheet-menu-what").TextContent), StringComparison.Ordinal));
     }
 
     // ---- Adding

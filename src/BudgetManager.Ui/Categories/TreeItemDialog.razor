@@ -1,6 +1,6 @@
 @* Adding or editing a category, concept or rubro (#21, redesigned in #91): its name, a category's opening balance
-   (typed tidy, a "-" first for a negative one, with what will be saved in green, or coral when negative), colour (only
-   those no other category has, and its own: the user's choice) and kind (del mes, fondo or ahorro), and, when editing a
+   (typed tidy, negative with a minus typed anywhere or the «−» button, MoneyText, with what will be saved in green, or coral when negative), colour (the ones
+   CategoryColors.Offered gives: the user's choice) and kind (del mes, fondo or ahorro), and, when editing a
    concept or rubro, where it lives (renaming and moving are one edit, #20). An empty name is pointed out only once
    «Agregar» is tried (the user's choice). On phones it is a sheet from the bottom. The dialog sends the change itself,
    held open meanwhile (SendingDialog): a refusal about the name or the balance is shown at that field until it
@@ -91,9 +91,9 @@
     [Parameter]
     public CategoryFields? Category { get; set; }
 
-    /// <summary>The colours a category is offered (CategoryColors.Offered: the free ones and its own).</summary>
+    /// <summary>The colours a category is offered (CategoryColors.Offered); the whole palette unless the page says otherwise.</summary>
     [Parameter]
-    public IReadOnlyList<string> Colors { get; set; } = [];
+    public IReadOnlyList<string> Colors { get; set; } = CategoryColors.Palette;
 
     /// <summary>Where it can live, and where it is now (editing a concept or rubro); null to not ask.</summary>
     [Parameter]

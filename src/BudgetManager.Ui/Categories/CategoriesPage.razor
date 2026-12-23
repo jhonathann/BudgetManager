@@ -87,7 +87,7 @@
                                 <div class="tree-concept-head">
                                     <div class="tree-concept-text">
                                         <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="tree-concept-name">@concept.Name</MudText>
-                                        <span class="tree-count">@Formats.Count(Counted(concept.Rubros, r => r.ArchivedAt, concept.ArchivedAt).Count(), "rubro", "rubros")</span>
+                                        <span class="tree-count">@Formats.Count(RubroCount(concept), "rubro", "rubros")</span>
                                     </div>
                                     <ArchivedChip Archived="concept.ArchivedAt is not null" />
                                     @if (editable)
@@ -272,7 +272,7 @@
             { d => d.SaveText, save },
             { d => d.Name, name },
             { d => d.Category, category },
-            { d => d.Colors, colors ?? [] },
+            { d => d.Colors, colors ?? CategoryColors.Palette },
             { d => d.Parent, parent },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
@@ -334,11 +334,14 @@
     private static string Counts(CategoryResponse category)
     {
         var concepts = Counted(category.Concepts, c => c.ArchivedAt, category.ArchivedAt).ToList();
-        var rubros = concepts.Sum(c => Counted(c.Rubros, r => r.ArchivedAt, category.ArchivedAt ?? c.ArchivedAt).Count());
+        var rubros = concepts.Sum(RubroCount);
         return $"{Formats.Count(concepts.Count, "concepto", "conceptos")} · {Formats.Count(rubros, "rubro", "rubros")}";
     }
 
     // The items that count: all of them under an archived parent, otherwise the active ones.
+    // Archiving a category archives its concepts (CategoryTree), so a concept's own date tells whether its parent is archived.
+    private static int RubroCount(ConceptResponse concept) => Counted(concept.Rubros, r => r.ArchivedAt, concept.ArchivedAt).Count();
+
     private static IEnumerable<T> Counted<T>(IEnumerable<T> items, Func<T, DateTimeOffset?> archivedAt, DateTimeOffset? parentArchivedAt) =>
         parentArchivedAt is null ? items.Where(i => archivedAt(i) is null) : items;
 }
