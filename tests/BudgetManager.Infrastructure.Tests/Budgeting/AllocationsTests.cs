@@ -29,11 +29,13 @@ public class AllocationsTests(PostgresFixture postgres)
         await TestData.SavedIncomeAsync(db, new(2026, 12, 1), 4_500_000m, Ct);
         await TestData.SavedIncomeAsync(db, new(2026, 12, 31), 120_000.5m, Ct);
         await TestData.SavedIncomeAsync(db, new(2027, 1, 1), 999m, Ct);       // January's
+        await db.Categories.Where(c => c.Id == home).ExecuteUpdateAsync(set => set.SetProperty(c => c.Color, "#7FB2FF"), Ct);
 
         var month = await Service(db).MonthAsync(December, Ct);
 
         Assert.Equal((December, (DateOnly?)null, 4_620_000.5m, (DateOnly?)null), (month.Month, month.SharesFrom, month.Income, month.BudgetStartsOn));
         Assert.Equal([(home, "Hogar", 0m), (food, "Comida", 0m)], month.Categories.Select(c => (c.CategoryId, c.Name, c.Share)));
+        Assert.Equal(["#7FB2FF", "#5BD46A"], month.Categories.Select(c => c.Color)); // each category's own
     }
 
     [Fact]

@@ -860,6 +860,20 @@ div.mud-input-slot.mud-input-root::placeholder {
     font-size: 13px;
 }
 
+/* The info banner (3.10): purple, an icon and a line of text. */
+.info-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--primary-outline);
+    border-radius: var(--r-12);
+    background: var(--primary-tint-10);
+    color: var(--primary-text-strong);
+    font-size: 13px;
+}
+
 /* The composition bar (3.4): segments as wide as their share (a flex weight), 2px apart, each in its --swatch. */
 .composition-bar {
     display: flex;
@@ -1582,4 +1596,193 @@ button.overview-card,
     .income-people {
         grid-template-columns: 1fr 1fr;
     }
+}
+
+/* ---- Presupuesto (#91): the month's income with whose budget it uses, a row per category, and editing in place. ---- */
+.budget-hero {
+    margin-bottom: 16px;
+}
+
+    .budget-hero .composition-bar {
+        margin-top: 10px;
+    }
+
+.budget-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.budget-hero-income {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* Whose budget the month uses: its own (inset), an earlier month's (outlined in purple), or none saved. */
+.budget-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: var(--on-brand-inset);
+    color: var(--on-brand-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+    .budget-source.inherited {
+        border-color: var(--primary-border);
+        background: rgba(7, 18, 10, .55);
+        color: var(--primary-text-pale);
+    }
+
+    .budget-source .mud-icon-root {
+        width: 16px;
+        height: 16px;
+    }
+
+.allocation .allocation-name,
+.budget-row .budget-name {
+    flex: none;
+    width: 120px;
+    font-weight: 600;
+}
+
+.allocation .allocation-meter {
+    flex: 1;
+}
+
+.allocation .allocation-percent {
+    width: 64px;
+    color: var(--text-2);
+    text-align: end;
+}
+
+.allocation .allocation-pesos {
+    min-width: 120px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: end;
+}
+
+.budget-total-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 16px;
+}
+
+    .budget-total-row > :last-child {
+        margin-left: auto;
+    }
+
+.budget-status {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+    .budget-status.success {
+        color: var(--success-text);
+    }
+
+    .budget-status.danger {
+        color: var(--danger-text);
+    }
+
+/* Editing: each row's pesos as they change (purple once they differ) and its stepper. */
+.budget-row .budget-amount {
+    flex: 1;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: end;
+}
+
+    .budget-row .budget-amount.changed {
+        color: var(--primary-text);
+    }
+
+.budget-stepper {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+}
+
+    .budget-stepper .budget-percent {
+        width: 96px;
+    }
+
+        .budget-stepper .budget-percent input {
+            text-align: end;
+        }
+
+.budget-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+@media (max-width: 859.98px) {
+    /* The bar under the name, the % and pesos beside it. */
+    .allocation {
+        flex-wrap: wrap;
+    }
+
+        .allocation .allocation-name {
+            flex: 1;
+            width: auto;
+        }
+
+        .allocation .allocation-meter {
+            order: 9;
+            flex-basis: 100%;
+        }
+
+    .budget-row {
+        flex-wrap: wrap;
+    }
+
+        .budget-row .budget-name {
+            flex: 1;
+            width: auto;
+        }
+
+        .budget-row .budget-stepper {
+            flex-basis: 100%;
+            justify-content: flex-end;
+        }
+
+    /* While editing, Cancelar and Guardar are pinned to the bottom, in place of the tabs. */
+    body:has(.budget-editor) .shell-tabbar {
+        display: none;
+    }
+
+    .shell-content:has(.budget-editor) {
+        padding-bottom: 96px;
+    }
+
+    .budget-edit-actions {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: var(--mud-zindex-drawer);
+        margin: 0;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--border);
+        background: var(--bg-surface);
+    }
+
+        .budget-edit-actions .budget-save {
+            flex: 1;
+        }
 }
