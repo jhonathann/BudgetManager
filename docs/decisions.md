@@ -318,7 +318,8 @@ Test fixtures use made-up amounts and merchants.
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
   `GET /api/members` (everyone with their devices: last used, revoked and why, repeated sign-ins),
   `POST /api/members` (adds a member and returns their pairing code; the app can show it as a QR code),
-  `POST /api/members/{id}/pairing-codes`, `POST /api/devices/{id}/revoke` (reason `admin`; an already revoked device
+  `POST /api/members/{id}/pairing-codes`, `PUT /api/members/{id}/color` (any active member's colour, from Familia, #91;
+  400 for one not in the palette, 409 for a deactivated member), `POST /api/devices/{id}/revoke` (reason `admin`; an already revoked device
   keeps its original reason), `POST /api/members/{id}/deactivate` (also revokes all their devices, in one
   transaction; an admin can't deactivate themselves, so an active admin always remains). Any member:
   `GET /api/me/devices`, and `PUT /api/me/color` (their own colour; 400 for one not in the palette, #91). Unknown ids get 404, refusals 409. Devices are revoked, never deleted, which keeps their
@@ -554,7 +555,8 @@ Budget transfers between categories are planned for after the MVP.
   last); a new member gets the first colour no active member has, so up to eight start apart. **Each member picks
   their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos), any of the eight, even one someone else has (the
   user's choice: nothing is refused or marked as taken); it saves when picked, and the swatches stay usable while it
-  saves, so the last one picked is what stays. Admins changing anyone's comes with Familia's redesign. «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
+  saves, so the last one picked is what stays. An admin can change any active member's from Familia (PR 9,
+  `PUT /api/members/{id}/color`, logged like every admin action). «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
   (`/api/members/names`) carry each one's colour, and the category dialog and «Tu color» share one swatch picker
   (`ColorSwatches`).
 - **Amended 2026-12-22 (#91, PR 6b): Ingresos redesigned.**
@@ -604,7 +606,7 @@ Budget transfers between categories are planned for after the MVP.
     it, as it opens to, the user's choice), and its opening balance (in coral when negative); one open at a time (the user's choice). Open, its concepts are cards in a grid (one column on
     phones), each with «N rubros», its rubros as rows and «+ Rubro», then a dashed «Nuevo concepto». Each item's menu
     is Editar · Subir · Bajar, then «Archivar» in amber below a line (still asked first); on phones it is a sheet
-    titled with the item's name. Archived items (with «Mostrar archivadas») show dimmed, with their tag and
+    titled with the item's name. Archived items (with «Mostrar archivadas») show quieter (PR 9: the dot faded and the name in grey), with their tag and
     «Restaurar». «Nueva categoría» is a 44px "+" on phones. Its own rules carry the `tree-` prefix.
   - **The form:** a category's colour is offered only among those no other active category has, and its own when
     editing; when none is free apart from its own, all again, so there is always a choice (`CategoryColors.Offered`,
@@ -613,6 +615,33 @@ Budget transfers between categories are planned for after the MVP.
     is typed tidy (`MoneyField` with `WithSign`): a minus typed anywhere makes it negative («$ -1.250» pasted, «5-», or a digit typed in front of «-5»,
     which once silently turned it positive), and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
     what will be saved in green, or coral when negative. On phones the form is a sheet.
+- **Amended 2026-12-23 (#91, PR 9): Mis dispositivos and Familia redesigned.**
+  - **A device** (`DeviceList`, both screens) is a row: a tile with its icon (a phone for the Android app, a globe for a
+    browser: nothing stored says whether a browser runs on a phone or a computer, and the user chose not to store it),
+    its name and tags («Navegador» or «Android», «Este dispositivo» in purple, «Revocado» in coral), «Vinculado el …»
+    (on Familia «desde «…»» or «con un código del servidor») and «Último uso: …», and for a revoked one why and when.
+    Revoked devices stay stored (above: they keep the history that catches a reused token), but signing out revokes a
+    device too, so they pile up: they fold under «Revocados (N)» after the active ones, quieter when opened (the user's
+    choice). Its rules carry the `device-` prefix.
+  - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color», the devices in
+    a card, and a plain note on who can revoke a lost one.
+  - **Familia:** «Nuevo miembro» in a card; an empty name is pointed out once «Agregar» is tried, which stays
+    clickable, as in Categorías (the user's choice). A card per member: their avatar in their colour, name, role tag
+    (Administrador in purple) and «N dispositivos activos»; «Nuevo código» (a 44px key on phones); and on every other
+    active member's card a ⋮ (`SheetMenu`) with «Cambiar color», «Hacer administrador» or «Quitar administrador», and
+    «Desactivar» in red below a line (the user's choice: the design shows it only on ordinary members, which would leave
+    no way to demote another admin). The colour is picked in a small dialog and saved without asking first; the role
+    and deactivation are still confirmed. «Revocar» shows on the active devices but the admin's own. Its rules carry
+    the `family-` prefix.
+  - **Quieter, not faded:** a revoked device, a deactivated member and an archived item in Categorías no longer fade
+    the whole row (the design's 60%), which took their grey text and tags to about 3.3:1, below the 4.5:1 text contrast
+    the app keeps (D28, the design's own checklist). Their tile, dot or avatar fades and their name turns grey; every text stays at full strength
+    (the user's choice).
+  - **«Archivado»** (Categorías, Presupuesto) is the same grey tag, no longer MudBlazor's outlined chip (the user's
+    choice: one look for such labels).
+  - **Every ⋮ menu** now closes as soon as an item is picked (`SheetMenuItem`): MudBlazor closes it only once the
+    item's work is done, so an item that opens a dialog (Editar, Archivar, a question first) left the menu open behind
+    it, on every screen with one.
 
 ## D18 — Reviews before every pull request · Decided (2026-12-11)
 
@@ -761,7 +790,7 @@ Budget transfers between categories are planned for after the MVP.
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
   `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
   with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
-  `RowMenu`; the category tree's items), and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
+  `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -983,11 +1012,13 @@ Budget transfers between categories are planned for after the MVP.
   switcher, category dots, status tags and meters, stat and hero cards, banners, the composition bar and its series
   colours, `wide-only`; since PR 5 also chips, the segmented choice, the money field, `narrow-only` and
   `screen-wide`; since PR 6a the colour swatches; since PR 6b days of rows, a row's menu, the day chips, the form as a
-  sheet on phones and a plain fieldset; since PR 7 the info banner and actions pinned on phones, `pinned-actions`),
+  sheet on phones and a plain fieldset; since PR 7 the info banner and actions pinned on phones, `pinned-actions`;
+  since PR 9 a tag, `tag` (grey, `primary` or `danger`), and a plain note, `info-banner neutral`),
   which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; since PR 8 every redesigned screen's own rules carry their
-  prefix (Categorías': `tree-`, the category tree), so no screen's rules reach another's.
+  prefix (Categorías': `tree-`, the category tree; Mis dispositivos' and Familia's: `device-` and `family-`), so no
+  screen's rules reach another's.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

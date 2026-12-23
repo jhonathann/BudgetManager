@@ -1,50 +1,36 @@
-@* A member's devices: name, kind, when it was paired (and, on Familia, from which device) and last used, and
-   whether it still has access. An admin can revoke any active device but the one they're using (the API refuses
-   that too, D15). *@
+@* A member's devices (redesigned in #91): each a row with its icon (a phone for the Android app, a globe for a browser,
+   which may be a phone or a computer: nothing stored says which), name and tags («Navegador» or «Android», «Este
+   dispositivo» or «Revocado»), when it was paired (and, on Familia, from which device) and last used. The active ones first; revoked
+   ones (kept for good: D15) fold under «Revocados (N)», dimmed, each saying why (the user's choice). An admin can
+   revoke any active device but the one they're using (the API refuses that too, D15). The rows' look is budget.css's
+   device- rules; the list goes inside a card (the page's). *@
 @using BudgetManager.Contracts.Auth
+@using BudgetManager.Domain.Members
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
 @if (Devices.Count == 0)
 {
-    <MudText Typo="Typo.body2" Class="mud-text-secondary">Sin dispositivos vinculados.</MudText>
+    <MudText Typo="Typo.body2" Class="device-none mud-text-secondary">Sin dispositivos vinculados.</MudText>
 }
-<MudList T="string" Dense="true" Class="pa-0">
-    @foreach (var device in Devices)
+@foreach (var device in Active)
+{
+    @Row(device)
+}
+@if (Revoked.Count > 0)
+{
+    <button type="button" class="device-revoked-toggle" aria-expanded="@(showRevoked ? "true" : "false")" @onclick="() => showRevoked = !showRevoked">
+        <span>Revocados (@Revoked.Count)</span>
+        <MudIcon Icon="@Icons.Material.Filled.ExpandMore" Size="Size.Small" Class="device-revoked-chevron" aria-hidden="true" />
+    </button>
+    @if (showRevoked)
     {
-        <MudListItem T="string" Class="device">
-            <div class="d-flex align-center gap-2 flex-wrap">
-                <MudText Typo="Typo.subtitle2">@device.Name</MudText>
-                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@Labels.Platform(device.Platform)</MudChip>
-                @if (device.Id == ThisDeviceId)
-                {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">Este dispositivo</MudChip>
-                }
-                <MudSpacer />
-                @if (OnRevoke.HasDelegate && device.RevokedAt is null && device.Id != ThisDeviceId)
-                {
-                    <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="Disabled" OnClick="() => OnRevoke.InvokeAsync(device)">
-                        Revocar
-                    </MudButton>
-                }
-            </div>
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                Vinculado el @Formats.When(device.CreatedAt)@PairedFrom(device)@(device.LastSeenAt is { } seen ? $" · usado por última vez el {Formats.When(seen)}" : "")
-            </MudText>
-            @if (device.RevokedAt is { } revoked)
-            {
-                <MudText Typo="Typo.body2" Color="Color.Error">@Labels.Revocation(device.RevokedReason!.Value) (@Formats.When(revoked))</MudText>
-            }
-            else if (device.RepeatedSignInAt is { } repeated)
-            {
-                @* Normal after a lost answer, but also what a copied access looks like (D15). *@
-                <MudText Typo="Typo.body2" Color="Color.Warning">
-                    Inició sesión dos veces con el mismo acceso el @Formats.When(repeated). Si no reconoces esto, revócalo.
-                </MudText>
-            }
-        </MudListItem>
+        @foreach (var device in Revoked)
+        {
+            @Row(device)
+        }
     }
-</MudList>
+}
 
 @code {
     [Parameter, EditorRequired]
@@ -68,6 +54,65 @@
     /// </summary>
     [Parameter]
     public IReadOnlyDictionary<Guid, string>? DeviceNames { get; set; }
+
+    private bool showRevoked;
+
+    private IEnumerable<DeviceResponse> Active => Devices.Where(d => d.RevokedAt is null);
+
+    private List<DeviceResponse> Revoked => [.. Devices.Where(d => d.RevokedAt is not null)];
+
+    private RenderFragment Row(DeviceResponse device) =>
+        @<div @key="device.Id" class="list-row device @RowClass(device)">
+            <span class="row-tile device-tile" aria-hidden="true"><MudIcon Icon="@Icon(device.Platform)" Size="Size.Small" /></span>
+            <div class="row-text">
+                <div class="device-title">
+                    <span class="row-title device-name">@device.Name</span>
+                    <span class="tag">@Labels.Platform(device.Platform)</span>
+                    @if (device.RevokedAt is not null)
+                    {
+                        <span class="tag danger">Revocado</span>
+                    }
+                    else if (device.Id == ThisDeviceId)
+                    {
+                        <span class="tag primary">Este dispositivo</span>
+                    }
+                </div>
+                <span class="row-sub">Vinculado el @Formats.When(device.CreatedAt)@PairedFrom(device)</span>
+                @if (device.LastSeenAt is { } seen)
+                {
+                    <span class="row-sub">Último uso: @Formats.When(seen)</span>
+                }
+                @if (device.RevokedAt is { } revoked)
+                {
+                    <span class="row-sub device-why">@Labels.Revocation(device.RevokedReason!.Value) · @Formats.When(revoked)</span>
+                }
+                else if (device.RepeatedSignInAt is { } repeated)
+                {
+                    @* Normal after a lost answer, but also what a copied access looks like (D15). *@
+                    <span class="row-sub device-repeated">
+                        Inició sesión dos veces con el mismo acceso el @Formats.When(repeated). Si no reconoces esto, revócalo.
+                    </span>
+                }
+            </div>
+            @if (OnRevoke.HasDelegate && device.RevokedAt is null && device.Id != ThisDeviceId)
+            {
+                <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" Disabled="Disabled" Class="device-revoke"
+                           OnClick="() => OnRevoke.InvokeAsync(device)">
+                    Revocar
+                </MudButton>
+            }
+        </div>;
+
+    private string RowClass(DeviceResponse device) =>
+        device.RevokedAt is not null ? "revoked" : device.Id == ThisDeviceId ? "this" : "";
+
+    /// <summary>A phone for the Android app; a globe for a browser, which may run on a phone or a computer.</summary>
+    private static string Icon(DevicePlatform platform) => platform switch
+    {
+        DevicePlatform.Android => Icons.Material.Outlined.PhoneAndroid,
+        DevicePlatform.Web => Icons.Material.Outlined.Language,
+        _ => throw new ArgumentOutOfRangeException(nameof(platform), platform, $"No icon for {nameof(DevicePlatform)}.{platform}."),
+    };
 
     private string PairedFrom(DeviceResponse device) => (DeviceNames, device.PairedByDeviceId) switch
     {

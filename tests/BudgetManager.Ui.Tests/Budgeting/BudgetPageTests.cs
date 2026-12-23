@@ -479,6 +479,7 @@ public class BudgetPageTests : UiTestContext
         var page = Open();
         page.Find(".edit-budget").Click();
         page.WaitForAssertion(() => Assert.NotNull(page.FindAll(".budget-editor .budget-row")[1].QuerySelector(".archived-chip")));
+        Assert.Contains("tag", page.FindAll(".budget-editor .budget-row")[1].QuerySelector(".archived-chip")!.ClassList); // the grey tag
         Assert.Null(page.FindAll(".budget-editor .budget-row")[0].QuerySelector(".archived-chip"));
         Assert.Empty(page.FindAll(".budget-editor .budget-percent")[0].QuerySelectorAll(".mud-input-helper-text"));
 

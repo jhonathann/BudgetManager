@@ -1,0 +1,33 @@
+@* An item of a ⋮ menu (SheetMenu, #91): it closes the menu first, then does its work. MudBlazor's own closing waits for
+   the work, so an item that opens a dialog (Editar, a question first) left the menu open behind it until it closed. *@
+
+<MudMenuItem Icon="@Icon" Class="@Class" Disabled="Disabled" AutoClose="false" OnClick="ClickAsync">@ChildContent</MudMenuItem>
+
+@code {
+    [CascadingParameter]
+    private SheetMenu Menu { get; set; } = null!;
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnClick { get; set; }
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+
+    // The menu starts closing first; the item's work starts at once, not once the menu is shut (a delete's «Deshacer»
+    // counts from the tap).
+    private async Task ClickAsync()
+    {
+        var closing = Menu.CloseAsync();
+        await OnClick.InvokeAsync();
+        await closing;
+    }
+}

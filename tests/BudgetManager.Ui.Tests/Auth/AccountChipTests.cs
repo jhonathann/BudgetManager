@@ -154,12 +154,12 @@ public class AccountChipTests : UiTestContext
         {
             Admin(activeDevices),
             Admin(1) with { DeactivatedAt = Now }, // deactivated: doesn't count
-            new(Guid.CreateVersion7(), "Luis", MemberRole.Member, null, [Device(revoked: false)]),
+            new(Guid.CreateVersion7(), "Luis", MemberRole.Member, null, [Device(revoked: false)], "#B69CFF"),
         });
     }
 
     private static MemberResponse Admin(int activeDevices) =>
-        new(Guid.CreateVersion7(), "Admin", MemberRole.Admin, null, [.. Enumerable.Range(0, activeDevices).Select(_ => Device(revoked: false)), Device(revoked: true)]);
+        new(Guid.CreateVersion7(), "Admin", MemberRole.Admin, null, [.. Enumerable.Range(0, activeDevices).Select(_ => Device(revoked: false)), Device(revoked: true)], "#5BD46A");
 
     private static DeviceResponse Device(bool revoked) =>
         new(Guid.CreateVersion7(), "Teléfono", DevicePlatform.Android, Now, null, revoked ? Now : null, revoked ? RevocationReason.Admin : null, null, null);

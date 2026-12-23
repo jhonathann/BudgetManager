@@ -63,7 +63,7 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
         var allDevices = await db.Devices.AsNoTracking().OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken);
         var issuers = await PairedByAsync(allDevices, cancellationToken);
         var devices = allDevices.ToLookup(d => d.MemberId);
-        return [.. members.Select(m => new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Response(d, issuers))]))];
+        return [.. members.Select(m => new MemberResponse(m.Id, m.DisplayName, m.Role, m.DeactivatedAt, [.. devices[m.Id].Select(d => Response(d, issuers))], m.Color))];
     }
 
     /// <summary>The family, by name, as every screen may show it (who earned an income, who logged a movement).</summary>
@@ -73,13 +73,32 @@ public sealed class MemberAdministration(BudgetDbContext db, PairingService pair
 
     /// <summary>
     /// Sets a member's colour, one of <see cref="MemberColors.Palette"/> (any of them, even one another member has); any
-    /// other is refused naming the field. Who may set whose is the endpoint's to say (#91: each member their own).
+    /// other is refused naming the field. For the signed-in member's own (#91: each member their own); an admin sets
+    /// another's with <see cref="SetMemberColorAsync"/>.
     /// </summary>
-    public async Task SetColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
+    public async Task SetOwnColorAsync(Guid memberId, string? color, CancellationToken cancellationToken)
     {
         var stored = MemberColors.Valid(color, ColorField);
-        await db.Members.Where(m => m.Id == memberId).ExecuteUpdateAsync(set => set.SetProperty(m => m.Color, stored), cancellationToken);
+        await StoreColorAsync(memberId, stored, cancellationToken);
     }
+
+    /// <summary>
+    /// Sets an active member's colour from Familia, by an admin (#91), as <see cref="SetOwnColorAsync"/> checks it. Like
+    /// every admin action it takes its turn and checks the admin first; an unknown member is refused (404), and so is a
+    /// deactivated one (409: their colour stays as their past entries show it).
+    /// </summary>
+    public async Task SetMemberColorAsync(Guid memberId, string? color, Guid actingAdminId, Guid? actingDeviceId, CancellationToken cancellationToken)
+    {
+        var stored = MemberColors.Valid(color, ColorField);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAdminsAsync(actingAdminId, actingDeviceId, target: memberId, cancellationToken);
+        RefuseIfDeactivated(await MemberByIdAsync(memberId, cancellationToken));
+        await StoreColorAsync(memberId, stored, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private Task<int> StoreColorAsync(Guid memberId, string color, CancellationToken cancellationToken) =>
+        db.Members.Where(m => m.Id == memberId).ExecuteUpdateAsync(set => set.SetProperty(m => m.Color, color), cancellationToken);
 
     /// <summary>A member by id. Callers pass an id from a validated access token, so it exists.</summary>
     public Task<Member> GetMemberAsync(Guid memberId, CancellationToken cancellationToken) =>

@@ -12,11 +12,11 @@ public class FamilyPageTests : UiTestContext
     private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
     private static readonly DeviceResponse ThisDevice = Device("Mi portátil", AdminMe.DeviceId);
     private static readonly DeviceResponse Phone = Device("Teléfono de Luis") with { PairedByDeviceId = AdminMe.DeviceId };
-    private static readonly MemberResponse Me = new(AdminMe.MemberId, "Admin", MemberRole.Admin, null, [ThisDevice]);
+    private static readonly MemberResponse Me = new(AdminMe.MemberId, "Admin", MemberRole.Admin, null, [ThisDevice], "#5BD46A");
     private static readonly MemberResponse Luis = new(Guid.CreateVersion7(), "Luis", MemberRole.Member, null,
-        [Phone, Device("Tableta vieja") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin, PairedByDeviceId = Guid.CreateVersion7() }]);
+        [Phone, Device("Tableta vieja") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin, PairedByDeviceId = Guid.CreateVersion7() }], "#B69CFF");
     private static readonly MemberResponse Former = new(Guid.CreateVersion7(), "Ex", MemberRole.Member, Now,
-        [Device("Su teléfono") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin }]);
+        [Device("Su teléfono") with { RevokedAt = Now, RevokedReason = RevocationReason.Admin }], "#7FB2FF");
     private static readonly PairingCodeResponse Code = new(Luis.Id, "Q3RT-8XMZ", Now.AddMinutes(10));
 
     public FamilyPageTests()
@@ -30,25 +30,109 @@ public class FamilyPageTests : UiTestContext
     {
         var page = Open();
 
-        var cards = page.FindAll(".member");
+        var cards = page.FindAll(".family-member");
         Assert.Equal("Familia", page.Find("h1").TextContent);
         Assert.Equal(["Admin", "Luis", "Ex"], cards.Select(c => c.QuerySelector("h2")!.TextContent));
-        Assert.Contains("Administrador", cards[0].TextContent, StringComparison.Ordinal);
+        Assert.Equal(["Administrador", "Miembro", "Miembro"], cards.Select(c => c.QuerySelector(".family-member-title .tag")!.TextContent));
+        Assert.Contains("primary", cards[0].QuerySelector(".family-member-title .tag")!.ClassList); // an admin's role in purple
         Assert.Contains("Desactivado", cards[2].TextContent, StringComparison.Ordinal);
-        Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves, not their own device
-        Assert.Equal(["Nuevo código", "Hacer administrador", "Desactivar", "Revocar"], Buttons(cards[1])); // the revoked tablet: no button
-        Assert.Empty(Buttons(cards[2]));                                    // deactivated: nothing to do
+        Assert.Equal(["1 dispositivo activo", "1 dispositivo activo", "0 dispositivos activos"], cards.Select(c => c.QuerySelector(".family-member-count")!.TextContent));
+        Assert.Equal(["Nuevo código"], Buttons(cards[0]));                  // not themselves (no ⋮), not their own device
+        Assert.Equal(["Nuevo código", "", "Revocar", "Revocados (1)"], Buttons(cards[1])); // the ⋮; the revoked tablet folded
+        Assert.Equal(["Revocados (1)"], Buttons(cards[2]));                 // deactivated: nothing to do
+        Assert.Equal("Nuevo código para Luis", cards[1].QuerySelector(".family-new-code")!.GetAttribute("aria-label"));
         Assert.Contains("Este dispositivo", cards[0].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_other_members_menu_offers_their_colour_their_role_and_deactivating_them_apart()
+    {
+        var page = Open();
+
+        page.FindAll(".family-member")[1].QuerySelector("button[aria-label='Opciones de Luis']")!.Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Luis", page.Find(".sheet-menu .sheet-menu-what").TextContent.Trim()));
+        var items = page.FindAll(".sheet-menu .mud-menu-item, .sheet-menu .mud-divider").Select(i => i.ClassList.Contains("mud-divider") ? "—" : i.TextContent.Trim()).ToList();
+        Assert.Equal(["Cambiar color", "Hacer administrador", "—", "Desactivar", "Cancelar"], items);
+        Assert.Contains("danger", page.FindAll(".sheet-menu .mud-menu-item").Single(i => i.TextContent.Trim() == "Desactivar").ClassList);
+    }
+
+    [Fact]
+    public void Each_member_shows_in_their_colour()
+    {
+        var cards = Open().FindAll(".family-member");
+
+        Assert.Equal(["--swatch: #5BD46A", "--swatch: #B69CFF", "--swatch: #7FB2FF"], cards.Select(c => c.QuerySelector(".family-avatar")!.GetAttribute("style")));
+        Assert.Equal(["A", "L", "E"], cards.Select(c => c.QuerySelector(".family-avatar")!.TextContent));
+    }
+
+    [Fact]
+    public void An_admin_changes_a_members_colour_without_being_asked_first()
+    {
+        Api.Respond($"api/members/{Luis.Id}/color", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        MenuItem(page, 1, "Cambiar color");
+        page.WaitForAssertion(() => Assert.Contains("Color de Luis", page.Find(".mud-dialog").TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled")); // their colour now: nothing to save yet
+        PickColor(page, "#FF7FA8");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
+        Assert.Equal("""{"color":"#FF7FA8"}""", Api.Bodies[Api.To($"api/members/{Luis.Id}/color", "PUT").Single()]);
+    }
+
+    [Fact]
+    public void Cancelling_a_colour_changes_nothing()
+    {
+        var page = Open();
+
+        MenuItem(page, 1, "Cambiar color");
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        PickColor(page, "#FF7FA8");
+        DialogButton(page, "Cancelar");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Empty(Api.To($"api/members/{Luis.Id}/color", "PUT"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "Ese color ya no está disponible: elige otro.", 1)]
+    [InlineData(HttpStatusCode.Conflict, "Ese miembro ya está desactivado: la lista se actualizó.", 2)]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo cambiar el color. Inténtalo de nuevo.", 1)]
+    public void A_colour_that_cannot_be_set_says_why(HttpStatusCode status, string message, int loads)
+    {
+        if (status == HttpStatusCode.BadRequest)
+        {
+            Api.Raw($"api/members/{Luis.Id}/color", status, """{"errors":{"color":["Not in the palette."]}}""", "PUT");
+        }
+        else
+        {
+            Api.Respond($"api/members/{Luis.Id}/color", status, "PUT");
+        }
+
+        var page = Open();
+        MenuItem(page, 1, "Cambiar color");
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+        PickColor(page, "#FF7FA8");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal(loads, Api.To("api/members").Count());
     }
 
     [Fact]
     public void Each_device_says_which_device_issued_its_code()
     {
-        var cards = Open().FindAll(".member");
+        var page = Open();
+        page.FindAll(".family-member")[1].QuerySelector(".device-revoked-toggle")!.Click(); // the revoked tablet
+        var cards = page.FindAll(".family-member");
 
         Assert.Contains("con un código del servidor", cards[0].TextContent, StringComparison.Ordinal);    // bootstrap
         Assert.Contains("desde «Mi portátil»", cards[1].QuerySelectorAll(".device")[0].TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("desde", cards[1].QuerySelectorAll(".device")[1].TextContent, StringComparison.Ordinal); // issuer not listed
+        Assert.Empty(cards[1].QuerySelector(".device.revoked")!.QuerySelectorAll("button")); // opened, still no «Revocar»
+        Assert.Equal(["Revocar"], Buttons(cards[1]).Where(b => b == "Revocar")); // only the active phone's
     }
 
     [Fact]
@@ -60,7 +144,7 @@ public class FamilyPageTests : UiTestContext
 
         page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
         release.SetResult();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
     }
 
     [Fact]
@@ -86,7 +170,7 @@ public class FamilyPageTests : UiTestContext
         SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
         await page.InvokeAsync(Session.AccessTokenAsync); // the next request from any screen gets the new token
 
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
         Assert.Contains("Familia", Menu(page));
     }
 
@@ -100,7 +184,7 @@ public class FamilyPageTests : UiTestContext
         await page.InvokeAsync(Session.AccessTokenAsync);
 
         page.WaitForAssertion(() => Assert.Contains("Solo quien administra", page.Markup, StringComparison.Ordinal));
-        Assert.Empty(page.FindAll(".member"));
+        Assert.Empty(page.FindAll(".family-member"));
         Assert.DoesNotContain("Familia", Menu(page));
     }
 
@@ -114,7 +198,7 @@ public class FamilyPageTests : UiTestContext
         Api.Answer("api/members", new List<MemberResponse> { Me });
         page.FindAll("button").Single(b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal)).Click();
 
-        page.WaitForAssertion(() => Assert.Single(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".family-member")));
     }
 
     [Fact]
@@ -123,7 +207,7 @@ public class FamilyPageTests : UiTestContext
         Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
         var page = Open();
 
-        page.Find("form input").Change(" Luis ");
+        page.Find("form input").Input(" Luis ");
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => page.Find(".mud-dialog img"));
@@ -144,10 +228,12 @@ public class FamilyPageTests : UiTestContext
         var release = Api.Hold("api/members", "POST");
         Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
         var page = Open();
-        page.Find("form input").Change("Luis");
+        page.Find("form input").Input("Luis");
 
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.True(page.FindAll("form button").Single().HasAttribute("disabled")));
+        // The name waits too: what the server answers is about the name sent, so it can't land under another.
+        Assert.True(page.Find("form input").HasAttribute("readonly"));
         page.Find("form").Submit();
         release.SetResult();
 
@@ -161,10 +247,10 @@ public class FamilyPageTests : UiTestContext
         Api.Raw("api/members", HttpStatusCode.BadRequest, """{"errors":{"displayName":["Too long."]}}""", "POST");
         var page = Open();
 
-        page.Find("form input").Change("Luis");
+        page.Find("form input").Input("Luis");
         page.Find("form").Submit();
 
-        page.WaitForAssertion(() => Assert.Equal("El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal("El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", NameError(page)));
         Assert.Single(Api.To("api/members")); // a value to correct: nothing changed, no reload
     }
 
@@ -177,7 +263,7 @@ public class FamilyPageTests : UiTestContext
         Api.Respond("api/members", status, "POST");
         var page = Open();
 
-        page.Find("form input").Change("Luis");
+        page.Find("form input").Input("Luis");
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
@@ -191,10 +277,10 @@ public class FamilyPageTests : UiTestContext
         Api.Raw("api/members", HttpStatusCode.Conflict, """{"title":"Taken.","errors":{"displayName":["Taken."]}}""", "POST");
         var page = Open();
 
-        page.Find("form input").Change("Luis");
+        page.Find("form input").Input("Luis");
         page.Find("form").Submit();
 
-        page.WaitForAssertion(() => Assert.Equal("Ya hay un miembro con ese nombre (activo o desactivado).", page.Find(".mud-alert-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Equal("Ya hay un miembro con ese nombre (activo o desactivado).", NameError(page)));
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count())); // a clash: the family reloads behind the form
         Assert.Equal("Luis", page.Find("form input").GetAttribute("value"));
     }
@@ -208,7 +294,7 @@ public class FamilyPageTests : UiTestContext
 
         Click(page, 1, "Nuevo código");
 
-        page.WaitForAssertion(() => Assert.True(page.FindAll(".member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.True(page.FindAll(".family-member")[1].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Revocar").HasAttribute("disabled")));
         release.SetResult();
     }
 
@@ -249,14 +335,50 @@ public class FamilyPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_name_is_needed()
+    public void A_name_is_pointed_out_once_agregar_is_tried_and_clears_as_it_is_typed()
     {
         var page = Open();
+        Assert.Null(NameError(page)); // not as it opens
+        Assert.False(page.Find(".family-add-button").HasAttribute("disabled")); // clickable: it says what's missing
 
         page.Find("form").Submit();
 
-        Assert.Equal("Escribe el nombre del nuevo miembro.", page.Find(".mud-alert-message").TextContent.Trim());
+        Assert.Equal("Escribe un nombre.", NameError(page));
         Assert.Empty(Api.To("api/members", "POST"));
+        page.Find("form input").Input("Luis");
+        page.WaitForAssertion(() => Assert.Null(NameError(page)));
+        page.Find("form input").Input(" ");
+        page.WaitForAssertion(() => Assert.Equal("Escribe un nombre.", NameError(page))); // still tried: spaces aren't a name
+    }
+
+    [Fact]
+    public void A_refused_name_clears_as_it_is_corrected()
+    {
+        Api.Raw("api/members", HttpStatusCode.BadRequest, """{"errors":{"displayName":["Too long."]}}""", "POST");
+        var page = Open();
+        page.Find("form input").Input("Luis");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.NotNull(NameError(page)));
+
+        page.Find("form input").Input("Luisa");
+
+        page.WaitForAssertion(() => Assert.Null(NameError(page)));
+    }
+
+    [Fact]
+    public void After_a_member_is_added_the_name_starts_over_unchecked()
+    {
+        Api.Answer("api/members", Code, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find("form input").Input("Luis");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => page.Find(".mud-dialog img"));
+
+        page.FindAll(".mud-dialog button").Single(b => b.TextContent.Contains("Listo", StringComparison.Ordinal)).Click();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Equal("", page.Find("form input").GetAttribute("value"));
+        Assert.Null(NameError(page)); // empty again, but not tried yet
     }
 
     [Fact]
@@ -291,7 +413,7 @@ public class FamilyPageTests : UiTestContext
         Api.Respond($"api/members/{Luis.Id}/deactivate", HttpStatusCode.NoContent, "POST");
         var page = Open();
 
-        Click(page, 1, "Desactivar");
+        MenuItem(page, 1, "Desactivar");
         Confirm(page, "Desactivar");
 
         page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/members").Count()));
@@ -307,7 +429,7 @@ public class FamilyPageTests : UiTestContext
         Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.NoContent, "POST");
         var page = Open();
 
-        Click(page, 1, button);
+        MenuItem(page, 1, button);
         page.WaitForAssertion(() => page.Find(".mud-dialog"));
         Assert.Contains(button, page.Find(".mud-dialog").TextContent, StringComparison.Ordinal);
         Confirm(page, button);
@@ -322,7 +444,7 @@ public class FamilyPageTests : UiTestContext
         Api.Respond($"api/members/{Luis.Id}/role", HttpStatusCode.InternalServerError, "POST");
         var page = Open();
 
-        Click(page, 1, "Hacer administrador");
+        MenuItem(page, 1, "Hacer administrador");
         Confirm(page, "Hacer administrador");
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo cambiar el rol. Inténtalo de nuevo.", page.Markup, StringComparison.Ordinal));
@@ -333,7 +455,7 @@ public class FamilyPageTests : UiTestContext
     {
         var page = Open();
 
-        Click(page, 1, "Desactivar");
+        MenuItem(page, 1, "Desactivar");
         Confirm(page, "Cancelar");
 
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
@@ -416,7 +538,7 @@ public class FamilyPageTests : UiTestContext
     private IRenderedComponent<Routes> Open()
     {
         var page = Navigate();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".member")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".family-member")));
         return page;
     }
 
@@ -427,7 +549,21 @@ public class FamilyPageTests : UiTestContext
         card.QuerySelectorAll("button").Select(b => b.TextContent.Trim());
 
     private static void Click(IRenderedComponent<Routes> page, int card, string button) =>
-        page.FindAll(".member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+        page.FindAll(".family-member")[card].QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
+
+    // An item of a member's ⋮ (SheetMenu: its popover is drawn outside the card).
+    private static void MenuItem(IRenderedComponent<Routes> page, int card, string item)
+    {
+        page.FindAll(".family-member")[card].QuerySelector("button[aria-label^='Opciones de']")!.Click();
+        page.WaitForAssertion(() => page.FindAll(".sheet-menu .mud-menu-item").Single(i => i.TextContent.Trim() == item).Click());
+    }
+
+    private static void PickColor(IRenderedComponent<Routes> page, string color) =>
+        page.Find($".mud-dialog input[value='{color}']").Change(color);
+
+    // What the new member's name field says under it, when it is an error.
+    private static string? NameError(IRenderedComponent<Routes> page) =>
+        page.Find(".family-add-name").QuerySelector(".mud-input-helper-text.mud-input-error, .mud-input-error .mud-input-helper-text")?.TextContent.Trim();
 
     private static void Confirm(IRenderedComponent<Routes> page, string button)
     {

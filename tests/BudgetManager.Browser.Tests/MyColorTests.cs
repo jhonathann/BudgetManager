@@ -14,8 +14,8 @@ public sealed class MyColorTests(BrowserDatabase database, BrowserFixture browse
     {
         var tab = await PairAnaAsync(); // the first member: the first colour, «Verde»
         await tab.GotoAsync("/devices");
-        var verde = tab.Locator(".my-color input[aria-label='Verde']");
-        var lila = tab.Locator(".my-color input[aria-label='Lila']");
+        var verde = tab.Locator(".device-my-color input[aria-label='Verde']");
+        var lila = tab.Locator(".device-my-color input[aria-label='Lila']");
         await Expect(verde).ToBeCheckedAsync();
         var failing = true;
         await tab.RouteAsync("**/api/me/color", route => failing ? route.FulfillAsync(new() { Status = 500 }) : route.ContinueAsync());
@@ -26,11 +26,11 @@ public sealed class MyColorTests(BrowserDatabase database, BrowserFixture browse
         await Expect(tab.GetByText("No se pudo guardar tu color.", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(verde).ToBeCheckedAsync(); // still the saved one, for screen readers too
         await Expect(lila).Not.ToBeCheckedAsync();
-        Assert.True(await tab.EvaluateAsync<bool>("() => document.activeElement?.closest('.my-color') !== null")); // the keyboard keeps its place
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.activeElement?.closest('.device-my-color') !== null")); // the keyboard keeps its place
 
         failing = false;
-        await tab.Locator(".my-color .swatch[title='Lila']").ClickAsync(); // again: it is sent this time
+        await tab.Locator(".device-my-color .swatch[title='Lila']").ClickAsync(); // again: it is sent this time
 
-        await Expect(tab.Locator(".my-color .swatch.chosen")).ToHaveAttributeAsync("title", "Lila");
+        await Expect(tab.Locator(".device-my-color .swatch.chosen")).ToHaveAttributeAsync("title", "Lila");
     }
 }

@@ -38,6 +38,28 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     [BrowserFact]
+    public async Task An_archived_category_is_quieter_by_colour_its_text_at_full_strength()
+    {
+        await ThreeCategoriesAsync();
+        await using (var scope = App.Services.CreateAsyncScope())
+        {
+            var tree = scope.ServiceProvider.GetRequiredService<CategoryTree>();
+            var viajes = (await tree.ListAsync(includeArchived: false, Ct)).Single(c => c.Name == "Viajes");
+            await tree.ArchiveCategoryAsync(viajes.Id, Ct);
+        }
+
+        var tab = await PairAnaAsync();
+        await tab.GotoAsync("/categories");
+        await tab.Locator(".tree-show-archived input").CheckAsync();
+        var archived = tab.Locator(".tree-category.archived");
+
+        await Expect(archived.Locator(".tree-category-head")).ToHaveCSSAsync("opacity", "1"); // fading it took its text below 4.5:1
+        await Expect(archived.Locator(".tree-category-name")).ToHaveCSSAsync("color", "rgb(149, 168, 151)"); // --text-muted
+        await Expect(archived.Locator(".category-dot")).ToHaveCSSAsync("opacity", "0.4");
+        await Expect(archived.Locator(".archived-chip")).ToHaveCSSAsync("opacity", "1");
+    }
+
+    [BrowserFact]
     public async Task A_minus_typed_before_the_digits_makes_the_balance_negative_with_the_caret_after_it()
     {
         var tab = await PairAnaAsync();
@@ -52,7 +74,7 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
         await balance.EvaluateAsync("i => i.setSelectionRange(0, 0)"); // before the 5
         await balance.PressSequentiallyAsync("-");
         await Expect(balance).ToHaveValueAsync("-5");
-        Assert.Equal(1, await balance.EvaluateAsync<int>("i => i.selectionStart")); // after the minus, not before it
+        await CaretAtAsync(balance, 1); // after the minus, not before it
         await balance.PressSequentiallyAsync("3");
 
         await Expect(balance).ToHaveValueAsync("-35"); // still negative
@@ -61,7 +83,7 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
         await balance.EvaluateAsync("i => i.setSelectionRange(0, 0)"); // in front of the minus
         await balance.PressSequentiallyAsync("1");
         await Expect(balance).ToHaveValueAsync("-135"); // any minus is the sign: still negative
-        Assert.Equal(2, await balance.EvaluateAsync<int>("i => i.selectionStart")); // after the 1
+        await CaretAtAsync(balance, 2); // after the 1
         await Expect(preview).ToHaveCSSAsync("color", Danger);
     }
 
@@ -84,6 +106,18 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
 
         await Expect(balance).ToHaveValueAsync("-53");
         await Expect(preview).ToHaveCSSAsync("color", Danger);
+    }
+
+    // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
+    // the caret, as for the text.
+    private static async Task CaretAtAsync(ILocator input, int at)
+    {
+        for (var tries = 0; tries < 50 && await input.EvaluateAsync<int>("i => i.selectionStart") != at; tries++)
+        {
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.Equal(at, await input.EvaluateAsync<int>("i => i.selectionStart"));
     }
 
     private async Task ThreeCategoriesAsync()

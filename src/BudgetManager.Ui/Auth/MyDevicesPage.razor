@@ -1,7 +1,8 @@
 @page "/devices"
-@* The signed-in member's own colour and devices. Each member picks their colour (#91: theirs on every screen, e.g.
-   Ingresos), saved when picked. Only an admin can revoke a device, from Familia (D15). Kept fresh as D29 says: loaded
-   when the page opens, when the app comes back to the front, and with "Actualizar". *@
+@* The signed-in member's own colour and devices (redesigned in #91). Each member picks their colour (theirs on every
+   screen, e.g. Ingresos), saved when picked. The devices are a card of rows (DeviceList: revoked ones folded). Only an
+   admin can revoke a device, from Familia (D15). Kept fresh as D29 says: loaded when the page opens, when the app comes
+   back to the front, and with "Actualizar". *@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
@@ -13,8 +14,12 @@
 
 <PageTitle>Mis dispositivos · Presupuesto</PageTitle>
 
-<div class="d-flex align-center gap-2 mb-4">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
+<div class="screen-wide">
+<div class="screen-header">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
+        <MudText Typo="Typo.body2" Class="screen-subtitle">Navegadores y teléfonos vinculados a tu cuenta.</MudText>
+    </div>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
 </div>
@@ -23,10 +28,13 @@
     @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
        picked is what stays. *@
     <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
-                   Label="Tu color" Class="my-color mb-1" />
+                   Label="Tu color" Class="device-my-color mb-1" />
     <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
-    <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
-    <MudText Typo="Typo.body2" Class="mt-4 mud-text-secondary">
+    <div class="list-card device-card">
+        <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
+    </div>
+    <div class="info-banner neutral" role="note">
+        <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" aria-hidden="true" />
         @if (Session.IsAdmin)
         {
             <span>¿Perdiste un dispositivo? Revócalo desde <MudLink Href="members">Familia</MudLink>.</span>
@@ -35,8 +43,9 @@
         {
             <span>¿Perdiste un dispositivo? Pide a quien administra el presupuesto que lo revoque.</span>
         }
-    </MudText>
+    </div>
 </Loading>
+</div>
 
 @code {
     private static readonly ChangeTexts ColorTexts = new(

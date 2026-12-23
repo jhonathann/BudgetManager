@@ -26,6 +26,7 @@ public static class MemberEndpoints
         admin.MapPost("/members/{memberId:guid}/pairing-codes", IssueCodeAsync);
         admin.MapPost("/members/{memberId:guid}/deactivate", DeactivateAsync);
         admin.MapPost("/members/{memberId:guid}/role", ChangeRoleAsync);
+        admin.MapPut("/members/{memberId:guid}/color", SetMemberColorAsync); // any active member's, from Familia (#91)
         admin.MapPost("/devices/{deviceId:guid}/revoke", RevokeAsync);
         return app;
     }
@@ -39,7 +40,15 @@ public static class MemberEndpoints
     private static async Task<NoContent> SetMyColorAsync(
         MemberColorRequest request, ClaimsPrincipal user, MemberAdministration members, CancellationToken cancellationToken)
     {
-        await members.SetColorAsync(MemberId(user), request.Color, cancellationToken); // a colour not in the palette: 400
+        await members.SetOwnColorAsync(MemberId(user), request.Color, cancellationToken); // a colour not in the palette: 400
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> SetMemberColorAsync(
+        Guid memberId, MemberColorRequest request, ClaimsPrincipal user, MemberAdministration members, AdminAudit audit, CancellationToken cancellationToken)
+    {
+        await members.SetMemberColorAsync(memberId, request.Color, MemberId(user), DeviceId(user), cancellationToken);
+        audit.MemberColorSet(MemberId(user), DeviceId(user), memberId);
         return TypedResults.NoContent();
     }
 

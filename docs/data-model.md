@@ -160,7 +160,7 @@ erDiagram
 | `id` | uuid | PK |
 | `display_name` | text | Unique |
 | `role` | text | `admin` or `member`. Admins add members, issue pairing codes, revoke devices and change roles |
-| `color` | varchar(7) | Their colour on every screen (avatar, share of income, the income form's cards, #91): `#RRGGBB` in upper case (a check), one of the members' palette (`MemberColors`, checked by the app). Each member picks their own; a new member gets the first colour no active member has. «Hogar» (no member) has a fixed colour of its own |
+| `color` | varchar(7) | Their colour on every screen (avatar, share of income, the income form's cards, #91): `#RRGGBB` in upper case (a check), one of the members' palette (`MemberColors`, checked by the app). Each member picks their own, and an admin can set any active member's from Familia (`PUT /api/members/{id}/color`); a new member gets the first colour no active member has. «Hogar» (no member) has a fixed colour of its own |
 | `created_at` | timestamptz | |
 | `deactivated_at` | timestamptz null | Deactivating a member revokes all their devices |
 
