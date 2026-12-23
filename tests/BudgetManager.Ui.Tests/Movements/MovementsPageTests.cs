@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Categories;
@@ -234,6 +235,20 @@ public class MovementsPageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains("search-open", page.Find(".movement-toolbar").ClassList));
         Assert.Equal("true", page.Find(".movement-search-toggle").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void A_search_with_text_stays_shown_on_phones_and_its_icon_closes_it()
+    {
+        var page = Open();
+        page.Find(".movement-search input").Input("xyz"); // typed on a wide screen, where the field always shows
+        page.WaitForAssertion(() => Assert.Contains("search-open", page.Find(".movement-toolbar").ClassList)); // turned to a phone: still in sight
+        Assert.Equal("true", page.Find(".movement-search-toggle").GetAttribute("aria-expanded"));
+
+        page.Find(".movement-search-toggle").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(4, ListRows(page)));
+        Assert.DoesNotContain("search-open", page.Find(".movement-toolbar").ClassList);
     }
 
     [Fact]
@@ -940,10 +955,36 @@ public class MovementsPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE"))); // being sent, held
         Clock.Advance(TimeSpan.FromSeconds(1)); // the gas bill's time ends meanwhile: it waits its turn
         Assert.Empty(Api.To($"api/movements/{GasBill.Id}", "DELETE"));
+        page.WaitForAssertion(() => Assert.Equal(0, UndoButtons(page))); // its time is up: no more «Deshacer»
+        Assert.Equal(2, ListRows(page)); // and it stays out of the list
 
         lunch.SetResult();
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{GasBill.Id}", "DELETE")));
+    }
+
+    [Fact]
+    public async Task A_delete_whose_time_is_up_is_sent_even_after_leaving_the_screen()
+    {
+        Api.Respond($"api/movements/{GasBill.Id}", HttpStatusCode.NoContent, "DELETE");
+        var lunch = Api.Hold($"api/movements/{Lunch.Id}", "DELETE");
+        var page = Open();
+        Action(page, "Almuerzos · 13 dic · $ 23.000", "Eliminar");
+        Action(page, "Gas · 5 dic · $ 60.000", "Eliminar");
+        Clock.Advance(PageUndo); // both can't be undone any more: the lunch is being sent, the gas bill waits its turn
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".movement-toolbar")));
+        lunch.SetResult();
+
+        // The screen is gone, so nothing renders to check again on: wait for the sends themselves.
+        for (var wait = Stopwatch.StartNew(); !Api.To($"api/movements/{GasBill.Id}", "DELETE").Any() && wait.Elapsed < DefaultWaitTimeout;)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
+
+        Assert.Single(Api.To($"api/movements/{GasBill.Id}", "DELETE"));
     }
 
     [Fact]

@@ -25,6 +25,20 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
     }
 
     [BrowserFact]
+    public async Task A_zero_the_amount_drops_is_not_counted_where_the_caret_goes()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync(",5");
+        await Expect(amount).ToHaveValueAsync("0,5");
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(1, 1)"); // after the "0", to type the pesos
+        await amount.PressSequentiallyAsync("12"); // "01,5": the zero goes, the caret stays after the "1"
+
+        await Expect(amount).ToHaveValueAsync("12,5");
+        Assert.Equal(2, await amount.EvaluateAsync<int>("i => i.selectionStart"));
+    }
+
+    [BrowserFact]
     public async Task A_letter_typed_goes_even_when_the_amount_reads_as_before()
     {
         var amount = await OpenAmountAsync();

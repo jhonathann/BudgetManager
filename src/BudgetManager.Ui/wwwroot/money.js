@@ -5,21 +5,32 @@
 
 const counted = /[0-9,]/;
 
-function count(text) {
-    let n = 0;
-    for (const c of text) {
-        if (counted.test(c)) {
-            n++;
+// How many of the tidy text's digits and comma come before the caret, from what was typed before it: zeros in front
+// are dropped (only the "0" of "0" or "0,5" stays), a second comma is dropped, and so are cents past two.
+function keptBefore(typed, text) {
+    let whole = 0, cents = 0, zero = false, comma = false;
+    for (const c of typed) {
+        if (c === ',') {
+            comma = true;
+        } else if (c >= '0' && c <= '9') {
+            if (comma) {
+                cents++;
+            } else if (c !== '0' || whole > 0) {
+                whole++;
+            } else {
+                zero = true;
+            }
         }
     }
 
-    return n;
+    const shownZero = whole === 0 && (zero || comma) && text.startsWith('0') ? 1 : 0;
+    return whole + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
 }
 
-// Notes, as each key is typed, how many digits are before the caret (this runs before the app reads the input).
+// Notes, as each key is typed, what is before the caret (this runs before the app reads the input).
 export function track(input) {
     input.addEventListener('input', () => {
-        input.moneyBefore = count(input.value.slice(0, input.selectionStart ?? input.value.length));
+        input.moneyBefore = input.value.slice(0, input.selectionStart ?? input.value.length);
     });
 }
 
@@ -29,11 +40,12 @@ export function show(input, text) {
         input.value = text;
     }
 
-    const before = input.moneyBefore;
-    if (before === undefined || document.activeElement !== input) {
+    const typed = input.moneyBefore;
+    if (typed === undefined || document.activeElement !== input) {
         return;
     }
 
+    const before = keptBefore(typed, text);
     let at = 0;
     for (let seen = 0; at < text.length && seen < before; at++) {
         if (counted.test(text[at])) {

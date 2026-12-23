@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using BudgetManager.Domain.Refusals;
 
 namespace BudgetManager.Ui.Shell;
 
@@ -12,8 +13,8 @@ namespace BudgetManager.Ui.Shell;
 /// </summary>
 public static class MoneyText
 {
-    /// <summary>The most whole digits kept: one more than the largest amount has, so its rule can still show.</summary>
-    public const int MaxWholeDigits = 13;
+    /// <summary>The most whole digits kept: one more than the largest amount has (13), so its rule can still show.</summary>
+    public static readonly int MaxWholeDigits = decimal.Truncate(Amounts.Largest).ToString(CultureInfo.InvariantCulture).Length + 1;
 
     /// <summary>What the field shows for what was typed, and the amount it holds (null when empty).</summary>
     public static (string Text, decimal? Value) Tidy(string? typed)

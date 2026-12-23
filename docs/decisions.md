@@ -536,7 +536,7 @@ Budget transfers between categories are planned for after the MVP.
   - **Deleting asks nothing:** the movement leaves the list, «Deshacer» shows for six seconds, and only then is the
     delete sent; «Deshacer», or leaving the screen meanwhile, keeps it (nothing was sent). Once sent, «Deshacer»
     goes (it can't undo any more). Each delete has its own «Deshacer», and deletes whose time ends together are sent
-    one after the other. Closing the phone's search clears it, so nothing is filtered out of sight. On phones the
+    one after the other. On phones a search with text stays in sight, and closing it clears it, so nothing is filtered out of sight. On phones the
     row's menu is a sheet from the bottom that says what it acts on.
   - **The form:** «Compra» / «Devolución» first (real radios drawn as a segmented choice), the amount typed with its
     dots added as the digits come (`MoneyText`, `MoneyField`: «1.250.000», the number keyboard; letters and signs

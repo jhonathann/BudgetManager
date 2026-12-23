@@ -43,7 +43,7 @@
     <MudSpacer />
     <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
     @* Phones keep the search behind an icon (the design): it opens the field. *@
-    <MudIconButton Icon="@Icons.Material.Outlined.Search" aria-label="Buscar" aria-expanded="@(searchOpen ? "true" : "false")"
+    <MudIconButton Icon="@Icons.Material.Outlined.Search" aria-label="Buscar" aria-expanded="@(SearchShown ? "true" : "false")"
                    OnClick="ToggleSearch" Class="narrow-only movement-search-toggle" />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
@@ -59,7 +59,7 @@
     }
     else
     {
-        <div class="@(searchOpen ? "movement-toolbar search-open" : "movement-toolbar")">
+        <div class="@(SearchShown ? "movement-toolbar search-open" : "movement-toolbar")">
             <MudTextField T="string" @bind-Value="search" Immediate="true" Placeholder="Buscar rubro, comercio o nota" aria-label="Buscar rubro, comercio o nota"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Clearable="true" Class="movement-search" />
             <div class="movement-chips" role="group" aria-label="Filtrar por categoría">
@@ -137,7 +137,7 @@
     public static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(6);
 
     private Loads<ShownMovements> movements = null!;
-    private Changes changes = null!;
+    private Changes changes = null!; // only deletes send through it here (the form sends its own): see SendDeleteAsync
     private bool firstLoadEnded;
     private string? search;
     private bool searchOpen;
@@ -400,10 +400,12 @@
         await deletes;
     }
 
-    // Waits for the deletes sent before (the screen sends one change at a time), then sends this one.
+    // Waits for the deletes sent before, then sends this one. `changes` sends one change at a time and skips one asked
+    // while another is sent; deletes are the only changes this screen sends through it, so in turn none is skipped.
+    // (Another change sent through it here would have to wait its turn the same way.)
     private async Task SendDeleteAsync(Task before, MovementResponse movement)
     {
-        await before;
+        await Task.WhenAny(before); // when it ends, whatever happened to it: one failing doesn't hold back the rest
         await changes.SendAsync(async () =>
         {
             var result = await Api.DeleteAsync($"{MovementsPath}/{movement.Id}");
@@ -412,17 +414,27 @@
         deleting.Remove(movement.Id); // the list was read again: gone, or back if the delete was refused
     }
 
-    /// <summary>The «Recientes» the form offers: the member's last rubros that can still be picked.</summary>
+    /// <summary>
+    /// The «Recientes» the form offers: the member's last rubros that can still be picked. The server already leaves out
+    /// archived ones; this covers one archived between reading the month and reading the tree (both read at once).
+    /// </summary>
     private IReadOnlyList<RubroChoice> Recent =>
         [.. movements.Value!.Month.RecentRubros.Select(id => movements.Value.Rubros.Find(id)).OfType<RubroChoice>().Where(r => !r.Archived)];
 
-    // The phone's search icon: opens the field, or closes it and clears the search (nothing filters out of sight).
+    // On phones the search field shows when opened, or while it has text (typed on a wider screen, say, before turning
+    // the phone): nothing filters out of sight.
+    private bool SearchShown => searchOpen || !string.IsNullOrEmpty(search);
+
+    // The phone's search icon: opens the field, or closes it and clears the search.
     private void ToggleSearch()
     {
-        searchOpen = !searchOpen;
-        if (!searchOpen)
+        if (SearchShown)
         {
-            search = null;
+            (searchOpen, search) = (false, null);
+        }
+        else
+        {
+            searchOpen = true;
         }
     }
 
