@@ -790,7 +790,8 @@ Budget transfers between categories are planned for after the MVP.
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
   `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
   with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
-  `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
+  `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
+  `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service
@@ -1068,6 +1069,16 @@ Budget transfers between categories are planned for after the MVP.
   shown at that field, and a failure worth retrying above the buttons, with what was typed kept. The balance shows
   the amount as it will be saved ("Se guardará: $ 1.250,50"; Colombian format, so a dot is a thousands
   separator) and can't be saved when it breaks `Amounts`.
+- **Amended 2026-12-23 (#108): the app is called Teddy, with its own icon.** On screen the app is **Teddy** (the
+  user's choice): each screen's tab title («Inicio · Teddy», `ScreenTitle`, from `AppName`), the sidebar, the web app's manifest (its
+  name when installed), and later the Android app's name. The code, the repo, the database and the domain keep
+  their names (#116 may rename the repo later; the database, the tokens' issuer and the domain stay as they are).
+  The icon is a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green fading to the
+  purple (the user's pick from a few drawn for this app; nothing taken from elsewhere). Its source is
+  `BudgetManager.Ui/Branding/teddy.svg`, and `teddy-square.svg` is the same edge to edge, for systems that crop to
+  their own shape. The PNGs are drawn from them (`docs/development.md`): the web app's install icons (192 and 512,
+  and a maskable 512), its tab icon (48), Apple's (180), and the sidebar's (96, in the Ui library, so the Android app
+  has it too). It replaces Blazor's default icon and the sidebar's pie.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 

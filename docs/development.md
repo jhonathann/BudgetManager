@@ -128,7 +128,8 @@ src/
   BudgetManager.Contracts/        requests and responses (HTTP, and the import file, D30), shared with the apps (D25)
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
   BudgetManager.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
-  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later
+  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later; Branding/ holds
+                                  the icon's source drawings (D28)
   BudgetManager.Web/              the web app (Blazor WebAssembly PWA) that shows them
 tests/
   BudgetManager.Domain.Tests/           unit tests
@@ -146,6 +147,25 @@ Dockerfile                the production image: API + admin tool (see "Container
 ```
 
 The Android app is added in Phase 2.
+
+### The app's icon
+
+Teddy's icon is drawn once, as `src/BudgetManager.Ui/Branding/teddy.svg` (and `teddy-square.svg`, the same edge to
+edge), and the PNGs are made from it. After changing it, render them again with Edge, headless, from Git Bash. Each
+size is the SVG shown at that size with a transparent background:
+
+```sh
+EDGE="/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+render() { # source, size, output
+  printf '<body style="margin:0"><img src="file:///%s" width="%s" height="%s">' "$(cygpath -m "$PWD/$1")" "$2" "$2" > /tmp/icon.html
+  "$EDGE" --headless=new --disable-gpu --hide-scrollbars --default-background-color=00000000 \
+    --window-size="$2,$2" --screenshot="$3" "file:///$(cygpath -m /tmp/icon.html)"
+}
+B=src/BudgetManager.Ui/Branding W=src/BudgetManager.Web/wwwroot
+render $B/teddy.svg 192 $W/icon-192.png;  render $B/teddy.svg 512 $W/icon-512.png;  render $B/teddy.svg 48 $W/favicon-48.png
+render $B/teddy-square.svg 512 $W/icon-maskable-512.png;  render $B/teddy-square.svg 180 $W/apple-touch-icon.png
+render $B/teddy.svg 96 src/BudgetManager.Ui/wwwroot/teddy-96.png
+```
 
 ## Shared configuration
 

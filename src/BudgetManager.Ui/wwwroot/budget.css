@@ -324,21 +324,18 @@ div.mud-input-slot.mud-input-root::placeholder {
     padding: 0 8px;
 }
 
+/* Teddy's icon (#108: Branding/teddy.svg, drawn as a PNG), the same as the installed app's. */
 .shell-logo {
     position: relative;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex: none;
     width: 34px;
     height: 34px;
-    border-radius: var(--r-10);
-    background: var(--brand);
-    color: var(--text);
 }
 
-    .shell-logo .mud-icon-root {
-        width: 18px;
-        height: 18px;
+    .shell-logo img {
+        width: 100%;
+        height: 100%;
     }
 
     /* The dot means a new version is waiting (#91): register-service-worker.js marks the page when it offers one,

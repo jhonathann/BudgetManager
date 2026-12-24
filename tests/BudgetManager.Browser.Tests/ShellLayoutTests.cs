@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using BudgetManager.Infrastructure.Categories;
+using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -22,6 +24,27 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
         await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
         await Expect(tab.GetByRole(AriaRole.Button, new() { Name = "Actualizar" })).ToBeVisibleAsync();
         Assert.Equal(1, await tab.GetByRole(AriaRole.Navigation, new() { Name = "Principal" }).CountAsync()); // the hidden one isn't announced
+    }
+
+    [BrowserFact]
+    public async Task Every_screen_s_tab_title_is_its_name_then_teddy()
+    {
+        var unpaired = await Screens.OpenAsync(Context); // before pairing: the pairing screen
+        await Expect(unpaired).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
+        await unpaired.CloseAsync();
+
+        var tab = await PairAnaAsync(); // an admin: every screen, Familia too
+        foreach (var link in ShellLinks.All)
+        {
+            await tab.GotoAsync("/" + link.Href);
+            await Expect(tab).ToHaveTitleAsync($"{link.Text} · {AppName.Value}");
+        }
+
+        await tab.GotoAsync("/no-such-screen");
+        await Expect(tab).ToHaveTitleAsync($"Página no encontrada · {AppName.Value}");
+        await tab.GotoAsync(PairingLink.Route + "#ABCD-EFGH"); // a pairing link opened when already paired
+        await Expect(tab).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
+        Assert.True(await tab.Locator(".shell-logo img").EvaluateAsync<bool>("i => i.complete && i.naturalWidth === 96")); // the sidebar's icon, loaded
     }
 
     [BrowserFact]
