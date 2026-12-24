@@ -84,7 +84,7 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
   Postgres via Testcontainers, bUnit for the screens, Playwright for what only a browser runs (D31).
 - **CI (every PR):** build, format check, tests, Docker image build.
 - **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
-  Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
+  Tag `vX.Y.Z` → signed APK attached to a GitHub Release (implemented: D33).
 - **Hygiene:** Dependabot, secret scanning with push protection, CodeQL.
 - **Fresh start:** tag the current code as `v0-prototype`, then replace it with the new solution layout.
 
@@ -105,7 +105,8 @@ Test fixtures use made-up amounts and merchants.
   APK and opens Android's installer. Android requires one tap to confirm for apps not installed
   from a store. A zero-code alternative is the open-source Obtainium app, which watches GitHub
   Releases.
-- Depends on the release workflow (signed APK per version tag) from D11.
+- Depends on the release workflow (signed APK per version tag) from D11. Implemented for Android in D33 (Teddy
+  downloads it and opens the installer; Obtainium not needed).
 
 ## D14 — Budget model follows the spreadsheet · Decided (2026-12-11)
 
@@ -1308,12 +1309,39 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   only on Android. It isn't in the solution, so the gate doesn't measure it; it is marked `[ExcludeFromCodeCoverage]`
   anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
   the session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
-- **Installing it** (until #109's releases): a Release build from the developer's machine by USB
-  (`docs/development.md`); USB debugging goes off again afterwards. That build is signed with the machine's debug
-  key, and Android installs an update only over the same key: the first release with the real key (#109) needs the app
-  uninstalled and the phone paired again.
+- **Installing it:** the family installs the releases (D33). A build from the developer's machine, by USB
+  (`docs/development.md`, USB debugging off again afterwards), is for trying changes: it is signed with the machine's
+  debug key, and Android installs an update only over the same key, so a phone with it uninstalls it (and pairs
+  again) before taking a release.
 - **The page keeps clear of the system bars** and the keyboard (`SafeAreaEdges.All`): since Android 15 an app draws
   under them unless it says otherwise, and the screens' own top would sit under the clock.
+
+## D33 — Android releases: a version tag publishes the signed APK, and the app updates itself · Decided (2026-12-24)
+
+D11's release and D13's update for the Android app (#109).
+
+- **A release** is a `vX.Y.Z` tag on a commit of `main` (the **Release** workflow refuses one elsewhere): it builds the
+  APK in Release, signed with the release key, with that version (Android's version code is X·10000 + Y·100 + Z, so
+  minor and patch stay under 100), checks the signature is the release key's (its certificate is in the workflow),
+  and publishes it as a GitHub release, `teddy-X.Y.Z.apk`, with its SHA-256. The repository is public, so its
+  releases are too: the APK holds no secret, and without a pairing code it signs nobody in (D15).
+- **The release key** is made once, outside the repository (PKCS12, RSA 4096, alias `teddy`), and kept in two places
+  only: the secrets of the `android-release` environment, which only `v*` tags may use (no other workflow, branch or
+  pull request reads them), and the owner's own backup. Losing it means no update can ever be installed (every phone
+  reinstalls and pairs again), so the backup is part of the decision (`docs/deployment.md`, "Android releases").
+- **The app offers updates itself** (D13): once per start it asks GitHub's API for the newest release (`/releases/latest`,
+  no drafts or pre-releases; no token, well within GitHub's limit for one family), and if it is newer than the
+  installed version, «Hay una versión nueva (X.Y.Z)» with «Actualizar». It only takes this repository's own downloads,
+  checked once the link is parsed. «Actualizar» downloads the APK into the app's cache and opens Android's installer,
+  which asks to confirm. The first time it asks the phone's «install unknown apps» permission for Teddy
+  (`REQUEST_INSTALL_PACKAGES`). Android installs an update only over the same signing key, so a download that isn't
+  the release key's is refused there; a failed check offers nothing (the next start asks again), a failed download
+  says so and can be tried again.
+- **Where the code is:** the check, the download and the bar are the screens' (`Ui/Updates`: `Releases`, `UpdateBar`,
+  tested in BudgetManager.Ui.Tests); the app gives only what Android does (`IAppInstaller`: its version, the
+  permission, and handing the file to the installer, through MAUI's FileProvider). The web app has no installer, so
+  no bar: its service worker updates it (D28).
+- Not chosen: Obtainium (one more app on each phone), the browser downloading it (one more step each time).
 
 ## Open
 

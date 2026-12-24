@@ -179,7 +179,7 @@ To try it on a phone, by USB:
 4. When done, turn «USB debugging» (and «Install via USB») off again.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
-signed with its debug key; an app installed from another key (#109's releases) has to be uninstalled first (D32).
+signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.
 
 ### The app's icon
 
@@ -262,10 +262,14 @@ render $B/teddy.svg 96 src/BudgetManager.Ui/wwwroot/teddy-96.png
   the server only when the admin copies the files over ([deployment.md](deployment.md#everyday-operations)).
   New major .NET versions are ignored; upgrading .NET is a deliberate decision. **Patch and minor updates
   are merged once CI is green**, except the `developer-tools` group (local tools that run on your
-  machine, and `Microsoft.Playwright`, whose update downloads a new browser, D31), whose release notes get a look first. **Major updates need a recorded decision first** (D22).
+  machine, and `Microsoft.Playwright`, whose update downloads a new browser, D31), whose release notes get a look first,
+  and the Android app's MAUI (`maui`) and .NET SDK (`dotnet-sdk`), updated together by hand (D32). **Major updates
+  need a recorded decision first** (D22).
 - **Mutation testing** (`.github/workflows/mutation.yml`), see below.
 - **Deploy** (`.github/workflows/deploy.yml`): after CI passes on `main`, publishes the image and deploys
   it to the server ([deployment.md](deployment.md), step 10).
+- **Release** (`.github/workflows/release.yml`): a `vX.Y.Z` tag on `main` builds the Android app, signs it with the
+  release key and publishes it as a GitHub release (D33; [deployment.md](deployment.md#android-releases)).
 - **PR title** (`.github/workflows/pr-title.yml`) checks that the PR title follows Conventional Commits, and
   runs again whenever the title is edited.
 - **CodeQL** (GitHub code scanning, default setup) analyzes C# and the workflows on every PR and on

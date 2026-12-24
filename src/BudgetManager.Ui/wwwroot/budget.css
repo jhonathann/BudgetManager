@@ -2204,3 +2204,44 @@ button.overview-card,
         transition: transform .2s;
     }
 }
+
+/* ---- The Android app's «Hay una versión nueva» (D33, UpdateBar): as the web app's bar, above the tabs on a phone. ---- */
+.app-update-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: calc(var(--mud-zindex-drawer) + 1); /* over the tabs, under menus, dialogs and snackbars */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 10px 20px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-family: var(--font-body);
+}
+
+    .app-update-bar button {
+        flex: none;
+        padding: 6px 14px;
+        border: none;
+        border-radius: 8px;
+        background: white;
+        color: var(--primary-on-light);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+        .app-update-bar button:focus-visible {
+            outline: 2px solid white;
+            outline-offset: 2px;
+        }
+
+@media (max-width: 859.98px) {
+    .app-update-bar {
+        bottom: var(--tabbar-h);
+    }
+}

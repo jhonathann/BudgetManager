@@ -1,0 +1,74 @@
+@* The app's «Hay una versión nueva» (D13, D33): once per start it asks GitHub for a newer release; «Actualizar»
+   downloads it and opens the phone's installer, which asks to confirm. Only in an app that installs its own updates
+   (IAppInstaller, the Android app); the web app has its own bar (its service worker, D28). *@
+@using BudgetManager.Ui.Shell
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+@if (release is not null)
+{
+    <div class="app-update-bar" role="status">
+        <span>@message</span>
+        @if (!downloading)
+        {
+            <button type="button" @onclick="UpdateAsync">Actualizar</button>
+        }
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource stop = new();
+    private IAppInstaller? installer;
+    private Releases? releases;
+    private AppRelease? release;
+    private bool downloading;
+    private string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        installer = Services.GetService<IAppInstaller>();
+        releases = Services.GetService<Releases>();
+        if (installer is null || releases is null)
+        {
+            return;
+        }
+
+        release = await releases.NewerThanAsync(installer.InstalledVersion, stop.Token);
+        message = Offer;
+    }
+
+    private string Offer => $"Hay una versión nueva ({release?.Version}).";
+
+    private async Task UpdateAsync()
+    {
+        if (!installer!.MayInstall)
+        {
+            installer.AskToInstall();
+            message = $"Permite que {AppName.Value} instale apps y vuelve a tocar «Actualizar».";
+            return;
+        }
+
+        downloading = true;
+        message = "Descargando la versión nueva…";
+        try
+        {
+            await releases!.InstallAsync(release!, installer, stop.Token);
+            message = Offer; // the installer is open; if it's closed without installing, the bar offers it again
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        {
+            message = "No se pudo descargar la versión nueva. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            downloading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        stop.Dispose();
+    }
+}

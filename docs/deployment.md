@@ -463,6 +463,58 @@ On your PC (Git Bash, with `gh` signed in):
 If the server is ever rebuilt, its host key changes: repeat 2 and 3 for `DEPLOY_KNOWN_HOSTS`, or deploys
 are refused (as they should be).
 
+## Android releases
+
+The Android app (Teddy, D32) isn't deployed to the server: each version is a GitHub release with its signed APK
+(D33), and the installed app offers it on its own.
+
+### Releasing a version
+
+From an up-to-date `main`, pick the next version (`vX.Y.Z`, minor and patch under 100) and push its tag:
+
+```sh
+git checkout main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The **Release** workflow checks that the tag's commit is on `main`, builds the APK with the release key, checks the
+signature is that key's, and publishes the release (`teddy-X.Y.Z.apk`, with its SHA-256 in the notes). Within a few
+minutes every installed app shows «Hay una versión nueva» when it next starts. A tag can't be released twice: for a
+fix, tag the next patch version.
+
+### The release key
+
+The key that signs every APK lives in two places only:
+
+- GitHub: the `android-release` environment's secrets (Settings → Environments), `ANDROID_SIGNING_KEYSTORE` (the
+  PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Only `v*` tags may use that environment.
+- Your own backup: the keystore file and its password (a password manager, or an encrypted USB drive), never in the
+  repo or on the server.
+
+Lose both and the app can never be updated: Android installs an update only over the same key, so every phone would
+uninstall the app and pair again. To put the secrets back (a new repository, say), from the backup's folder:
+
+```sh
+base64 -w0 teddy-release.p12 | gh secret set ANDROID_SIGNING_KEYSTORE --env android-release
+gh secret set ANDROID_SIGNING_PASSWORD --env android-release < password.txt
+```
+
+The key's certificate (public) is in `.github/workflows/release.yml`, which refuses an APK signed with any other.
+
+### Installing it on a family phone (the first time)
+
+1. Open the newest release's page (the repository's Releases), or send its `teddy-X.Y.Z.apk` over WhatsApp.
+2. On the phone, open the APK. Android asks to allow installing apps from that app (WhatsApp, the browser or Files):
+   allow it, go back, and install. HyperOS may scan it first and warn that it's from an unknown source: install
+   anyway.
+3. Open Teddy. In Familia, make that person a pairing code (on any paired device) and type it in.
+4. The first update asks once to let Teddy install apps («Actualizar» opens the setting): allow it, go back, and tap
+   «Actualizar» again. After that each update is «Actualizar» and the installer's own confirmation.
+
+A phone with a build from the developer's machine (signed with its debug key) has to uninstall it first, then pair
+again: Android refuses to install the release over it.
+
 ## Restore
 
 `restore-budget` restores a snapshot, on this server (to undo a bad migration or lost data) or on a new
