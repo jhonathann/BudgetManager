@@ -143,7 +143,7 @@ public class IncomePageTests : UiTestContext
         Arrow(page, "Mes siguiente");                     // December again, newer, and it fails
         page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
         november.SetResult();                             // too late: not shown
-        Arrow(page, "Mes anterior");
+        ClickNow(page, "button[aria-label='Mes anterior']"); // (its landing may be redrawing the arrows)
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
         Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-12"), MonthPath("2026-11")], MonthsAsked());

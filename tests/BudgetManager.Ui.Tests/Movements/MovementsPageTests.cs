@@ -1156,8 +1156,8 @@ public class MovementsPageTests : UiTestContext
 
         page.Find(".shell-fab").Click(); // while the delete is held
         delete.SetResult();
-        page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Lunch.Id}", "DELETE")));
-        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.False(page.Find("button[aria-label='Actualizar']").HasAttribute("disabled"))); // landed
+        ClickNow(page, "button[aria-label='Mes anterior']");
 
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
         Assert.Empty(page.FindAll(".mud-dialog"));

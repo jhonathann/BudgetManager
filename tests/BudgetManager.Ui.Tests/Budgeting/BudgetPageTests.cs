@@ -386,7 +386,7 @@ public class BudgetPageTests : UiTestContext
         var november = Api.Hold("api/allocations/2026-11");
         page.Find("button[aria-label='Mes anterior']").Click(); // November is loading; December still shown
         page.Find(".edit-budget").Click();
-        november.SetResult(); // lands behind the editor, which keeps December
+        Land<BudgetPage>(page, november); // behind the editor, which keeps December
 
         page.WaitForAssertion(() => Assert.Contains("diciembre de 2026", page.Find(".budget-editing-note").TextContent, StringComparison.Ordinal));
         Save(page);
@@ -396,19 +396,15 @@ public class BudgetPageTests : UiTestContext
     }
 
     [Fact]
-    public async Task Cancelling_after_another_month_loaded_also_shows_the_month_edited()
+    public void Cancelling_after_another_month_loaded_also_shows_the_month_edited()
     {
         var page = Open();
         var november = Api.Hold("api/allocations/2026-11");
         page.Find("button[aria-label='Mes anterior']").Click();
         page.Find(".edit-budget").Click();
-        var screen = page.FindComponent<BudgetPage>();
-        var renders = screen.RenderCount;
-        november.SetResult(); // lands behind the editor
-        screen.WaitForState(() => screen.RenderCount > renders); // landed: only then cancel
+        Land<BudgetPage>(page, november); // behind the editor
 
-        // Found and clicked on the renderer's own thread, so no render after the landing can redraw the button in between.
-        await page.InvokeAsync(() => page.Find(".budget-cancel").Click());
+        ClickNow(page, ".budget-cancel");
 
         page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
     }
@@ -654,6 +650,6 @@ public class BudgetPageTests : UiTestContext
     private static void Save(IRenderedComponent<Routes> page)
     {
         page.WaitForAssertion(() => page.Find(".budget-save"));
-        page.Find(".budget-save").Click();
+        ClickNow(page, ".budget-save");
     }
 }
