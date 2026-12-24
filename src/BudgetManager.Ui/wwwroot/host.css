@@ -1,5 +1,6 @@
 /* What both apps' pages (the web app's and the Android app's index.html, #108) need around the shared screens and
-   MudBlazor doesn't cover: the unexpected-error bar. It can show before the app starts (when it fails to), when
+   MudBlazor doesn't cover: the unexpected-error bar, and the new-version bar (the web app's service worker shows its
+   own, D28; the Android app's is UpdateBar, D33). They can show before the app starts (when it fails to), when
    MudBlazor's variables don't exist yet, so it reads only budget.css's tokens that have their own value, or gives a
    fallback (ThemeTokensTests checks it). */
 
@@ -32,4 +33,50 @@
 
 h1:focus {
     outline: none;
+}
+
+/* Above the tabs on a phone (#91) and the page's own content, under MudBlazor's menus, dialogs and bottom sheets (its
+   drawer layer is 1100), so it never covers their buttons; the error bar (2000) goes over it. */
+.update-bar {
+    align-items: center;
+    background: var(--primary);
+    bottom: 0;
+    box-sizing: border-box;
+    color: var(--on-primary, white);
+    display: flex;
+    font-family: var(--font-body, system-ui, sans-serif);
+    gap: 12px;
+    justify-content: space-between;
+    left: 0;
+    padding: 10px 20px;
+    position: fixed;
+    width: 100%;
+    z-index: 1101;
+}
+
+    .update-bar[hidden] {
+        display: none;
+    }
+
+    .update-bar button {
+        background: white;
+        border: none;
+        border-radius: 8px;
+        color: var(--primary-on-light);
+        cursor: pointer;
+        flex: none;
+        font: inherit;
+        font-weight: 600;
+        padding: 6px 14px;
+    }
+
+        .update-bar button:focus-visible {
+            outline: 2px solid white;
+            outline-offset: 2px;
+        }
+
+@media (max-width: 859.98px) {
+    body:has(.shell-tabbar) .update-bar {
+        bottom: var(--tabbar-h);
+    }
 }

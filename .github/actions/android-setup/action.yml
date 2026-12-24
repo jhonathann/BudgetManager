@@ -1,0 +1,22 @@
+name: Android setup
+description: >-
+  What building the Android app needs (D32), for CI's android job and the release (D33): the .NET SDK and MAUI's
+  workload set the app's global.json pins, and the Android pieces the workload needs beyond the runner's SDK and Java.
+  Run it after checkout; the job's commands then run from src/BudgetManager.Mobile, so its global.json picks the SDK.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/BudgetManager.Mobile/global.json
+
+    - name: Install MAUI's Android workload
+      shell: bash
+      working-directory: src/BudgetManager.Mobile
+      run: dotnet workload install maui-android # the set the app's global.json pins (workloadVersion)
+
+    - name: Install the Android pieces the workload needs
+      shell: bash
+      working-directory: src/BudgetManager.Mobile
+      run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True

@@ -477,7 +477,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     box-sizing: border-box;
     max-width: 960px;
     margin: 0 auto;
-    padding: 32px 40px 48px;
+    padding: 32px 40px calc(48px + var(--update-bar-room, 0px));
 }
 
 .shell-tabbar {
@@ -511,7 +511,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     }
 
     .shell-content {
-        padding: 20px 16px calc(var(--tabbar-h) + 20px);
+        padding: 20px 16px calc(var(--tabbar-h) + 20px + var(--update-bar-room, 0px));
     }
 
     .shell-tabbar {
@@ -2202,5 +2202,22 @@ button.overview-card,
 @media (prefers-reduced-motion: no-preference) {
     .device-revoked-chevron {
         transition: transform .2s;
+    }
+}
+
+/* ---- The new-version bar (host.css, D28 and D33) takes room at the bottom: the content scrolls clear of it (its height,
+   added to .shell-content's own bottom padding). On a phone the budget editor's pinned save bar sits where it would, so
+   while that shows the bar keeps away, and the pinned bar's own room rules apply. ---- */
+body:has(.update-bar:not([hidden])) {
+    --update-bar-room: 56px;
+}
+
+@media (max-width: 859.98px) {
+    body:has(.update-bar):has(.pinned-actions) {
+        --update-bar-room: 0px;
+    }
+
+    body:has(.pinned-actions) .update-bar {
+        display: none;
     }
 }

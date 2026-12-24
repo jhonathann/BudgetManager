@@ -84,7 +84,7 @@ client) doesn't fit a server-backed design. Rebuild; reuse ideas and some Razor 
   Postgres via Testcontainers, bUnit for the screens, Playwright for what only a browser runs (D31).
 - **CI (every PR):** build, format check, tests, Docker image build.
 - **CD:** merge to `main` → image pushed to GitHub Container Registry → deployed to the VM.
-  Tag `vX.Y.Z` → signed APK attached to a GitHub Release.
+  Tag `vX.Y.Z` → signed APK attached to a GitHub Release (implemented: D33).
 - **Hygiene:** Dependabot, secret scanning with push protection, CodeQL.
 - **Fresh start:** tag the current code as `v0-prototype`, then replace it with the new solution layout.
 
@@ -105,7 +105,8 @@ Test fixtures use made-up amounts and merchants.
   APK and opens Android's installer. Android requires one tap to confirm for apps not installed
   from a store. A zero-code alternative is the open-source Obtainium app, which watches GitHub
   Releases.
-- Depends on the release workflow (signed APK per version tag) from D11.
+- Depends on the release workflow (signed APK per version tag) from D11. Implemented for Android in D33 (Teddy
+  downloads it and opens the installer; Obtainium not needed).
 
 ## D14 — Budget model follows the spreadsheet · Decided (2026-12-11)
 
@@ -1264,10 +1265,11 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   keep the app's namespace, as MAUI's template does (its `.editorconfig` lifts IDE0130 there).
   - It isn't in `BudgetManager.slnx`. Building it needs MAUI's Android workload, so the solution, the coverage gate
     and every other project still build without it (on a machine with no Android tools too).
-  - CI builds it in its own job, `android`, in Release (what the phones get), after installing the workload and
-    whatever Android pieces it needs beyond the runner's SDK, and checks its format. Not a required check yet.
-  - Its stylesheets are the web app's: `budget.css` and `host.css` (the error bar), both in the screens' library;
-    the web app's own `css/app.css` keeps only its loading ring and update bar. Its page has a Content Security Policy
+  - CI builds it in its own job, `android`, with the release's own command (an APK in Release, D33, without the
+    release key), set up as the release is (`.github/actions/android-setup`: the workload and whatever Android pieces
+    it needs beyond the runner's SDK), and checks its format. Not a required check yet.
+  - Its stylesheets are the web app's: `budget.css` and `host.css` (the error and new-version bars), both in the
+    screens' library; the web app's own `css/app.css` keeps only its loading ring. Its page has a Content Security Policy
     of its own files only (no remote script, style, font or connection: the requests go through .NET, below).
 - **What the phone shows and keeps:** the name **Teddy** (D28), the id `com.jhonathann.budget` (an update must keep it:
   a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
@@ -1308,12 +1310,58 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   only on Android. It isn't in the solution, so the gate doesn't measure it; it is marked `[ExcludeFromCodeCoverage]`
   anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
   the session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
-- **Installing it** (until #109's releases): a Release build from the developer's machine by USB
-  (`docs/development.md`); USB debugging goes off again afterwards. That build is signed with the machine's debug
-  key, and Android installs an update only over the same key: the first release with the real key (#109) needs the app
-  uninstalled and the phone paired again.
+- **Installing it:** the family installs the releases (D33). A build from the developer's machine, by USB
+  (`docs/development.md`, USB debugging off again afterwards), is for trying changes: it is signed with the machine's
+  debug key, and Android installs an update only over the same key, so a phone with it uninstalls it (and pairs
+  again) before taking a release.
 - **The page keeps clear of the system bars** and the keyboard (`SafeAreaEdges.All`): since Android 15 an app draws
   under them unless it says otherwise, and the screens' own top would sit under the clock.
+
+## D33 — Android releases: a version tag publishes the signed APK, and the app updates itself · Decided (2026-12-24)
+
+D11's release and D13's update for the Android app (#109).
+
+- **A release** is a `vX.Y.Z` tag on one of `main`'s merges (its first-parent line, so not a commit a pull request had
+  along the way): the **Release** workflow builds the APK in Release, signed with the release key, with that version
+  (Android's version code is X·10000 + Y·100 + Z, at least 1, so minor and patch stay under 100), checks the signature
+  is the release key's (its certificate is in the workflow), and publishes it as a GitHub release, `teddy-X.Y.Z.apk`,
+  with its SHA-256, marked as the newest only if it is the highest version (one release runs at a time). The
+  repository is public, so its releases are too: the APK holds no secret, and without a pairing code it signs nobody
+  in (D15). The tag form and the APK's name are what every installed app looks for (`ReleaseContractTests`).
+- **Who can release:** the release key would let anyone sign an update every phone accepts, so the repository keeps
+  release tags and the key's use to the owner: only the owner can create, move or delete a `v*` tag, the job that uses
+  the key waits for the owner's approval, a change under `.github/` (what the release runs) reaches `main` only with the
+  owner's review of its last push (`CODEOWNERS`; approvals reset when new commits are pushed), and a published release
+  can't be changed afterwards (immutable releases; a fix is the next patch version). Others with write access can
+  still publish a release of their own; the app's check refuses its APK (below), so the most it can do is hold
+  updates back until the owner's next release.
+- **The key meets as little code as possible:** the release builds the APK without it, as CI does (every project, build
+  file and package runs there), and a second job, which never checks the repository out, signs it with the runner's own
+  `apksigner` and the key, checks the signature, and publishes.
+- **The release key** is made once, outside the repository (PKCS12, RSA 4096, alias `teddy`), and kept in two places
+  only: the secrets of the `android-release` environment, and the owner's own backup. Losing it means no update can
+  ever be installed (every phone reinstalls and pairs again), so the backup is part of the decision
+  (`docs/deployment.md`, "Android releases").
+- **The app offers updates itself** (D13): once per start it asks GitHub's API for the newest release (`/releases/latest`,
+  no drafts or pre-releases; no token, well within GitHub's limit for one family), and if it is newer than the
+  installed version, «Hay una versión nueva (X.Y.Z)» with «Actualizar». It only takes this repository's own downloads,
+  checked once the link is parsed. «Actualizar» downloads the APK into the app's cache (refused past 200 MB, or when
+  nothing arrives for 30 seconds, however the network stream behaves), and the app checks it is Teddy (the same id),
+  signed with the installed one's key (or a key that key rotated to, as Android accepts), and newer, before it opens
+  Android's installer, which asks to confirm: Android's own same-key rule covers only an APK with Teddy's id, so a
+  lookalike under another id would otherwise install as a new app. The first time it asks the phone's «install unknown
+  apps» permission for Teddy (`REQUEST_INSTALL_PACKAGES`). A failed check offers nothing (the next start asks again); a
+  failed download says so and can be tried again, and a refused one says «No se pudo instalar: no coincide con la app
+  instalada» (also what a phone with a build from the developer's machine sees, D32).
+- **The bar is outside the sign-in:** the app mounts it on its own, next to the screens, so a phone that can't sign in
+  (pairing, «Sin conexión») is offered the version that fixes it too, and nothing the screens do interrupts a
+  download.
+- **Where the code is:** the check, the download and the bar are the screens' (`Ui/Updates`: `Releases`, `UpdateBar`,
+  tested in BudgetManager.Ui.Tests); the app gives only what Android does (`IAppInstaller`: its version, the
+  permission, the file, the check of the APK, and handing it to the installer through its own FileProvider, which
+  shares that one folder read-only). The web app has no installer and doesn't mount the bar: its service worker
+  updates it (D28); `host.css` styles both bars.
+- Not chosen: Obtainium (one more app on each phone), the browser downloading it (one more step each time).
 
 ## Open
 

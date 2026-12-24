@@ -3,7 +3,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
                  android:icon="@mipmap/teddy_background" android:roundIcon="@mipmap/teddy_background_round"
-                 android:supportsRtl="true"></application>
+                 android:supportsRtl="true">
+        <!-- Shares the downloaded update with the installer, read-only, one request at a time (D33). -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="com.jhonathann.budget.updates"
+                  android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_files" />
+        </provider>
+    </application>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Opening the installer for its own updates (D33); Android still asks the user to allow it, and to confirm each. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

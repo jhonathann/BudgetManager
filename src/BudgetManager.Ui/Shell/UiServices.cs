@@ -1,5 +1,6 @@
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
+using BudgetManager.Ui.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
@@ -41,6 +42,18 @@ public static class UiServices
         services.TryAddSingleton<IDeviceTokenStore, TStore>(); // the device's, like its turn: one, whatever the containers
         services.TryAddSingleton<DeviceTurn>(); // one turn at the server for the device
         services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppTransport>());
+        return services;
+    }
+
+    /// <summary>
+    /// For an app that installs its own updates (D13, D33: the Android app), which mounts <see cref="UpdateBar"/>: it
+    /// offers a newer release from GitHub, and <typeparamref name="TInstaller"/> hands it to the phone's installer.
+    /// </summary>
+    public static IServiceCollection AddAppUpdates<TInstaller>(this IServiceCollection services)
+        where TInstaller : class, IAppInstaller
+    {
+        services.TryAddSingleton<IAppInstaller, TInstaller>();
+        services.TryAddSingleton(sp => new Releases(sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 }

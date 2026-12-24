@@ -1,0 +1,148 @@
+name: Release
+
+# A version tag (vX.Y.Z) on one of main's merges builds the Android app, signs it with its release key, and publishes it
+# as a GitHub release (D11, D33). The app finds the newest release there and offers it (D13).
+#
+# Two jobs, so the key meets as little code as possible: "build" runs the repository's build (every project, build file
+# and package) without it, as CI does; "sign" never checks the repository out, and runs only the runner's own apksigner
+# with the key, then publishes.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+# One release at a time, so "the newest" is decided in order (a third tag pushed while one waits cancels the waiting
+# one: docs/deployment.md, "Releasing a version").
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: src/BudgetManager.Mobile # its global.json picks the SDK (D32)
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # main's history, to check the tag is on it
+
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # vX.Y.Z, each part under 100 but X: Android's version code (a positive integer that must grow) is
+          # X*10000+Y*100+Z. Installed apps read this form (Ui/Updates/Releases.cs): never change it.
+          if [[ ! "$TAG" =~ ^v([0-9]|[1-9][0-9]{0,3})\.([0-9]|[1-9][0-9])\.([0-9]|[1-9][0-9])$ ]]; then
+            echo "::error::A release tag is vX.Y.Z (minor and patch under 100), not $TAG."
+            exit 1
+          fi
+          code=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))
+          if (( code == 0 )); then
+            echo "::error::v0.0.0 isn't a version Android accepts."
+            exit 1
+          fi
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Check the tag is one of main's merges
+        run: |
+          # Main's own line (its merges, which passed review and CI), not a commit a pull request had along the way. The
+          # whole list is read before matching: grep -q would stop early, and pipefail would count git's broken pipe.
+          if ! git rev-list --first-parent origin/main | grep -Fx "$GITHUB_SHA" > /dev/null; then
+            echo "::error::The tag's commit isn't one of main's merges."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/android-setup
+
+      - name: Build the APK (without the release key)
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          dotnet publish -f net10.0-android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:AndroidPackageFormat=apk -p:ApplicationDisplayVersion="$VERSION_NAME" -p:ApplicationVersion="$VERSION_CODE"
+          cp bin/Release/net10.0-android/publish/com.jhonathann.budget-Signed.apk "$RUNNER_TEMP/unsigned.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk
+          path: ${{ runner.temp }}/unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    name: sign
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The release key is this environment's secret. Who may create a release tag, and the approval this job waits for,
+    # are the repository's settings (D33).
+    environment: android-release
+    permissions:
+      contents: write # to publish the release
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: ${{ runner.temp }}
+
+      - name: Sign it with the release key
+        env:
+          ANDROID_SIGNING_KEYSTORE: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          cd "$RUNNER_TEMP"
+          keystore="$RUNNER_TEMP/teddy-release.p12"
+          trap 'rm -f "$keystore"' EXIT
+          (umask 077 && printf '%s' "$ANDROID_SIGNING_KEYSTORE" | base64 --decode > "$keystore")
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          # The passwords are read from the environment (env:), so they never appear on a command line. Signing replaces
+          # the build's own (debug) signature.
+          "$apksigner" sign --ks "$keystore" --ks-key-alias teddy \
+            --ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD --out signed.apk unsigned.apk
+
+      - name: Check it is signed with the release key
+        env:
+          # The release key's certificate (public; D33). A different key would make every installed app refuse the update.
+          RELEASE_CERT_SHA256: c431ed1b9027bdebddc98b9697c6024e22d8b071c668aa1d3c392ecd17fd9215
+        run: |
+          cd "$RUNNER_TEMP"
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$apksigner" verify --print-certs signed.apk \
+            | grep -q "Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256" \
+            || { echo "::error::The APK isn't signed with Teddy's release key."; exit 1; }
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION_NAME: ${{ needs.build.outputs.name }}
+        run: |
+          cd "$RUNNER_TEMP"
+          # Installed apps look for exactly this name (Ui/Updates/Releases.cs, ReleaseContractTests): never change it.
+          apk="teddy-$VERSION_NAME.apk"
+          mv signed.apk "$apk"
+          sum="$(sha256sum "$apk" | cut -d' ' -f1)"
+          notes="Teddy $VERSION_NAME for Android. The app offers it on its own; to install it the first time, see docs/deployment.md (\"Android releases\"). SHA-256 of $apk: $sum"
+          # The apps ask for GitHub's "latest" release: only the highest published version is it (not a re-run of an
+          # older tag, nor a draft or pre-release).
+          highest="$( { gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1000 \
+            --json tagName --jq '.[].tagName'; echo "$TAG"; } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          latest=false
+          if [[ "$highest" == "$TAG" ]]; then latest=true; fi
+          gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --latest="$latest" \
+            --title "Teddy $VERSION_NAME" --notes "$notes"

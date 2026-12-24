@@ -463,6 +463,72 @@ On your PC (Git Bash, with `gh` signed in):
 If the server is ever rebuilt, its host key changes: repeat 2 and 3 for `DEPLOY_KNOWN_HOSTS`, or deploys
 are refused (as they should be).
 
+## Android releases
+
+The Android app (Teddy, D32) isn't deployed to the server: each version is a GitHub release with its signed APK
+(D33), and the installed app offers it on its own.
+
+### Releasing a version
+
+From an up-to-date `main`, pick the next version (`vX.Y.Z`, minor and patch under 100) and push its tag on one of
+`main`'s merges (only you can create release tags):
+
+```sh
+git checkout main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The **Release** workflow checks the tag is one of `main`'s merges and builds the APK (without the key). Its `sign` job
+then waits for your approval (Actions → the run → **Review deployments** → `android-release` → **Approve and deploy**:
+check it is the commit you meant), signs the APK with the release key, checks the signature is that key's, and
+publishes the release (`teddy-X.Y.Z.apk`, with its SHA-256 in the notes). Every installed app shows «Hay una versión
+nueva» when it next starts. A published release can't be changed (immutable releases), and a tag can't be released
+twice: for a fix, tag the next patch version.
+
+Push one tag at a time, and wait for its release before the next: one release runs at a time, and a third tag pushed
+while one waits cancels the waiting run. A run that is cancelled or fails leaves its tag without a release: re-run it
+from Actions right away (or delete the tag), and check that the newest release is one **github-actions** published.
+
+### The release key
+
+The key that signs every APK lives in two places only:
+
+- GitHub: the `android-release` environment's secrets (Settings → Environments), `ANDROID_SIGNING_KEYSTORE` (the
+  PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Keep the repository's settings that guard them (D33): the
+  "Release tags" ruleset (only an admin creates, moves or deletes `v*` tags), the environment's required reviewer
+  (you) and its `v*` tag rule, the "Code owner review on main" ruleset (`.github/CODEOWNERS`: you, for `.github/`;
+  approvals reset when new commits are pushed; only the admin role may bypass it, to merge its own pull requests, and
+  "Protect main" itself has no bypass), and immutable releases.
+- Your own backup: the keystore file and, apart from it, its password (a password manager), never in the repo or on
+  the server.
+
+Lose both and the app can never be updated: Android installs an update only over the same key, so every phone would
+uninstall the app and pair again. To put the secrets back (a new repository, say), with the keystore file at hand:
+
+```sh
+base64 -w0 teddy-release.p12 | gh secret set ANDROID_SIGNING_KEYSTORE --env android-release
+gh secret set ANDROID_SIGNING_PASSWORD --env android-release   # asks for the password: paste it from your password manager
+```
+
+The key's certificate (public) is in `.github/workflows/release.yml`, which refuses an APK signed with any other.
+
+### Installing it on a family phone (the first time)
+
+1. Send its `teddy-X.Y.Z.apk` over WhatsApp yourself, or open it from a `vX.Y.Z` release that **github-actions**
+   published (the repository's Releases): a first install has nothing installed to compare its key with, so take the
+   APK only from there. (With `apksigner` at hand, `apksigner verify --print-certs` shows its certificate's SHA-256,
+   which must be the one in `.github/workflows/release.yml`.)
+2. On the phone, open the APK. Android asks to allow installing apps from that app (WhatsApp, the browser or Files):
+   allow it, go back, and install. HyperOS may scan it first and warn that it's from an unknown source: install
+   anyway.
+3. Open Teddy. In Familia, make that person a pairing code (on any paired device) and type it in.
+4. The first update asks once to let Teddy install apps («Actualizar» opens the setting): allow it, go back, and tap
+   «Actualizar» again. After that each update is «Actualizar» and the installer's own confirmation.
+
+A phone with a build from the developer's machine (signed with its debug key) has to uninstall it first, then pair
+again: Android refuses to install the release over it.
+
 ## Restore
 
 `restore-budget` restores a snapshot, on this server (to undo a bad migration or lost data) or on a new

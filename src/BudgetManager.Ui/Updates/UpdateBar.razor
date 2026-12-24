@@ -1,0 +1,71 @@
+@* The app's «Hay una versión nueva» (D13, D33): once per start it asks GitHub for a newer release; «Actualizar»
+   downloads it and opens the phone's installer, which asks to confirm. The Android app mounts it on its own, next to
+   the screens and outside the sign-in, so a phone that can't sign in is offered the version that fixes it too (D33);
+   it uses no MudBlazor. The web app has its own bar (its service worker, D28): host.css styles both. *@
+@using BudgetManager.Ui.Shell
+@implements IDisposable
+@inject IAppInstaller Installer
+@inject Releases Releases
+
+@if (_release is not null)
+{
+    <div class="update-bar" role="status">
+        <span>@_message</span>
+        @if (!_downloading)
+        {
+            <button type="button" @onclick="UpdateAsync">Actualizar</button>
+        }
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private AppRelease? _release;
+    private bool _downloading;
+    private string _message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _release = await Releases.NewerThanAsync(Installer.InstalledVersion, _stop.Token);
+        _message = Offer;
+    }
+
+    private string Offer => $"Hay una versión nueva ({_release?.Version}).";
+
+    private async Task UpdateAsync()
+    {
+        if (!Installer.MayInstall)
+        {
+            Installer.AskToInstall();
+            _message = $"Permite que {AppName.Value} instale apps y vuelve a tocar «Actualizar».";
+            return;
+        }
+
+        _downloading = true;
+        _message = "Descargando la versión nueva…";
+        try
+        {
+            await Releases.InstallAsync(_release!, Installer, _stop.Token);
+            _message = Offer; // the installer is open; if it's closed without installing, the bar offers it again
+        }
+        catch (InvalidDataException)
+        {
+            _message = "No se pudo instalar: no coincide con la app instalada.";
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException
+                                  || (e is OperationCanceledException && !_stop.IsCancellationRequested))
+        {
+            _message = "No se pudo descargar la versión nueva. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

@@ -26,6 +26,7 @@
     <!-- The Android app isn't in the solution (D32): its page and project file, to check the name it shows. -->
     <None Include="..\..\src\BudgetManager.Mobile\wwwroot\index.html" Link="Android\index.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\BudgetManager.Mobile.csproj" Link="Android\BudgetManager.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\.github\workflows\release.yml" Link="Android\release.yml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

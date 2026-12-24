@@ -46,4 +46,22 @@ public class UiServicesTests
         Assert.Same(one.ServiceProvider.GetRequiredService<DeviceTurn>(), other.ServiceProvider.GetRequiredService<DeviceTurn>());
         Assert.Same(one.ServiceProvider.GetRequiredService<IDeviceTokenStore>(), other.ServiceProvider.GetRequiredService<IDeviceTokenStore>());
     }
+
+    [Fact]
+    public void An_app_that_installs_its_updates_gets_its_installer_and_githubs_releases_one_for_the_device()
+    {
+        using var services = new ServiceCollection().AddBudgetUi(new Uri("https://budget.example/"))
+            .AddAppUpdates<Updates.FakeInstaller>().BuildServiceProvider();
+
+        Assert.IsType<Updates.FakeInstaller>(services.GetRequiredService<BudgetManager.Ui.Updates.IAppInstaller>());
+        Assert.Same(services.GetRequiredService<BudgetManager.Ui.Updates.Releases>(), services.GetRequiredService<BudgetManager.Ui.Updates.Releases>());
+    }
+
+    [Fact]
+    public void The_web_app_installs_no_updates_of_its_own()
+    {
+        var services = new ServiceCollection().AddBudgetUi(new Uri("https://budget.example/"));
+
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(BudgetManager.Ui.Updates.IAppInstaller));
+    }
 }

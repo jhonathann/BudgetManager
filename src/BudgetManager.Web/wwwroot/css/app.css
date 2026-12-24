@@ -1,44 +1,7 @@
-/* Only what MudBlazor doesn't cover, before and around the web app: the loading indicator and the new-version bar (the
-   unexpected-error bar is the Ui's host.css, shared with the Android app). Colours and fonts are budget.css's tokens (it loads first). Both can show before the app
-   starts (the error bar when it fails to), when MudBlazor's variables don't exist yet, so each reads only tokens with
-   their own value in budget.css, or gives a fallback (ThemeTokensTests checks it); the fonts are the device's until
-   then. */
-
-#update-bar {
-    background: var(--primary);
-    bottom: 0;
-    box-sizing: border-box;
-    color: var(--on-primary, white);
-    font-family: var(--font-body, system-ui, sans-serif);
-    left: 0;
-    padding: 0.6rem 1.25rem;
-    position: fixed;
-    width: 100%;
-    z-index: 2001;
-}
-
-    #update-bar[hidden] {
-        display: none;
-    }
-
-/* On a phone the bottom tabs are there (#91): the bar sits on top of them. */
-@media (max-width: 859.98px) {
-    #update-bar {
-        bottom: var(--tabbar-h);
-    }
-}
-
-    #update-bar button {
-        background: white;
-        border: none;
-        border-radius: 8px;
-        color: var(--primary-on-light);
-        cursor: pointer;
-        font-family: inherit;
-        font-weight: 600;
-        margin-left: 0.75rem;
-        padding: 0.3rem 0.8rem;
-    }
+/* Only what MudBlazor doesn't cover, before the web app starts: the loading indicator (the unexpected-error and
+   new-version bars are the Ui's host.css, shared with the Android app). It shows before the app starts, when
+   MudBlazor's variables don't exist yet, so it reads only budget.css's tokens with their own value there, or gives a
+   fallback (ThemeTokensTests checks it); the fonts are the device's until then. */
 
 .loading-progress {
     position: absolute;
