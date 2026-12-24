@@ -122,9 +122,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$apksigner" verify --print-certs signed.apk \
-            | grep -q "Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256" \
-            || { echo "::error::The APK isn't signed with Teddy's release key."; exit 1; }
+          # Every signer's certificate, whatever apksigner calls it ("Signer #1", "V3.0 Signer", by version): there must
+          # be one, the release key's, and no other. They're public, so the log shows them.
+          certs="$("$apksigner" verify --print-certs signed.apk | sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]*\)$/\1/p' | sort -u)"
+          echo "Signed with: ${certs:-nothing}"
+          if [[ "$certs" != "$RELEASE_CERT_SHA256" ]]; then
+            echo "::error::The APK isn't signed with Teddy's release key alone."
+            exit 1
+          fi
 
       - name: Publish the release
         env:
