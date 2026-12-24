@@ -312,7 +312,8 @@ Test fixtures use made-up amounts and merchants.
     effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
-  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below.
+  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below; apps keep it in their own
+    store: "#108, part 2".
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
@@ -409,6 +410,16 @@ Test fixtures use made-up amounts and merchants.
   - The only admin signing out of their last active device is warned; if that can't be checked, the dialog
     says so.
   - **auth.js is tested in a real browser** (D31, #57): bUnit fakes it. It is kept to transport, lock and broadcast.
+- **Implemented (#108, part 2): an app signs in its own way, with the same rules.** `DeviceSession` (what the
+  answers mean, and every screen's session) now sends its requests through a transport, `ISessionTransport`: in
+  the web app `BrowserSession` (auth.js, as above), in an app `AppSession` (`AddAppSession`). `AppSession` does
+  what auth.js does, in C#: the device token lives in the app's store (`IDeviceTokenStore`; on Android,
+  SecureStorage) and travels in the request's body (the API's way for apps, part 1 above); one pairing, sign-in
+  or sign-out at a time (a lock), the new device token stored before anything else, the access token reused while
+  it has more than a minute left, by its lifetime as the server counts it, and a request giving up after 15
+  seconds. A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
+  is a signed-out one; neither the store's token nor the new one is ever in what the transport hands back. Pairing
+  sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

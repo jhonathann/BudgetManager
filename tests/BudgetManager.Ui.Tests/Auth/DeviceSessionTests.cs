@@ -164,7 +164,7 @@ public class DeviceSessionTests : UiTestContext
     [Fact]
     public async Task Disposing_a_session_that_never_started_does_nothing()
     {
-        await using var session = new DeviceSession(JSInterop.JSRuntime, new HttpClient(Api));
+        await using var session = new DeviceSession(new BrowserSession(JSInterop.JSRuntime), new HttpClient(Api));
 
         await session.DisposeAsync();
 
