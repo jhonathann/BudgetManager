@@ -2,6 +2,7 @@ using System.Text.Json;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Auth;
 
@@ -96,6 +97,24 @@ public class PairDeviceTests : UiTestContext
 
         Assert.Equal("Escribe el código y el nombre del dispositivo.", app.Find(".mud-alert-message").TextContent.Trim());
         Assert.Equal(0, Calls("pair"));
+    }
+
+    [Fact]
+    public void A_browser_is_suggested_as_navegador()
+    {
+        var app = Ready();
+
+        Assert.Equal("Navegador", app.FindAll("input")[1].GetAttribute("value"));
+    }
+
+    [Fact]
+    public void The_android_app_is_suggested_as_telefono()
+    {
+        Services.AddAppSession<MemoryTokenStore>(); // the app's transport: nothing stored, so it shows pairing
+
+        var app = Ready();
+
+        Assert.Equal("Teléfono", app.FindAll("input")[1].GetAttribute("value"));
     }
 
     private IRenderedComponent<Routes> Ready()

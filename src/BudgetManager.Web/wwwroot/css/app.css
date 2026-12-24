@@ -1,5 +1,5 @@
-/* Only what MudBlazor doesn't cover, before and around the app: the loading indicator, the new-version bar and the
-   unexpected-error bar. Colours and fonts are budget.css's tokens (it loads first). All three can show before the app
+/* Only what MudBlazor doesn't cover, before and around the web app: the loading indicator and the new-version bar (the
+   unexpected-error bar is the Ui's host.css, shared with the Android app). Colours and fonts are budget.css's tokens (it loads first). Both can show before the app
    starts (the error bar when it fails to), when MudBlazor's variables don't exist yet, so each reads only tokens with
    their own value in budget.css, or gives a fallback (ThemeTokensTests checks it); the fonts are the device's until
    then. */
@@ -40,33 +40,6 @@
         padding: 0.3rem 0.8rem;
     }
 
-#blazor-error-ui {
-    background: var(--bg-raised);
-    border-top: 2px solid var(--danger);
-    bottom: 0;
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
-    box-sizing: border-box;
-    color: var(--text);
-    display: none;
-    font-family: var(--font-body, system-ui, sans-serif);
-    left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
-    position: fixed;
-    width: 100%;
-    z-index: 2000;
-}
-
-    #blazor-error-ui .reload {
-        color: var(--primary-text);
-    }
-
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
-    }
-
 .loading-progress {
     position: absolute;
     display: block;
@@ -102,7 +75,3 @@
     .loading-progress-text:after {
         content: var(--blazor-load-percentage-text, "Cargando");
     }
-
-h1:focus {
-    outline: none;
-}

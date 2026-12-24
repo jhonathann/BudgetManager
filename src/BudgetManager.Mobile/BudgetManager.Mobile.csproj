@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    The Android app (#108, D5): .NET MAUI Blazor Hybrid, the shared screens (BudgetManager.Ui) in a WebView, signing
+    in through AppTransport with the device token in the Android Keystore (KeystoreTokenStore). Not in
+    BudgetManager.slnx: building it needs the Android workload (docs/development.md), so the solution, the coverage
+    gate and the other projects build without it; CI builds it in its own job.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <!-- The screens' styles are budget.css's, through the WebView: MAUI's own CSS handling stays out of the way. -->
+    <EnableDefaultCssItems>false</EnableDefaultCssItems>
+    <RootNamespace>BudgetManager.Mobile</RootNamespace>
+
+    <!-- What the phone shows, and what an update must keep (a different id is a different app). -->
+    <ApplicationTitle>Teddy</ApplicationTitle>
+    <ApplicationId>com.jhonathann.budget</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- Every family phone runs Android 15 (the user's choice): no code for older versions. -->
+    <SupportedOSPlatformVersion>35.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Teddy's icon (D28), as Android's adaptive icon: the gradient behind, the coin in front (each system crops it to
+         its own shape). Both are drawn from Branding/teddy.svg. -->
+    <MauiIcon Include="..\BudgetManager.Ui\Branding\teddy_background.svg" ForegroundFile="..\BudgetManager.Ui\Branding\teddy_foreground.svg" />
+    <MauiSplashScreen Include="..\BudgetManager.Ui\Branding\teddy_foreground.svg" Color="#07120A" BaseSize="128,128" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" />
+    <!-- QRCoder's dependency, unused (the pairing QR is drawn by PngByteQRCode, without it): its Windows-only parts
+         would break Android's compile ahead of time, so none of it comes into the app. -->
+    <PackageReference Include="System.Drawing.Common" ExcludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BudgetManager.Ui\BudgetManager.Ui.csproj" />
+  </ItemGroup>
+
+  <!-- MAUI is pinned with its SDK (D32): dotnet takes the SDK from the global.json of the folder it runs in, so a build
+       started elsewhere (the repository's root) would use whatever SDK is newest. Stop it there, before it builds. -->
+  <PropertyGroup>
+    <PinnedSdkVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)global.json')), '(?&lt;="version":\s*")[^"]+'))</PinnedSdkVersion>
+  </PropertyGroup>
+
+  <Target Name="RequirePinnedSdk" BeforeTargets="Restore;_CheckForInvalidConfigurationAndPlatform" Condition="'$(NETCoreSdkVersion)' != '$(PinnedSdkVersion)'">
+    <Error Text="The Android app builds with .NET SDK $(PinnedSdkVersion) (its global.json, D32), not $(NETCoreSdkVersion): run dotnet from src/BudgetManager.Mobile (docs/development.md)." />
+  </Target>
+
+</Project>

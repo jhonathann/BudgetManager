@@ -1,6 +1,7 @@
 using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -214,7 +215,8 @@ public class FamilyPageTests : UiTestContext
         var dialog = page.Find(".mud-dialog");
         Assert.Contains("Código para Luis", dialog.TextContent, StringComparison.Ordinal);
         Assert.Equal("Q3RT-8XMZ", dialog.QuerySelector(".pairing-code")!.TextContent);
-        Assert.StartsWith("data:image/png;base64,", dialog.QuerySelector("img")!.GetAttribute("src"), StringComparison.Ordinal);
+        // The QR opens the site, not the page's own address (bUnit's page is http://localhost/; the site, https://localhost/).
+        Assert.Equal(PairingLink.QrImage("https://localhost/pair#Q3RT-8XMZ"), dialog.QuerySelector("img")!.GetAttribute("src"));
         Assert.Contains("Vence: 3:10 p. m.", Spaces(dialog.TextContent), StringComparison.Ordinal);
         Assert.Contains("\"displayName\":\"Luis\"", Api.Bodies[Api.To("api/members", "POST").Single()], StringComparison.Ordinal);
 

@@ -255,6 +255,7 @@ public class DevicesTests : UiTestContext
     {
         Assert.Equal(("Administrador", "Miembro"), (Labels.Role(MemberRole.Admin), Labels.Role(MemberRole.Member)));
         Assert.Equal(("Android", "Navegador"), (Labels.Platform(DevicePlatform.Android), Labels.Platform(DevicePlatform.Web)));
+        Assert.Equal(("Teléfono", "Navegador"), (Labels.DefaultDeviceName(DevicePlatform.Android), Labels.DefaultDeviceName(DevicePlatform.Web)));
         Clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("Bogota", TimeSpan.FromHours(-5), "Bogota", "Bogota"));
         Assert.Equal("10:00 a. m.", Spaces(Services.GetRequiredService<Formats>().Time(Now)));
     }
@@ -264,6 +265,7 @@ public class DevicesTests : UiTestContext
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Role((MemberRole)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Platform((DevicePlatform)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Labels.DefaultDeviceName((DevicePlatform)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => Labels.Revocation((RevocationReason)99));
     }
 

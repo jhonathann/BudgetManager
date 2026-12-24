@@ -191,4 +191,14 @@ public class ShellTests : UiTestContext
 
         head.WaitForAssertion(() => Assert.Equal("Inicio · Teddy", head.Find("title").TextContent));
     }
+
+    [Fact]
+    public void The_android_app_shows_the_apps_name()
+    {
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"));
+
+        Assert.Contains($"<title>{AppName.Value}</title>", page, StringComparison.Ordinal);
+        Assert.Equal(AppName.Value, project.Descendants("ApplicationTitle").Single().Value); // under the icon
+    }
 }

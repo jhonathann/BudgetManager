@@ -1,0 +1,35 @@
+/* What both apps' pages (the web app's and the Android app's index.html, #108) need around the shared screens and
+   MudBlazor doesn't cover: the unexpected-error bar. It can show before the app starts (when it fails to), when
+   MudBlazor's variables don't exist yet, so it reads only budget.css's tokens that have their own value, or gives a
+   fallback (ThemeTokensTests checks it). */
+
+#blazor-error-ui {
+    background: var(--bg-raised);
+    border-top: 2px solid var(--danger);
+    bottom: 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
+    color: var(--text);
+    display: none;
+    font-family: var(--font-body, system-ui, sans-serif);
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+}
+
+    #blazor-error-ui .reload {
+        color: var(--primary-text);
+    }
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }
+
+h1:focus {
+    outline: none;
+}

@@ -121,7 +121,8 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
 
 **Dependabot PRs** (D22): patch and minor updates are merged once CI is green, except the developer tools
 in `.config/dotnet-tools.json` and `Microsoft.Playwright` (they run on developer machines; Playwright downloads a
-browser, D31), whose release notes get a look first.
+browser, D31), whose release notes get a look first, and MAUI (`maui` group, D32) and the Android app's .NET SDK
+(`dotnet-sdk`): they go with MAUI's workload, so they are updated by hand, the three together, not merged as is.
 Major updates need a recorded decision first.
 
 ## Commands

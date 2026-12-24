@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Teddy's icon, in front (Android's adaptive icon and splash screen, #108): teddy.svg's coin, on nothing. Change it
+       with teddy.svg. -->
+  <circle cx="256" cy="256" r="174" fill="#B8862B" />
+  <circle cx="256" cy="256" r="150" fill="#F5C451" />
+  <path d="M256 256 L256 154 A102 102 0 1 0 358 256 Z" fill="#B8862B" />
+  <path d="M269 243 L269 141 A102 102 0 0 1 371 243 Z" fill="#FFE7A3" />
+</svg>

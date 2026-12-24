@@ -19,6 +19,14 @@ public static class Labels
         _ => throw Unknown(platform),
     };
 
+    /// <summary>The name the pairing screen suggests for this device (#108), which the person can change.</summary>
+    public static string DefaultDeviceName(DevicePlatform platform) => platform switch
+    {
+        DevicePlatform.Android => "Teléfono",
+        DevicePlatform.Web => "Navegador",
+        _ => throw Unknown(platform),
+    };
+
     /// <summary>Why a device ended (D15).</summary>
     public static string Revocation(RevocationReason reason) => reason switch
     {

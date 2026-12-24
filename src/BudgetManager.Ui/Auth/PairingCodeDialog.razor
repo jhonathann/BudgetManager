@@ -4,7 +4,7 @@
 @implements IDisposable
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Ui.Shell
-@inject NavigationManager Navigation
+@inject SiteAddress Site
 @inject DeviceSession Session
 @inject Formats Formats
 @inject TimeProvider Time
@@ -48,8 +48,8 @@
     [Parameter, EditorRequired]
     public string MemberName { get; set; } = "";
 
-    // The web app's own address. The Android app (Phase 2) will need the site's public address here instead.
-    private string Link => PairingLink.For(Navigation.BaseUri, Code.Code);
+    // The site's public address, not the page's own: in the Android app the page runs inside the WebView (#108).
+    private string Link => PairingLink.For(Site.Value.ToString(), Code.Code);
 
     protected override void OnInitialized()
     {

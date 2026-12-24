@@ -1,0 +1,4 @@
+# MAUI's platform folders hold the app's own types (its template's convention), so their namespace is the app's: a
+# namespace ending in "Android" would also hide Android's own (Android.App, ...).
+[Platforms/**.cs]
+dotnet_style_namespace_match_folder = false

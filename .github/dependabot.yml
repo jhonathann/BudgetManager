@@ -18,6 +18,10 @@ updates:
         patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.AspNetCore.Mvc.Testing", "Testcontainers*"]
       data:
         patterns: ["Microsoft.EntityFrameworkCore*", "Npgsql*", "EFCore.*"]
+      # MAUI (the Android app, D32) goes with its workload and the app's pinned SDK, updated by hand on the developer
+      # machine: read the notes first, and update the three together. Before "dotnet", which would take it.
+      maui:
+        patterns: ["Microsoft.Maui.*", "Microsoft.AspNetCore.Components.WebView.Maui"]
       dotnet:
         patterns: ["Microsoft.*", "System.*"]
     ignore:
@@ -31,6 +35,8 @@ updates:
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Maui.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.Drawing.Common" # pinned over QRCoder's unpatched 6.0.0 (#19); follows .NET's major (#71)
         update-types: ["version-update:semver-major"]
@@ -56,6 +62,20 @@ updates:
     ignore:
       # Stay on .NET 10 (LTS): 10.0 → 11.0 is a recorded decision (D16), not a bot PR.
       - dependency-name: "*dotnet/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # The Android app's pinned .NET SDK (its global.json, D32): the app carries the runtime its SDK builds, so each .NET
+  # 10 patch (security fixes NuGet audits can't see) arrives as a PR. Not merged as is: the SDK, its workload set (the
+  # same global.json) and MAUI are updated together by hand, and the app tried on a phone (CLAUDE.md).
+  - package-ecosystem: dotnet-sdk
+    directory: /src/BudgetManager.Mobile
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # Stay on .NET 10 (LTS, D16).
+      - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # Images in the production Compose file (Caddy, PostgreSQL), pinned by digest. Remember: the server only

@@ -4,6 +4,7 @@
 
 - .NET 10 SDK (`global.json` accepts any 10.0 feature band from 10.0.100 up)
 - Git, and the GitHub CLI (`gh`) for pull requests
+- Only for the Android app (D32): see "The Android app" below
 
 ## Everyday commands
 
@@ -128,9 +129,10 @@ src/
   BudgetManager.Contracts/        requests and responses (HTTP, and the import file, D30), shared with the apps (D25)
   BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
   BudgetManager.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
-  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later; Branding/ holds
+  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app; Branding/ holds
                                   the icon's source drawings (D28)
   BudgetManager.Web/              the web app (Blazor WebAssembly PWA) that shows them
+  BudgetManager.Mobile/           the Android app (MAUI Blazor Hybrid) that shows them too; not in the solution (D32)
 tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
@@ -146,12 +148,45 @@ docs/                     vision, decisions, architecture, deployment
 Dockerfile                the production image: API + admin tool (see "Container image")
 ```
 
-The Android app is added in Phase 2.
+### The Android app
+
+`src/BudgetManager.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. Run
+every command for it **from its folder**, as CI does: `dotnet` takes the SDK from the `global.json` of the folder it
+runs in, and the app's pins the SDK and MAUI's workload set (D32). From anywhere else the build stops and says so. To
+build it, once per machine (on Windows):
+
+```sh
+cd src/BudgetManager.Mobile
+dotnet workload install maui-android                # as an administrator; the set global.json pins
+winget install --id Microsoft.OpenJDK.17 --exact    # the Java MAUI documents for Android builds
+dotnet build -t:InstallAndroidDependencies \
+  -p:AndroidSdkDirectory="$LOCALAPPDATA/Android/Sdk" -p:AcceptAndroidSDKLicenses=True   # the Android SDK, in your user folder
+```
+
+Then `dotnet build` there (the SDK and the JDK are found in those places on their own). If it asks for the pinned .NET
+SDK, install that version (side by side with the others).
+
+To try it on a phone, by USB:
+
+1. On the phone, turn on developer options (on Xiaomi's HyperOS: tap «Betriebssystem-Version» / «OS version» seven
+   times), then in them «USB debugging» and, on Xiaomi, «Install via USB» (it may ask for the Xiaomi account and a SIM).
+2. Connect it with a cable that carries data (a charging-only cable shows nothing), choose file transfer if it asks, and
+   accept «Allow USB debugging?» (always, from this computer). `adb devices` (in the SDK's `platform-tools`) lists it.
+3. In the app's folder, `dotnet build -t:Run -f net10.0-android` installs a Debug build and opens it (add
+   `-c Release` for what the family gets). On Xiaomi, accept the phone's install prompt within a few seconds; if the
+   install is refused (`INSTALL_FAILED_USER_RESTRICTED`), install the built APK yourself and accept the prompt:
+   `adb install -r bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
+4. When done, turn «USB debugging» (and «Install via USB») off again.
+
+If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
+signed with its debug key; an app installed from another key (#109's releases) has to be uninstalled first (D32).
 
 ### The app's icon
 
 Teddy's icon is drawn once, as `src/BudgetManager.Ui/Branding/teddy.svg` (and `teddy-square.svg`, the same edge to
-edge), and the PNGs are made from it. After changing it, render them again with Edge, headless, from Git Bash. Each
+edge), and the PNGs are made from it. Android's icon and splash screen come from two halves of it, `teddy_background.svg`
+(the gradient) and `teddy_foreground.svg` (the coin): change them with it, and MAUI draws the app's images from them
+at build time. After changing it, render the PNGs again with Edge, headless, from Git Bash. Each
 size is the SVG shown at that size with a transparent background:
 
 ```sh

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars around the app on the dark page colour (budget.css's page background), the accent its purple. -->
+<resources>
+    <color name="colorPrimary">#07120A</color>
+    <color name="colorPrimaryDark">#07120A</color>
+    <color name="colorAccent">#7346E0</color>
+</resources>

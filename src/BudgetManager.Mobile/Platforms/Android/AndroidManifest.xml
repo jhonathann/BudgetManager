@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No backup, and nothing carried to another phone (dataExtractionRules): the device token stays on this one (D15). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
+                 android:icon="@mipmap/teddy_background" android:roundIcon="@mipmap/teddy_background_round"
+                 android:supportsRtl="true"></application>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

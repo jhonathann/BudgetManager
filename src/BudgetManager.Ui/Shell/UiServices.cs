@@ -19,6 +19,7 @@ public static class UiServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Formats>();
         services.AddScoped(_ => new HttpClient { BaseAddress = apiBaseAddress });
+        services.AddSingleton(new SiteAddress(apiBaseAddress)); // the API serves the web app: one address for both
         services.TryAddScoped<ISessionTransport, BrowserTransport>();
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();

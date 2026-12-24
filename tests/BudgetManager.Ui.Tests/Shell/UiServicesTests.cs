@@ -31,11 +31,11 @@ public class UiServicesTests
         var services = new ServiceCollection();
         if (appFirst)
         {
-            services.AddAppSession<NoStore>().AddBudgetUi(new Uri("https://budget.example/"));
+            services.AddAppSession<MemoryTokenStore>().AddBudgetUi(new Uri("https://budget.example/"));
         }
         else
         {
-            services.AddBudgetUi(new Uri("https://budget.example/")).AddAppSession<NoStore>();
+            services.AddBudgetUi(new Uri("https://budget.example/")).AddAppSession<MemoryTokenStore>();
         }
 
         await using var provider = services.BuildServiceProvider();
@@ -45,14 +45,5 @@ public class UiServicesTests
         Assert.IsType<AppTransport>(one.ServiceProvider.GetRequiredService<ISessionTransport>());
         Assert.Same(one.ServiceProvider.GetRequiredService<DeviceTurn>(), other.ServiceProvider.GetRequiredService<DeviceTurn>());
         Assert.Same(one.ServiceProvider.GetRequiredService<IDeviceTokenStore>(), other.ServiceProvider.GetRequiredService<IDeviceTokenStore>());
-    }
-
-    private sealed class NoStore : IDeviceTokenStore
-    {
-        public Task<string?> GetAsync() => Task.FromResult<string?>(null);
-
-        public Task SetAsync(string deviceToken) => Task.CompletedTask;
-
-        public Task RemoveAsync() => Task.CompletedTask;
     }
 }
