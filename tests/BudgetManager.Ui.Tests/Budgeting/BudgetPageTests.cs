@@ -386,7 +386,10 @@ public class BudgetPageTests : UiTestContext
         var november = Api.Hold("api/allocations/2026-11");
         page.Find("button[aria-label='Mes anterior']").Click(); // November is loading; December still shown
         page.Find(".edit-budget").Click();
+        var screen = page.FindComponent<BudgetPage>();
+        var renders = screen.RenderCount;
         november.SetResult(); // lands behind the editor, which keeps December
+        screen.WaitForState(() => screen.RenderCount > renders); // landed: only then save
 
         page.WaitForAssertion(() => Assert.Contains("diciembre de 2026", page.Find(".budget-editing-note").TextContent, StringComparison.Ordinal));
         Save(page);
@@ -651,9 +654,11 @@ public class BudgetPageTests : UiTestContext
     private static void Step(IRenderedComponent<Routes> page, int row, string direction) =>
         page.FindAll($".budget-editor .budget-{direction}")[row].Click();
 
+    // Found and clicked on the renderer's own thread, so no render (an answer landing meanwhile) can redraw the button
+    // in between.
     private static void Save(IRenderedComponent<Routes> page)
     {
         page.WaitForAssertion(() => page.Find(".budget-save"));
-        page.Find(".budget-save").Click();
+        page.InvokeAsync(() => page.Find(".budget-save").Click()).GetAwaiter().GetResult();
     }
 }
