@@ -88,6 +88,29 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     [BrowserFact]
+    public async Task A_late_write_of_the_tidy_text_leaves_the_caret_where_it_was_put()
+    {
+        // Under load the field's own render can land after money.js placed the caret: the raw keystroke, then the
+        // tidy text again. Writing a different text moves a field's caret to its end; the tidy one must put it back.
+        var tab = await PairAnaAsync();
+        await tab.GotoAsync("/categories");
+        await tab.Locator(".tree-add-category").ClickAsync();
+        var balance = tab.Locator(".mud-dialog .tree-item-balance input");
+        await balance.FillAsync("");
+        await balance.PressSequentiallyAsync("-35");
+        await balance.EvaluateAsync("i => i.setSelectionRange(0, 0)");
+        await balance.PressSequentiallyAsync("1");
+        await Expect(balance).ToHaveValueAsync("-135");
+        await CaretAtAsync(balance, 2);
+
+        await balance.EvaluateAsync("i => { i.value = '1-35'; i.value = '-135'; }"); // late, as a slow render would
+
+        Assert.Equal(2, await balance.EvaluateAsync<int>("i => i.selectionStart"));
+        await balance.PressSequentiallyAsync("2"); // and typing goes on from there
+        await Expect(balance).ToHaveValueAsync("-1.235");
+    }
+
+    [BrowserFact]
     public async Task The_minus_button_flips_what_was_just_typed_and_typing_goes_on_from_there()
     {
         var tab = await PairAnaAsync();

@@ -2,6 +2,10 @@
 // what the field shows is decided in C# (MoneyText, tested); this puts that text in the field and the caret after as
 // many digits as were before it when typing, so a digit fixed mid-number doesn't send the next ones to the end. The
 // browser tests run it (tests/BudgetManager.Browser.Tests, D31).
+//
+// The field's own render can land after the caret is placed (under load: the raw keystroke, then the tidy text again),
+// and writing a field's text moves its caret to the end. So the field remembers where the caret goes for the text last
+// shown, and puts it back whenever that text is written again while it has the focus, until the next keystroke.
 
 const counted = /[0-9,-]/;
 
@@ -29,11 +33,33 @@ function keptBefore(typed, text) {
     return minus + whole + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
 }
 
-// Notes, as each key is typed, what is before the caret (this runs before the app reads the input).
+const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+// Notes, as each key is typed, what is before the caret (this runs before the app reads the input), and keeps the caret
+// where it was put when the tidy text is written again (above).
 export function track(input) {
     input.addEventListener('input', () => {
+        input.moneyCaret = undefined; // the person is typing: the caret is theirs again
         input.moneyBefore = input.value.slice(0, input.selectionStart ?? input.value.length);
     });
+    Object.defineProperty(input, 'value', {
+        configurable: true,
+        get() {
+            return valueProperty.get.call(this);
+        },
+        set(value) {
+            valueProperty.set.call(this, value);
+            const caret = this.moneyCaret;
+            if (caret !== undefined && value === caret.text && document.activeElement === this) {
+                this.setSelectionRange(caret.at, caret.at);
+            }
+        },
+    });
+}
+
+function place(input, text, at) {
+    input.setSelectionRange(at, at);
+    input.moneyCaret = { text, at };
 }
 
 // Shows the tidy text (even when it reads as before: "1.234a" becomes "1.234"), the caret after the same digits.
@@ -55,7 +81,7 @@ export function show(input, text) {
         }
     }
 
-    input.setSelectionRange(at, at);
+    place(input, text, at);
 }
 
 // After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing goes
@@ -63,5 +89,5 @@ export function show(input, text) {
 export function focusEnd(input, text) {
     input.value = text;
     input.focus();
-    input.setSelectionRange(text.length, text.length);
+    place(input, text, text.length);
 }
