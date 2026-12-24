@@ -82,6 +82,26 @@ public abstract class UiTestContext : BunitContext
 
     protected static void DialogButton(IRenderedComponent<Routes> page, string text) => DialogButtonElement(page, text).Click();
 
+    /// <summary>
+    /// Finds and clicks on the renderer's own thread, so no render (a held answer landing meanwhile) can redraw the
+    /// element between finding it and clicking it (bUnit then refuses the click: an event handler no longer there).
+    /// </summary>
+    protected static void ClickNow(IRenderedComponent<Routes> page, string selector) =>
+        page.InvokeAsync(() => page.Find(selector).Click()).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Lets a held answer through and waits for <typeparamref name="TScreen"/> to render it: when it lands behind
+    /// something (an editor open on another month), nothing visible changes, so the render is the only sign it did.
+    /// </summary>
+    protected static void Land<TScreen>(IRenderedComponent<Routes> page, TaskCompletionSource held)
+        where TScreen : Microsoft.AspNetCore.Components.IComponent
+    {
+        var screen = page.FindComponent<TScreen>();
+        var renders = screen.RenderCount;
+        held.SetResult();
+        screen.WaitForState(() => screen.RenderCount > renders);
+    }
+
     /// <summary>Picks an option in the open dialog's select with this class (a MudSelect opens on mouse down).</summary>
     protected static void Choose(IRenderedComponent<Routes> page, string css, string option)
     {
