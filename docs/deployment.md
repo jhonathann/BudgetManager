@@ -481,14 +481,16 @@ git push origin v0.1.0
 
 The **Release** workflow checks the tag is one of `main`'s merges and builds the APK (without the key). Its `sign` job
 then waits for your approval (Actions → the run → **Review deployments** → `android-release` → **Approve and deploy**:
-check it is the commit you meant), signs the APK with the release key, checks the signature is that key's, and
+check it is the commit you meant), signs the APK with the release key, checks the signature is that key's alone, and
 publishes the release (`teddy-X.Y.Z.apk`, with its SHA-256 in the notes). Every installed app shows «Hay una versión
 nueva» when it next starts. A published release can't be changed (immutable releases), and a tag can't be released
 twice: for a fix, tag the next patch version.
 
 Push one tag at a time, and wait for its release before the next: one release runs at a time, and a third tag pushed
-while one waits cancels the waiting run. A run that is cancelled or fails leaves its tag without a release: re-run it
-from Actions right away (or delete the tag), and check that the newest release is one **github-actions** published.
+while one waits cancels the waiting run. A run that is cancelled or fails leaves its tag without a release (the `sign`
+job's log shows the certificate it found, if that was the step that failed): re-run it from Actions right away, or,
+when the fix had to reach `main` first (a re-run uses the tag's own workflow), delete the tag and release the next
+version; then check that the newest release is one **github-actions** published.
 
 ### The release key
 

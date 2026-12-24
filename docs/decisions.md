@@ -1337,7 +1337,8 @@ D11's release and D13's update for the Android app (#109).
   updates back until the owner's next release.
 - **The key meets as little code as possible:** the release builds the APK without it, as CI does (every project, build
   file and package runs there), and a second job, which never checks the repository out, signs it with the runner's own
-  `apksigner` and the key, checks the signature, and publishes.
+  `apksigner` and the key, checks the signature verifies and is the release key's alone (its certificate is in the
+  workflow; the log shows the ones found), and publishes.
 - **The release key** is made once, outside the repository (PKCS12, RSA 4096, alias `teddy`), and kept in two places
   only: the secrets of the `android-release` environment, and the owner's own backup. Losing it means no update can
   ever be installed (every phone reinstalls and pairs again), so the backup is part of the decision

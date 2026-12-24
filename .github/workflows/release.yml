@@ -109,7 +109,10 @@ jobs:
           keystore="$RUNNER_TEMP/teddy-release.p12"
           trap 'rm -f "$keystore"' EXIT
           (umask 077 && printf '%s' "$ANDROID_SIGNING_KEYSTORE" | base64 --decode > "$keystore")
-          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          # The runner's newest stable build-tools, not pinned: the image replaces them, and pinning would mean
+          # downloading them into the job that holds the key. The check below uses the same one.
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | grep -E '/[0-9]+\.[0-9]+\.[0-9]+/apksigner$' | sort -V | tail -1)"
+          echo "APKSIGNER=$apksigner" >> "$GITHUB_ENV"
           # The passwords are read from the environment (env:), so they never appear on a command line. Signing replaces
           # the build's own (debug) signature.
           "$apksigner" sign --ks "$keystore" --ks-key-alias teddy \
@@ -121,10 +124,14 @@ jobs:
           RELEASE_CERT_SHA256: c431ed1b9027bdebddc98b9697c6024e22d8b071c668aa1d3c392ecd17fd9215
         run: |
           cd "$RUNNER_TEMP"
-          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          # Every signer's certificate, whatever apksigner calls it ("Signer #1", "V3.0 Signer", by version): there must
-          # be one, the release key's, and no other. They're public, so the log shows them.
-          certs="$("$apksigner" verify --print-certs signed.apk | sed -n 's/.*certificate SHA-256 digest: \([0-9a-f]*\)$/\1/p' | sort -u)"
+          # The signature must verify, and every signer's certificate, whatever apksigner calls it ("Signer #1", "V3.0
+          # Signer", by version), must be the release key's: one, and no other (a key rotation would list the new one:
+          # change the pin with it). They're public, so the log shows them.
+          if ! out="$("$APKSIGNER" verify --print-certs signed.apk)"; then
+            echo "::error::The signed APK doesn't verify."
+            exit 1
+          fi
+          certs="$(sed -nE 's/^[^:]*Signer[^:]*:? certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<< "$out" | sort -u)"
           echo "Signed with: ${certs:-nothing}"
           if [[ "$certs" != "$RELEASE_CERT_SHA256" ]]; then
             echo "::error::The APK isn't signed with Teddy's release key alone."
