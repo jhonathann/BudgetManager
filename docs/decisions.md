@@ -417,11 +417,12 @@ Test fixtures use made-up amounts and merchants.
   SecureStorage) and travels in the request's body (the API's way for apps: #14, part 2, and #19, part 2 above); one pairing, sign-in
   or sign-out at a time (a lock), the new device token stored before anything else, the access token reused while
   it has more than a minute left, by its lifetime as the server counts it, and a request giving up after 15
-  seconds. The turn and the last access token are the device's, not a screen container's (`DeviceGate`, one for
-  the app). A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
+  seconds. The turn, the last access token and the store are the device's, not a screen container's
+  (`DeviceTurn`, one for the app: Android may build a new container while the old one is still signing in). A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
   is a signed-out one. A store that fails doesn't take the app down (the user's choice): a token it can't read
-  counts as none (the device pairs again), one it can't save as unreachable (the token it has is still current),
-  one it can't save after pairing as paired but not signed in, and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
+  counts as none for now (pairing, with the token kept, so a passing error clears itself at the next start), one it
+  can't save as unreachable (the token it has is still current), one it can't save after pairing as paired but not
+  signed in (a retry shows pairing again: the code is used), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
   sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)

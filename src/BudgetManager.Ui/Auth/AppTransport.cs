@@ -13,19 +13,21 @@ namespace BudgetManager.Ui.Auth;
 /// in <see cref="IDeviceTokenStore"/> and sent in the request's body (the API's way for apps, D15). Change the two
 /// together, and both their tests.
 /// <list type="bullet">
-/// <item>One pairing, sign-in or sign-out at a time for the whole device (<see cref="DeviceGate"/>, one for the app,
+/// <item>One pairing, sign-in or sign-out at a time for the whole device (<see cref="DeviceTurn"/>, one for the app,
 /// however many screens it hosts: D15, two sign-ins at once would retire a token still in use, which revokes the
 /// device).</item>
 /// <item>The new device token stored before anything else.</item>
 /// <item>The access token reused while it has more than a minute left, by its lifetime as the server counts it (a
 /// device clock that's off doesn't matter).</item>
 /// <item>A request that takes longer than 15 seconds gives up (unreachable): a lost sign-in is harmless (D15).</item>
-/// <item>A store that fails is not the end of the app: a token it can't read counts as none (the device pairs again),
-/// one it can't save as unreachable (the token it has still signs in), and one it can't remove as removed (the
-/// server has revoked it anyway). The user's choice.</item>
+/// <item>A store that fails is not the end of the app (the user's choice): a token it can't read counts as none for now
+/// (the app shows pairing; the token is kept, so a passing error clears itself at the next start, and pairing writes
+/// over it otherwise), one it can't save as unreachable (the token it has is still current: the next sign-in is a
+/// harmless retry), one it can't save after pairing as paired but not signed in (retrying shows pairing again: the
+/// code is used, so a new one is needed), and one it can't remove as removed (the server no longer accepts it).</item>
 /// </list>
 /// </summary>
-public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeProvider time, DeviceGate gate) : ISessionTransport
+public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeProvider time, DeviceTurn turn) : ISessionTransport
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RenewBefore = TimeSpan.FromMinutes(1);
@@ -34,20 +36,20 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
 
     public async Task<AuthResult> SignInAsync()
     {
-        await gate.Turn.WaitAsync();
+        await turn.Lock.WaitAsync();
         try
         {
             return await SignInLockedAsync();
         }
         finally
         {
-            gate.Turn.Release();
+            turn.Lock.Release();
         }
     }
 
     public async Task<AuthResult> PairAsync(string requestJson)
     {
-        await gate.Turn.WaitAsync();
+        await turn.Lock.WaitAsync();
         try
         {
             if (Fresh() is { } body)
@@ -66,29 +68,29 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
                 return new AuthResult(0); // not the API's answer (a captive portal, say)
             }
 
-            gate.SignedIn = null;
+            turn.SignedIn = null;
             if (!await StoreAsync(deviceToken))
             {
-                return new AuthResult(0, Paired: true); // the code is used: paired, not signed in (retrying signs in)
+                return new AuthResult(0, Paired: true); // the code is used: paired, not signed in (retrying shows pairing again)
             }
 
             return await SignInLockedAsync() with { Paired = true };
         }
         finally
         {
-            gate.Turn.Release();
+            turn.Lock.Release();
         }
     }
 
     public Task ForgetAsync()
     {
-        gate.SignedIn = null;
+        turn.SignedIn = null;
         return Task.CompletedTask;
     }
 
     public async Task<int> SignOutAsync(string accessToken)
     {
-        await gate.Turn.WaitAsync();
+        await turn.Lock.WaitAsync();
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/sign-out");
@@ -96,7 +98,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
             var (status, _, _) = await SendAsync(request);
             if (status == (int)HttpStatusCode.NoContent)
             {
-                gate.SignedIn = null;
+                turn.SignedIn = null;
                 await RemoveAsync(); // revoked: the token is no good any more
             }
 
@@ -104,7 +106,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
         }
         finally
         {
-            gate.Turn.Release();
+            turn.Lock.Release();
         }
     }
 
@@ -127,7 +129,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
         var (status, answer, date) = await PostAsync("api/auth/token", JsonSerializer.Serialize(new TokenRequest(deviceToken), ContractJson.Options));
         if (status == (int)HttpStatusCode.Unauthorized)
         {
-            gate.SignedIn = null;
+            turn.SignedIn = null;
             await RemoveAsync(); // no longer paired (revoked, idle, replaced): forget it, as the API deletes a browser's cookie
             return new AuthResult(401, answer);
         }
@@ -142,19 +144,19 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
             return new AuthResult(0); // not the API's answer
         }
 
-        if (!await StoreAsync(next)) // first: the token just used is retired, and using it again revokes the device
+        if (!await StoreAsync(next)) // first, and durably: the next sign-in uses it, which retires the one just sent
         {
             return new AuthResult(0); // the token it has is still current (D15), so the next sign-in is a harmless retry
         }
 
         var issuedAt = date ?? time.GetUtcNow();
         var shown = JsonSerializer.Serialize(token with { DeviceToken = null }, ContractJson.Options);
-        gate.SignedIn = (shown, time.GetUtcNow() + (token.ExpiresAt - issuedAt));
+        turn.SignedIn = (shown, time.GetUtcNow() + (token.ExpiresAt - issuedAt));
         return new AuthResult(200, shown);
     }
 
     private string? Fresh() =>
-        gate.SignedIn is { } signedIn && signedIn.Deadline - time.GetUtcNow() > RenewBefore ? signedIn.Body : null;
+        turn.SignedIn is { } signedIn && signedIn.Deadline - time.GetUtcNow() > RenewBefore ? signedIn.Body : null;
 
     // The store's own failures, as the class summary says. Any exception: what an app's storage throws isn't ours to
     // list (Android's Keystore has several), and none of them may take the app down.
@@ -167,8 +169,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
         }
         catch (Exception)
         {
-            await RemoveAsync(); // unreadable: start over with pairing
-            return null;
+            return null; // unreadable for now: pairing, the token kept (a passing error clears itself)
         }
     }
 
@@ -234,14 +235,15 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
 
 /// <summary>
 /// The device's one turn at the server and its last sign-in, shared by every <see cref="AppTransport"/> of the app (one
-/// per screen container: D15's "one sign-in at a time" is per device). Registered once for the app.
+/// per screen container: D15's "one sign-in at a time" is per device, and Android may build a new container while the
+/// old one is still signing in). Registered once for the app.
 /// </summary>
-public sealed class DeviceGate : IDisposable
+public sealed class DeviceTurn : IDisposable
 {
-    internal SemaphoreSlim Turn { get; } = new(1, 1);
+    internal SemaphoreSlim Lock { get; } = new(1, 1);
 
     /// <summary>The last sign-in's answer (no device token), and until when, by this device's clock.</summary>
     internal (string Body, DateTimeOffset Deadline)? SignedIn { get; set; }
 
-    public void Dispose() => Turn.Dispose();
+    public void Dispose() => Lock.Dispose();
 }

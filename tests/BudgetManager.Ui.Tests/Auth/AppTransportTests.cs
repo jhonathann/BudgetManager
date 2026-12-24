@@ -22,7 +22,7 @@ public sealed class AppTransportTests : IDisposable
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly Server _server;
     private readonly MemoryStore _store = new();
-    private readonly DeviceGate _gate = new();
+    private readonly DeviceTurn _gate = new();
     private readonly AppTransport _session;
 
     public AppTransportTests()
@@ -272,17 +272,22 @@ public sealed class AppTransportTests : IDisposable
         Assert.Equal(["/api/pairing/redeem", "/api/auth/token"], _server.Requests.Select(r => r.Path));
     }
 
-    [Fact]
-    public async Task A_token_the_store_cant_read_counts_as_none_and_is_removed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a store failing at everything still can't take the app down
+    public async Task A_token_the_store_cant_read_counts_as_none_and_is_kept_for_next_time(bool removeFails)
     {
         _store.Token = "device-1";
         _store.GetFails = true;
+        _store.RemoveFails = removeFails;
+        _server.Answer(SignedIn("access-1", "device-2"));
 
-        var result = await _session.SignInAsync();
+        var unreadable = await _session.SignInAsync();
+        _store.GetFails = false; // the error passed (the Keystore after a reboot, say)
+        var later = await _session.SignInAsync();
 
-        Assert.Equal(401, result.Status); // the app shows pairing, not an error
-        Assert.Null(_store.Token);
-        Assert.Empty(_server.Requests);
+        Assert.Equal((401, 200), (unreadable.Status, later.Status)); // pairing, not an error; then signed in as usual
+        Assert.Equal("""{"deviceToken":"device-1"}""", Assert.Single(_server.Requests).Body);
     }
 
     [Fact]

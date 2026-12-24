@@ -37,8 +37,8 @@ public static class UiServices
     public static IServiceCollection AddAppSession<TStore>(this IServiceCollection services)
         where TStore : class, IDeviceTokenStore
     {
-        services.AddScoped<IDeviceTokenStore, TStore>();
-        services.TryAddSingleton<DeviceGate>(); // one turn at the server for the device, whatever the containers
+        services.TryAddSingleton<IDeviceTokenStore, TStore>(); // the device's, like its turn: one, whatever the containers
+        services.TryAddSingleton<DeviceTurn>(); // one turn at the server for the device
         services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppTransport>());
         return services;
     }

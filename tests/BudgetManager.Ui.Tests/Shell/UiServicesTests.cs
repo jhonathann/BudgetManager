@@ -26,7 +26,7 @@ public class UiServicesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task An_app_signs_in_its_own_way_whichever_it_registers_first_with_one_gate_for_the_device(bool appFirst)
+    public async Task An_app_signs_in_its_own_way_whichever_it_registers_first_with_one_turn_and_store_for_the_device(bool appFirst)
     {
         var services = new ServiceCollection();
         if (appFirst)
@@ -43,7 +43,8 @@ public class UiServicesTests
         await using var other = provider.CreateAsyncScope();
 
         Assert.IsType<AppTransport>(one.ServiceProvider.GetRequiredService<ISessionTransport>());
-        Assert.Same(one.ServiceProvider.GetRequiredService<DeviceGate>(), other.ServiceProvider.GetRequiredService<DeviceGate>());
+        Assert.Same(one.ServiceProvider.GetRequiredService<DeviceTurn>(), other.ServiceProvider.GetRequiredService<DeviceTurn>());
+        Assert.Same(one.ServiceProvider.GetRequiredService<IDeviceTokenStore>(), other.ServiceProvider.GetRequiredService<IDeviceTokenStore>());
     }
 
     private sealed class NoStore : IDeviceTokenStore

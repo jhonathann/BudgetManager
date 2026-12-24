@@ -51,7 +51,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     /// <summary>
     /// Pairs this device with an admin's code, then signs in. If the code worked but the sign-in after it
     /// didn't, the session becomes <see cref="SessionState.Unavailable"/>: retrying signs in with the device's
-    /// token, without a code.
+    /// token, without a code (an app that couldn't keep the token shows pairing again: the code is used).
     /// </summary>
     public async Task<PairingOutcome> PairAsync(string code, string deviceName)
     {
@@ -327,7 +327,10 @@ public enum PairingOutcome
 {
     Paired,
 
-    /// <summary>The code was used, but the sign-in after it failed: retrying signs in, without a code.</summary>
+    /// <summary>
+    /// The code was used, but the sign-in after it failed: retrying signs in, without a code (unless an app couldn't
+    /// keep the token: then retrying shows pairing again, and a new code is needed).
+    /// </summary>
     PairedNotSignedIn,
 
     InvalidCode,
