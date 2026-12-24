@@ -88,6 +88,30 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     [BrowserFact]
+    public async Task After_the_minus_button_a_late_write_leaves_the_caret_at_the_end()
+    {
+        var tab = await PairAnaAsync();
+        await tab.GotoAsync("/categories");
+        await tab.Locator(".tree-add-category").ClickAsync();
+        var balance = tab.Locator(".mud-dialog .tree-item-balance input");
+        var sign = tab.Locator(".mud-dialog .money-sign");
+        await balance.FillAsync("");
+        await balance.PressSequentiallyAsync("123456");
+        await balance.EvaluateAsync("i => i.setSelectionRange(1, 1)");
+        await balance.PressSequentiallyAsync("9"); // money.js keeps the caret at 3 for "1.923.456"
+        await CaretAtAsync(balance, 3);
+
+        await sign.ClickAsync();
+        await Expect(balance).ToHaveValueAsync("-1.923.456");
+        await sign.ClickAsync(); // back to "1.923.456", the caret at the end
+        await Expect(balance).ToHaveValueAsync("1.923.456");
+        await CaretAtAsync(balance, 9);
+        await balance.EvaluateAsync("i => { i.value = '1.923.456'; }"); // the same text again, late
+
+        Assert.Equal(9, await balance.EvaluateAsync<int>("i => i.selectionStart"));
+    }
+
+    [BrowserFact]
     public async Task The_minus_button_flips_what_was_just_typed_and_typing_goes_on_from_there()
     {
         var tab = await PairAnaAsync();
@@ -106,18 +130,6 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
 
         await Expect(balance).ToHaveValueAsync("-53");
         await Expect(preview).ToHaveCSSAsync("color", Danger);
-    }
-
-    // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
-    // the caret, as for the text.
-    private static async Task CaretAtAsync(ILocator input, int at)
-    {
-        for (var tries = 0; tries < 50 && await input.EvaluateAsync<int>("i => i.selectionStart") != at; tries++)
-        {
-            await Task.Delay(100, Ct);
-        }
-
-        Assert.Equal(at, await input.EvaluateAsync<int>("i => i.selectionStart"));
     }
 
     private async Task ThreeCategoriesAsync()
