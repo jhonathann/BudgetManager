@@ -4,6 +4,7 @@
 
 - .NET 10 SDK (`global.json` accepts any 10.0 feature band from 10.0.100 up)
 - Git, and the GitHub CLI (`gh`) for pull requests
+- Only for the Android app (D32): see "The Android app" below
 
 ## Everyday commands
 
@@ -131,6 +132,7 @@ src/
   BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app later; Branding/ holds
                                   the icon's source drawings (D28)
   BudgetManager.Web/              the web app (Blazor WebAssembly PWA) that shows them
+  BudgetManager.Mobile/           the Android app (MAUI Blazor Hybrid) that shows them too; not in the solution (D32)
 tests/
   BudgetManager.Domain.Tests/           unit tests
   BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
@@ -146,7 +148,29 @@ docs/                     vision, decisions, architecture, deployment
 Dockerfile                the production image: API + admin tool (see "Container image")
 ```
 
-The Android app is added in Phase 2.
+### The Android app
+
+`src/BudgetManager.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. To
+build it, once per machine (on Windows):
+
+```sh
+dotnet workload install maui-android                     # as an administrator (it installs into the .NET SDK)
+winget install --id Microsoft.OpenJDK.17 --exact         # the Java MAUI documents for Android builds
+dotnet build src/BudgetManager.Mobile -t:InstallAndroidDependencies \
+  -p:AndroidSdkDirectory="$LOCALAPPDATA/Android/Sdk" -p:AcceptAndroidSDKLicenses=True   # the Android SDK, in your user folder
+```
+
+Then `dotnet build src/BudgetManager.Mobile` (the SDK and the JDK are found in those places on their own).
+
+To try it on a phone, by USB:
+
+1. On the phone, turn on developer options (on Xiaomi's HyperOS: tap «Betriebssystem-Version» / «OS version» seven
+   times), then in them «USB debugging» and, on Xiaomi, «Install via USB» (it may ask for the Xiaomi account and a SIM).
+2. Connect it with a cable that carries data (a charging-only cable shows nothing), choose file transfer if it asks, and
+   accept «Allow USB debugging?» (always, from this computer). `adb devices` (in the SDK's `platform-tools`) lists it.
+3. `dotnet build src/BudgetManager.Mobile -t:Run -f net10.0-android` installs the app and opens it.
+
+If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it.
 
 ### The app's icon
 

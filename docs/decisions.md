@@ -1252,6 +1252,39 @@ no push (#63):
 - **Found on the way:** the account menu's button had no accessible name (the label was on its wrapper, not the
   button), so a screen reader announced an unnamed button; fixed, and its bUnit test now looks for the button.
 
+## D32 — The Android app: MAUI Blazor Hybrid, its own project and CI job · Decided (2026-12-24)
+
+The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Blazor Hybrid app.
+
+- **The project:** `src/BudgetManager.Mobile`. Its namespace isn't `BudgetManager.Android`: that would hide Android's
+  own namespaces (`Android.App`, ...) inside it. Its platform files keep the app's namespace, as MAUI's template does
+  (its `.editorconfig` lifts IDE0130 there).
+  - It isn't in `BudgetManager.slnx`. Building it needs MAUI's Android workload, so the solution, the coverage gate
+    and every other project still build without it (on a machine with no Android tools too).
+  - CI builds it in its own job, `android`, in Release (what the phones get), after installing the workload and
+    whatever Android pieces it needs beyond the runner's SDK. Not a required check yet.
+- **What the phone shows and keeps:** the name **Teddy** (D28), the id `com.jhonathann.budget` (an update must keep it:
+  a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
+  Its icon is Teddy's, as Android's adaptive icon: the gradient behind and the coin in front
+  (`Branding/teddy_background.svg` and `teddy_foreground.svg`, drawn from `teddy.svg`), so each launcher crops it to its
+  own shape; the splash screen is the coin on the dark page colour.
+- **Signing in** (D15): `AddAppSession<KeystoreTokenStore>()`, so `AppTransport` (#108, part 2) with the device token in
+  `KeystoreTokenStore`. The token is in the app's private files, encrypted (AES-GCM) with a key the Android Keystore
+  keeps and never lets out, so the file alone is no use. Each save is durable when it returns, as `IDeviceTokenStore`
+  asks: the new file is written and flushed, renamed over the old one (one or the other, never half), and the folder
+  flushed too. The app has no backup (`allowBackup="false"`) and nothing of it goes to a cloud backup or a new phone
+  (`dataExtractionRules`): a copy of the token never reaches another phone, and a restore never brings back one the
+  server has retired.
+- **The API** is `https://budget.jhonathann.com/`, as the web app's, always over HTTPS (the device token travels in the
+  request's body). The app's requests come from .NET, not from the WebView, so no CORS rule is needed.
+- **QRCoder's unused dependency** (`System.Drawing.Common`) stays out of the app (`ExcludeAssets="all"`): its
+  Windows-only parts break Android's ahead-of-time compile, and the pairing QR (`PngByteQRCode`) doesn't use it.
+- **MAUI's version** is its workload's (10.0.110, D16: .NET 10). A MAUI update in `Directory.Packages.props` needs the
+  workload updated too (`dotnet workload update`, as an administrator on Windows).
+- **Tried on the phone, not in the coverage gate:** the app's own code (its start-up, the page, the Keystore store) runs
+  only on Android, so it is marked `[ExcludeFromCodeCoverage]` with the reason; what it relies on (the screens, the
+  session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
+
 ## Open
 
 (none)

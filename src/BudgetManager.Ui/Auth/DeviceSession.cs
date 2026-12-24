@@ -27,6 +27,9 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     /// <summary>Who is signed in; set when <see cref="State"/> is <see cref="SessionState.SignedIn"/>.</summary>
     public MeResponse? Me { get; private set; }
 
+    /// <summary>What this device is (a browser, the Android app): what it pairs as.</summary>
+    public DevicePlatform Platform => transport.Platform;
+
     /// <summary>Whether the signed-in member is an admin (the API decides what they may do; this only shapes the screens).</summary>
     public bool IsAdmin => Me?.Role == MemberRole.Admin;
 

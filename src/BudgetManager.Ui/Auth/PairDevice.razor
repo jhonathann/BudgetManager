@@ -39,6 +39,7 @@
     /// </summary>
     protected override void OnInitialized()
     {
+        deviceName = Labels.DefaultDeviceName(Session.Platform); // «Teléfono» in the app, «Navegador» in a browser
         FillFromLink();
         Navigation.LocationChanged += OnLocationChanged;
     }
@@ -52,7 +53,7 @@
     }
 
     private void FillFromLink() => code = PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) ?? code;
-    private string deviceName = "Navegador";
+    private string deviceName = "";
     private string? error;
     private bool busy;
 

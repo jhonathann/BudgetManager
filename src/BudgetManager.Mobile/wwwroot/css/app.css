@@ -1,0 +1,39 @@
+/* What MudBlazor doesn't cover around the app: the unexpected-error bar, as the web app's (BudgetManager.Web's
+   css/app.css, which also has the loading ring and the new-version bar the app doesn't). It can show before the app
+   starts, so it reads only budget.css's tokens that have their own value, or a fallback. */
+
+html,
+body {
+    background: var(--bg-page);
+}
+
+#blazor-error-ui {
+    background: var(--bg-raised);
+    border-top: 2px solid var(--danger);
+    bottom: 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
+    color: var(--text);
+    display: none;
+    font-family: var(--font-body, system-ui, sans-serif);
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+}
+
+    #blazor-error-ui .reload {
+        color: var(--primary-text);
+    }
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }
+
+h1:focus {
+    outline: none;
+}

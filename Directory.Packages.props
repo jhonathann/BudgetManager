@@ -28,6 +28,9 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageVersion Include="MudBlazor" Version="9.16.0" />
+    <!-- The Android app (#108): MAUI 10, its workload's version (docs/development.md). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.110" />
+    <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.110" />
     <!-- Pairing codes as QR images (PNG, no graphics library): D28. -->
     <PackageVersion Include="QRCoder" Version="1.10.0" />
     <!-- Reads the family's workbook in the spreadsheet import's local reader (#27); not in the image. -->
