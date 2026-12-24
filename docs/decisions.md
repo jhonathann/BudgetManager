@@ -1331,8 +1331,10 @@ D11's release and D13's update for the Android app (#109).
 - **Who can release:** the release key would let anyone sign an update every phone accepts, so the repository keeps
   release tags and the key's use to the owner: only the owner can create, move or delete a `v*` tag, the job that uses
   the key waits for the owner's approval, a change under `.github/` (what the release runs) reaches `main` only with the
-  owner's review (`CODEOWNERS`), and a published release can't be changed afterwards (immutable releases; a fix is the
-  next patch version).
+  owner's review of its last push (`CODEOWNERS`; approvals reset when new commits are pushed), and a published release
+  can't be changed afterwards (immutable releases; a fix is the next patch version). Others with write access can
+  still publish a release of their own; the app's check refuses its APK (below), so the most it can do is hold
+  updates back until the owner's next release.
 - **The key meets as little code as possible:** the release builds the APK without it, as CI does (every project, build
   file and package runs there), and a second job, which never checks the repository out, signs it with the runner's own
   `apksigner` and the key, checks the signature, and publishes.

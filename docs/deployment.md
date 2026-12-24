@@ -487,7 +487,8 @@ nueva» when it next starts. A published release can't be changed (immutable rel
 twice: for a fix, tag the next patch version.
 
 Push one tag at a time, and wait for its release before the next: one release runs at a time, and a third tag pushed
-while one waits cancels the waiting run (re-run it from Actions; the tag is still there).
+while one waits cancels the waiting run. A run that is cancelled or fails leaves its tag without a release: re-run it
+from Actions right away (or delete the tag), and check that the newest release is one **github-actions** published.
 
 ### The release key
 
@@ -496,8 +497,9 @@ The key that signs every APK lives in two places only:
 - GitHub: the `android-release` environment's secrets (Settings → Environments), `ANDROID_SIGNING_KEYSTORE` (the
   PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Keep the repository's settings that guard them (D33): the
   "Release tags" ruleset (only an admin creates, moves or deletes `v*` tags), the environment's required reviewer
-  (you) and its `v*` tag rule, "Protect main" requiring a code owner's review (`.github/CODEOWNERS`: you, for
-  `.github/`; the admin role may bypass it to merge its own pull requests), and immutable releases.
+  (you) and its `v*` tag rule, the "Code owner review on main" ruleset (`.github/CODEOWNERS`: you, for `.github/`;
+  approvals reset when new commits are pushed; only the admin role may bypass it, to merge its own pull requests, and
+  "Protect main" itself has no bypass), and immutable releases.
 - Your own backup: the keystore file and, apart from it, its password (a password manager), never in the repo or on
   the server.
 
