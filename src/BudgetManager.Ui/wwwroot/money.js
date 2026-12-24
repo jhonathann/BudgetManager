@@ -7,7 +7,9 @@
 // tidy text again), and writing a different text into a field moves its caret to the end. Blazor writes an input's text
 // through its value property, so a value property on the field itself sees every write: the field remembers where the
 // caret goes for the text last shown, and puts it back when that text is written again while it has the focus, until
-// the person takes the caret (a key, a tap, a keystroke's input). Recheck this after a Blazor or MudBlazor update.
+// the person takes the caret (a key, a tap, a keystroke's input). A move with neither (dragging Android's caret handle)
+// isn't seen: a write landing in that moment puts the caret back where it was, accepted as the window is that short.
+// Recheck this after a Blazor or MudBlazor update.
 
 const counted = /[0-9,-]/;
 
@@ -91,6 +93,7 @@ export function show(input, text) {
 // After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing goes
 // on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
 export function focusEnd(input, text) {
+    input.moneyCaret = undefined; // the caret is put at the end now, not where the last keystroke left it
     input.value = text;
     input.focus();
     input.setSelectionRange(text.length, text.length);

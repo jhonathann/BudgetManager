@@ -58,7 +58,7 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
     }
 
     [BrowserFact]
-    public async Task Once_the_person_moves_the_caret_a_late_write_leaves_it_there()
+    public async Task A_tap_releases_the_caret_so_a_write_of_the_same_text_leaves_it_alone()
     {
         var amount = await OpenAmountAsync();
         await amount.PressSequentiallyAsync("123456");
@@ -66,10 +66,26 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
         await amount.PressSequentiallyAsync("9");
         await CaretAtAsync(amount, 3);
 
-        // A tap elsewhere in the number (the caret is theirs), then the tidy text written again.
+        // A tap elsewhere in the number (the caret is theirs), then the same tidy text written again.
         await amount.EvaluateAsync("i => { i.dispatchEvent(new PointerEvent('pointerdown')); i.setSelectionRange(7, 7); i.value = '1.923.456'; }");
 
         Assert.Equal(7, await amount.EvaluateAsync<int>("i => i.selectionStart"));
+    }
+
+    [BrowserFact]
+    public async Task An_arrow_key_releases_the_caret_too()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("123456");
+        await amount.EvaluateAsync("i => i.setSelectionRange(1, 1)");
+        await amount.PressSequentiallyAsync("9");
+        await CaretAtAsync(amount, 3);
+
+        await amount.PressAsync("ArrowRight");
+        await amount.PressAsync("ArrowRight");
+        await amount.EvaluateAsync("i => { i.value = '1.923.456'; }"); // the same tidy text, written again
+
+        Assert.Equal(5, await amount.EvaluateAsync<int>("i => i.selectionStart"));
     }
 
     [BrowserFact]
