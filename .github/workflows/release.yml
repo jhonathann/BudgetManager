@@ -124,14 +124,15 @@ jobs:
           RELEASE_CERT_SHA256: c431ed1b9027bdebddc98b9697c6024e22d8b071c668aa1d3c392ecd17fd9215
         run: |
           cd "$RUNNER_TEMP"
-          # The signature must verify, and every signer's certificate, whatever apksigner calls it ("Signer #1", "V3.0
-          # Signer", by version), must be the release key's: one, and no other (a key rotation would list the new one:
-          # change the pin with it). They're public, so the log shows them.
+          # The signature must verify, and every signer certificate line apksigner prints, in any of its formats
+          # ("Signer #1", "V3.0 Signer:", "V3.1 Signer: (minSdkVersion=…)", a source stamp…), must be the release key's:
+          # one, and no other (a key rotation would list the new one: change the pin with it). They're public, so the
+          # log shows them.
           if ! out="$("$APKSIGNER" verify --print-certs signed.apk)"; then
             echo "::error::The signed APK doesn't verify."
             exit 1
           fi
-          certs="$(sed -nE 's/^[^:]*Signer[^:]*:? certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<< "$out" | sort -u)"
+          certs="$(sed -nE 's/^.* certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<< "$out" | sort -u)"
           echo "Signed with: ${certs:-nothing}"
           if [[ "$certs" != "$RELEASE_CERT_SHA256" ]]; then
             echo "::error::The APK isn't signed with Teddy's release key alone."

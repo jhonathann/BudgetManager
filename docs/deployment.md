@@ -488,7 +488,7 @@ twice: for a fix, tag the next patch version.
 
 Push one tag at a time, and wait for its release before the next: one release runs at a time, and a third tag pushed
 while one waits cancels the waiting run. A run that is cancelled or fails leaves its tag without a release (the `sign`
-job's log shows the certificate it found, if that was the step that failed): re-run it from Actions right away, or,
+job's log says why its check failed: apksigner's errors, or the certificates it found): re-run it from Actions right away, or,
 when the fix had to reach `main` first (a re-run uses the tag's own workflow), delete the tag and release the next
 version; then check that the newest release is one **github-actions** published.
 
