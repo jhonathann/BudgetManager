@@ -44,4 +44,14 @@
     <ProjectReference Include="..\BudgetManager.Ui\BudgetManager.Ui.csproj" />
   </ItemGroup>
 
+  <!-- MAUI is pinned with its SDK (D32): dotnet takes the SDK from the global.json of the folder it runs in, so a build
+       started elsewhere (the repository's root) would use whatever SDK is newest. Stop it there, before it builds. -->
+  <PropertyGroup>
+    <PinnedSdkVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)global.json')), '(?&lt;="version":\s*")[^"]+'))</PinnedSdkVersion>
+  </PropertyGroup>
+
+  <Target Name="RequirePinnedSdk" BeforeTargets="Restore;_CheckForInvalidConfigurationAndPlatform" Condition="'$(NETCoreSdkVersion)' != '$(PinnedSdkVersion)'">
+    <Error Text="The Android app builds with .NET SDK $(PinnedSdkVersion) (its global.json, D32), not $(NETCoreSdkVersion): run dotnet from src/BudgetManager.Mobile (docs/development.md)." />
+  </Target>
+
 </Project>

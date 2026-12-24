@@ -1285,9 +1285,9 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   (`dataExtractionRules`): a copy of the token never reaches another phone, and a restore never brings back one the
   server has retired.
   - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
-    the file kept, D15). A key Android refuses for good (`KeyPermanentlyInvalidatedException` and the like) is
-    replaced only when saving: the new token is sealed with a new key, and the old file, unreadable anyway, is
-    overwritten.
+    the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
+    when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is
+    in place. So no failure on the way loses the token the old file holds, which is still current (D15).
 - **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
   that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
   app is paired by typing the code (the QR opening the app: #122).
@@ -1296,11 +1296,14 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
 - **QRCoder's unused dependency** (`System.Drawing.Common`) stays out of the app (`ExcludeAssets="all"`): its
   Windows-only parts break Android's ahead-of-time compile, and the pairing QR (`PngByteQRCode`) doesn't use it.
 - **MAUI is pinned and updated by hand**, three things together: the SDK (`src/BudgetManager.Mobile/global.json`,
-  10.0.405), its workload set (10.0.405.2, which CI installs by that version) and the packages
+  10.0.405), its workload set (10.0.405.2, the same file's `workloadVersion`) and the packages
   (`Directory.Packages.props`, 10.0.110, D16: .NET 10). A newer SDK brings a newer workload, whose MAUI the packages
-  must match. Dependabot groups the MAUI packages (`maui`) and skips their major versions; its PR is the reminder,
-  not merged as is (CLAUDE.md): the update is one PR with all three, after the workload is updated on the developer's
-  machine (`dotnet workload update`, as an administrator on Windows) and the app tried on a phone.
+  must match. `dotnet` reads the `global.json` of the folder it runs in, so the app is built from its folder (CI's
+  job too), and its project stops a build on any other SDK. Dependabot opens a PR for each .NET 10 SDK patch
+  (`dotnet-sdk`: the app carries the runtime its SDK builds, so this is how its security fixes arrive) and groups
+  the MAUI packages (`maui`, no majors); these PRs are reminders, not merged as is (CLAUDE.md): the update is one PR
+  with all three, after the workload is updated on the developer's machine (`dotnet workload install`, as an
+  administrator on Windows) and the app tried on a phone.
 - **Tried on the phone, not in the coverage gate:** the app's own code (its start-up, the page, the Keystore store) runs
   only on Android. It isn't in the solution, so the gate doesn't measure it; it is marked `[ExcludeFromCodeCoverage]`
   anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
@@ -1309,6 +1312,8 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   (`docs/development.md`); USB debugging goes off again afterwards. That build is signed with the machine's debug
   key, and Android installs an update only over the same key: the first release with the real key (#109) needs the app
   uninstalled and the phone paired again.
+- **The page keeps clear of the system bars** and the keyboard (`SafeAreaEdges.All`): since Android 15 an app draws
+  under them unless it says otherwise, and the screens' own top would sit under the clock.
 
 ## Open
 

@@ -64,6 +64,20 @@ updates:
       - dependency-name: "*dotnet/*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
+  # The Android app's pinned .NET SDK (its global.json, D32): the app carries the runtime its SDK builds, so each .NET
+  # 10 patch (security fixes NuGet audits can't see) arrives as a PR. Not merged as is: the SDK, its workload set (the
+  # same global.json) and MAUI are updated together by hand, and the app tried on a phone (CLAUDE.md).
+  - package-ecosystem: dotnet-sdk
+    directory: /src/BudgetManager.Mobile
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # Stay on .NET 10 (LTS, D16).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   # Images in the production Compose file (Caddy, PostgreSQL), pinned by digest. Remember: the server only
   # gets a new deploy/compose.yaml when the admin copies it over (docs/deployment.md).
   - package-ecosystem: docker-compose

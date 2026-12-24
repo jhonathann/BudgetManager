@@ -150,18 +150,21 @@ Dockerfile                the production image: API + admin tool (see "Container
 
 ### The Android app
 
-`src/BudgetManager.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. To
+`src/BudgetManager.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. Run
+every command for it **from its folder**, as CI does: `dotnet` takes the SDK from the `global.json` of the folder it
+runs in, and the app's pins the SDK and MAUI's workload set (D32). From anywhere else the build stops and says so. To
 build it, once per machine (on Windows):
 
 ```sh
-dotnet workload install maui-android --version 10.0.405.2   # as an administrator; the set D32 pins (CI's too)
-winget install --id Microsoft.OpenJDK.17 --exact         # the Java MAUI documents for Android builds
-dotnet build src/BudgetManager.Mobile -t:InstallAndroidDependencies \
+cd src/BudgetManager.Mobile
+dotnet workload install maui-android                # as an administrator; the set global.json pins
+winget install --id Microsoft.OpenJDK.17 --exact    # the Java MAUI documents for Android builds
+dotnet build -t:InstallAndroidDependencies \
   -p:AndroidSdkDirectory="$LOCALAPPDATA/Android/Sdk" -p:AcceptAndroidSDKLicenses=True   # the Android SDK, in your user folder
 ```
 
-Then `dotnet build src/BudgetManager.Mobile` (the SDK and the JDK are found in those places on their own). The app's
-folder pins the .NET SDK (`global.json`, D32): install that version if the build asks for it.
+Then `dotnet build` there (the SDK and the JDK are found in those places on their own). If it asks for the pinned .NET
+SDK, install that version (side by side with the others).
 
 To try it on a phone, by USB:
 
@@ -169,10 +172,10 @@ To try it on a phone, by USB:
    times), then in them «USB debugging» and, on Xiaomi, «Install via USB» (it may ask for the Xiaomi account and a SIM).
 2. Connect it with a cable that carries data (a charging-only cable shows nothing), choose file transfer if it asks, and
    accept «Allow USB debugging?» (always, from this computer). `adb devices` (in the SDK's `platform-tools`) lists it.
-3. `dotnet build src/BudgetManager.Mobile -t:Run -f net10.0-android` installs a Debug build and opens it (add
+3. In the app's folder, `dotnet build -t:Run -f net10.0-android` installs a Debug build and opens it (add
    `-c Release` for what the family gets). On Xiaomi, accept the phone's install prompt within a few seconds; if the
    install is refused (`INSTALL_FAILED_USER_RESTRICTED`), install the built APK yourself and accept the prompt:
-   `adb install -r src/BudgetManager.Mobile/bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
+   `adb install -r bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
 4. When done, turn «USB debugging» (and «Install via USB») off again.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are

@@ -111,7 +111,7 @@ jobs:
           global-json-file: src/BudgetManager.Mobile/global.json
 
       - name: Install MAUI's Android workload
-        run: dotnet workload install maui-android --version 10.0.405.2
+        run: dotnet workload install maui-android # the set the app's global.json pins (workloadVersion)
 
       - name: Restore
         run: dotnet restore
