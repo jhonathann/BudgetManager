@@ -23,8 +23,8 @@ namespace BudgetManager.Ui.Auth;
 /// <item>A store that fails is not the end of the app (the user's choice): a token it can't read counts as none for now
 /// (the app shows pairing; the token is kept, so a passing error clears itself at the next start, and pairing writes
 /// over it otherwise), one it can't save as unreachable (the token it has is still current: the next sign-in is a
-/// harmless retry), one it can't save after pairing as paired but not signed in (retrying shows pairing again: the
-/// code is used, so a new one is needed), and one it can't remove as removed (the server no longer accepts it).</item>
+/// harmless retry), one it can't save after pairing as paired but not signed in (retrying shows pairing again, as the
+/// code is used, or signs in with a token the device had before), and one it can't remove as removed (the server no longer accepts it).</item>
 /// </list>
 /// </summary>
 public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeProvider time, DeviceTurn turn) : ISessionTransport
@@ -71,7 +71,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
             turn.SignedIn = null;
             if (!await StoreAsync(deviceToken))
             {
-                return new AuthResult(0, Paired: true); // the code is used: paired, not signed in (retrying shows pairing again)
+                return new AuthResult(0, Paired: true); // the code is used: paired, not signed in (a retry shows pairing again, or signs in with an older token)
             }
 
             return await SignInLockedAsync() with { Paired = true };

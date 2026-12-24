@@ -422,7 +422,7 @@ Test fixtures use made-up amounts and merchants.
   is a signed-out one. A store that fails doesn't take the app down (the user's choice): a token it can't read
   counts as none for now (pairing, with the token kept, so a passing error clears itself at the next start), one it
   can't save as unreachable (the token it has is still current), one it can't save after pairing as paired but not
-  signed in (a retry shows pairing again: the code is used), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
+  signed in (a retry shows pairing again, as the code is used, or signs in with a token the device had before), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
   sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
