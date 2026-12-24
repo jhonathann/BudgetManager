@@ -190,6 +190,5 @@ public class ShellTests : UiTestContext
         Render<ScreenTitle>(p => p.Add(t => t.Name, "Inicio"));
 
         head.WaitForAssertion(() => Assert.Equal("Inicio · Teddy", head.Find("title").TextContent));
-        Assert.Equal("Teddy", AppName.Value);
     }
 }

@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Teddy's icon (#108): a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green
-       fading to the purple. Drawn for this app; the PWA's and Android's icons are made from it. -->
+       fading to the purple. Drawn for this app; the PWA's and Android's icons are made from it.
+       Change teddy-square.svg with it (only the background's rx differs), then render the PNGs again:
+       docs/development.md, "The app's icon". -->
   <defs>
     <linearGradient id="teddy-tile" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#104416" />

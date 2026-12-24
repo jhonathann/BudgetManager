@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using BudgetManager.Infrastructure.Categories;
+using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -25,24 +27,24 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
     }
 
     [BrowserFact]
-    public async Task The_tab_and_the_installed_app_are_teddy_with_its_icon()
+    public async Task Every_screen_s_tab_title_is_its_name_then_teddy()
     {
-        var tab = await PairAnaAsync();
+        var unpaired = await Screens.OpenAsync(Context); // before pairing: the pairing screen
+        await Expect(unpaired).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
+        await unpaired.CloseAsync();
 
-        await Expect(tab).ToHaveTitleAsync("Inicio · Teddy");
-        var manifest = await (await tab.APIRequest.GetAsync("manifest.webmanifest")).JsonAsync();
-        Assert.Equal(("Teddy", "Teddy"), (manifest!.Value.GetProperty("name").GetString(), manifest.Value.GetProperty("short_name").GetString()));
-        var icons = manifest.Value.GetProperty("icons").EnumerateArray().Select(i => i.GetProperty("src").GetString()!).ToList();
-        Assert.Contains("icon-maskable-512.png", icons);
-        var linked = await tab.Locator("link[rel=icon], link[rel=apple-touch-icon]").EvaluateAllAsync<string[]>("ls => ls.map(l => l.getAttribute('href'))");
-        foreach (var icon in icons.Concat(linked).Append("_content/BudgetManager.Ui/teddy-96.png")) // each one is served, as a PNG
+        var tab = await PairAnaAsync(); // an admin: every screen, Familia too
+        foreach (var link in ShellLinks.All)
         {
-            var response = await tab.APIRequest.GetAsync(icon);
-            Assert.True(response.Ok, icon);
-            Assert.Equal("image/png", response.Headers["content-type"]);
+            await tab.GotoAsync("/" + link.Href);
+            await Expect(tab).ToHaveTitleAsync($"{link.Text} · {AppName.Value}");
         }
 
-        Assert.True(await tab.Locator(".shell-logo img").EvaluateAsync<bool>("i => i.complete && i.naturalWidth === 96")); // the sidebar's, loaded
+        await tab.GotoAsync("/no-such-screen");
+        await Expect(tab).ToHaveTitleAsync($"Página no encontrada · {AppName.Value}");
+        await tab.GotoAsync(PairingLink.Route + "#ABCD-EFGH"); // a pairing link opened when already paired
+        await Expect(tab).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
+        Assert.True(await tab.Locator(".shell-logo img").EvaluateAsync<bool>("i => i.complete && i.naturalWidth === 96")); // the sidebar's icon, loaded
     }
 
     [BrowserFact]

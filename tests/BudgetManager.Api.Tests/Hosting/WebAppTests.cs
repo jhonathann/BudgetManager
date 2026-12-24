@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,7 +34,7 @@ public class WebAppTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.True(response.Headers.CacheControl?.NoCache, "The app's page must be revalidated, so a new version is found.");
-        Assert.Contains("<title>Teddy</title>", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Contains($"<title>{AppName.Value}</title>", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -61,6 +64,9 @@ public class WebAppTests(PostgresFixture postgres)
     [InlineData("/_content/BudgetManager.Ui/budget.css", "text/css")]
     [InlineData("/_content/BudgetManager.Ui/fonts/inter-latin-wght-normal.woff2", "font/woff2")]
     [InlineData("/_content/BudgetManager.Ui/fonts/space-grotesk-latin-wght-normal.woff2", "font/woff2")]
+    [InlineData("/favicon-48.png", "image/png")]
+    [InlineData("/icon-192.png", "image/png")]
+    [InlineData("/apple-touch-icon.png", "image/png")]
     public async Task The_look_s_files_named_by_the_page_are_served(string path, string type)
     {
         // index.html names these (D28, #91): a missing one only shows as the device's font or MudBlazor's colours.
@@ -72,6 +78,29 @@ public class WebAppTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
         Assert.Contains($"href=\"{path.TrimStart('/')}\"", await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_installed_app_is_named_as_the_screens_say_and_each_icon_is_the_size_it_claims()
+    {
+        await using var factory = Factory("Production");
+        using var client = factory.CreateClient();
+
+        using var manifest = JsonDocument.Parse(await client.GetStringAsync(new Uri("/manifest.webmanifest", UriKind.Relative), Ct));
+
+        var root = manifest.RootElement;
+        Assert.Equal((AppName.Value, AppName.Value), (root.GetProperty("name").GetString(), root.GetProperty("short_name").GetString()));
+        var icons = root.GetProperty("icons").EnumerateArray()
+            .Select(i => (Src: i.GetProperty("src").GetString()!, Size: i.GetProperty("sizes").GetString()!)).ToList();
+        Assert.Contains(("icon-maskable-512.png", "512x512"), icons);
+        string[] named = ["favicon-48.png 48x48", "icon-192.png 192x192", "apple-touch-icon.png 180x180", "_content/BudgetManager.Ui/teddy-96.png 96x96"];
+        foreach (var (src, size) in icons.Concat(named.Select(n => (Src: n.Split(' ')[0], Size: n.Split(' ')[1]))))
+        {
+            using var response = await client.GetAsync(new Uri("/" + src, UriKind.Relative), Ct);
+            Assert.Equal((HttpStatusCode.OK, "image/png"), (response.StatusCode, response.Content.Headers.ContentType?.MediaType));
+            var png = await response.Content.ReadAsByteArrayAsync(Ct); // a PNG's width and height are bytes 16 to 23
+            Assert.Equal(size, $"{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16))}x{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))}");
+        }
     }
 
     [Theory]
