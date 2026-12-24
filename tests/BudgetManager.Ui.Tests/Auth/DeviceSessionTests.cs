@@ -3,6 +3,7 @@ using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
+using Microsoft.JSInterop;
 
 namespace BudgetManager.Ui.Tests.Auth;
 
@@ -162,9 +163,20 @@ public class DeviceSessionTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_subscription_that_fails_lets_go_of_the_session()
+    {
+        Auth.Setup<int>("subscribe", _ => true).SetException(new JSException("blocked"));
+
+        await Assert.ThrowsAsync<JSException>(Session.StartAsync);
+
+        var handed = (DotNetObjectReference<DeviceSession>)JSInterop.Invocations.Last(i => i.Identifier == "subscribe").Arguments[0]!;
+        Assert.Throws<ObjectDisposedException>(() => handed.Value); // released, not left with the script
+    }
+
+    [Fact]
     public async Task Disposing_a_session_that_never_started_does_nothing()
     {
-        await using var session = new DeviceSession(JSInterop.JSRuntime, new HttpClient(Api));
+        await using var session = new DeviceSession(new BrowserTransport(JSInterop.JSRuntime), new HttpClient(Api));
 
         await session.DisposeAsync();
 

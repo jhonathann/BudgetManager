@@ -9,9 +9,9 @@ namespace BudgetManager.Ui.Shell;
 public static class UiServices
 {
     /// <summary>
-    /// What the shared screens need from any app that hosts them (the web app, later the Android app), given the
-    /// API's address. (auth.js, the browser's sign-in, always talks to its own origin: the web app is served by
-    /// the API, D28.)
+    /// What the shared screens need from any app that hosts them (the web app, the Android app), given the API's
+    /// address. The session goes through the browser (auth.js, which always talks to its own origin: the web app is
+    /// served by the API, D28) unless the app says otherwise (<see cref="AddAppSession{TStore}"/>).
     /// </summary>
     public static IServiceCollection AddBudgetUi(this IServiceCollection services, Uri apiBaseAddress)
     {
@@ -19,12 +19,27 @@ public static class UiServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Formats>();
         services.AddScoped(_ => new HttpClient { BaseAddress = apiBaseAddress });
+        services.TryAddScoped<ISessionTransport, BrowserTransport>();
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();
         services.AddScoped<AppFocus>();
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
+        return services;
+    }
+
+    /// <summary>
+    /// For an app that hosts the screens (#108: the Android app): the session goes through <see cref="AppTransport"/>,
+    /// with the device token in <typeparamref name="TStore"/>, instead of the browser's cookie. Before or after
+    /// <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppSession<TStore>(this IServiceCollection services)
+        where TStore : class, IDeviceTokenStore
+    {
+        services.TryAddSingleton<IDeviceTokenStore, TStore>(); // the device's, like its turn: one, whatever the containers
+        services.TryAddSingleton<DeviceTurn>(); // one turn at the server for the device
+        services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppTransport>());
         return services;
     }
 }

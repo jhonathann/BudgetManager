@@ -36,7 +36,7 @@ public abstract class UiTestContext : BunitContext
         Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
         Money = JSInterop.SetupModule(MoneyField.Module);
-        Auth = JSInterop.SetupModule(DeviceSession.Module);
+        Auth = JSInterop.SetupModule(BrowserTransport.Module);
         Auth.Setup<int>("subscribe", _ => true).SetResult(7);
         Auth.SetupVoid("unsubscribe", _ => true).SetVoidResult();
         Auth.SetupVoid("forget", _ => true).SetVoidResult();

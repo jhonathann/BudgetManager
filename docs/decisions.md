@@ -312,7 +312,8 @@ Test fixtures use made-up amounts and merchants.
     effect immediately.
   - Sign-in is rate-limited to 30 requests per minute per client network (client networks come from Caddy's
     forwarded headers, D26).
-  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below.
+  - Browser (PWA) clients keep the device token in a cookie: see "#19, part 2" below; apps keep it in their own
+    store: "#108, part 2".
   - Idle devices: see part 3b below.
 
 - **Implemented (#14, part 3a): member and device management API.** Admin only (role claim `admin`):
@@ -409,6 +410,20 @@ Test fixtures use made-up amounts and merchants.
   - The only admin signing out of their last active device is warned; if that can't be checked, the dialog
     says so.
   - **auth.js is tested in a real browser** (D31, #57): bUnit fakes it. It is kept to transport, lock and broadcast.
+- **Implemented (#108, part 2): an app signs in its own way, with the same rules.** `DeviceSession` (what the
+  answers mean, and every screen's session) now sends its requests through a transport, `ISessionTransport`: in
+  the web app `BrowserTransport` (auth.js, as above), in an app `AppTransport` (`AddAppSession`). `AppTransport` does
+  what auth.js does, in C#: the device token lives in the app's store (`IDeviceTokenStore`; on Android,
+  SecureStorage) and travels in the request's body (the API's way for apps: #14, part 2, and #19, part 2 above); one pairing, sign-in
+  or sign-out at a time (a lock), the new device token stored before anything else, the access token reused while
+  it has more than a minute left, by its lifetime as the server counts it, and a request giving up after 15
+  seconds. The turn, the last access token and the store are the device's, not a screen container's
+  (`DeviceTurn`, one for the app: Android may build a new container while the old one is still signing in). A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
+  is a signed-out one. A store that fails doesn't take the app down (the user's choice): a token it can't read
+  counts as none for now (pairing, with the token kept, so a passing error clears itself at the next start), one it
+  can't save as unreachable (the token it has is still current), one it can't save after pairing as paired but not
+  signed in (a retry shows pairing again, as the code is used, or signs in with a token the device had before), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
+  sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

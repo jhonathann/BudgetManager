@@ -1,3 +1,4 @@
+using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,5 +13,46 @@ public class UiServicesTests
         using var scope = services.CreateScope();
 
         Assert.Equal(new Uri("https://budget.example/"), scope.ServiceProvider.GetRequiredService<HttpClient>().BaseAddress);
+    }
+
+    [Fact]
+    public void A_browser_signs_in_through_auth_js_unless_the_app_says_otherwise()
+    {
+        var services = new ServiceCollection().AddBudgetUi(new Uri("https://budget.example/"));
+
+        Assert.Equal(typeof(BrowserTransport), services.Single(s => s.ServiceType == typeof(ISessionTransport)).ImplementationType);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_app_signs_in_its_own_way_whichever_it_registers_first_with_one_turn_and_store_for_the_device(bool appFirst)
+    {
+        var services = new ServiceCollection();
+        if (appFirst)
+        {
+            services.AddAppSession<NoStore>().AddBudgetUi(new Uri("https://budget.example/"));
+        }
+        else
+        {
+            services.AddBudgetUi(new Uri("https://budget.example/")).AddAppSession<NoStore>();
+        }
+
+        await using var provider = services.BuildServiceProvider();
+        await using var one = provider.CreateAsyncScope();
+        await using var other = provider.CreateAsyncScope();
+
+        Assert.IsType<AppTransport>(one.ServiceProvider.GetRequiredService<ISessionTransport>());
+        Assert.Same(one.ServiceProvider.GetRequiredService<DeviceTurn>(), other.ServiceProvider.GetRequiredService<DeviceTurn>());
+        Assert.Same(one.ServiceProvider.GetRequiredService<IDeviceTokenStore>(), other.ServiceProvider.GetRequiredService<IDeviceTokenStore>());
+    }
+
+    private sealed class NoStore : IDeviceTokenStore
+    {
+        public Task<string?> GetAsync() => Task.FromResult<string?>(null);
+
+        public Task SetAsync(string deviceToken) => Task.CompletedTask;
+
+        public Task RemoveAsync() => Task.CompletedTask;
     }
 }
