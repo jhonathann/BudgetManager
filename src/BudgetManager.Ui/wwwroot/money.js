@@ -3,9 +3,11 @@
 // many digits as were before it when typing, so a digit fixed mid-number doesn't send the next ones to the end. The
 // browser tests run it (tests/BudgetManager.Browser.Tests, D31).
 //
-// The field's own render can land after the caret is placed (under load: the raw keystroke, then the tidy text again),
-// and writing a field's text moves its caret to the end. So the field remembers where the caret goes for the text last
-// shown, and puts it back whenever that text is written again while it has the focus, until the next keystroke.
+// MudTextField's own render can land after the caret is placed (under load: Blazor writes the raw keystroke, then the
+// tidy text again), and writing a different text into a field moves its caret to the end. Blazor writes an input's text
+// through its value property, so a value property on the field itself sees every write: the field remembers where the
+// caret goes for the text last shown, and puts it back when that text is written again while it has the focus, until
+// the person takes the caret (a key, a tap, a keystroke's input). Recheck this after a Blazor or MudBlazor update.
 
 const counted = /[0-9,-]/;
 
@@ -38,8 +40,13 @@ const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype
 // Notes, as each key is typed, what is before the caret (this runs before the app reads the input), and keeps the caret
 // where it was put when the tidy text is written again (above).
 export function track(input) {
+    const theirs = () => {
+        input.moneyCaret = undefined; // the person moves the caret or types: it is theirs again
+    };
+    input.addEventListener('keydown', theirs);
+    input.addEventListener('pointerdown', theirs);
     input.addEventListener('input', () => {
-        input.moneyCaret = undefined; // the person is typing: the caret is theirs again
+        theirs(); // (a paste or a drop has no key)
         input.moneyBefore = input.value.slice(0, input.selectionStart ?? input.value.length);
     });
     Object.defineProperty(input, 'value', {
@@ -57,10 +64,6 @@ export function track(input) {
     });
 }
 
-function place(input, text, at) {
-    input.setSelectionRange(at, at);
-    input.moneyCaret = { text, at };
-}
 
 // Shows the tidy text (even when it reads as before: "1.234a" becomes "1.234"), the caret after the same digits.
 export function show(input, text) {
@@ -81,7 +84,8 @@ export function show(input, text) {
         }
     }
 
-    place(input, text, at);
+    input.setSelectionRange(at, at);
+    input.moneyCaret = { text, at };
 }
 
 // After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing goes
@@ -89,5 +93,5 @@ export function show(input, text) {
 export function focusEnd(input, text) {
     input.value = text;
     input.focus();
-    place(input, text, text.length);
+    input.setSelectionRange(text.length, text.length);
 }

@@ -46,6 +46,18 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
         }
     }
 
+    // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
+    // the caret, as for the text.
+    protected static async Task CaretAtAsync(ILocator input, int at)
+    {
+        for (var tries = 0; tries < 50 && await input.EvaluateAsync<int>("i => i.selectionStart") != at; tries++)
+        {
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.Equal(at, await input.EvaluateAsync<int>("i => i.selectionStart"));
+    }
+
     /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
     protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
 
