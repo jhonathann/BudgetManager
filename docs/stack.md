@@ -19,7 +19,7 @@ Last reviewed: 2026-12-12.
 | API | ASP.NET Core Minimal APIs, JWT access tokens, device pairing | D15, D25 |
 | Data | PostgreSQL 18, EF Core 10 with Npgsql, snake_case names | D20 |
 | Web app | Blazor WebAssembly PWA served by the API, MudBlazor | D4, D5, D28 |
-| Android app | .NET MAUI Blazor Hybrid (planned, Phase 2) | D4, D5 |
+| Android app | .NET MAUI Blazor Hybrid (`src/BudgetManager.Mobile`, D32) | D4, D5 |
 | Server | Oracle Cloud Always Free Arm VM, Ubuntu 24.04, Docker Compose | D23, D26 |
 | HTTPS and proxy | Caddy, with Let's Encrypt certificates | D26 |
 | Name | `budget.jhonathann.com`, Cloudflare (registrar and DNS only) | D24, D26 |
@@ -39,7 +39,7 @@ Last reviewed: 2026-12-12.
 | Screens | Razor components, MudBlazor (MIT) | `src/BudgetManager.Ui`, in Spanish, shared with the Android app (D28) |
 | QR codes | QRCoder (MIT), PNG output | Pairing codes on the Familia screen (D28) |
 | Web app | Blazor WebAssembly PWA | `src/BudgetManager.Web`, served by the API; security policy (CSP) set by the API (D28) |
-| Android app | .NET MAUI Blazor Hybrid | Not started: Phase 2 |
+| Android app | .NET MAUI Blazor Hybrid | `src/BudgetManager.Mobile` (D32): the screens, signing in; capture comes in Phase 2 |
 
 ## Development and quality
 

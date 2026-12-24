@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
-  <!-- The screens, shared by the web app and (Phase 2) the Android app (D5, D28). -->
+  <!-- The screens, shared by the web app and the Android app (D5, D28, D32). -->
   <ItemGroup>
     <SupportedPlatform Include="browser" />
   </ItemGroup>

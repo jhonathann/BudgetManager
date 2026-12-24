@@ -28,7 +28,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageVersion Include="MudBlazor" Version="9.16.0" />
-    <!-- The Android app (#108): MAUI 10, its workload's version (docs/development.md). -->
+    <!-- The Android app (#108): MAUI 10, pinned with its SDK and workload, updated by hand (D32). -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.110" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.110" />
     <!-- Pairing codes as QR images (PNG, no graphics library): D28. -->

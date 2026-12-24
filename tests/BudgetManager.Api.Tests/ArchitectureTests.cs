@@ -41,6 +41,24 @@ public class ArchitectureTests(PostgresFixture postgres)
         { "BudgetManager.Web", ["BudgetManager.Domain", "BudgetManager.Contracts", "BudgetManager.Ui"] },
     };
 
+    [Fact]
+    public void The_android_app_references_the_screens_only()
+    {
+        // Not in the solution (D32), so its assembly isn't loaded here: its project file says what it references. The
+        // screens bring the contracts and Domain; never Infrastructure or the API (D25).
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "BudgetManager.slnx")))
+        {
+            root = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))!;
+        }
+
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "BudgetManager.Mobile", "BudgetManager.Mobile.csproj"));
+        var references = project.Descendants("ProjectReference")
+            .Select(r => Path.GetFileNameWithoutExtension(r.Attribute("Include")!.Value.Replace('\\', '/'))).ToList();
+
+        Assert.Equal(["BudgetManager.Ui"], references);
+    }
+
     [Theory]
     [InlineData("BudgetManager.Domain")]
     [InlineData("BudgetManager.Contracts")]

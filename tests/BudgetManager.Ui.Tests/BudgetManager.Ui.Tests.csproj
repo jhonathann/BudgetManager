@@ -22,6 +22,10 @@
   <ItemGroup>
     <None Include="..\..\src\BudgetManager.Ui\wwwroot\budget.css" Link="Theme\budget.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Web\wwwroot\css\app.css" Link="Theme\app.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Ui\wwwroot\host.css" Link="Theme\host.css" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Android app isn't in the solution (D32): its page and project file, to check the name it shows. -->
+    <None Include="..\..\src\BudgetManager.Mobile\wwwroot\index.html" Link="Android\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Mobile\BudgetManager.Mobile.csproj" Link="Android\BudgetManager.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

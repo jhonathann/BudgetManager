@@ -21,7 +21,7 @@ public sealed class AppTransportTests : IDisposable
 
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly Server _server;
-    private readonly MemoryStore _store = new();
+    private readonly MemoryTokenStore _store = new();
     private readonly DeviceTurn _gate = new();
     private readonly AppTransport _session;
 
@@ -446,7 +446,7 @@ public sealed class AppTransportTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddBudgetUi(new Uri("https://budget.test/"));
-        services.AddAppSession<MemoryStore>();
+        services.AddAppSession<MemoryTokenStore>();
         services.AddSingleton<TimeProvider>(_clock);
         services.AddScoped(_ => new HttpClient(_server) { BaseAddress = new Uri("https://budget.test/") });
         await using var provider = services.BuildServiceProvider();
@@ -526,38 +526,6 @@ public sealed class AppTransportTests : IDisposable
         {
             _arrived.Dispose();
             base.Dispose(disposing);
-        }
-    }
-
-    /// <summary>The device's store, in memory; each step can fail as a phone's storage might, and saving can wait.</summary>
-    private sealed class MemoryStore : IDeviceTokenStore
-    {
-        public string? Token { get; set; }
-
-        public bool GetFails { get; set; }
-
-        public bool SetFails { get; set; }
-
-        public bool RemoveFails { get; set; }
-
-        public TaskCompletionSource? HeldSet { get; set; }
-
-        public Task<string?> GetAsync() => GetFails ? throw new InvalidOperationException("keystore") : Task.FromResult(Token);
-
-        public async Task SetAsync(string deviceToken)
-        {
-            if (HeldSet is { } held)
-            {
-                await held.Task;
-            }
-
-            Token = SetFails ? throw new InvalidOperationException("keystore") : deviceToken;
-        }
-
-        public Task RemoveAsync()
-        {
-            Token = RemoveFails ? throw new InvalidOperationException("keystore") : null;
-            return Task.CompletedTask;
         }
     }
 }

@@ -2,7 +2,8 @@
   <!-- Teddy's icon (#108): a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green
        fading to the purple. The same, edge to edge: for the icons a system crops to its own shape (the PWA's maskable
        icon, Apple's, Android's adaptive one).
-       Change teddy.svg with it (only the background's rx differs), then render the PNGs again:
+       Change teddy.svg with it (only the background's rx differs), and Android's two halves (teddy_background.svg,
+       teddy_foreground.svg), then render the PNGs again:
        docs/development.md, "The app's icon". -->
   <defs>
     <linearGradient id="teddy-tile" x1="0" y1="0" x2="1" y2="1">

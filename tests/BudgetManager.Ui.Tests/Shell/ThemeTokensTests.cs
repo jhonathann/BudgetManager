@@ -8,7 +8,7 @@ namespace BudgetManager.Ui.Tests.Shell;
 /// <summary>
 /// budget.css and the theme write each colour once between them (D28, #91). Its tokens read MudBlazor's variables,
 /// which the theme provider writes, except two kinds: the design's own colours, which the theme doesn't have, and the
-/// seven the page shows before the app starts (css/app.css), which repeat the theme's.
+/// seven the pages show before the app starts (css/app.css, host.css), which repeat the theme's.
 /// </summary>
 public sealed partial class ThemeTokensTests : UiTestContext
 {
@@ -26,7 +26,8 @@ public sealed partial class ThemeTokensTests : UiTestContext
 
     private static readonly string Tokens = Stylesheet("budget.css");
 
-    private static readonly string AppStyles = Stylesheet("app.css");
+    // What both apps' pages style before the app starts: the web app's css/app.css and the shared host.css.
+    private static readonly string AppStyles = Stylesheet("app.css") + Stylesheet("host.css");
 
     [Fact]
     public void Every_MudBlazor_variable_the_stylesheets_read_is_written_by_the_theme_provider()

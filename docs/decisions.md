@@ -246,7 +246,7 @@ Test fixtures use made-up amounts and merchants.
   with SSH access to the server can do this.
 - **Pairing (v1):** the admin issues a one-time pairing code (single use, ~10 min, rate-limited) for a
   member. The new device exchanges it for a long-lived **device token**: a random secret stored
-  hashed on the server, kept in Android SecureStorage or an HttpOnly cookie in the PWA.
+  hashed on the server, kept in the Android app's Keystore-encrypted file (D32) or an HttpOnly cookie in the PWA.
 - **Sessions:** the device token gets short-lived JWT access tokens and rotates on use. Devices stay
   paired while in use; one unused for more than 90 days is revoked (part 3b). Re-pairing is needed only after
   that, a revocation, signing out, an uninstall, or clearing browser data.
@@ -414,7 +414,8 @@ Test fixtures use made-up amounts and merchants.
   answers mean, and every screen's session) now sends its requests through a transport, `ISessionTransport`: in
   the web app `BrowserTransport` (auth.js, as above), in an app `AppTransport` (`AddAppSession`). `AppTransport` does
   what auth.js does, in C#: the device token lives in the app's store (`IDeviceTokenStore`; on Android,
-  SecureStorage) and travels in the request's body (the API's way for apps: #14, part 2, and #19, part 2 above); one pairing, sign-in
+  `KeystoreTokenStore`, D32) and travels in the request's body (the API's way for apps: #14, part 2, and #19, part 2
+  above); one pairing, sign-in
   or sign-out at a time (a lock), the new device token stored before anything else, the access token reused while
   it has more than a minute left, by its lifetime as the server counts it, and a request giving up after 15
   seconds. The turn, the last access token and the store are the device's, not a screen container's
@@ -790,6 +791,7 @@ Budget transfers between categories are planned for after the MVP.
   (HTTP and the server tool). Domain and Contracts use nothing but
   .NET itself, so the apps (D4, D5) can share them; the apps (`Ui`, the shared screens, and `Web`, the
   browser app, D28) reference Contracts and Domain, never Infrastructure or Api; the architecture tests check it.
+  The Android app (`Mobile`, D32) references only `Ui`.
   The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only. Contracts also
   holds the import request it writes, which the admin tool reads (#27), so the admin tool references Contracts too.
 - **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
@@ -1256,34 +1258,57 @@ no push (#63):
 
 The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Blazor Hybrid app.
 
-- **The project:** `src/BudgetManager.Mobile`. Its namespace isn't `BudgetManager.Android`: that would hide Android's
-  own namespaces (`Android.App`, ...) inside it. Its platform files keep the app's namespace, as MAUI's template does
-  (its `.editorconfig` lifts IDE0130 there).
+- **The project:** `src/BudgetManager.Mobile`, which references the screens only (`BudgetManager.Ui`; the architecture
+  tests check it: the app reaches the data through the API, as the web app does, D25). Its namespace isn't
+  `BudgetManager.Android`: that would hide Android's own namespaces (`Android.App`, ...) inside it. Its platform files
+  keep the app's namespace, as MAUI's template does (its `.editorconfig` lifts IDE0130 there).
   - It isn't in `BudgetManager.slnx`. Building it needs MAUI's Android workload, so the solution, the coverage gate
     and every other project still build without it (on a machine with no Android tools too).
   - CI builds it in its own job, `android`, in Release (what the phones get), after installing the workload and
-    whatever Android pieces it needs beyond the runner's SDK. Not a required check yet.
+    whatever Android pieces it needs beyond the runner's SDK, and checks its format. Not a required check yet.
+  - Its stylesheets are the web app's: `budget.css` and `host.css` (the error bar), both in the screens' library;
+    the web app's own `css/app.css` keeps only its loading ring and update bar. Its page has a Content Security Policy
+    of its own files only (no remote script, style, font or connection: the requests go through .NET, below).
 - **What the phone shows and keeps:** the name **Teddy** (D28), the id `com.jhonathann.budget` (an update must keep it:
   a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
   Its icon is Teddy's, as Android's adaptive icon: the gradient behind and the coin in front
   (`Branding/teddy_background.svg` and `teddy_foreground.svg`, drawn from `teddy.svg`), so each launcher crops it to its
-  own shape; the splash screen is the coin on the dark page colour.
+  own shape (a round one shows only the coin); the splash screen is the coin on the dark page colour. Android's themed
+  (monochrome) icons aren't drawn: the family's phones have them off, and the coin reads without them.
 - **Signing in** (D15): `AddAppSession<KeystoreTokenStore>()`, so `AppTransport` (#108, part 2) with the device token in
-  `KeystoreTokenStore`. The token is in the app's private files, encrypted (AES-GCM) with a key the Android Keystore
+  `KeystoreTokenStore` (`Mobile/Auth`; its work runs off the screen's thread). Not MAUI's `SecureStorage`: it saves with
+  Android's `SharedPreferences.apply()`, which returns before the write is on disk, and `IDeviceTokenStore` needs a
+  save that is. The token is in the app's private files, encrypted (AES-GCM) with a key the Android Keystore
   keeps and never lets out, so the file alone is no use. Each save is durable when it returns, as `IDeviceTokenStore`
   asks: the new file is written and flushed, renamed over the old one (one or the other, never half), and the folder
   flushed too. The app has no backup (`allowBackup="false"`) and nothing of it goes to a cloud backup or a new phone
   (`dataExtractionRules`): a copy of the token never reaches another phone, and a restore never brings back one the
   server has retired.
+  - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
+    the file kept, D15). A key Android refuses for good (`KeyPermanentlyInvalidatedException` and the like) is
+    replaced only when saving: the new token is sealed with a new key, and the old file, unreadable anyway, is
+    overwritten.
+- **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
+  that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
+  app is paired by typing the code (the QR opening the app: #122).
 - **The API** is `https://budget.jhonathann.com/`, as the web app's, always over HTTPS (the device token travels in the
   request's body). The app's requests come from .NET, not from the WebView, so no CORS rule is needed.
 - **QRCoder's unused dependency** (`System.Drawing.Common`) stays out of the app (`ExcludeAssets="all"`): its
   Windows-only parts break Android's ahead-of-time compile, and the pairing QR (`PngByteQRCode`) doesn't use it.
-- **MAUI's version** is its workload's (10.0.110, D16: .NET 10). A MAUI update in `Directory.Packages.props` needs the
-  workload updated too (`dotnet workload update`, as an administrator on Windows).
+- **MAUI is pinned and updated by hand**, three things together: the SDK (`src/BudgetManager.Mobile/global.json`,
+  10.0.405), its workload set (10.0.405.2, which CI installs by that version) and the packages
+  (`Directory.Packages.props`, 10.0.110, D16: .NET 10). A newer SDK brings a newer workload, whose MAUI the packages
+  must match. Dependabot groups the MAUI packages (`maui`) and skips their major versions; its PR is the reminder,
+  not merged as is (CLAUDE.md): the update is one PR with all three, after the workload is updated on the developer's
+  machine (`dotnet workload update`, as an administrator on Windows) and the app tried on a phone.
 - **Tried on the phone, not in the coverage gate:** the app's own code (its start-up, the page, the Keystore store) runs
-  only on Android, so it is marked `[ExcludeFromCodeCoverage]` with the reason; what it relies on (the screens, the
-  session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
+  only on Android. It isn't in the solution, so the gate doesn't measure it; it is marked `[ExcludeFromCodeCoverage]`
+  anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
+  the session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
+- **Installing it** (until #109's releases): a Release build from the developer's machine by USB
+  (`docs/development.md`); USB debugging goes off again afterwards. That build is signed with the machine's debug
+  key, and Android installs an update only over the same key: the first release with the real key (#109) needs the app
+  uninstalled and the phone paired again.
 
 ## Open
 

@@ -56,10 +56,11 @@ src/
   BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
     Shell/ (layout, navigation, routes, the screen pieces of D29)   <feature>/
   BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
+  BudgetManager.Mobile/          the Android app (MAUI): mounts Ui (D32)    ≈ the same templates, in a phone app
 ```
 
 A request flows Api → Infrastructure service → Domain rules, and the database is touched only in
-Infrastructure. The apps' screens (Ui, Web) reference Contracts and Domain, never Infrastructure or Api, and the API serves the web app's files (D28). The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
+Infrastructure. The apps' screens (Ui, Web) reference Contracts and Domain, never Infrastructure or Api (the Android app, Mobile, only Ui), and the API serves the web app's files (D28). The architecture tests fail CI (`build-and-test`) when code breaks these rules, much like
 `import-linter` contracts in a Django project.
 
 ## Data portability

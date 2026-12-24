@@ -15,7 +15,7 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
         builder.Services.AddMauiBlazorWebView();
         builder.Services.AddBudgetUi(ApiAddress);
-        builder.Services.AddAppSession<KeystoreTokenStore>();
+        builder.Services.AddAppSession<Auth.KeystoreTokenStore>();
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
 #endif

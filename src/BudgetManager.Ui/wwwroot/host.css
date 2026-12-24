@@ -1,11 +1,7 @@
-/* What MudBlazor doesn't cover around the app: the unexpected-error bar, as the web app's (BudgetManager.Web's
-   css/app.css, which also has the loading ring and the new-version bar the app doesn't). It can show before the app
-   starts, so it reads only budget.css's tokens that have their own value, or a fallback. */
-
-html,
-body {
-    background: var(--bg-page);
-}
+/* What both apps' pages (the web app's and the Android app's index.html, #108) need around the shared screens and
+   MudBlazor doesn't cover: the unexpected-error bar. It can show before the app starts (when it fails to), when
+   MudBlazor's variables don't exist yet, so it reads only budget.css's tokens that have their own value, or gives a
+   fallback (ThemeTokensTests checks it). */
 
 #blazor-error-ui {
     background: var(--bg-raised);

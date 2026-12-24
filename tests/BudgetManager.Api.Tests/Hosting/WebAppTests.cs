@@ -64,6 +64,7 @@ public class WebAppTests(PostgresFixture postgres)
     [InlineData("/_content/BudgetManager.Ui/budget.css", "text/css")]
     [InlineData("/_content/BudgetManager.Ui/fonts/inter-latin-wght-normal.woff2", "font/woff2")]
     [InlineData("/_content/BudgetManager.Ui/fonts/space-grotesk-latin-wght-normal.woff2", "font/woff2")]
+    [InlineData("/_content/BudgetManager.Ui/host.css", "text/css")]
     [InlineData("/favicon-48.png", "image/png")]
     [InlineData("/icon-192.png", "image/png")]
     [InlineData("/apple-touch-icon.png", "image/png")]

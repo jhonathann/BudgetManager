@@ -18,6 +18,10 @@ updates:
         patterns: ["xunit*", "Microsoft.Testing.*", "Microsoft.AspNetCore.Mvc.Testing", "Testcontainers*"]
       data:
         patterns: ["Microsoft.EntityFrameworkCore*", "Npgsql*", "EFCore.*"]
+      # MAUI (the Android app, D32) goes with its workload and the app's pinned SDK, updated by hand on the developer
+      # machine: read the notes first, and update the three together. Before "dotnet", which would take it.
+      maui:
+        patterns: ["Microsoft.Maui.*", "Microsoft.AspNetCore.Components.WebView.Maui"]
       dotnet:
         patterns: ["Microsoft.*", "System.*"]
     ignore:
@@ -31,6 +35,8 @@ updates:
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Maui.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.Drawing.Common" # pinned over QRCoder's unpatched 6.0.0 (#19); follows .NET's major (#71)
         update-types: ["version-update:semver-major"]
