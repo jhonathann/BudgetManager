@@ -25,6 +25,27 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
     }
 
     [BrowserFact]
+    public async Task The_tab_and_the_installed_app_are_teddy_with_its_icon()
+    {
+        var tab = await PairAnaAsync();
+
+        await Expect(tab).ToHaveTitleAsync("Inicio · Teddy");
+        var manifest = await (await tab.APIRequest.GetAsync("manifest.webmanifest")).JsonAsync();
+        Assert.Equal(("Teddy", "Teddy"), (manifest!.Value.GetProperty("name").GetString(), manifest.Value.GetProperty("short_name").GetString()));
+        var icons = manifest.Value.GetProperty("icons").EnumerateArray().Select(i => i.GetProperty("src").GetString()!).ToList();
+        Assert.Contains("icon-maskable-512.png", icons);
+        var linked = await tab.Locator("link[rel=icon], link[rel=apple-touch-icon]").EvaluateAllAsync<string[]>("ls => ls.map(l => l.getAttribute('href'))");
+        foreach (var icon in icons.Concat(linked).Append("_content/BudgetManager.Ui/teddy-96.png")) // each one is served, as a PNG
+        {
+            var response = await tab.APIRequest.GetAsync(icon);
+            Assert.True(response.Ok, icon);
+            Assert.Equal("image/png", response.Headers["content-type"]);
+        }
+
+        Assert.True(await tab.Locator(".shell-logo img").EvaluateAsync<bool>("i => i.complete && i.naturalWidth === 96")); // the sidebar's, loaded
+    }
+
+    [BrowserFact]
     public async Task A_phone_has_the_bottom_tabs_and_no_sidebar_nor_refresh_button()
     {
         var tab = await PairAnaAsync();

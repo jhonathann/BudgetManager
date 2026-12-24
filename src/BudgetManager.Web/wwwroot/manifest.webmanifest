@@ -1,6 +1,6 @@
 {
-  "name": "Presupuesto familiar",
-  "short_name": "Presupuesto",
+  "name": "Teddy",
+  "short_name": "Teddy",
   "lang": "es",
   "id": "./",
   "start_url": "./",
@@ -18,6 +18,12 @@
       "src": "icon-192.png",
       "type": "image/png",
       "sizes": "192x192"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ]
 }

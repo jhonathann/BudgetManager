@@ -1,9 +1,10 @@
 @attribute [Route(PairingLink.Route)]
 @* A pairing link opened on a device that is already signed in: it doesn't pair again (D15), and the code comes
    off the address bar. *@
+@using BudgetManager.Ui.Shell
 @inject NavigationManager Navigation
 
-<PageTitle>Vincular dispositivo · Presupuesto</PageTitle>
+<ScreenTitle Name="Vincular dispositivo" />
 
 <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Este dispositivo ya está vinculado</MudText>
 <MudText Class="mb-4">El código es para otro dispositivo: ábrelo allí, o escanéalo con su cámara.</MudText>

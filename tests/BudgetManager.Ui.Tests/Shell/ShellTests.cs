@@ -27,7 +27,9 @@ public class ShellTests : UiTestContext
 
         var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(b => b.AddContent(0, "Contenido"))));
 
-        Assert.Equal("Presupuesto", layout.Find(".shell-brand").TextContent.Trim());
+        Assert.Equal("Teddy", layout.Find(".shell-brand").TextContent.Trim());
+        var logo = layout.Find(".shell-brand .shell-logo img");
+        Assert.Equal(("_content/BudgetManager.Ui/teddy-96.png", ""), (logo.GetAttribute("src"), logo.GetAttribute("alt"))); // decorative: the name is beside it
         Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Categorías", "Mis dispositivos"], Texts(layout, ".shell-sidebar nav a"));
         Assert.Equal("Ana", layout.Find(".shell-sidebar .shell-user-name").TextContent);
         Assert.NotNull(layout.Find(".shell-sidebar .shell-user button[aria-label='Cerrar sesión']"));
@@ -179,4 +181,15 @@ public class ShellTests : UiTestContext
 
     private static List<string> Texts(IRenderedComponent<IComponent> component, string css) =>
         [.. component.FindAll(css).Select(e => e.TextContent.Trim())];
+
+    [Fact]
+    public void A_screens_tab_title_is_its_name_then_teddy()
+    {
+        var head = Render<Microsoft.AspNetCore.Components.Web.HeadOutlet>();
+
+        Render<ScreenTitle>(p => p.Add(t => t.Name, "Inicio"));
+
+        head.WaitForAssertion(() => Assert.Equal("Inicio · Teddy", head.Find("title").TextContent));
+        Assert.Equal("Teddy", AppName.Value);
+    }
 }

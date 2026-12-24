@@ -1,0 +1,9 @@
+@* A screen's tab title (#108): its name, then the app's («Inicio · Teddy», AppName). *@
+
+<PageTitle>@AppName.Title(Name)</PageTitle>
+
+@code {
+    /// <summary>The screen's name, as its heading or menu says it.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

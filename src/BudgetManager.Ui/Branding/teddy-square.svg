@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Teddy's icon (#108): a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green
+       fading to the purple. The same, edge to edge: for the icons a system crops to its own shape (the PWA's maskable
+       icon, Apple's, Android's adaptive one). -->
+  <defs>
+    <linearGradient id="teddy-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#104416" />
+      <stop offset="1" stop-color="#7346E0" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#teddy-tile)" />
+  <circle cx="256" cy="256" r="174" fill="#B8862B" />
+  <circle cx="256" cy="256" r="150" fill="#F5C451" />
+  <path d="M256 256 L256 154 A102 102 0 1 0 358 256 Z" fill="#B8862B" />
+  <path d="M269 243 L269 141 A102 102 0 0 1 371 243 Z" fill="#FFE7A3" />
+</svg>
