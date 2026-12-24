@@ -15,19 +15,30 @@ public sealed class Releases
 
     private static readonly string Downloads = $"https://github.com/{Repository}/releases/download/";
 
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>The most an APK of the app may be (it is tens of MB): more is refused, not written to the phone.</summary>
+    public const long MaxApk = 200L * 1024 * 1024;
 
     private readonly HttpClient _github;
+    private readonly TimeSpan _checkTimeout;
+    private readonly TimeSpan _stallTimeout;
+    private readonly long _maxApk;
 
-    /// <summary>GitHub, through the platform's HTTP handler, or <paramref name="handler"/> (a test's).</summary>
-    public Releases(HttpMessageHandler? handler = null)
+    /// <summary>
+    /// GitHub, through the platform's HTTP handler, or <paramref name="handler"/> (a test's, which may shorten the
+    /// limits): the check gives up after 15 seconds, and a download that gets nothing for 30 seconds, or grows past
+    /// <see cref="MaxApk"/>, fails.
+    /// </summary>
+    public Releases(HttpMessageHandler? handler = null, TimeSpan? checkTimeout = null, TimeSpan? stallTimeout = null, long maxApk = MaxApk)
     {
-        // GitHub's API asks for a User-Agent: the app's name, nothing about the device. The APK is tens of MB on a
-        // phone's connection: minutes, not HttpClient's default 100 seconds (the check has its own, short timeout).
+        // GitHub's API asks for a User-Agent: the app's name, nothing about the device. HttpClient's own timeout covers
+        // a download only until its headers arrive; the stall timeout covers the rest, however long it takes.
         _github = handler is null ? new HttpClient() : new HttpClient(handler);
         _github.BaseAddress = new Uri("https://api.github.com/");
-        _github.Timeout = TimeSpan.FromMinutes(10);
+        _github.Timeout = TimeSpan.FromSeconds(30);
         _github.DefaultRequestHeaders.UserAgent.ParseAdd(AppName.Value);
+        _checkTimeout = checkTimeout ?? TimeSpan.FromSeconds(15);
+        _stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(30);
+        _maxApk = maxApk;
     }
 
     /// <summary>
@@ -42,7 +53,7 @@ public sealed class Releases
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(CheckTimeout);
+        timeout.CancelAfter(_checkTimeout);
         LatestRelease? latest;
         try
         {
@@ -73,13 +84,63 @@ public sealed class Releases
             : null;
     }
 
-    /// <summary>Downloads the release's APK and hands it to <paramref name="installer"/>. A failure throws.</summary>
+    /// <summary>
+    /// Downloads the release's APK into <paramref name="installer"/>'s file, then has it installed. A failure throws:
+    /// <see cref="HttpRequestException"/> or a timeout's <see cref="TaskCanceledException"/> for GitHub, an
+    /// <see cref="IOException"/> for a download that stalls, is too big or can't be written.
+    /// </summary>
     public async Task InstallAsync(AppRelease release, IAppInstaller installer, CancellationToken cancellationToken)
     {
         using var response = await _github.GetAsync(release.Apk, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
-        await using var apk = await response.Content.ReadAsStreamAsync(cancellationToken);
-        await installer.InstallAsync(apk, cancellationToken);
+        if (response.Content.Headers.ContentLength > _maxApk)
+        {
+            throw new IOException("The download is bigger than the app's APK can be.");
+        }
+
+        await using (var network = await response.Content.ReadAsStreamAsync(cancellationToken))
+        await using (var file = installer.CreateDownload())
+        {
+            await CopyAsync(network, file, cancellationToken);
+        }
+
+        await installer.InstallAsync(cancellationToken);
+    }
+
+    // As Stream.CopyToAsync, but each read waits at most the stall timeout, and the whole is at most the cap.
+    private async Task CopyAsync(Stream network, Stream file, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            int read;
+            using (var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                stall.CancelAfter(_stallTimeout);
+                try
+                {
+                    read = await network.ReadAsync(buffer, stall.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new IOException("The download stalled.");
+                }
+            }
+
+            if (read == 0)
+            {
+                return;
+            }
+
+            total += read;
+            if (total > _maxApk)
+            {
+                throw new IOException("The download is bigger than the app's APK can be.");
+            }
+
+            await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
     }
 
     // X.Y.Z only, as the release workflow tags them.

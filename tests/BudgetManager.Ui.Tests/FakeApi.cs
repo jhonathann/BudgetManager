@@ -44,6 +44,13 @@ public sealed class FakeApi : HttpMessageHandler
     public void FailOnce(string path, HttpStatusCode status, string method = "GET") =>
         Next(Key(method, path)).Enqueue(() => new HttpResponseMessage(status));
 
+    /// <summary>Answers this path with this body (a stream that stalls, say), made anew for each request.</summary>
+    public void Content(string path, Func<HttpContent> content, string method = "GET") =>
+        _answers[Key(method, path)] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = content() };
+
+    /// <summary>The paths of the requests whose caller gave up (cancelled) while they were held.</summary>
+    public List<string> Cancelled { get; } = [];
+
     /// <summary>Holds the answers to this path until the returned source is completed (to see a loading state).</summary>
     public TaskCompletionSource Hold(string path, string method = "GET") => _held[Key(method, path)] = new TaskCompletionSource();
 
@@ -67,7 +74,15 @@ public sealed class FakeApi : HttpMessageHandler
         string[] keys = [Key(request.Method.Method, request.RequestUri.PathAndQuery.TrimStart('/')), Key(request.Method.Method, path)];
         if (keys.Select(k => _held.GetValueOrDefault(k)).FirstOrDefault(h => h is not null) is { } held)
         {
-            await held.Task;
+            try
+            {
+                await held.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled.Add(path);
+                throw;
+            }
         }
 
         if (keys.Select(k => _next.GetValueOrDefault(k)).FirstOrDefault(q => q is { Count: > 0 }) is { } next)

@@ -29,6 +29,10 @@ appsettings.Production.json
 # The deploy SSH key (docs/deployment.md), in case it's created inside the repo by mistake.
 budget-deploy
 budget-deploy.pub
+# The Android app's release key (D33): only in GitHub's secrets and the owner's backup, never in the repo.
+*.p12
+*.jks
+*.keystore
 
 # User-specific files
 *.rsuser

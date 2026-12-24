@@ -46,8 +46,8 @@ public static class UiServices
     }
 
     /// <summary>
-    /// For an app that installs its own updates (D13, D33: the Android app): <see cref="UpdateBar"/> offers a newer
-    /// release from GitHub, and <typeparamref name="TInstaller"/> hands it to the phone's installer.
+    /// For an app that installs its own updates (D13, D33: the Android app), which mounts <see cref="UpdateBar"/>: it
+    /// offers a newer release from GitHub, and <typeparamref name="TInstaller"/> hands it to the phone's installer.
     /// </summary>
     public static IServiceCollection AddAppUpdates<TInstaller>(this IServiceCollection services)
         where TInstaller : class, IAppInstaller

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using BudgetManager.Ui.Shell;
+using BudgetManager.Ui.Updates;
 using Microsoft.AspNetCore.Components.WebView.Maui;
 
 namespace BudgetManager.Mobile;
@@ -9,13 +10,15 @@ namespace BudgetManager.Mobile;
 /// keeps clear of the status and navigation bars and of the keyboard (since Android 15 an app draws under them unless it
 /// says otherwise), so the bars sit on the page colour.
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes component, which BudgetManager.Ui.Tests cover; tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover; tried on the phone.")]
 public sealed class App : Application
 {
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
         screens.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
+        // Outside the screens' sign-in, so a phone that can't sign in is still offered the version that fixes it (D33).
+        screens.RootComponents.Add(new RootComponent { Selector = "#update-bar", ComponentType = typeof(UpdateBar) });
         var page = new ContentPage
         {
             Content = screens,

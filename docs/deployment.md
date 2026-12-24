@@ -470,7 +470,8 @@ The Android app (Teddy, D32) isn't deployed to the server: each version is a Git
 
 ### Releasing a version
 
-From an up-to-date `main`, pick the next version (`vX.Y.Z`, minor and patch under 100) and push its tag:
+From an up-to-date `main`, pick the next version (`vX.Y.Z`, minor and patch under 100) and push its tag on one of
+`main`'s merges (only you can create release tags):
 
 ```sh
 git checkout main && git pull
@@ -478,26 +479,29 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The **Release** workflow checks that the tag's commit is on `main`, builds the APK with the release key, checks the
-signature is that key's, and publishes the release (`teddy-X.Y.Z.apk`, with its SHA-256 in the notes). Within a few
-minutes every installed app shows «Hay una versión nueva» when it next starts. A tag can't be released twice: for a
-fix, tag the next patch version.
+The **Release** workflow waits for your approval (Actions → the run → **Review deployments** → `android-release` →
+**Approve and deploy**: check it is the commit you meant). Then it checks the tag is one of `main`'s merges, builds the
+APK with the release key, checks the signature is that key's, and publishes the release (`teddy-X.Y.Z.apk`, with its
+SHA-256 in the notes). Every installed app shows «Hay una versión nueva» when it next starts. A published release
+can't be changed (immutable releases), and a tag can't be released twice: for a fix, tag the next patch version.
 
 ### The release key
 
 The key that signs every APK lives in two places only:
 
 - GitHub: the `android-release` environment's secrets (Settings → Environments), `ANDROID_SIGNING_KEYSTORE` (the
-  PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Only `v*` tags may use that environment.
-- Your own backup: the keystore file and its password (a password manager, or an encrypted USB drive), never in the
-  repo or on the server.
+  PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Keep the repository's settings that guard them (D33): the
+  "Release tags" ruleset (only an admin creates, moves or deletes `v*` tags), the environment's required reviewer
+  (you) and its `v*` tag rule, and immutable releases.
+- Your own backup: the keystore file and, apart from it, its password (a password manager), never in the repo or on
+  the server.
 
 Lose both and the app can never be updated: Android installs an update only over the same key, so every phone would
-uninstall the app and pair again. To put the secrets back (a new repository, say), from the backup's folder:
+uninstall the app and pair again. To put the secrets back (a new repository, say), with the keystore file at hand:
 
 ```sh
 base64 -w0 teddy-release.p12 | gh secret set ANDROID_SIGNING_KEYSTORE --env android-release
-gh secret set ANDROID_SIGNING_PASSWORD --env android-release < password.txt
+gh secret set ANDROID_SIGNING_PASSWORD --env android-release   # asks for the password: paste it from your password manager
 ```
 
 The key's certificate (public) is in `.github/workflows/release.yml`, which refuses an APK signed with any other.

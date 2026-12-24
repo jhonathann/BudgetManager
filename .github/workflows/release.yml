@@ -1,16 +1,16 @@
 name: Release
 
-# A version tag (vX.Y.Z) on a commit of main builds the Android app, signed with its release key, and publishes it as
-# a GitHub release (D11, D33). The app finds the newest release there and offers it (D13).
+# A version tag (vX.Y.Z) on one of main's merges builds the Android app, signed with its release key, and publishes it
+# as a GitHub release (D11, D33). The app finds the newest release there and offers it (D13).
 on:
   push:
     tags: ["v*"]
 
 permissions: {}
 
-# One release per tag at a time.
+# One release at a time, so "the newest" is decided in order.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -18,14 +18,16 @@ jobs:
     name: android
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # The release key is this environment's secret, and only v* tags may use it (its deployment rule): no other
-    # workflow, branch or pull request can read it.
+    # The release key is this environment's secret. Who may create a release tag, and the approval each release run
+    # waits for, are the repository's settings (D33).
     environment: android-release
     permissions:
       contents: write # to publish the release
     defaults:
       run:
         working-directory: src/BudgetManager.Mobile # its global.json picks the SDK (D32)
+    env:
+      APK: bin/Release/net10.0-android/publish/com.jhonathann.budget-Signed.apk
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,31 +40,29 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          # vX.Y.Z, each part under 100 but X: Android's version code (an integer that must grow) is X*10000+Y*100+Z.
+          # vX.Y.Z, each part under 100 but X: Android's version code (a positive integer that must grow) is
+          # X*10000+Y*100+Z. Installed apps read this form (Ui/Updates/Releases.cs): never change it.
           if [[ ! "$TAG" =~ ^v([0-9]|[1-9][0-9]{0,3})\.([0-9]|[1-9][0-9])\.([0-9]|[1-9][0-9])$ ]]; then
             echo "::error::A release tag is vX.Y.Z (minor and patch under 100), not $TAG."
             exit 1
           fi
+          code=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))
+          if (( code == 0 )); then
+            echo "::error::v0.0.0 isn't a version Android accepts."
+            exit 1
+          fi
           echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
-          echo "code=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-      - name: Check the tag is on main
+      - name: Check the tag is one of main's merges
         run: |
-          # Only reviewed code is released: a tag on another branch's commit stops here.
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::The tag's commit isn't on main."
+          # Main's own line (its merges, which passed review and CI), not a commit a pull request had along the way.
+          if ! git rev-list --first-parent origin/main | grep -qx "$GITHUB_SHA"; then
+            echo "::error::The tag's commit isn't one of main's merges."
             exit 1
           fi
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: src/BudgetManager.Mobile/global.json
-
-      - name: Install MAUI's Android workload
-        run: dotnet workload install maui-android # the set the app's global.json pins (workloadVersion)
-
-      - name: Install the Android pieces the workload needs
-        run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
+      - uses: ./.github/actions/android-setup
 
       - name: Build and sign the APK
         env:
@@ -86,7 +86,7 @@ jobs:
           RELEASE_CERT_SHA256: c431ed1b9027bdebddc98b9697c6024e22d8b071c668aa1d3c392ecd17fd9215
         run: |
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$apksigner" verify --print-certs bin/Release/net10.0-android/publish/com.jhonathann.budget-Signed.apk \
+          "$apksigner" verify --print-certs "$APK" \
             | grep -q "Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256" \
             || { echo "::error::The APK isn't signed with Teddy's release key."; exit 1; }
 
@@ -96,8 +96,15 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
+          # Installed apps look for exactly this name (Ui/Updates/Releases.cs, ReleaseContractTests): never change it.
           apk="teddy-$VERSION_NAME.apk"
-          cp bin/Release/net10.0-android/publish/com.jhonathann.budget-Signed.apk "$apk"
+          cp "$APK" "$apk"
           sum="$(sha256sum "$apk" | cut -d' ' -f1)"
           notes="Teddy $VERSION_NAME for Android. The app offers it on its own; to install it the first time, see docs/deployment.md (\"Android releases\"). SHA-256 of $apk: $sum"
-          gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Teddy $VERSION_NAME" --notes "$notes"
+          # The apps ask for GitHub's "latest" release: only the highest version is it (a re-run of an older tag isn't).
+          highest="$( { gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName'; echo "$TAG"; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          latest=false
+          if [[ "$highest" == "$TAG" ]]; then latest=true; fi
+          gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --latest="$latest" \
+            --title "Teddy $VERSION_NAME" --notes "$notes"

@@ -129,20 +129,34 @@ public sealed class ReleasesTests : IDisposable
     }
 
     [Fact]
-    public async Task Github_too_slow_offers_nothing()
+    public async Task Github_failing_before_it_answers_offers_nothing()
     {
         _github.TimesOut(Latest);
 
         Assert.Null(await Releases.NewerThanAsync("0.1.0", CancellationToken.None));
     }
 
-    [Fact]
-    public async Task Installing_downloads_the_apk_and_hands_it_to_the_installer()
+    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
+    public async Task The_check_gives_up_on_a_github_that_doesnt_answer()
     {
-        _github.Raw(Download["https://github.com/".Length..], HttpStatusCode.OK, "the APK");
+        _github.Raw(Latest, HttpStatusCode.OK, Release());
+        _github.Hold(Latest); // never answers
+
+        Assert.Null(await new Releases(_github, checkTimeout: TimeSpan.FromMilliseconds(50)).NewerThanAsync("0.1.0", Xunit.TestContext.Current.CancellationToken));
+        Assert.Equal([Latest], _github.Cancelled);
+    }
+
+    private static AppRelease Newer => new(new Version(0, 2, 0), new Uri(Download));
+
+    private static string Apk => Download["https://github.com/".Length..];
+
+    [Fact]
+    public async Task Installing_downloads_the_apk_into_the_installers_file_then_installs_it()
+    {
+        _github.Raw(Apk, HttpStatusCode.OK, "the APK");
         var installer = new FakeInstaller();
 
-        await Releases.InstallAsync(new AppRelease(new Version(0, 2, 0), new Uri(Download)), installer, CancellationToken.None);
+        await Releases.InstallAsync(Newer, installer, CancellationToken.None);
 
         Assert.Equal(new Uri(Download), Assert.Single(_github.Requests).RequestUri);
         Assert.Equal("the APK", Assert.Single(installer.Installed));
@@ -151,11 +165,60 @@ public sealed class ReleasesTests : IDisposable
     [Fact]
     public async Task A_failed_download_installs_nothing()
     {
-        _github.Respond(Download["https://github.com/".Length..], HttpStatusCode.NotFound);
+        _github.Respond(Apk, HttpStatusCode.NotFound);
         var installer = new FakeInstaller();
 
-        await Assert.ThrowsAsync<HttpRequestException>(() =>
-            Releases.InstallAsync(new AppRelease(new Version(0, 2, 0), new Uri(Download)), installer, CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Releases.InstallAsync(Newer, installer, CancellationToken.None));
+        Assert.Null(installer.Downloaded);
         Assert.Empty(installer.Installed);
+    }
+
+    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
+    public async Task A_download_that_stalls_fails_and_installs_nothing()
+    {
+        _github.Content(Apk, () => new StreamContent(new StallingStream("the A"u8.ToArray())));
+        var installer = new FakeInstaller();
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            new Releases(_github, stallTimeout: TimeSpan.FromMilliseconds(50)).InstallAsync(Newer, installer, Xunit.TestContext.Current.CancellationToken));
+        Assert.Equal("the A", installer.Downloaded); // what had arrived; the next try writes over it
+        Assert.Empty(installer.Installed);
+    }
+
+    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
+    public async Task A_download_given_up_on_is_cancelled_not_a_failure()
+    {
+        _github.Content(Apk, () => new StreamContent(new StallingStream("the A"u8.ToArray())));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Xunit.TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Releases.InstallAsync(Newer, new FakeInstaller(), stop.Token));
+    }
+
+    [Fact]
+    public async Task A_download_that_says_it_is_too_big_is_refused_before_it_is_written()
+    {
+        _github.Raw(Apk, HttpStatusCode.OK, "the APK"); // 7 bytes, more than the cap
+        var installer = new FakeInstaller();
+
+        await Assert.ThrowsAsync<IOException>(() => new Releases(_github, maxApk: 6).InstallAsync(Newer, installer, CancellationToken.None));
+        Assert.Null(installer.Downloaded);
+    }
+
+    [Fact]
+    public async Task A_download_that_grows_past_the_cap_is_stopped()
+    {
+        _github.Content(Apk, () => new StreamContent(new StallingStream("APK"u8.ToArray(), endless: true))); // no length given
+        var installer = new FakeInstaller();
+
+        await Assert.ThrowsAsync<IOException>(() => new Releases(_github, maxApk: 1000).InstallAsync(Newer, installer, CancellationToken.None));
+        Assert.Empty(installer.Installed);
+        Assert.True(installer.Downloaded!.Length <= 1000);
+    }
+
+    [Fact]
+    public void The_cap_is_far_above_the_apps_apk()
+    {
+        Assert.Equal(200L * 1024 * 1024, Releases.MaxApk);
     }
 }
