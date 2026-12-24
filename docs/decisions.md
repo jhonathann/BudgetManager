@@ -691,6 +691,12 @@ Budget transfers between categories are planned for after the MVP.
   blocker or major. Anything else gets all three, as above. The tier is judged on the final diff, the larger one
   when unsure, and a fix that moves a PR into a larger tier brings that tier's missing agents onto the whole branch.
   The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
+- **Amended 2026-12-24 (#107, the Android app shows the same screens, D32):** a change that looks like style alone
+  could make the app load something from outside (a font, an image, a script, a page), so neither lighter tier takes
+  one: a change with an address of another origin in markup, CSS or code, or an outside page shown in the app, gets
+  all three agents. The pages' content security policies (the API's, and the app's own page's) already refuse such
+  loads; this keeps a change to them, or a way around them, from skipping the security review. The Android app's own
+  project and the Ui's `Updates/` folder (what the app downloads and installs, D33) join the security-relevant areas.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
