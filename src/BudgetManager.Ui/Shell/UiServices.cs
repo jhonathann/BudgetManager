@@ -19,7 +19,7 @@ public static class UiServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Formats>();
         services.AddScoped(_ => new HttpClient { BaseAddress = apiBaseAddress });
-        services.TryAddScoped<ISessionTransport, BrowserSession>();
+        services.TryAddScoped<ISessionTransport, BrowserTransport>();
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();
         services.AddScoped<AppFocus>();
@@ -30,7 +30,7 @@ public static class UiServices
     }
 
     /// <summary>
-    /// For an app that hosts the screens (#108: the Android app): the session goes through <see cref="AppSession"/>,
+    /// For an app that hosts the screens (#108: the Android app): the session goes through <see cref="AppTransport"/>,
     /// with the device token in <typeparamref name="TStore"/>, instead of the browser's cookie. Before or after
     /// <see cref="AddBudgetUi"/>.
     /// </summary>
@@ -38,7 +38,8 @@ public static class UiServices
         where TStore : class, IDeviceTokenStore
     {
         services.AddScoped<IDeviceTokenStore, TStore>();
-        services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppSession>());
+        services.TryAddSingleton<DeviceGate>(); // one turn at the server for the device, whatever the containers
+        services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppTransport>());
         return services;
     }
 }

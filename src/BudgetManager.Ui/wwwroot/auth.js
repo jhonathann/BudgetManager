@@ -5,7 +5,7 @@
 // Two tabs signing in at once could otherwise leave a replaced token in the cookie, which revokes the device.
 //
 // It is transport only: requests and responses pass through as JSON text, and DeviceSession (C#, tested)
-// reads them. The browser tests run it (tests/BudgetManager.Browser.Tests, D31); keep it this small.
+// reads them. AppTransport (C#) does the same for the Android app: change both, and both their tests. The browser tests run it (tests/BudgetManager.Browser.Tests, D31); keep it this small.
 
 const lockName = 'budget-device';
 const channel = new BroadcastChannel('budget-session');

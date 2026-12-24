@@ -412,13 +412,16 @@ Test fixtures use made-up amounts and merchants.
   - **auth.js is tested in a real browser** (D31, #57): bUnit fakes it. It is kept to transport, lock and broadcast.
 - **Implemented (#108, part 2): an app signs in its own way, with the same rules.** `DeviceSession` (what the
   answers mean, and every screen's session) now sends its requests through a transport, `ISessionTransport`: in
-  the web app `BrowserSession` (auth.js, as above), in an app `AppSession` (`AddAppSession`). `AppSession` does
+  the web app `BrowserTransport` (auth.js, as above), in an app `AppTransport` (`AddAppSession`). `AppTransport` does
   what auth.js does, in C#: the device token lives in the app's store (`IDeviceTokenStore`; on Android,
-  SecureStorage) and travels in the request's body (the API's way for apps, part 1 above); one pairing, sign-in
+  SecureStorage) and travels in the request's body (the API's way for apps: #14, part 2, and #19, part 2 above); one pairing, sign-in
   or sign-out at a time (a lock), the new device token stored before anything else, the access token reused while
   it has more than a minute left, by its lifetime as the server counts it, and a request giving up after 15
-  seconds. A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
-  is a signed-out one; neither the store's token nor the new one is ever in what the transport hands back. Pairing
+  seconds. The turn and the last access token are the device's, not a screen container's (`DeviceGate`, one for
+  the app). A refused device token (401) is removed from the store, as the API deletes a browser's cookie, and so
+  is a signed-out one. A store that fails doesn't take the app down (the user's choice): a token it can't read
+  counts as none (the device pairs again), one it can't save as unreachable (the token it has is still current),
+  one it can't save after pairing as paired but not signed in, and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
   sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)

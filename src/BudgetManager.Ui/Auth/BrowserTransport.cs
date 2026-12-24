@@ -6,9 +6,9 @@ namespace BudgetManager.Ui.Auth;
 /// <summary>
 /// The web app's session transport (D15): auth.js sends the requests, because every tab shares the device's cookie.
 /// It keeps one tab at a time at it and shares the access token across tabs. If the script itself fails (it
-/// shouldn't), that counts as unreachable.
+/// shouldn't), that counts as unreachable. AppTransport does the same for an app.
 /// </summary>
-public sealed class BrowserSession(IJSRuntime js) : ISessionTransport, IAsyncDisposable
+public sealed class BrowserTransport(IJSRuntime js) : ISessionTransport, IAsyncDisposable
 {
     public const string Module = "./_content/BudgetManager.Ui/auth.js";
 
@@ -27,8 +27,16 @@ public sealed class BrowserSession(IJSRuntime js) : ISessionTransport, IAsyncDis
     public async Task<IAsyncDisposable?> SubscribeAsync(DeviceSession session)
     {
         var self = DotNetObjectReference.Create(session);
-        var module = await ModuleAsync();
-        return new Subscription(module, await module.InvokeAsync<int>("subscribe", self), self);
+        try
+        {
+            var module = await ModuleAsync();
+            return new Subscription(module, await module.InvokeAsync<int>("subscribe", self), self);
+        }
+        catch
+        {
+            self.Dispose();
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()

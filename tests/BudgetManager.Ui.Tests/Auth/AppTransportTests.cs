@@ -15,26 +15,30 @@ namespace BudgetManager.Ui.Tests.Auth;
 /// The app's session transport (#108): what auth.js does for a browser, with the device token in the app's own store.
 /// Tokens are made up.
 /// </summary>
-public sealed class AppSessionTests : IDisposable
+public sealed class AppTransportTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly Server _server;
     private readonly MemoryStore _store = new();
-    private readonly AppSession _session;
+    private readonly DeviceGate _gate = new();
+    private readonly AppTransport _session;
 
-    public AppSessionTests()
+    public AppTransportTests()
     {
         _server = new Server(_clock);
-        _session = new AppSession(new HttpClient(_server) { BaseAddress = new Uri("https://budget.test/") }, _store, _clock);
+        _session = Transport();
     }
 
     public void Dispose()
     {
-        _session.Dispose();
+        _gate.Dispose();
         _server.Dispose();
     }
+
+    // Another of the app's screen containers: its own transport, the device's gate and store.
+    private AppTransport Transport() => new(new HttpClient(_server) { BaseAddress = new Uri("https://budget.test/") }, _store, _clock, _gate);
 
     [Fact]
     public async Task A_sign_in_sends_the_stored_token_keeps_the_new_one_and_never_hands_it_out()
@@ -66,6 +70,48 @@ public sealed class AppSessionTests : IDisposable
 
         Assert.Equal(("access-1", "access-2"), (Read(reused).AccessToken, Read(renewed).AccessToken));
         Assert.Equal(["device-1", "device-2"], _server.Requests.Select(r => JsonDocument.Parse(r.Body!).RootElement.GetProperty("deviceToken").GetString()));
+    }
+
+    [Fact]
+    public async Task With_exactly_a_minute_left_it_asks_again()
+    {
+        _store.Token = "device-1";
+        _server.Answer(SignedIn("access-1", "device-2"), SignedIn("access-2", "device-3"));
+        await _session.SignInAsync();
+
+        _clock.Advance(TimeSpan.FromMinutes(14));
+        var renewed = await _session.SignInAsync();
+
+        Assert.Equal("access-2", Read(renewed).AccessToken);
+    }
+
+    [Fact]
+    public async Task A_sign_in_isnt_done_until_the_new_token_is_stored()
+    {
+        _store.Token = "device-1";
+        _store.HeldSet = new TaskCompletionSource();
+        _server.Answer(SignedIn("access-1", "device-2"));
+
+        var signingIn = _session.SignInAsync();
+        await _server.Arrived(1);
+        await Task.Delay(50, Xunit.TestContext.Current.CancellationToken);
+        Assert.False(signingIn.IsCompleted); // the screens can't use the access token before the device token is safe
+        _store.HeldSet.SetResult();
+
+        Assert.Equal(200, (await signingIn).Status);
+        Assert.Equal("device-2", _store.Token);
+    }
+
+    [Fact]
+    public async Task An_answer_without_its_expiry_isnt_the_apis()
+    {
+        _store.Token = "device-1";
+        _server.Answer(_ => Text(HttpStatusCode.OK, """{"accessToken":"access-1","deviceToken":"device-2"}"""));
+
+        var result = await _session.SignInAsync();
+
+        Assert.Equal(0, result.Status); // as auth.js: no lifetime, not a sign-in
+        Assert.Equal("device-1", _store.Token);
     }
 
     [Fact]
@@ -182,6 +228,103 @@ public sealed class AppSessionTests : IDisposable
 
         Assert.Equal(("access-1", "access-1"), (Read(await first).AccessToken, Read(await second).AccessToken));
         Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Two_of_the_apps_screen_containers_take_turns_at_the_server()
+    {
+        // D15: one sign-in at a time for the device, not for each container (Android may build a new one while the
+        // old one is still signing in).
+        _store.Token = "device-1";
+        var held = new TaskCompletionSource();
+        _server.Answer(async request =>
+        {
+            await held.Task;
+            return SignedIn("access-1", "device-2")(request);
+        });
+
+        var first = _session.SignInAsync();
+        await _server.Arrived(1);
+        var second = Transport().SignInAsync();
+        held.SetResult();
+
+        Assert.Equal(("access-1", "access-1"), (Read(await first).AccessToken, Read(await second).AccessToken));
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task A_pairing_and_a_sign_in_take_turns()
+    {
+        var held = new TaskCompletionSource();
+        _server.Answer(async request =>
+        {
+            await held.Task;
+            return Json(HttpStatusCode.OK, new RedeemPairingCodeResponse(Guid.CreateVersion7(), Guid.CreateVersion7(), "device-1"))(request);
+        });
+        _server.Answer(SignedIn("access-1", "device-2"));
+
+        var pairing = _session.PairAsync("{}");
+        await _server.Arrived(1);
+        var signingIn = _session.SignInAsync(); // waits for the pairing, then reuses its sign-in
+        held.SetResult();
+
+        Assert.Equal((200, 200), ((await pairing).Status, (await signingIn).Status));
+        Assert.Equal(["/api/pairing/redeem", "/api/auth/token"], _server.Requests.Select(r => r.Path));
+    }
+
+    [Fact]
+    public async Task A_token_the_store_cant_read_counts_as_none_and_is_removed()
+    {
+        _store.Token = "device-1";
+        _store.GetFails = true;
+
+        var result = await _session.SignInAsync();
+
+        Assert.Equal(401, result.Status); // the app shows pairing, not an error
+        Assert.Null(_store.Token);
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
+    public async Task A_new_token_the_store_cant_save_counts_as_unreachable_and_keeps_the_old_one()
+    {
+        _store.Token = "device-1";
+        _store.SetFails = true;
+        _server.Answer(SignedIn("access-1", "device-2"), SignedIn("access-2", "device-3"));
+
+        var failed = await _session.SignInAsync();
+        _store.SetFails = false;
+        var retried = await _session.SignInAsync();
+
+        Assert.Equal((0, 200), (failed.Status, retried.Status));
+        Assert.Equal(["device-1", "device-1"], _server.Requests.Select(r => JsonDocument.Parse(r.Body!).RootElement.GetProperty("deviceToken").GetString()));
+        Assert.Equal("device-3", _store.Token);
+    }
+
+    [Fact]
+    public async Task A_paired_token_the_store_cant_save_says_paired_not_signed_in()
+    {
+        _store.SetFails = true;
+        _server.Answer(Json(HttpStatusCode.OK, new RedeemPairingCodeResponse(Guid.CreateVersion7(), Guid.CreateVersion7(), "device-1")));
+
+        var result = await _session.PairAsync("{}");
+
+        Assert.Equal((true, 0), (result.Paired, result.Status));
+        Assert.Single(_server.Requests); // no sign-in without the token
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, 204)] // signed out
+    [InlineData(HttpStatusCode.Unauthorized, 401)] // no longer paired (a sign-in's answer)
+    public async Task A_token_the_store_cant_remove_still_counts_as_removed(HttpStatusCode answer, int expected)
+    {
+        _store.Token = "device-1";
+        _store.RemoveFails = true;
+        _server.Answer(Status(answer));
+
+        var status = answer == HttpStatusCode.NoContent ? await _session.SignOutAsync("access-1") : (await _session.SignInAsync()).Status;
+
+        Assert.Equal(expected, status);
     }
 
     [Fact]
@@ -308,18 +451,9 @@ public sealed class AppSessionTests : IDisposable
 
         var outcome = await scope.ServiceProvider.GetRequiredService<DeviceSession>().PairAsync("k7qm-2xpf", "Teléfono");
 
-        Assert.IsType<AppSession>(scope.ServiceProvider.GetRequiredService<ISessionTransport>());
+        Assert.IsType<AppTransport>(scope.ServiceProvider.GetRequiredService<ISessionTransport>());
         Assert.Equal(PairingOutcome.Paired, outcome);
         Assert.Contains("\"platform\":\"android\"", _server.Requests[0].Body, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_browser_gets_auth_js_unless_the_app_says_otherwise()
-    {
-        var services = new ServiceCollection();
-        services.AddBudgetUi(new Uri("https://budget.test/"));
-
-        Assert.Equal(typeof(BrowserSession), services.Single(s => s.ServiceType == typeof(ISessionTransport)).ImplementationType);
     }
 
     private static TokenResponse Read(AuthResult result) => JsonSerializer.Deserialize<TokenResponse>(result.Body!, ContractJson.Options)!;
@@ -344,7 +478,11 @@ public sealed class AppSessionTests : IDisposable
     /// <summary>A request as the server got it, and when by the app's clock.</summary>
     internal sealed record Sent(string Path, string? Body, string? Authorization, DateTimeOffset At, CancellationToken Cancellation);
 
-    /// <summary>The API, answering each request in turn with the next answer given.</summary>
+    /// <summary>
+    /// The API, answering each request in turn with the next answer given. Not FakeApi: these answers come in order,
+    /// not by path, are built from the request (the Date header from when it was sent), and can wait and see the
+    /// request's cancellation (the 15 seconds), and a test can wait for a request to arrive.
+    /// </summary>
     private sealed class Server(TimeProvider clock) : HttpMessageHandler
     {
         private readonly Queue<Func<Sent, Task<HttpResponseMessage>>> _answers = new();
@@ -386,22 +524,34 @@ public sealed class AppSessionTests : IDisposable
         }
     }
 
-    /// <summary>The device's store, in memory.</summary>
+    /// <summary>The device's store, in memory; each step can fail as a phone's storage might, and saving can wait.</summary>
     private sealed class MemoryStore : IDeviceTokenStore
     {
         public string? Token { get; set; }
 
-        public Task<string?> GetAsync() => Task.FromResult(Token);
+        public bool GetFails { get; set; }
 
-        public Task SetAsync(string deviceToken)
+        public bool SetFails { get; set; }
+
+        public bool RemoveFails { get; set; }
+
+        public TaskCompletionSource? HeldSet { get; set; }
+
+        public Task<string?> GetAsync() => GetFails ? throw new InvalidOperationException("keystore") : Task.FromResult(Token);
+
+        public async Task SetAsync(string deviceToken)
         {
-            Token = deviceToken;
-            return Task.CompletedTask;
+            if (HeldSet is { } held)
+            {
+                await held.Task;
+            }
+
+            Token = SetFails ? throw new InvalidOperationException("keystore") : deviceToken;
         }
 
         public Task RemoveAsync()
         {
-            Token = null;
+            Token = RemoveFails ? throw new InvalidOperationException("keystore") : null;
             return Task.CompletedTask;
         }
     }

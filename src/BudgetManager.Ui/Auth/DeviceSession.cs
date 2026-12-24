@@ -12,7 +12,7 @@ namespace BudgetManager.Ui.Auth;
 /// <summary>
 /// This device's session (D15): whether it is paired and signed in, who is signed in, and the access token the
 /// screens send to the API. Pairing, signing in and signing out go through the device's transport (#108: auth.js in
-/// a browser, which keeps one tab at a time at it and shares the access token across tabs; AppSession in an app);
+/// a browser, which keeps one tab at a time at it and shares the access token across tabs; AppTransport in an app);
 /// this class reads what comes back. The device token stays where the transport keeps it (a browser's cookie no
 /// script can read; an app's secure storage).
 /// </summary>
@@ -340,14 +340,4 @@ public enum PairingOutcome
     Unreachable,
 
     Failed,
-}
-
-/// <summary>
-/// What a session transport answers (ISessionTransport, as auth.js does): the HTTP status (0 when unreachable), the
-/// response body as JSON text, and for pairing, whether the code was used.
-/// </summary>
-public sealed record AuthResult(int Status, string? Body = null, bool Paired = false)
-{
-    /// <summary>Leaves the body out: it can hold an access token, which must never reach a log.</summary>
-    public override string ToString() => $"AuthResult {{ Status = {Status}, Paired = {Paired} }}";
 }
