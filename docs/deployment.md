@@ -479,11 +479,15 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The **Release** workflow waits for your approval (Actions → the run → **Review deployments** → `android-release` →
-**Approve and deploy**: check it is the commit you meant). Then it checks the tag is one of `main`'s merges, builds the
-APK with the release key, checks the signature is that key's, and publishes the release (`teddy-X.Y.Z.apk`, with its
-SHA-256 in the notes). Every installed app shows «Hay una versión nueva» when it next starts. A published release
-can't be changed (immutable releases), and a tag can't be released twice: for a fix, tag the next patch version.
+The **Release** workflow checks the tag is one of `main`'s merges and builds the APK (without the key). Its `sign` job
+then waits for your approval (Actions → the run → **Review deployments** → `android-release` → **Approve and deploy**:
+check it is the commit you meant), signs the APK with the release key, checks the signature is that key's, and
+publishes the release (`teddy-X.Y.Z.apk`, with its SHA-256 in the notes). Every installed app shows «Hay una versión
+nueva» when it next starts. A published release can't be changed (immutable releases), and a tag can't be released
+twice: for a fix, tag the next patch version.
+
+Push one tag at a time, and wait for its release before the next: one release runs at a time, and a third tag pushed
+while one waits cancels the waiting run (re-run it from Actions; the tag is still there).
 
 ### The release key
 
@@ -492,7 +496,8 @@ The key that signs every APK lives in two places only:
 - GitHub: the `android-release` environment's secrets (Settings → Environments), `ANDROID_SIGNING_KEYSTORE` (the
   PKCS12 file, base64) and `ANDROID_SIGNING_PASSWORD`. Keep the repository's settings that guard them (D33): the
   "Release tags" ruleset (only an admin creates, moves or deletes `v*` tags), the environment's required reviewer
-  (you) and its `v*` tag rule, and immutable releases.
+  (you) and its `v*` tag rule, "Protect main" requiring a code owner's review (`.github/CODEOWNERS`: you, for
+  `.github/`; the admin role may bypass it to merge its own pull requests), and immutable releases.
 - Your own backup: the keystore file and, apart from it, its password (a password manager), never in the repo or on
   the server.
 
@@ -508,7 +513,10 @@ The key's certificate (public) is in `.github/workflows/release.yml`, which refu
 
 ### Installing it on a family phone (the first time)
 
-1. Open the newest release's page (the repository's Releases), or send its `teddy-X.Y.Z.apk` over WhatsApp.
+1. Send its `teddy-X.Y.Z.apk` over WhatsApp yourself, or open it from a `vX.Y.Z` release that **github-actions**
+   published (the repository's Releases): a first install has nothing installed to compare its key with, so take the
+   APK only from there. (With `apksigner` at hand, `apksigner verify --print-certs` shows its certificate's SHA-256,
+   which must be the one in `.github/workflows/release.yml`.)
 2. On the phone, open the APK. Android asks to allow installing apps from that app (WhatsApp, the browser or Files):
    allow it, go back, and install. HyperOS may scan it first and warn that it's from an unknown source: install
    anyway.

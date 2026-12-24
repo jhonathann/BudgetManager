@@ -1,9 +1,16 @@
 namespace BudgetManager.Ui.Tests.Updates;
 
-/// <summary>A download's body: these bytes, then nothing more ever arrives (a connection that stalls), or more, forever.</summary>
-internal sealed class StallingStream(byte[] first, bool endless = false) : Stream
+/// <summary>
+/// A download's body: these bytes, then nothing more ever arrives (a connection that stalls), or more, forever. A
+/// stalled read can ignore its token once it has started, as Android's network stream does.
+/// </summary>
+internal sealed class StallingStream(byte[] first, bool endless = false, bool ignoresToken = false) : Stream
 {
+    private readonly TaskCompletionSource _never = new();
     private int _sent;
+
+    /// <summary>Completes once a read is stalled.</summary>
+    public TaskCompletionSource Stalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public override bool CanRead => true;
 
@@ -23,6 +30,12 @@ internal sealed class StallingStream(byte[] first, bool endless = false) : Strea
             first.AsMemory(_sent % first.Length, count).CopyTo(buffer);
             _sent += count;
             return count;
+        }
+
+        Stalled.TrySetResult();
+        if (ignoresToken)
+        {
+            await _never.Task;
         }
 
         await Task.Delay(Timeout.Infinite, cancellationToken);

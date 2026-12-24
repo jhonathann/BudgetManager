@@ -1329,9 +1329,13 @@ D11's release and D13's update for the Android app (#109).
   repository is public, so its releases are too: the APK holds no secret, and without a pairing code it signs nobody
   in (D15). The tag form and the APK's name are what every installed app looks for (`ReleaseContractTests`).
 - **Who can release:** the release key would let anyone sign an update every phone accepts, so the repository keeps
-  release tags and the key's use to the owner: only the owner can create, move or delete a `v*` tag, each release run
-  waits for the owner's approval before it can use the key, and a published release can't be changed afterwards
-  (immutable releases; a fix is the next patch version).
+  release tags and the key's use to the owner: only the owner can create, move or delete a `v*` tag, the job that uses
+  the key waits for the owner's approval, a change under `.github/` (what the release runs) reaches `main` only with the
+  owner's review (`CODEOWNERS`), and a published release can't be changed afterwards (immutable releases; a fix is the
+  next patch version).
+- **The key meets as little code as possible:** the release builds the APK without it, as CI does (every project, build
+  file and package runs there), and a second job, which never checks the repository out, signs it with the runner's own
+  `apksigner` and the key, checks the signature, and publishes.
 - **The release key** is made once, outside the repository (PKCS12, RSA 4096, alias `teddy`), and kept in two places
   only: the secrets of the `android-release` environment, and the owner's own backup. Losing it means no update can
   ever be installed (every phone reinstalls and pairs again), so the backup is part of the decision
@@ -1340,12 +1344,13 @@ D11's release and D13's update for the Android app (#109).
   no drafts or pre-releases; no token, well within GitHub's limit for one family), and if it is newer than the
   installed version, «Hay una versión nueva (X.Y.Z)» with «Actualizar». It only takes this repository's own downloads,
   checked once the link is parsed. «Actualizar» downloads the APK into the app's cache (refused past 200 MB, or when
-  nothing arrives for 30 seconds), and the app checks it is Teddy (the same id), signed with the same key as the
-  installed one, and newer, before it opens Android's installer, which asks to confirm: Android's own same-key rule
-  covers only an APK with Teddy's id, so a lookalike under another id would otherwise install as a new app. The first
-  time it asks the phone's «install unknown apps» permission for Teddy (`REQUEST_INSTALL_PACKAGES`). A failed check
-  offers nothing (the next start asks again); a failed download, or one that isn't Teddy, says so and can be tried
-  again.
+  nothing arrives for 30 seconds, however the network stream behaves), and the app checks it is Teddy (the same id),
+  signed with the installed one's key (or a key that key rotated to, as Android accepts), and newer, before it opens
+  Android's installer, which asks to confirm: Android's own same-key rule covers only an APK with Teddy's id, so a
+  lookalike under another id would otherwise install as a new app. The first time it asks the phone's «install unknown
+  apps» permission for Teddy (`REQUEST_INSTALL_PACKAGES`). A failed check offers nothing (the next start asks again); a
+  failed download says so and can be tried again, and a refused one says «No se pudo instalar: no coincide con la app
+  instalada» (also what a phone with a build from the developer's machine sees, D32).
 - **The bar is outside the sign-in:** the app mounts it on its own, next to the screens, so a phone that can't sign in
   (pairing, «Sin conexión») is offered the version that fixes it too, and nothing the screens do interrupts a
   download.

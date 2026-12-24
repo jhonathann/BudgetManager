@@ -50,7 +50,7 @@
         }
         catch (InvalidDataException)
         {
-            _message = $"La descarga no es una versión de {AppName.Value} y no se instaló.";
+            _message = "No se pudo instalar: no coincide con la app instalada.";
         }
         catch (Exception e) when (e is HttpRequestException or IOException
                                   || (e is OperationCanceledException && !_stop.IsCancellationRequested))

@@ -1,0 +1,3 @@
+# What the release and CI run with (workflows, the shared Android setup, Dependabot): a change here needs the owner's
+# review before it reaches main (D33, main's ruleset).
+/.github/ @jhonathann

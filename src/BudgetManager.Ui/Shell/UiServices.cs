@@ -53,7 +53,7 @@ public static class UiServices
         where TInstaller : class, IAppInstaller
     {
         services.TryAddSingleton<IAppInstaller, TInstaller>();
-        services.TryAddSingleton(_ => new Releases());
+        services.TryAddSingleton(sp => new Releases(sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 }

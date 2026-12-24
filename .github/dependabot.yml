@@ -95,7 +95,8 @@ updates:
 
   # Versions of the actions used in .github/workflows.
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the local actions they share (.github/actions, e.g. the Android setup the release uses).
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
     # Actions are pinned to commit SHAs (D22), so every release is a PR: one a week for the patches and

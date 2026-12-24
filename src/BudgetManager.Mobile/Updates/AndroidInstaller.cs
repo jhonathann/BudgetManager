@@ -8,7 +8,8 @@ namespace BudgetManager.Mobile.Updates;
 
 /// <summary>
 /// Installs Teddy's updates on the phone (D13, D33). The downloaded APK goes to the app's cache; before Android's
-/// installer opens it, it must be this app (same id), signed with the same key as the installed one, and newer:
+/// installer opens it, it must be this app (same id), signed with the installed one's key (or a key it rotated to from
+/// it), and newer:
 /// Android's own same-key rule covers only an APK with this app's id, so a lookalike under another id would otherwise
 /// install as a new app. The installer asks the user to confirm, and opens only once the user lets Teddy install apps
 /// (its «install unknown apps» setting, asked for once).
@@ -71,15 +72,20 @@ internal sealed class AndroidInstaller : IAppInstaller
         var flags = PackageManager.PackageInfoFlags.Of((long)PackageInfoFlags.SigningCertificates);
         var download = packages.GetPackageArchiveInfo(FilePath, flags);
         var installed = packages.GetPackageInfo(Context.PackageName!, flags);
-        var signers = Signers(download);
+        var installedSigners = Signers(installed);
         return download is not null
             && download.PackageName == installed.PackageName
             && download.LongVersionCode > installed.LongVersionCode
-            && signers.Count > 0
-            && signers.SetEquals(Signers(installed));
+            && Signers(download).Count > 0
+            && installedSigners.Count > 0
+            && installedSigners.IsSubsetOf(Lineage(download));
     }
 
     // The certificates the APK is signed with now, as text to compare (none when Android couldn't read them).
     private static HashSet<string> Signers(PackageInfo? package) =>
         [.. (package?.SigningInfo?.GetApkContentsSigners() ?? []).Select(s => s.ToCharsString()).OfType<string>()];
+
+    // Those, and the keys it proves it rotated from (as Android itself accepts: a new key signed by the old one).
+    private static HashSet<string> Lineage(PackageInfo package) =>
+        [.. Signers(package), .. (package.SigningInfo?.GetSigningCertificateHistory() ?? []).Select(s => s.ToCharsString()).OfType<string>()];
 }

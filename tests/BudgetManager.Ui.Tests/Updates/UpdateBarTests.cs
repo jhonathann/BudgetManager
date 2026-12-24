@@ -16,7 +16,7 @@ public class UpdateBarTests : UiTestContext
     private void AnApp()
     {
         Services.AddSingleton<IAppInstaller>(_installer);
-        Services.AddSingleton(new Releases(_github));
+        Services.AddSingleton(new Releases(Clock, _github));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("La descarga no es una versión de Teddy y no se instaló.", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("No se pudo instalar: no coincide con la app instalada.", bar.Find(".update-bar span").TextContent));
         Assert.NotNull(bar.Find(".update-bar button"));
     }
 

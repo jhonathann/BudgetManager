@@ -18,26 +18,29 @@ public sealed class Releases
     /// <summary>The most an APK of the app may be (it is tens of MB): more is refused, not written to the phone.</summary>
     public const long MaxApk = 200L * 1024 * 1024;
 
+    /// <summary>How long the check waits for GitHub's answer.</summary>
+    public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>How long a download may go without getting anything before it fails.</summary>
+    public static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
+
     private readonly HttpClient _github;
-    private readonly TimeSpan _checkTimeout;
-    private readonly TimeSpan _stallTimeout;
+    private readonly TimeProvider _time;
     private readonly long _maxApk;
 
     /// <summary>
-    /// GitHub, through the platform's HTTP handler, or <paramref name="handler"/> (a test's, which may shorten the
-    /// limits): the check gives up after 15 seconds, and a download that gets nothing for 30 seconds, or grows past
-    /// <see cref="MaxApk"/>, fails.
+    /// GitHub, through the platform's HTTP handler, or <paramref name="handler"/> (a test's, which may lower the cap),
+    /// timed by the app's clock.
     /// </summary>
-    public Releases(HttpMessageHandler? handler = null, TimeSpan? checkTimeout = null, TimeSpan? stallTimeout = null, long maxApk = MaxApk)
+    public Releases(TimeProvider time, HttpMessageHandler? handler = null, long maxApk = MaxApk)
     {
-        // GitHub's API asks for a User-Agent: the app's name, nothing about the device. HttpClient's own timeout covers
-        // a download only until its headers arrive; the stall timeout covers the rest, however long it takes.
+        // GitHub's API asks for a User-Agent: the app's name, nothing about the device. HttpClient's own timeout is a
+        // last resort; the check's and the stall's are on the app's clock.
         _github = handler is null ? new HttpClient() : new HttpClient(handler);
         _github.BaseAddress = new Uri("https://api.github.com/");
-        _github.Timeout = TimeSpan.FromSeconds(30);
+        _github.Timeout = TimeSpan.FromMinutes(1);
         _github.DefaultRequestHeaders.UserAgent.ParseAdd(AppName.Value);
-        _checkTimeout = checkTimeout ?? TimeSpan.FromSeconds(15);
-        _stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(30);
+        _time = time;
         _maxApk = maxApk;
     }
 
@@ -52,8 +55,8 @@ public sealed class Releases
             return null;
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_checkTimeout);
+        using var limit = new CancellationTokenSource(CheckTimeout, _time);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         LatestRelease? latest;
         try
         {
@@ -107,7 +110,9 @@ public sealed class Releases
         await installer.InstallAsync(cancellationToken);
     }
 
-    // As Stream.CopyToAsync, but each read waits at most the stall timeout, and the whole is at most the cap.
+    // As Stream.CopyToAsync, but each read waits at most the stall timeout, and the whole is at most the cap. The wait
+    // doesn't rely on the stream: Android's network stream reads without watching its token once it has started, so
+    // the read is given up on (and dies with the connection, when the response is disposed).
     private async Task CopyAsync(Stream network, Stream file, CancellationToken cancellationToken)
     {
         var buffer = new byte[81920];
@@ -115,12 +120,12 @@ public sealed class Releases
         while (true)
         {
             int read;
-            using (var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            using (var limit = new CancellationTokenSource(StallTimeout, _time))
+            using (var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token))
             {
-                stall.CancelAfter(_stallTimeout);
                 try
                 {
-                    read = await network.ReadAsync(buffer, stall.Token);
+                    read = await network.ReadAsync(buffer, stall.Token).AsTask().WaitAsync(stall.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {

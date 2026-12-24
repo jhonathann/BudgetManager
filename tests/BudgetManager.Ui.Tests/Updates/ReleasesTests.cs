@@ -15,7 +15,9 @@ public sealed class ReleasesTests : IDisposable
     internal static string Release(string tag = "v0.2.0", string assets = $$"""[{"name":"teddy-0.2.0.apk","browser_download_url":"{{Download}}"}]""") =>
         $$"""{"tag_name":"{{tag}}","name":"Teddy","assets":{{assets}}}""";
 
-    private Releases Releases => new(_github);
+    private readonly Microsoft.Extensions.Time.Testing.FakeTimeProvider _clock = new();
+
+    private Releases Releases => new(_clock, _github);
 
     public void Dispose() => _github.Dispose();
 
@@ -136,14 +138,22 @@ public sealed class ReleasesTests : IDisposable
         Assert.Null(await Releases.NewerThanAsync("0.1.0", CancellationToken.None));
     }
 
-    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
-    public async Task The_check_gives_up_on_a_github_that_doesnt_answer()
+    [Fact(Timeout = 10000)]
+    public async Task The_check_gives_up_on_a_github_that_doesnt_answer_after_15_seconds()
     {
         _github.Raw(Latest, HttpStatusCode.OK, Release());
         _github.Hold(Latest); // never answers
+        var check = Releases.NewerThanAsync("0.1.0", Xunit.TestContext.Current.CancellationToken);
+        await Until(() => _github.Requests.Count == 1);
 
-        Assert.Null(await new Releases(_github, checkTimeout: TimeSpan.FromMilliseconds(50)).NewerThanAsync("0.1.0", Xunit.TestContext.Current.CancellationToken));
+        _clock.Advance(Releases.CheckTimeout - TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50, Xunit.TestContext.Current.CancellationToken);
+        Assert.False(check.IsCompleted);
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.Null(await check);
         Assert.Equal([Latest], _github.Cancelled);
+        Assert.Equal(TimeSpan.FromSeconds(15), Releases.CheckTimeout);
     }
 
     private static AppRelease Newer => new(new Version(0, 2, 0), new Uri(Download));
@@ -173,26 +183,48 @@ public sealed class ReleasesTests : IDisposable
         Assert.Empty(installer.Installed);
     }
 
-    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
-    public async Task A_download_that_stalls_fails_and_installs_nothing()
+    [Theory(Timeout = 10000)]
+    [InlineData(false)]
+    [InlineData(true)] // as Android's network stream: a read already waiting doesn't watch its token
+    public async Task A_download_that_gets_nothing_for_30_seconds_fails_and_installs_nothing(bool ignoresToken)
     {
-        _github.Content(Apk, () => new StreamContent(new StallingStream("the A"u8.ToArray())));
+        var body = new StallingStream("the A"u8.ToArray(), ignoresToken: ignoresToken);
+        _github.Content(Apk, () => new StreamContent(body));
         var installer = new FakeInstaller();
+        var install = Releases.InstallAsync(Newer, installer, Xunit.TestContext.Current.CancellationToken);
+        await body.Stalled.Task.WaitAsync(Xunit.TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<IOException>(() =>
-            new Releases(_github, stallTimeout: TimeSpan.FromMilliseconds(50)).InstallAsync(Newer, installer, Xunit.TestContext.Current.CancellationToken));
+        _clock.Advance(Releases.StallTimeout - TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50, Xunit.TestContext.Current.CancellationToken);
+        Assert.False(install.IsCompleted);
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await Assert.ThrowsAsync<IOException>(() => install);
         Assert.Equal("the A", installer.Downloaded); // what had arrived; the next try writes over it
         Assert.Empty(installer.Installed);
+        Assert.Equal(TimeSpan.FromSeconds(30), Releases.StallTimeout);
     }
 
-    [Fact(Timeout = 5000)] // well under the client's own 30 s: the limit under test is what ends it
+    [Fact(Timeout = 10000)]
     public async Task A_download_given_up_on_is_cancelled_not_a_failure()
     {
-        _github.Content(Apk, () => new StreamContent(new StallingStream("the A"u8.ToArray())));
+        var body = new StallingStream("the A"u8.ToArray(), ignoresToken: true);
+        _github.Content(Apk, () => new StreamContent(body));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Xunit.TestContext.Current.CancellationToken);
-        stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var install = Releases.InstallAsync(Newer, new FakeInstaller(), stop.Token);
+        await body.Stalled.Task.WaitAsync(Xunit.TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Releases.InstallAsync(Newer, new FakeInstaller(), stop.Token));
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => install);
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        while (!condition())
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
@@ -201,7 +233,7 @@ public sealed class ReleasesTests : IDisposable
         _github.Raw(Apk, HttpStatusCode.OK, "the APK"); // 7 bytes, more than the cap
         var installer = new FakeInstaller();
 
-        await Assert.ThrowsAsync<IOException>(() => new Releases(_github, maxApk: 6).InstallAsync(Newer, installer, CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => new Releases(_clock, _github, maxApk: 6).InstallAsync(Newer, installer, CancellationToken.None));
         Assert.Null(installer.Downloaded);
     }
 
@@ -211,7 +243,7 @@ public sealed class ReleasesTests : IDisposable
         _github.Content(Apk, () => new StreamContent(new StallingStream("APK"u8.ToArray(), endless: true))); // no length given
         var installer = new FakeInstaller();
 
-        await Assert.ThrowsAsync<IOException>(() => new Releases(_github, maxApk: 1000).InstallAsync(Newer, installer, CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => new Releases(_clock, _github, maxApk: 1000).InstallAsync(Newer, installer, CancellationToken.None));
         Assert.Empty(installer.Installed);
         Assert.True(installer.Downloaded!.Length <= 1000);
     }
