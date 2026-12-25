@@ -178,6 +178,11 @@ To try it on a phone, by USB:
    `adb install -r bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
 4. When done, turn «USB debugging» (and «Install via USB») off again.
 
+What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), and the outbox.
+For the outbox, with the app signed in, turn on airplane mode and add a movement: it shows «Sin enviar»; turn airplane
+mode off, and it is sent within seconds (the tag goes). Then add one in airplane mode again, close the app (swipe it
+away), turn airplane mode off and open the app: it is sent once it signs in.
+
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.
 

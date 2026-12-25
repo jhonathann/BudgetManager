@@ -20,12 +20,16 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
     private readonly SemaphoreSlim _sending = new(1, 1);
     private IReadOnlyList<QueuedMovement> _queue = [];
     private Guid? _sendingNow;
+    private int _watching;
 
     /// <summary>The queue changed (a movement queued, sent, refused or discarded), or the one being sent did.</summary>
     public event Action? Changed;
 
     /// <summary>A movement was queued, or put back to be sent: worth sending now.</summary>
     public event Action? SendSoon;
+
+    /// <summary>The platform says the device's connection came back (from any thread): worth sending shortly.</summary>
+    public event Action? Reconnected;
 
     /// <summary>Movements were sent: the screens showing them reload (D29), in every container.</summary>
     public event Action? Sent;
@@ -122,6 +126,29 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
             return had > 0;
         });
         return cleared ? had : null;
+    }
+
+    /// <summary>
+    /// Has the store say when the device's connection comes back (the browser's online event, Android's connectivity):
+    /// <see cref="Reconnected"/>. Once; if the store can't, sending still follows the waits and the app's return to the
+    /// front.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Watching is a shortcut: whatever the platform throws, the waits and the app's return still send (D6).")]
+    public async Task WatchConnectionAsync()
+    {
+        if (Interlocked.Exchange(ref _watching, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            await store.WatchConnectionAsync(() => Reconnected?.Invoke());
+        }
+        catch (Exception)
+        {
+            // Not watched: nothing else changes.
+        }
     }
 
     /// <summary>Tells every container that movements were sent (the sender's).</summary>

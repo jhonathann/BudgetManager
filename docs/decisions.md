@@ -48,7 +48,7 @@ Clients cache read-only data (category tree, current month) and queue new moveme
 when online. Each entry carries a client-generated ID so retries are idempotent.
 
 - **Implemented (#110, part 1): the outbox, in the screens.** Only new movements are queued (income, edits and deletes
-  still need the server), in both apps (the stores come in part 2: until then an app keeps none, and nothing changes).
+  still need the server), in both apps (each with its store: part 2, below).
   - **The store** keeps the queue as one text (a file on Android, one IndexedDB entry in the PWA; not SQLite), and
     changes it in one step under a lock every tab shares (the latest read, changed, written), so tabs don't write over
     each other; one tab sends at a time. Its format is the app's own, pinned by a test. A store that fails keeps
@@ -58,7 +58,8 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     again as before.
   - **Sending** (`OutboxSender`, the one place that says what an answer means): once signed in (each time), when a
     movement is queued, when the app returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8,
-    then every 15 minutes; the platform's "connection back" signal comes in part 2); the oldest first, one at a time.
+    then every 15 minutes), and 3 seconds after the platform says the connection came back (a network is often
+    reported a moment before it carries requests; the waits then start over); the oldest first, one at a time.
     Saved, or saved before as it is: taken out. No answer, or the sign-in not working: kept, and sending stops until
     the next try; so is the server out of reach behind its proxy (502, 503, 504: an outage parks nothing). Another
     server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and counted; after five
@@ -78,6 +79,20 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     loses them too, and says how many («Se descartaron N movimientos sin enviar de este dispositivo»), or that it
     couldn't. An app that only can't read its token keeps them (D15: pairing again picks them up for the same member).
     «Deshacer» after a discard puts nothing back once the device signed out.
+- **Implemented (#110, part 2): the stores.** Each app says where it keeps the queue (`AddAppOutbox<TStore>()`), and
+  when the connection is back (the store watches it, once, when the sender first starts; if it can't, sending still
+  follows the waits and the app's return to the front).
+  - **The web app** (`IndexedDbOutboxStore`, with `outbox.js`): one IndexedDB entry for the site, which every tab
+    shares. A change takes a Web Lock every tab shares, reads the entry, has .NET change it, and writes it back
+    (a strict-durability transaction, done before the lock goes), so a tab never writes over another's movement.
+    Another lock, not waited for, lets one tab send at a time. The browser's `online` event says the connection is
+    back. A failure of the script or the browser's storage is the store's failure: nothing is kept.
+  - **The Android app** (`FileOutboxStore`, `Mobile/Outbox`): one file in the app's private folder, which backups and
+    device transfers leave out (as the token's, D32), written durably (`DurableFile`, shared with the token's store:
+    written, flushed, renamed over the old one, the folder flushed). One process, so one change at a time is enough.
+    Android's connectivity (the internet reachable again) says the connection is back.
+  - The queue isn't encrypted on either: it holds what the screens show anyway (amounts, rubros, merchants, notes),
+    in storage only the app (or the site) can read, and it leaves the device with signing out or a refused device.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
@@ -1340,6 +1355,8 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   flushed too. The app has no backup (`allowBackup="false"`) and nothing of it goes to a cloud backup or a new phone
   (`dataExtractionRules`): a copy of the token never reaches another phone, and a restore never brings back one the
   server has retired.
+  - **The outbox** (D6, #110 part 2): `AddAppOutbox<FileOutboxStore>()`, one file next to the token's, written the
+    same durable way (`DurableFile`), not encrypted (D6 says why).
   - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
     the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
     when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is

@@ -423,6 +423,87 @@ public sealed class OutboxSenderTests : UiTestContext
         Assert.Equal(1, context.Posts);
     }
 
+    [Fact]
+    public async Task Starting_has_the_connection_watched_and_its_coming_back_sends_once_settled_on_the_screens_own_context()
+    {
+        var first = await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        var context = new CountingContext();
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            await sender.StartAsync(); // kept: no answer
+            await sender.StartAsync(); // signed in again: still one watch
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        Api.Answer(MovementsPath, Saved(first), "POST", HttpStatusCode.Created);
+        await Task.Run(() => _store.Back!(), Xunit.TestContext.Current.CancellationToken); // the platform says so, on another thread
+        Clock.Advance(OutboxSender.Settle - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(2, SentIds.Count); // not yet: the network may not carry requests at once
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await Until(() => Outbox.Queue.Count == 0);
+        Assert.Equal(1, _store.Watches);
+        Assert.Equal(1, context.Posts);
+    }
+
+    [Fact]
+    public async Task The_connection_coming_back_starts_the_waits_over()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        await sender.StartAsync(); // no answer: next in 30 s
+        Clock.Advance(TimeSpan.FromSeconds(30));
+        await Until(() => SentIds.Count == 2); // no answer again: next in a minute
+
+        _store.Back!();
+        Clock.Advance(OutboxSender.Settle);
+        await Until(() => SentIds.Count == 3); // no answer yet: the waits started over, next in 30 s
+        Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Until(() => SentIds.Count == 4);
+    }
+
+    [Fact]
+    public async Task The_connection_coming_back_with_no_try_set_sends_what_another_tab_kept()
+    {
+        var sender = await SignedInAsync();
+        await sender.StartAsync(); // nothing to send: no try set
+        using var otherTab = new MovementOutbox(_store);
+        var kept = Movement();
+        Assert.True(await otherTab.QueueAsync(kept, Member.MemberId, Now)); // its own sender, offline, kept it
+        Api.Answer(MovementsPath, Saved(kept), "POST", HttpStatusCode.Created);
+
+        _store.Back!();
+        Clock.Advance(OutboxSender.Settle);
+
+        await Until(() => SentIds.Count == 1);
+        Assert.Equal([kept.Id], SentIds);
+    }
+
+    [Fact]
+    public async Task Once_disposed_the_connection_coming_back_sends_nothing()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        await sender.StartAsync();
+
+        sender.Dispose();
+        _store.Back!();
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await Task.Delay(30, Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Single(SentIds);
+    }
+
     // A screens' context: runs what is posted to it, counting.
     private sealed class CountingContext : SynchronizationContext
     {

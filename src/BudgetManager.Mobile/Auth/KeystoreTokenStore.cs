@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Android.Security.Keystore;
-using Android.Systems;
 using BudgetManager.Ui.Auth;
 using Java.Security;
 using Javax.Crypto;
@@ -15,8 +14,8 @@ namespace BudgetManager.Mobile.Auth;
 /// (the manifest), so a copy of it never reaches another phone. Not MAUI's SecureStorage: it saves in the background
 /// (Android's SharedPreferences apply), and <see cref="IDeviceTokenStore"/> needs a save on disk when it returns.
 /// <list type="bullet">
-/// <item><see cref="SetAsync"/> writes the new file and flushes it to disk, renames it over the old one (one or the
-/// other, never half) and flushes the folder too.</item>
+/// <item><see cref="SetAsync"/> writes the new file durably (<see cref="DurableFile"/>: on disk when it returns, one or
+/// the other, never half).</item>
 /// <item>Two keys take turns, and the file starts with the one that sealed it. A key the Keystore refuses when saving
 /// (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is in place: a
 /// failure on the way keeps the old file and its key, so the token it holds still signs in. Reading never makes a key:
@@ -77,16 +76,7 @@ internal sealed class KeystoreTokenStore : IDeviceTokenStore
             sealedToken = Seal(deviceToken, NewKey(slot));
         }
 
-        var next = FilePath + ".next";
-        using (var file = new FileStream(next, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            file.WriteByte((byte)slot);
-            file.Write(sealedToken);
-            file.Flush(flushToDisk: true);
-        }
-
-        File.Move(next, FilePath, overwrite: true);
-        FlushFolder();
+        DurableFile.Replace(FilePath, [(byte)slot, .. sealedToken]);
         if (retired is { } old)
         {
             try
@@ -100,11 +90,7 @@ internal sealed class KeystoreTokenStore : IDeviceTokenStore
         }
     });
 
-    public Task RemoveAsync() => Task.Run(() =>
-    {
-        File.Delete(FilePath);
-        FlushFolder();
-    });
+    public Task RemoveAsync() => Task.Run(() => DurableFile.Delete(FilePath));
 
     // The slot the file was sealed with: 'a' when there's no file, or it isn't one this app wrote (pairing writes over
     // it).
@@ -125,20 +111,6 @@ internal sealed class KeystoreTokenStore : IDeviceTokenStore
         using var cipher = Cipher.GetInstance(Transformation)!;
         cipher.Init(CipherMode.EncryptMode, key);
         return [.. cipher.GetIV()!, .. cipher.DoFinal(Encoding.UTF8.GetBytes(deviceToken))!];
-    }
-
-    // A rename is only on disk once the folder's own entry is: flush it as the file was.
-    private static void FlushFolder()
-    {
-        var folder = Os.Open(Folder, OsConstants.ORdonly, 0)!;
-        try
-        {
-            Os.Fsync(folder);
-        }
-        finally
-        {
-            Os.Close(folder);
-        }
     }
 
     private static KeyStore Keystore()

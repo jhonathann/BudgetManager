@@ -21,7 +21,8 @@ namespace BudgetManager.Ui.Outbox;
 /// </list>
 /// A form's new movement (<see cref="AddAsync"/>) is kept when it gets no answer at all, and a correction follows the
 /// same rules. The queue is sent once signed in, when a movement is queued, when the app returns to the front, and after
-/// a failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes): the oldest first, one at a time for the
+/// a failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes), and shortly after the connection comes back
+/// (the waits then start over): the oldest first, one at a time for the
 /// device, read again before each (so one discarded meanwhile isn't sent). A send that finds another under way (another
 /// tab's) tries again shortly.
 /// Timed tries run on the screens' own context (in the Android app the timer fires on another thread).
@@ -36,6 +37,12 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private static readonly TimeSpan[] Waits =
         [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(15)];
 
+    /// <summary>
+    /// After the platform says the connection came back, the wait before sending: a network is often reported a moment
+    /// before it carries requests.
+    /// </summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
+
     private readonly Lock _timer = new();
     private SynchronizationContext? _context;
     private ITimer? _retry;
@@ -45,16 +52,18 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private bool _disposed;
 
     /// <summary>Sends the queue (the device signed in); listens for what should send it again, once.</summary>
-    public Task StartAsync()
+    public async Task StartAsync()
     {
         if (!_subscribed)
         {
             (_subscribed, _context) = (true, SynchronizationContext.Current);
             outbox.SendSoon += OnSendSoon;
             focus.Returned += OnSendSoon;
+            outbox.Reconnected += OnReconnected;
+            await outbox.WatchConnectionAsync();
         }
 
-        return SendAsync();
+        await SendAsync();
     }
 
     /// <summary>
@@ -129,6 +138,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         {
             outbox.SendSoon -= OnSendSoon;
             focus.Returned -= OnSendSoon;
+            outbox.Reconnected -= OnReconnected;
         }
 
         lock (_timer)
@@ -231,6 +241,17 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         }
 
         _ = SendAsync();
+    }
+
+    // The connection came back (from any thread): the waits start over, and the queue is sent once it has settled.
+    private void OnReconnected()
+    {
+        lock (_timer)
+        {
+            _waits = 0;
+            _retry?.Dispose();
+            _retry = time.CreateTimer(_ => OnTimer(), null, Settle, Timeout.InfiniteTimeSpan);
+        }
     }
 
     // A short wait, without counting it as a failure; one already set stays.
