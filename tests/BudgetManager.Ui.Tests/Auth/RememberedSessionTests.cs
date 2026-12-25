@@ -69,6 +69,17 @@ public sealed class RememberedSessionTests : UiTestContext
             Memory.Texts[DeviceSession.MemberMemory]); // what an older app wrote must read back after an update
     }
 
+    [Fact]
+    public async Task Learning_who_signed_in_taking_too_long_counts_as_no_answer()
+    {
+        Remember(Member);
+        Api.TimesOut("api/me");
+
+        await Session.StartAsync(); // doesn't throw
+
+        Assert.True(Session.Unconfirmed);
+    }
+
     [Theory]
     [InlineData(null)] // nothing remembered
     [InlineData("{not json")] // not something this app wrote
@@ -208,6 +219,33 @@ public sealed class RememberedSessionTests : UiTestContext
 
         Assert.False(Session.Unconfirmed); // confirmed meanwhile, and shown
         Assert.Empty(Memory.Texts); // but nothing to open as
+    }
+
+    [Fact]
+    public async Task A_sign_out_whose_answer_is_lost_forgets_what_another_tab_remembered_meanwhile()
+    {
+        await Session.StartAsync();
+        var signOut = Auth.Setup<int>("signOut", _ => true); // no answer yet
+        var signingOut = Session.SignOutAsync();
+        await Until(() => signOut.Invocations.Count == 1);
+        await using var otherTab = new DeviceSession(new BrowserTransport(JSInterop.JSRuntime), new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") }, Memory);
+        await otherTab.StartAsync(); // signs in meanwhile, sharing the browser's memory: remembers the member
+        Assert.NotEmpty(Memory.Texts);
+
+        signOut.SetResult(0); // the answer is lost
+
+        Assert.False(await signingOut);
+        Assert.Empty(Memory.Texts);
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "It didn't happen.");
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

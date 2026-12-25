@@ -114,8 +114,9 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     app's prefix or the Android app's own preferences file, out of backups; never needed, so a failure is nothing
     remembered): who signed in, after each sign-in that reached the server, in a shape pinned by a test; one that
     isn't a whole member this app wrote counts as nobody. All of it is forgotten whenever the device is signed out,
-    and as soon as signing out starts, with nothing remembered while it is under way (an answer lost on the way
-    leaves nobody to open as; the user's choice).
+    and as soon as signing out starts, with nothing remembered while it is under way, and once more if it ends
+    without certainty (an answer lost on the way leaves nobody to open as, whatever another tab did meanwhile; the
+    user's choice).
   - **Confirming it:** `DeviceSession.Unconfirmed` says the server hasn't confirmed the member yet. The next sign-in
     or access token that reaches the server does (who the server says, a role changed meanwhile included), or signs
     the device out (refused: it loses what it kept, as above). It is tried 3 seconds after the connection comes back

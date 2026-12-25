@@ -195,15 +195,23 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     public async Task<bool> SignOutAsync()
     {
         _signingOut = true; // a sign-in landing meanwhile (its own token, the outbox's) remembers nothing
+        var done = false;
         try
         {
             await memory.ForgetAllAsync(); // first: an answer lost on the way must not leave this member to open as
-            return await SignOutForgottenAsync();
+            done = await SignOutForgottenAsync();
         }
         finally
         {
             _signingOut = false;
         }
+
+        if (!done)
+        {
+            await memory.ForgetAllAsync(); // and again: another tab (sharing the memory) may have remembered meanwhile
+        }
+
+        return done;
     }
 
     private async Task<bool> SignOutForgottenAsync()
@@ -384,9 +392,9 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
                 ? (await response.Content.ReadFromJsonAsync<MeResponse>(ContractJson.Options), false)
                 : (null, response.StatusCode == HttpStatusCode.Unauthorized);
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            return (null, false);
+            return (null, false); // unreachable, or it took too long (HttpClient's own timeout)
         }
     }
 
