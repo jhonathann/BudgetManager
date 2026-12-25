@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Android.Systems;
 
-namespace BudgetManager.Mobile;
+namespace BudgetManager.Mobile.Storage;
 
 /// <summary>
 /// Files the app writes to its private folder, on disk when the call returns (the device token, the outbox): written to

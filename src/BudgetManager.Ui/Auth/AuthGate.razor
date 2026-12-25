@@ -7,6 +7,7 @@
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject AppFocus Focus
+@inject AppConnection Connection
 @inject OutboxSender Sender
 @inject MovementOutbox Outbox
 @inject ISnackbar Snackbar
@@ -45,6 +46,7 @@
         Session.Unpaired += OnUnpaired;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
+        await Connection.WatchAsync(); // for what was kept offline (D6)
         await StartSendingAsync();
     }
 

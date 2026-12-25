@@ -349,46 +349,6 @@ public sealed class MovementOutboxTests : IDisposable
     }
 
     [Fact]
-    public async Task An_app_without_an_outbox_keeps_nothing()
-    {
-        using var none = new MovementOutbox(new NoOutboxStore());
-
-        Assert.False(await none.QueueAsync(Movement(), Ana, Now));
-        await none.LoadAsync();
-        Assert.Empty(none.Queue);
-        Assert.True(await none.TrySendTurnAsync(() => Task.CompletedTask));
-    }
-
-    [Fact]
-    public async Task It_has_the_store_watch_the_connection_once_and_says_when_it_comes_back()
-    {
-        var reconnected = 0;
-        _outbox.Reconnected += () => reconnected++;
-
-        await _outbox.WatchConnectionAsync();
-        await _outbox.WatchConnectionAsync(); // another container started: still one watch
-        _store.Back!();
-
-        Assert.Equal(1, _store.Watches);
-        Assert.Equal(1, reconnected);
-    }
-
-    [Fact]
-    public async Task A_store_that_cant_watch_the_connection_changes_nothing()
-    {
-        _store.WatchFails = new IOException("No connectivity service");
-
-        await _outbox.WatchConnectionAsync(); // doesn't throw: the waits and the app's return still send
-        await _outbox.WatchConnectionAsync();
-
-        Assert.Equal(1, _store.Watches);
-    }
-
-    [Fact]
-    public async Task An_app_without_an_outbox_watches_nothing() =>
-        await new NoOutboxStore().WatchConnectionAsync(() => Assert.Fail("Nothing to send."));
-
-    [Fact]
     public async Task It_says_when_the_queue_changed_when_to_send_and_who_is_being_sent()
     {
         var changed = 0;

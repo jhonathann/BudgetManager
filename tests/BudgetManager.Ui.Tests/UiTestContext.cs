@@ -3,7 +3,9 @@ using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Shell;
+using BudgetManager.Ui.Tests.Outbox;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -33,6 +35,7 @@ public abstract class UiTestContext : BunitContext
         Services.AddBudgetUi(new Uri("https://localhost/"));
         Clock.SetLocalTimeZone(TimeZoneInfo.Utc);
         Services.AddSingleton<TimeProvider>(Clock);
+        Services.AddSingleton<IOutboxStore>(new MemoryOutboxStore { WriteFails = true }); // keeps nothing, unless a test gives one that does
         Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
         Money = JSInterop.SetupModule(MoneyField.Module);

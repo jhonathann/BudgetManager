@@ -4,7 +4,7 @@ namespace BudgetManager.Ui.Tests.Outbox;
 
 /// <summary>
 /// A device's outbox store, in memory: one text, changed in one step under its lock (as a shared store does for every
-/// tab), and one sender at a time; one that says when the connection comes back, when told to; and a store that fails when asked to (as a platform's would, or with an IOException).
+/// tab), and one sender at a time; and a store that fails when asked to (as a platform's would, or with an IOException).
 /// </summary>
 internal sealed class MemoryOutboxStore : IOutboxStore, IDisposable
 {
@@ -70,27 +70,6 @@ internal sealed class MemoryOutboxStore : IOutboxStore, IDisposable
         {
             _sending.Release();
         }
-    }
-
-    /// <summary>What the store was given to call when the connection comes back (null: not watched yet).</summary>
-    public Action? Back { get; private set; }
-
-    /// <summary>How many times it was asked to watch the connection.</summary>
-    public int Watches { get; private set; }
-
-    /// <summary>Thrown when asked to watch the connection (a platform that can't).</summary>
-    public Exception? WatchFails { get; set; }
-
-    public Task WatchConnectionAsync(Action back)
-    {
-        Watches++;
-        if (WatchFails is not null)
-        {
-            throw WatchFails;
-        }
-
-        Back = back;
-        return Task.CompletedTask;
     }
 
     public void Dispose()

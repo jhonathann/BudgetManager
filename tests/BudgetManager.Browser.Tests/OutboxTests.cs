@@ -4,8 +4,8 @@ using static Microsoft.Playwright.Assertions;
 namespace BudgetManager.Browser.Tests;
 
 /// <summary>
-/// The outbox in a real browser (D6, #110): outbox.js keeps the queue in IndexedDB for every tab, and the browser's
-/// online event sends it. The rules (what is kept, what each answer means) are the Ui tests'; these show the script
+/// The outbox in a real browser (D6, #110): outbox.js keeps the queue in IndexedDB for every tab, and the page's
+/// online event (connection.js) sends it. The rules (what is kept, what each answer means) are the Ui tests'; these show the script
 /// does its part: kept with no connection, one queue shared by the tabs, sent soon after the browser is online again
 /// (sooner than the sender's first wait, 30 seconds). The browser's offline switch (Playwright's) doesn't always fire
 /// the online event when it's turned off again (on a busy machine it often doesn't), so the test plays the browser's
@@ -22,12 +22,15 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
         var tab = await MovementsAsync();
 
         await Context.SetOfflineAsync(true);
+        var kept = System.Diagnostics.Stopwatch.StartNew(); // the sender's first wait (30 s) starts about now
         await AddAsync(tab, "12000");
         await Expect(Row(tab, "12.000")).ToContainTextAsync(Unsent);
         await OnlineAsync(tab);
 
-        // Sent, and the month reloaded with it: sooner than the sender's first wait (30 s), so the online event did it.
-        await Expect(tab.GetByText(Unsent)).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        // Sent, and the month reloaded with it, before that wait was up: so the online event did it.
+        var left = TimeSpan.FromSeconds(25) - kept.Elapsed;
+        Assert.True(left > TimeSpan.FromSeconds(5), "Too slow to tell the online event from the sender's wait.");
+        await Expect(tab.GetByText(Unsent)).ToHaveCountAsync(0, new() { Timeout = (float)left.TotalMilliseconds });
         await Expect(Row(tab, "12.000")).ToHaveCountAsync(1);
     }
 
@@ -50,6 +53,51 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
         await Expect(Row(second, "12.000")).ToHaveCountAsync(1);
         await Expect(Row(second, "30.000")).ToHaveCountAsync(1);
         Assert.Equal(0, await QueuedAsync(second));
+    }
+
+    [BrowserFact]
+    public async Task Two_tabs_changing_the_queue_at_once_take_turns_so_neither_change_is_lost()
+    {
+        var first = await Context.NewPageAsync();
+        var second = await Context.NewPageAsync();
+        await first.GotoAsync("/");
+        await second.GotoAsync("/");
+
+        const string load = "async () => { window.outbox = await import('/_content/BudgetManager.Ui/outbox.js'); }";
+        await first.EvaluateAsync(load);
+        await second.EvaluateAsync(load);
+
+        // Each change takes a second to answer (as .NET could), so without the shared lock both would read the same
+        // text, and the second write would drop the first one's change.
+        const string change = """
+            tag => window.outbox.change({ invokeMethodAsync: (_, latest) => new Promise(r => setTimeout(() => r((latest ?? '') + tag), 1000)) })
+            """;
+        await Task.WhenAll(first.EvaluateAsync(change, "a"), second.EvaluateAsync(change, "b"));
+
+        Assert.Contains(await QueueTextAsync(first), (string[])["ab", "ba"]); // in either order, both kept
+    }
+
+    [BrowserFact]
+    public async Task A_change_that_cant_start_because_another_tab_is_stuck_fails_instead_of_waiting_forever()
+    {
+        var stuck = await Context.NewPageAsync();
+        var other = await Context.NewPageAsync();
+        await stuck.GotoAsync("/");
+        await other.GotoAsync("/");
+        await stuck.EvaluateAsync("() => { navigator.locks.request('budget-outbox', () => new Promise(() => { })); }"); // never let go
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var outcome = await other.EvaluateAsync<string>("""
+            async () => {
+                const outbox = await import('/_content/BudgetManager.Ui/outbox.js');
+                const given = new Promise(r => setTimeout(() => r('waited 30 s'), 30_000));
+                const changing = outbox.change({ invokeMethodAsync: () => Promise.resolve(null) }).then(() => 'changed', () => 'failed');
+                return Promise.race([changing, given]);
+            }
+            """);
+
+        Assert.Equal("failed", outcome); // as a store that can't keep: the form still sends
+        Assert.InRange(waited.Elapsed, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(20));
     }
 
     // Movimientos, with a rubro to log a movement in, ready to log one offline.
@@ -99,14 +147,15 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
     private static async Task<int> QueuedAsync(IPage tab) =>
         await QueueTextAsync(tab) is { } text ? System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("movements").GetArrayLength() : 0;
 
-    // The device's queue as outbox.js keeps it (null: none written).
+    // The device's queue as outbox.js keeps it (null: none written). It never makes the database: outbox.js does.
     private static Task<string?> QueueTextAsync(IPage tab) => tab.EvaluateAsync<string?>("""
         () => new Promise((resolve, reject) => {
             const open = indexedDB.open('budget-outbox');
-            open.onerror = () => reject(open.error);
+            open.onupgradeneeded = () => open.transaction.abort(); // none yet: leave it to outbox.js
+            open.onerror = () => resolve(null);
             open.onsuccess = () => {
                 const get = open.result.transaction('outbox').objectStore('outbox').get('queue');
-                get.onerror = () => reject(get.error);
+                get.onerror = () => { open.result.close(); reject(get.error); };
                 get.onsuccess = () => { open.result.close(); resolve(get.result ?? null); };
             };
         })

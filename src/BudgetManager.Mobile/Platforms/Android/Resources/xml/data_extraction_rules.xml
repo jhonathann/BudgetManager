@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing of the app's goes to a cloud backup or to a new phone (Android 12+): the device token is this phone's (D15). -->
+<!-- Nothing of the app's goes to a cloud backup or to a new phone (Android 12+): the device token is this phone's (D15), and so
+     is the outbox (D6: movements kept offline, which signing out clears). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

@@ -46,18 +46,27 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
     }
 
     [Fact]
-    public async Task A_script_that_doesnt_load_is_an_io_failure()
+    public async Task A_script_that_doesnt_load_is_an_io_failure_and_is_tried_again_next_time()
     {
-        await using var store = new IndexedDbOutboxStore(new NoScripts());
+        var browser = new NoScripts();
+        await using var store = new IndexedDbOutboxStore(browser);
 
         await Assert.ThrowsAsync<IOException>(() => store.ChangeAsync(_ => null));
+        await Assert.ThrowsAsync<IOException>(() => store.ChangeAsync(_ => null));
+
+        Assert.Equal(2, browser.Imports);
     }
 
     // A browser where the script can't be fetched.
     private sealed class NoScripts : IJSRuntime
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            throw new JSException("Failed to fetch dynamically imported module");
+        public int Imports { get; private set; }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Imports++;
+            return ValueTask.FromException<TValue>(new JSException("Failed to fetch dynamically imported module"));
+        }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             InvokeAsync<TValue>(identifier, args);
@@ -121,30 +130,7 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
     }
 
     [Fact]
-    public async Task The_browser_being_online_again_is_told_each_time()
-    {
-        var watch = _module.SetupVoid("watchOnline", _ => true);
-        watch.SetVoidResult();
-        var back = 0;
-
-        await _store.WatchConnectionAsync(() => back++);
-        var connection = Callback<IndexedDbOutboxStore.Connection>(watch.Invocations.Single());
-        connection.Online();
-        connection.Online();
-
-        Assert.Equal(2, back);
-    }
-
-    [Fact]
-    public async Task A_browser_that_cant_say_it_is_online_is_an_io_failure()
-    {
-        _module.SetupVoid("watchOnline", _ => true).SetException(new JSException("blocked"));
-
-        await Assert.ThrowsAsync<IOException>(() => _store.WatchConnectionAsync(() => { }));
-    }
-
-    [Fact]
-    public async Task Closing_lets_the_script_go_and_closing_before_using_it_does_nothing()
+    public async Task Closing_works_before_the_script_is_loaded_and_after()
     {
         await new IndexedDbOutboxStore(JSInterop.JSRuntime).DisposeAsync(); // never loaded
         _module.Setup<string?>("change", _ => true).SetResult(null);

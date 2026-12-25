@@ -24,11 +24,12 @@ public class AppFocusTests : UiTestContext
     {
         Api.Answer("api/me", Member);
         var module = JSInterop.SetupModule(AppFocus.Module);
-        module.SetupVoid("watch", _ => true).SetVoidResult();
+        var watch = module.SetupVoid("watch", _ => true);
+        watch.SetVoidResult();
 
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Equal(1, Calls("watch")));
+        app.WaitForAssertion(() => Assert.Single(watch.Invocations)); // focus.js's own (connection.js has a watch too)
     }
 
     [Fact]

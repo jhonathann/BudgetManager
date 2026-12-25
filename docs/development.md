@@ -180,7 +180,8 @@ To try it on a phone, by USB:
 
 What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), and the outbox.
 For the outbox, with the app signed in, turn on airplane mode and add a movement: it shows «Sin enviar»; turn airplane
-mode off, and it is sent within seconds (the tag goes). Then add one in airplane mode again, close the app (swipe it
+mode off, and it is sent within seconds (the tag goes: the WebView's online event, D6; if it only goes after about
+30 seconds, or when you leave the app and come back, the event didn't come). Then add one in airplane mode again, close the app (swipe it
 away), turn airplane mode off and open the app: it is sent once it signs in.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are

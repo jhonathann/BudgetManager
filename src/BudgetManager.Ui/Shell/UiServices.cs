@@ -13,7 +13,8 @@ public static class UiServices
     /// <summary>
     /// What the shared screens need from any app that hosts them (the web app, the Android app), given the API's
     /// address. The session goes through the browser (auth.js, which always talks to its own origin: the web app is
-    /// served by the API, D28) unless the app says otherwise (<see cref="AddAppSession{TStore}"/>).
+    /// served by the API, D28) unless the app says otherwise (<see cref="AddAppSession{TStore}"/>), and so does the
+    /// outbox (IndexedDB, unless <see cref="AddAppOutbox{TStore}"/>).
     /// </summary>
     public static IServiceCollection AddBudgetUi(this IServiceCollection services, Uri apiBaseAddress)
     {
@@ -26,10 +27,11 @@ public static class UiServices
         services.AddScoped<DeviceSession>();
         services.AddScoped<ApiClient>();
         services.AddScoped<AppFocus>();
+        services.AddScoped<AppConnection>();
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
-        services.TryAddSingleton<IOutboxStore, NoOutboxStore>(); // an app that keeps one says where (D6)
+        services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
         services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
         services.AddScoped<OutboxSender>();
         return services;
@@ -50,8 +52,9 @@ public static class UiServices
     }
 
     /// <summary>
-    /// For an app that keeps an outbox (D6, #110): new movements that got no answer are kept in
-    /// <typeparamref name="TStore"/>, one for the device, and sent later. Before or after <see cref="AddBudgetUi"/>.
+    /// For an app that keeps its outbox in its own place (D6, #110: the Android app, a file), not the browser's
+    /// IndexedDB: new movements that got no answer are kept in <typeparamref name="TStore"/>, one for the device, and
+    /// sent later. Before or after <see cref="AddBudgetUi"/>.
     /// </summary>
     public static IServiceCollection AddAppOutbox<TStore>(this IServiceCollection services)
         where TStore : class, IOutboxStore
