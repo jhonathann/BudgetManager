@@ -23,8 +23,6 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// <summary>The name the signed-in member is remembered under.</summary>
     public const string MemberMemory = "member";
 
-    // A remembered member is read strictly: every field there (a role left out would read as the first, admin).
-    private static readonly JsonSerializerOptions Strict = new(ContractJson.Options) { RespectRequiredConstructorParameters = true };
 
     private bool _subscribed;
     private IAsyncDisposable? _subscription; // the other tabs', in a browser
@@ -315,23 +313,22 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
         SetState(SessionState.SignedIn);
     }
 
-    /// <summary>The member this device remembers, or null: none, or what it holds isn't a whole member this app wrote.</summary>
-    private async Task<MeResponse?> RecallMemberAsync()
-    {
-        try
-        {
-            return await memory.RecallAsync(MemberMemory) is { } text
-                && JsonSerializer.Deserialize<MeResponse>(text, Strict) is { } member
-                && member.MemberId != Guid.Empty && member.DeviceId != Guid.Empty
-                && !string.IsNullOrWhiteSpace(member.DisplayName)
-                ? member
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    /// <summary>
+    /// The member this device remembers, or null: none, or what it holds isn't a whole member this app wrote (a role
+    /// left out would read as the first, admin: <see cref="KeptText"/> wants every field).
+    /// </summary>
+    private async Task<MeResponse?> RecallMemberAsync() =>
+        KeptText.Read<MeResponse>(
+            await memory.RecallAsync(MemberMemory),
+            member => member.MemberId != Guid.Empty && member.DeviceId != Guid.Empty && !string.IsNullOrWhiteSpace(member.DisplayName));
+
+    /// <summary>
+    /// Keeps <paramref name="text"/> on the device for what the screens need offline (D6: the category tree), only while
+    /// signed in and not signing out (what a load answers after a sign-out began must not outlive it); otherwise
+    /// nothing. All of it is forgotten when the device signs out.
+    /// </summary>
+    public Task RememberAsync(string name, string text) =>
+        State == SessionState.SignedIn && !_signingOut ? memory.RememberAsync(name, text) : Task.CompletedTask;
 
     /// <summary>
     /// Signed in, as the server says (confirmed): shown, and remembered for a start with no connection, unless a
@@ -341,10 +338,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     {
         (Me, Unconfirmed) = (me, false);
         SetState(SessionState.SignedIn);
-        if (!_signingOut)
-        {
-            await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(me, ContractJson.Options));
-        }
+        await RememberAsync(MemberMemory, KeptText.Write(me));
     }
 
     /// <summary>

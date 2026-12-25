@@ -44,6 +44,9 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// <summary>The month asked for last (its first day): what the screen loads.</summary>
     protected DateOnly Wanted => Month.Wanted;
 
+    /// <summary>No month was picked: the screen follows the device's date (today's month).</summary>
+    protected bool FollowingTheDate => Month.Following;
+
     /// <summary>Following the date, the screen shows a month that is no longer the current one: it should load again.</summary>
     protected bool Behind => Month.Following && _shown is { } shown && shown != Month.Wanted;
 

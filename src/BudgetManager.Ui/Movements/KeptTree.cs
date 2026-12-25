@@ -1,52 +1,39 @@
-using System.Text.Json;
-using BudgetManager.Contracts;
 using BudgetManager.Contracts.Categories;
+using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Movements;
 
 /// <summary>
 /// The category tree as it last loaded, kept on the device so the movement form works offline (D6, #110 part 3b): only
-/// what the form needs (the categories' opening balances are left out), read back strictly (a tree that isn't whole is
-/// none). Forgotten with all the device remembers when it signs out (<see cref="IDeviceMemory"/>).
+/// what the form needs (the categories' opening balances are left out, so they read back as 0), kept through the session
+/// (never while signing out or signed out), read back strictly (a tree that isn't whole, or has an id twice, is none).
+/// Forgotten with all the device remembers when it signs out (<see cref="IDeviceMemory"/>).
 /// </summary>
-public sealed class KeptTree(IDeviceMemory memory)
+public sealed class KeptTree(DeviceSession session, IDeviceMemory memory)
 {
     /// <summary>The name it is kept under.</summary>
-    public const string Name = "categories";
-
-    // Every field there, and no null where the contract has none (a list left out would break the form).
-    private static readonly JsonSerializerOptions Strict = new(ContractJson.Options)
-    {
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-    };
+    public const string Memory = "categories";
 
     public Task KeepAsync(IReadOnlyList<CategoryResponse> tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        return memory.RememberAsync(Name, JsonSerializer.Serialize(tree.Select(c => c with { OpeningBalance = 0m }), ContractJson.Options));
+        return session.RememberAsync(Memory, KeptText.Write(tree.Select(c => c with { OpeningBalance = 0m })));
     }
 
     /// <summary>The tree kept, or null: none, or one this app didn't write whole.</summary>
-    public async Task<List<CategoryResponse>?> RecallAsync()
+    public async Task<List<CategoryResponse>?> RecallAsync() =>
+        KeptText.Read<List<CategoryResponse>>(await memory.RecallAsync(Memory), Whole);
+
+    // Every item there with an id and a name, and no id twice (the form looks rubros up by id).
+    private static bool Whole(List<CategoryResponse> tree)
     {
-        try
-        {
-            return await memory.RecallAsync(Name) is { } text
-                && JsonSerializer.Deserialize<List<CategoryResponse>>(text, Strict) is { } tree
-                && tree.TrueForAll(Whole) // the reader checks fields, not a list's items: each is checked here
-                ? tree
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        var ids = new HashSet<Guid>();
+        return tree.TrueForAll(category => category is not null && Named(category.Id, category.Name, ids)
+            && category.Concepts.All(concept => concept is not null && Named(concept.Id, concept.Name, ids)
+                && concept.Rubros.All(rubro => rubro is not null && Named(rubro.Id, rubro.Name, ids))));
     }
 
-    private static bool Whole(CategoryResponse? category) =>
-        category is not null && category.Id != Guid.Empty && !string.IsNullOrWhiteSpace(category.Name)
-        && category.Concepts.All(concept => concept is not null && concept.Id != Guid.Empty && !string.IsNullOrWhiteSpace(concept.Name)
-            && concept.Rubros.All(rubro => rubro is not null && rubro.Id != Guid.Empty && !string.IsNullOrWhiteSpace(rubro.Name)));
+    private static bool Named(Guid id, string name, HashSet<Guid> ids) =>
+        id != Guid.Empty && !string.IsNullOrWhiteSpace(name) && ids.Add(id);
 }

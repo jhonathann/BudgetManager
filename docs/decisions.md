@@ -126,12 +126,18 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - The API decides what anyone may do; a remembered role only shapes the screens, as a signed-in one does (D15).
 - **Implemented (#110, part 3b): the movement form offline.** Each time Movimientos loads the category tree, the device
   keeps it (`KeptTree`, in what the device remembers: only what the form needs, the categories' opening balances left
-  out; read back strictly, a tree that isn't whole being none; forgotten with the rest on signing out). When the month
-  can't load and nothing is on screen yet, the screen shows «No se pudieron cargar los movimientos.» with «Reintentar»,
-  the movements kept on the device for that month below it (no total, no search or filters), and «Nuevo movimiento»
-  (and the phone's +) works from the tree just loaded or the one kept, the user's choice; «Recientes» is empty, as it
-  comes with the month. With no tree at all the screen offers to retry as before. A month already on screen stays when
-  a reload fails (it says so). When the connection comes back, an offline Movimientos loads the month by itself.
+  out; read back strictly, a tree that isn't whole or has an id twice being none, `KeptText`). Everything the device
+  remembers is kept through the session (`DeviceSession.RememberAsync`): never while signing out or signed out, so a
+  load that answers after a sign-out began leaves nothing behind. When the month can't load and nothing real is on
+  screen, the screen shows «No se pudieron cargar los movimientos.» with «Reintentar», the movements kept on the device
+  for that month below it, with the category chips and the search (a filter from the address shows, and can be cleared;
+  the user's choice), but no total; «Nuevo movimiento» (and the phone's +) works from the tree just loaded or the one
+  kept, the user's choice; «Recientes» is empty, as it comes with the month. With no tree at all the screen offers to
+  retry as before. A month already on screen stays when a reload fails (it says so); sent movements leave what was kept
+  only once a month that shows them has loaded. When the connection comes back, a Movimientos that couldn't load (with
+  the tree or without) loads by itself (the user's choice).
+- A new movement starts on today whenever the screen follows the date, even while it still shows the old month (a
+  screen that couldn't catch up past midnight on the 1st, offline); on the 1st of a month only when one was picked.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
