@@ -503,6 +503,9 @@ Test fixtures use made-up amounts and merchants.
     every tab. A sign-out whose token is refused counts as done once the server confirms the device is no
     longer paired (revoked meanwhile, or an earlier sign-out whose answer was lost); if the device is still
     paired (the token was stale after a role change), it signs out once more with the fresh token (#62).
+  - `ApiClient` sends the token only to the API's own paths: a relative `api/…` path that stays under `api/`
+    once resolved. Anything else (another site, a scheme, `//`, `..` out of it) is refused before anything is sent,
+    as a bug in the app (#132), so the rule doesn't rest on review alone.
   - Pairing whose sign-in failed afterwards shows the retry screen, not pairing: the cookie is set, and
     retrying signs in without a code. A browser already signed in doesn't pair again.
   - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).

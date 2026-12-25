@@ -10,7 +10,8 @@ namespace BudgetManager.Ui.Shell;
 /// <summary>
 /// The screens' way to call the API: it sends the device's access token, and when the server refuses one it
 /// gets a fresh one and tries once more (D15). Reads and writes contracts with the API's JSON settings. Every
-/// call says what happened (<see cref="ApiResult"/>), so a screen can tell "gone" from "failed".
+/// call says what happened (<see cref="ApiResult"/>), so a screen can tell "gone" from "failed". The token goes with
+/// every request, so it calls only the API's own paths (<see cref="Address"/>, #132).
 /// </summary>
 public sealed class ApiClient(HttpClient http, DeviceSession session)
 {
@@ -30,7 +31,8 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
 
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body)
     {
-        using var response = await SendWithRetryAsync(() => new HttpRequestMessage(method, path)
+        var address = Address(path);
+        using var response = await SendWithRetryAsync(() => new HttpRequestMessage(method, address)
         {
             Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: ContractJson.Options),
         });
@@ -46,6 +48,21 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
 
         var value = response.StatusCode != HttpStatusCode.NoContent ? await response.Content.ReadFromJsonAsync<T>(ContractJson.Options) : default;
         return new ApiResult<T>(response.StatusCode, value);
+    }
+
+    /// <summary>
+    /// Where a path leads, if it is one of the API's own: a relative <c>api/…</c> path that stays under the API's
+    /// <c>api/</c> once resolved (no <c>..</c> out of it). Being relative, it can't name another site, a scheme or
+    /// <c>//</c>. Anything else is a bug in the app, never something typed: it is refused before the token is sent.
+    /// </summary>
+    private Uri Address(string path)
+    {
+        var site = http.BaseAddress!;
+        var api = new Uri(site, "api/").AbsolutePath;
+        var address = path.StartsWith("api/", StringComparison.Ordinal) ? new Uri(site, path) : null;
+        return address is not null && address.AbsolutePath.StartsWith(api, StringComparison.Ordinal)
+            ? address
+            : throw new ArgumentException("Only the API's own api/ paths are called: the device's token goes with them.", nameof(path));
     }
 
     /// <summary>The request field a problem is about (the first under <c>errors</c>), if it names one (D25).</summary>

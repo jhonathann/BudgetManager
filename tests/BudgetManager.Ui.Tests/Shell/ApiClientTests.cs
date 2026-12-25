@@ -19,6 +19,37 @@ public class ApiClientTests : UiTestContext
         Assert.Equal("Bearer access-1", Api.Requests.Single().Headers.Authorization!.ToString());
     }
 
+    [Theory]
+    [InlineData("https://elsewhere.example/api/me")] // another site
+    [InlineData("//elsewhere.example/api/me")] // another site, the scheme left out
+    [InlineData("\\\\elsewhere.example/api/me")]
+    [InlineData("/api/me")] // from the site's root, not the API's address
+    [InlineData(" api/me")]
+    [InlineData("api/../health")] // out of api/
+    [InlineData("api/..\\health")]
+    [InlineData("API/me")]
+    [InlineData("javascript:api/me")]
+    [InlineData("")]
+    public async Task Anything_but_the_apis_own_paths_is_refused_before_the_token_is_sent(string path)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.GetAsync<MeResponse>(path));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.PostAsync(path));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.PutAsync(path, new AddMemberRequest("Luis")));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.DeleteAsync(path));
+
+        Assert.Empty(Api.Requests); // nothing went anywhere
+    }
+
+    [Theory]
+    [InlineData("api/movements?month=2026-12&q=caf%C3%A9%20%2F%20pan")]
+    [InlineData("api/members/0198a2b4-0000-7000-8000-000000000001/pairing-codes")]
+    public async Task The_apis_own_paths_with_their_query_are_sent_as_given(string path)
+    {
+        await Client.GetAsync<MeResponse>(path);
+
+        Assert.Equal("https://localhost/" + path, Api.Requests.Single().RequestUri!.OriginalString);
+    }
+
     [Fact]
     public async Task A_refused_token_is_forgotten_and_the_request_tried_once_more()
     {
