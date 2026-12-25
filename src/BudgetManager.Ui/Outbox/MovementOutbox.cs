@@ -40,16 +40,7 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
     /// Reads the latest queue from the store. False when it couldn't be read (the store failed, or the queue isn't one
     /// this app wrote): <see cref="Queue"/> is then the one read before, or empty, not what the device now holds.
     /// </summary>
-    public async Task<bool> LoadAsync()
-    {
-        var read = false;
-        await ChangeAsync(_ =>
-        {
-            read = true;
-            return false;
-        });
-        return read;
-    }
+    public Task<bool> LoadAsync() => ChangeAsync(_ => false);
 
     /// <summary>
     /// Queues a new movement for <paramref name="member"/>, or puts a corrected one back to be sent, where it was; and,
