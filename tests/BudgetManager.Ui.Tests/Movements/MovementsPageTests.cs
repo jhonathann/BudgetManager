@@ -146,18 +146,19 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_month_that_cannot_be_loaded_keeps_the_one_shown_and_the_arrows_move_from_it()
+    public void A_month_that_cannot_be_loaded_shows_without_its_data_and_the_arrows_move_from_it()
     {
         var page = Open();
         Api.FailOnce(MonthPath("2026-11"), HttpStatusCode.InternalServerError);
+        Api.Answer(MonthPath("2026-10"), new MovementMonthResponse(new(2026, 10, 1), 0m, [], []));
 
         Arrow(page, "Mes anterior");
-        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
-        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
-        Arrow(page, "Mes anterior"); // November again, not October
-
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
-        Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-11")], MonthsAsked());
+        page.WaitForAssertion(() => page.Find(".month-failed")); // without its data (D6), not December's left behind
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Octubre de 2026", page.Find(".month").TextContent));
+        Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-10")], MonthsAsked());
     }
 
     // ---- Filtering and searching (#91)

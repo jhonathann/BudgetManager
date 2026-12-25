@@ -8,22 +8,22 @@ namespace BudgetManager.Ui.Movements;
 /// The category tree as it last loaded, kept on the device so the movement form works offline (D6, #110 part 3b): only
 /// what the form needs (the categories' opening balances are left out, so they read back as 0), kept through the session
 /// (never while signing out or signed out), read back strictly (a tree that isn't whole, or has an id twice, is none).
-/// Forgotten with all the device remembers when it signs out (<see cref="IDeviceMemory"/>).
+/// Forgotten with all the device remembers when it signs out.
 /// </summary>
-public sealed class KeptTree(DeviceSession session, IDeviceMemory memory)
+public sealed class KeptTree(DeviceSession session)
 {
     /// <summary>The name it is kept under.</summary>
-    public const string Memory = "categories";
+    public const string TreeMemory = "categories";
 
     public Task KeepAsync(IReadOnlyList<CategoryResponse> tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        return session.RememberAsync(Memory, KeptText.Write(tree.Select(c => c with { OpeningBalance = 0m })));
+        return session.RememberAsync(TreeMemory, KeptText.Write(tree.Select(c => c with { OpeningBalance = 0m })));
     }
 
     /// <summary>The tree kept, or null: none, or one this app didn't write whole.</summary>
     public async Task<List<CategoryResponse>?> RecallAsync() =>
-        KeptText.Read<List<CategoryResponse>>(await memory.RecallAsync(Memory), Whole);
+        KeptText.Read<List<CategoryResponse>>(await session.RecallAsync(TreeMemory), Whole);
 
     // Every item there with an id and a name, and no id twice (the form looks rubros up by id).
     private static bool Whole(List<CategoryResponse> tree)

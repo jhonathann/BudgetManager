@@ -30,7 +30,7 @@ public partial class MovementsPageTests
         }
     }
 
-    private void KeepTree(IReadOnlyList<CategoryResponse> tree) => Memory.Texts[KeptTree.Memory] = KeptText.Write(tree);
+    private void KeepTree(IReadOnlyList<CategoryResponse> tree) => Memory.Texts[KeptTree.TreeMemory] = KeptText.Write(tree);
 
     private IRenderedComponent<Routes> OpenWithoutMonth(string address = "/movements")
     {
@@ -85,7 +85,7 @@ public partial class MovementsPageTests
     [Fact]
     public void With_no_tree_at_all_or_none_whole_it_offers_to_retry_as_before()
     {
-        Memory.Texts[KeptTree.Memory] = "{not json";
+        Memory.Texts[KeptTree.TreeMemory] = "{not json";
         MonthUnreachable();
         var page = Navigate();
 
@@ -99,7 +99,7 @@ public partial class MovementsPageTests
     {
         Open();
 
-        Assert.True(Memory.Texts.ContainsKey(KeptTree.Memory));
+        Assert.True(Memory.Texts.ContainsKey(KeptTree.TreeMemory));
     }
 
     [Fact]
@@ -150,6 +150,64 @@ public partial class MovementsPageTests
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
         page.WaitForAssertion(() => Assert.Equal(["Plaza"], Rows(page, "queued")));
         Assert.DoesNotContain("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal); // nothing real was there to keep
+    }
+
+    [Fact]
+    public async Task Moving_from_a_month_on_screen_to_one_that_cant_load_shows_it_without_its_data()
+    {
+        KeepsAnOutbox();
+        await Outbox.QueueAsync(Request(Plaza, new(2026, 11, 20), 9_000m), AnaId, Now);
+        var page = Open(); // December, loaded
+        MonthUnreachable(treeToo: false, month: "2026-11");
+
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => page.Find(".month-failed"));
+        Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent);
+        Assert.Equal(["Plaza"], Rows(page, "queued"));
+    }
+
+    [Fact]
+    public void A_movement_kept_for_today_while_the_old_month_shows_appears_in_todays_month()
+    {
+        KeepsAnOutbox();
+        Api.Unreachable("api/movements", "POST");
+        var page = Open(); // December, left open
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
+        MonthUnreachable(treeToo: false, month: "2027-01"); // January can't load yet
+
+        page.Find(".add-movement").Click();
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Equal("Enero de 2027", page.Find(".month").TextContent));
+        page.WaitForAssertion(() => Assert.Equal(["Tinto"], Rows(page, "queued")));
+        Assert.NotEmpty(page.FindAll(".month-failed"));
+    }
+
+    [Fact]
+    public async Task Without_the_month_a_filter_that_hides_every_kept_movement_says_so()
+    {
+        KeepsAnOutbox();
+        await Outbox.QueueAsync(Request(Energia, new(2026, 12, 12), 80_000m), AnaId, Now); // Hogar
+        MonthUnreachable(treeToo: false);
+        var page = OpenWithoutMonth($"/movements?categoria={Tree[0].Id}"); // Comida
+
+        Assert.Empty(Rows(page, "queued"));
+        Assert.Equal("Ningún movimiento coincide.", page.Find(".empty").TextContent);
+    }
+
+    [Fact]
+    public void The_connection_coming_back_during_a_first_load_tries_again_too()
+    {
+        Api.Hold(MonthPath("2026-12"));
+        var page = Navigate();
+        page.WaitForAssertion(() => Assert.Single(MonthsAsked()));
+
+        ConnectionSettles();
+
+        page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // that load may fail: the newest answer stands
     }
 
     [Fact]

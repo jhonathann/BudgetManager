@@ -17,7 +17,7 @@ public sealed class KeptTreeTests : UiTestContext
     private static readonly ConceptResponse Mercado = new(Plaza.ConceptId, Guid.CreateVersion7(), "Mercado", null, [Plaza]);
     private static readonly CategoryResponse Comida = new(Mercado.CategoryId, "Comida", 250_000m, null, [Mercado], "#F49AC1", CategoryKind.Spending);
 
-    private KeptTree Kept => new(Session, Memory);
+    private KeptTree Kept => new(Session);
 
     [Fact]
     public async Task It_keeps_the_tree_without_the_opening_balances_and_reads_it_back()
@@ -93,11 +93,21 @@ public sealed class KeptTreeTests : UiTestContext
     [MemberData(nameof(NotWhole))]
     public async Task A_tree_this_app_didnt_write_whole_is_none(string kept)
     {
-        Memory.Texts[KeptTree.Memory] = kept;
+        Memory.Texts[KeptTree.TreeMemory] = kept;
 
         Assert.Null(await Kept.RecallAsync());
     }
 
     [Fact]
     public async Task With_nothing_kept_there_is_none() => Assert.Null(await Kept.RecallAsync());
+
+    [Theory]
+    [InlineData(DeviceSession.MemberMemory)] // who signed in is the session's own
+    [InlineData(" ")]
+    public async Task The_session_keeps_for_a_screen_under_any_name_but_its_own(string name)
+    {
+        await Session.StartAsync();
+
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => Session.RememberAsync(name, "{}"));
+    }
 }

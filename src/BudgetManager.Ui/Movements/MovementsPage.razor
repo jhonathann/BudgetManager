@@ -38,7 +38,6 @@
 @inject NavigationManager Navigation
 @inject MovementOutbox Outbox
 @inject OutboxSender Sender
-@inject IDeviceMemory Memory
 @inject AppConnection Connection
 
 <ScreenTitle Name="Movimientos" />
@@ -87,7 +86,7 @@
                 }
             </div>
         </div>
-        @if (!movements.Value.WithoutMonth && !Shown.Any() && !QueuedShown.Any())
+        @if (movements.Value.WithoutMonth ? Narrowed && KeptForMonth.Any() && !QueuedShown.Any() : !Shown.Any() && !QueuedShown.Any())
         {
             <MudText Class="empty">@(Narrowed ? "Ningún movimiento coincide." : "No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».")</MudText>
         }
@@ -156,7 +155,7 @@
 
     private const string FailedText = "No se pudieron cargar los movimientos.";
 
-    private const string KeptText = "Sin conexión: el movimiento quedó guardado en este dispositivo y se enviará cuando vuelva la conexión.";
+    private const string KeptMessage = "Sin conexión: el movimiento quedó guardado en este dispositivo y se enviará cuando vuelva la conexión.";
 
     private Loads<ShownMovements> movements = null!;
     private bool firstLoadEnded;
@@ -193,6 +192,9 @@
     /// <summary>The movements kept on the device for the month shown (D6), of the category filtered by and matching the search.</summary>
     private IEnumerable<QueuedMovement> QueuedShown =>
         Outbox.Queue.Where(q => Months.Of(q.OccurredOn) == movements.Value!.MonthShown && !SavedAsKept(q) && Matches(q.RubroId, q.Merchant, q.Note));
+
+    /// <summary>The movements kept on the device for the month shown, whatever the filter or the search (without the month: none is in it yet).</summary>
+    private IEnumerable<QueuedMovement> KeptForMonth => Outbox.Queue.Where(q => Months.Of(q.OccurredOn) == movements.Value!.MonthShown);
 
     /// <summary>
     /// Whether the month loaded already has a kept movement, as kept: sent meanwhile (its answer lost, or not yet taken
@@ -243,7 +245,7 @@
         Outbox.Changed += OnOutboxChanged;
         Outbox.Sent += OnSent;
         Connection.Settled += OnConnectionSettled;
-        keptTree = new KeptTree(Session, Memory);
+        keptTree = new KeptTree(Session);
         movements = new Loads<ShownMovements>(Snackbar);
         deleting = new PendingDeletes(Snackbar, Time, ReloadAsync, StateHasChanged);
     }
@@ -287,7 +289,7 @@
     // The connection came back: a screen that couldn't load loads now (and is drawn again: this isn't a click on the page).
     private void OnConnectionSettled() => _ = InvokeAsync(async () =>
     {
-        if (movements.Failed || movements.Value is { WithoutMonth: true })
+        if (NothingRealShown)
         {
             await ReloadAsync();
             StateHasChanged();
@@ -352,12 +354,12 @@
         }, loaded => loaded.MonthShown);
 
     /// <summary>
-    /// The month couldn't load: shown without it (D6), with the tree just loaded or the one the device keeps, so a movement
-    /// can still be logged; but only when nothing real is on screen (a month that is stays, saying it couldn't update).
-    /// Null with no tree at all: the screen offers to retry.
+    /// The month couldn't load: shown without it (D6), with the tree just loaded or the one the device keeps, so a movement can still be logged and what was kept for that month shows. A reload of the month already on
+    /// screen keeps it instead (saying it couldn't update). Null with no tree at all: the screen offers to retry.
     /// </summary>
     private async Task<ShownMovements?> WithoutMonthAsync(DateOnly asked, List<CategoryResponse>? fresh) =>
-        NothingRealShown && (fresh ?? await keptTree.RecallAsync()) is { } tree
+        (NothingRealShown || asked != movements.Value!.MonthShown)
+            && (fresh ?? await keptTree.RecallAsync()) is { } tree
             ? new ShownMovements(asked, null, new RubroChoices(tree), [], tree)
             : null;
 
@@ -451,7 +453,7 @@
         }
         else if (saved is not null && kept)
         {
-            Snackbar.Add(KeptText, Severity.Info);
+            Snackbar.Add(KeptMessage, Severity.Info);
         }
         else if (saved is not null && offersAnother)
         {

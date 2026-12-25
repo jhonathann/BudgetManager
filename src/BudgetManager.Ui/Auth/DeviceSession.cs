@@ -16,7 +16,8 @@ namespace BudgetManager.Ui.Auth;
 /// a browser, which keeps one tab at a time at it and shares the access token across tabs; AppTransport in an app);
 /// this class reads what comes back. The device token stays where the transport keeps it (a browser's cookie no
 /// script can read; an app's secure storage). Who signed in last is remembered on the device (<see cref="IDeviceMemory"/>),
-/// so a device that can't reach the server opens as that member (<see cref="Unconfirmed"/>, D6).
+/// so a device that can't reach the server opens as that member (<see cref="Unconfirmed"/>, D6); and everything the device
+/// remembers goes through it, never while signing out or signed out (<see cref="RememberAsync"/>).
 /// </summary>
 public sealed class DeviceSession(ISessionTransport transport, HttpClient http, IDeviceMemory memory) : IAsyncDisposable
 {
@@ -325,9 +326,20 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// <summary>
     /// Keeps <paramref name="text"/> on the device for what the screens need offline (D6: the category tree), only while
     /// signed in and not signing out (what a load answers after a sign-out began must not outlive it); otherwise
-    /// nothing. All of it is forgotten when the device signs out.
+    /// nothing. All of it is forgotten when the device signs out. Screens keep and read what the device remembers only
+    /// through the session; who signed in is the session's own (<see cref="MemberMemory"/> is refused).
     /// </summary>
-    public Task RememberAsync(string name, string text) =>
+    public Task RememberAsync(string name, string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return name == MemberMemory ? throw new ArgumentException("Who signed in is the session's own to remember.", nameof(name)) : KeepAsync(name, text);
+    }
+
+    /// <summary>What the device remembers under <paramref name="name"/>, or null (a screen's, kept with <see cref="RememberAsync"/>).</summary>
+    public Task<string?> RecallAsync(string name) => memory.RecallAsync(name);
+
+    // The one guarded write: only while signed in and not signing out.
+    private Task KeepAsync(string name, string text) =>
         State == SessionState.SignedIn && !_signingOut ? memory.RememberAsync(name, text) : Task.CompletedTask;
 
     /// <summary>
@@ -338,7 +350,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     {
         (Me, Unconfirmed) = (me, false);
         SetState(SessionState.SignedIn);
-        await RememberAsync(MemberMemory, KeptText.Write(me));
+        await KeepAsync(MemberMemory, KeptText.Write(me));
     }
 
     /// <summary>
