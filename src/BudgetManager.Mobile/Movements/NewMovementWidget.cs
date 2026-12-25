@@ -19,12 +19,20 @@ namespace BudgetManager.Mobile.Movements;
 [ExcludeFromCodeCoverage(Justification = "Android's widget plumbing: tried on the phone (docs/development.md); what the request does is NewMovementLaunch's, tested in BudgetManager.Ui.Tests.")]
 public sealed class NewMovementWidget : AppWidgetProvider
 {
+    /// <summary>The widget's layout and its button, by their names in the app's resources.</summary>
+    public const string Layout = "new_movement_widget";
+
+    public const string Button = "new_movement_widget_button";
+
     public override void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
     {
         ArgumentNullException.ThrowIfNull(context);
         var tap = PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context), PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
-        var views = new RemoteViews(context.PackageName, Resource.Layout.new_movement_widget);
-        views.SetOnClickPendingIntent(Resource.Id.new_movement_widget_button, tap);
+        // By name, not through the Resource class the build generates: the formatting check runs before any build, when it
+        // doesn't exist yet. The names are the layout's (Resources/layout/new_movement_widget.xml; ShellTests checks them).
+        var resources = context.Resources!;
+        var views = new RemoteViews(context.PackageName, resources.GetIdentifier(Layout, "layout", context.PackageName));
+        views.SetOnClickPendingIntent(resources.GetIdentifier(Button, "id", context.PackageName), tap);
         appWidgetManager?.UpdateAppWidget(appWidgetIds, views);
     }
 }

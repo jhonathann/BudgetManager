@@ -253,6 +253,22 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void The_android_widget_names_its_own_layout_and_button()
+    {
+        // #126: the widget finds its layout and button by name (NewMovementWidget); a name that doesn't match draws nothing.
+        var widget = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementWidget.cs.txt"));
+        var layout = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "layout", "new_movement_widget.xml"));
+        System.Xml.Linq.XNamespace android = "http://schemas.android.com/apk/res/android";
+        var name = System.Text.RegularExpressions.Regex.Match(widget, "Layout = \"([a-z_]+)\"").Groups[1].Value;
+        var button = System.Text.RegularExpressions.Regex.Match(widget, "Button = \"([a-z_]+)\"").Groups[1].Value;
+
+        Assert.Equal("new_movement_widget", name); // the layout file's own name
+        Assert.Contains(layout.Descendants(), e => e.Attribute(android + "id")?.Value == $"@+id/{button}");
+        Assert.Contains("GetIdentifier(Layout, \"layout\",", widget, StringComparison.Ordinal);
+        Assert.Contains("GetIdentifier(Button, \"id\",", widget, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_android_app_shows_the_apps_name()
     {
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));
