@@ -27,6 +27,8 @@ public class ApiClientTests : UiTestContext
     [InlineData(" api/me")]
     [InlineData("api/../health")] // out of api/
     [InlineData("api/..\\health")]
+    [InlineData("api/%2e%2e/health")] // encoded dots are dots too
+    [InlineData("api/.%2E/health")]
     [InlineData("API/me")]
     [InlineData("javascript:api/me")]
     [InlineData("")]
@@ -47,7 +49,18 @@ public class ApiClientTests : UiTestContext
     {
         await Client.GetAsync<MeResponse>(path);
 
-        Assert.Equal("https://localhost/" + path, Api.Requests.Single().RequestUri!.OriginalString);
+        Assert.Equal("/" + path, Api.Requests.Single().RequestUri!.PathAndQuery); // as sent
+    }
+
+    [Fact]
+    public async Task At_an_address_with_a_folder_the_apis_paths_are_the_ones_under_it()
+    {
+        var client = new ApiClient(new HttpClient(Api) { BaseAddress = new Uri("https://localhost/budget/") }, Services.GetRequiredService<DeviceSession>());
+
+        await client.GetAsync<MeResponse>("api/me");
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetAsync<MeResponse>("api/../../api/me")); // the site's root api/, not this one
+
+        Assert.Equal("/budget/api/me", Api.Requests.Single().RequestUri!.AbsolutePath);
     }
 
     [Fact]

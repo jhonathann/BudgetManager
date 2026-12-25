@@ -118,7 +118,7 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      same way.
    - **Security-relevant areas** (used above):
      - authentication and authorization (roles, tokens, pairing, devices): any file under an `Auth/` folder, the Ui's
-       `Shell/ApiClient.cs` (it sends the device's token, to whatever path it is given: an API path built from data is
+       `Shell/ApiClient.cs` (it sends the device's token to any of the API's own `api/` paths it is given: an API path built from data is
        here too), `Shell/UiServices.cs`, `Shell/Routes.razor` and `Shell/SiteAddress.cs` (where the pairing links,
        which carry a code, point), and any query that filters by role, member or device;
      - the Android app (D32, D33): every file under `src/BudgetManager.Mobile` (its manifest and platform files, its

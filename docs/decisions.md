@@ -505,7 +505,8 @@ Test fixtures use made-up amounts and merchants.
     paired (the token was stale after a role change), it signs out once more with the fresh token (#62).
   - `ApiClient` sends the token only to the API's own paths: a relative `api/…` path that stays under `api/`
     once resolved. Anything else (another site, a scheme, `//`, `..` out of it) is refused before anything is sent,
-    as a bug in the app (#132), so the rule doesn't rest on review alone.
+    as a bug in the app (#132): the token can't leave the API even if a path slips past review. Which of the API's
+    endpoints a path reaches still rests on the screens building it from typed values (CLAUDE.md, screen PRs).
   - Pairing whose sign-in failed afterwards shows the retry screen, not pairing: the cookie is set, and
     retrying signs in without a code. A browser already signed in doesn't pair again.
   - A failed renewal later on keeps the screen; only its action fails ("Sin conexión" is for startup).
