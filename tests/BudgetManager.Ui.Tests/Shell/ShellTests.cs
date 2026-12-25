@@ -222,7 +222,7 @@ public class ShellTests : UiTestContext
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
 
         Assert.Matches(@"html \{\s*scroll-padding-bottom: var\(--tabbar-h\);", css);
-        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 56px\);", css);
+        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\):not\(:has\(\.pinned-actions\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 56px\);", css); // pinned actions hide the bar
         Assert.Matches(@"html:has\(\.pinned-actions\) \{\s*scroll-padding-bottom: calc\(96px \+ env\(safe-area-inset-bottom\)\);", css);
         Assert.Matches(@"html:has\(\.pinned-actions \.general-error\) \{\s*scroll-padding-bottom: calc\(200px \+ env\(safe-area-inset-bottom\)\);", css);
     }

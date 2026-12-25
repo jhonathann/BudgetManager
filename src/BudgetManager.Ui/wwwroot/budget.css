@@ -2244,7 +2244,8 @@ body:has(.update-bar:not([hidden])) {
         scroll-padding-bottom: var(--tabbar-h);
     }
 
-    html:has(.update-bar:not([hidden])) {
+    /* Not with a screen's pinned actions: they hide the bar and take its place (their room below). */
+    html:has(.update-bar:not([hidden])):not(:has(.pinned-actions)) {
         scroll-padding-bottom: calc(var(--tabbar-h) + 56px);
     }
 
