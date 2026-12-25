@@ -23,10 +23,16 @@
     <None Include="..\..\src\BudgetManager.Ui\wwwroot\budget.css" Link="Theme\budget.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Web\wwwroot\css\app.css" Link="Theme\app.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Ui\wwwroot\host.css" Link="Theme\host.css" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The Android app isn't in the solution (D32): its page and project file, to check the name it shows. -->
+    <!-- The Android app isn't in the solution (D32): its page, project file and window (App.cs, read as text: its own
+         .cs name would put it in this project's compile), to check the name it shows and how it makes room for the
+         keyboard (#136). -->
     <None Include="..\..\src\BudgetManager.Mobile\wwwroot\index.html" Link="Android\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Mobile\App.cs" Link="Android\App.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\BudgetManager.Mobile.csproj" Link="Android\BudgetManager.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\.github\workflows\release.yml" Link="Android\release.yml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The web app's page, which these tests don't otherwise reach (its other checks read it as the API serves it,
+         WebAppTests): for how it makes room for the keyboard (#136). -->
+    <None Include="..\..\src\BudgetManager.Web\wwwroot\index.html" Link="Web\index.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

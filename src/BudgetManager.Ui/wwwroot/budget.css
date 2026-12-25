@@ -2235,3 +2235,25 @@ body:has(.update-bar:not([hidden])) {
     align-items: center;
     gap: 2px;
 }
+
+/* ---- The phone's keyboard (#136): the page resizes for it, so the bars fixed at the bottom (the tabs, a screen's
+   pinned actions, the new-version bar) sit just above it. A field the browser brings into view while typing stays
+   clear of them: the page keeps their height free when it scrolls one into view. ---- */
+@media (max-width: 859.98px) {
+    html {
+        scroll-padding-bottom: var(--tabbar-h);
+    }
+
+    /* Not with a screen's pinned actions: they hide the bar and take its place (their room below). */
+    html:has(.update-bar:not([hidden])):not(:has(.pinned-actions)) {
+        scroll-padding-bottom: calc(var(--tabbar-h) + 56px);
+    }
+
+    html:has(.pinned-actions) {
+        scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    html:has(.pinned-actions .general-error) {
+        scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
+    }
+}

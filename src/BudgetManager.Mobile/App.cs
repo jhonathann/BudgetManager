@@ -8,11 +8,17 @@ namespace BudgetManager.Mobile;
 /// <summary>
 /// The app's one window: the shared screens (Routes) in a WebView, on the dark page colour while they load. The page
 /// keeps clear of the status and navigation bars and of the keyboard (since Android 15 an app draws under them unless it
-/// says otherwise), so the bars sit on the page colour.
+/// says otherwise), so the bars sit on the page colour. For the keyboard that takes the window resizing rather than
+/// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
+/// of the keyboard only then.
 /// </summary>
 [ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover; tried on the phone.")]
-public sealed class App : Application
+public sealed class App : Microsoft.Maui.Controls.Application
 {
+    public App() =>
+        Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific.Application.UseWindowSoftInputModeAdjust(
+            this.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>(), Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific.WindowSoftInputModeAdjust.Resize);
+
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };

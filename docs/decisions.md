@@ -1090,6 +1090,13 @@ Budget transfers between categories are planned for after the MVP.
 
 - **The API serves the web app's files** (the Blazor WebAssembly PWA, D5), so the image carries the web app
   and one deploy updates both; the app and the API share one origin (D26).
+- **The phone's keyboard** (#136): the page resizes for it rather than being covered (the viewport's
+  `interactive-widget=resizes-content`, which Chrome on Android follows; without it the keyboard covers the page). A form
+  (a sheet on phones) then sits above the keyboard, its fields scrolling and its buttons in view, since MudBlazor sizes
+  dialogs to the visible height; a list that opens from a field (the rubro search) opens upward when there's no room
+  below. The bars fixed at the bottom (the tabs, a screen's pinned actions, the new-version bar) ride above the keyboard
+  too, so the page keeps their height free when it scrolls a field into view (`scroll-padding-bottom`). The Android app:
+  D32.
 - **API endpoints live under `/api`** (`/api/auth/token`, `/api/members`, …). Outside it there are only the
   health checks (`/health`, `/health/ready`, D20) and the web app, which answers every other path and shows
   its own "page not found"; a file that doesn't exist (`/favicon.ico`) gets 404. An unknown `/api` path, or a
@@ -1445,7 +1452,12 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   debug key, and Android installs an update only over the same key, so a phone with it uninstalls it (and pairs
   again) before taking a release.
 - **The page keeps clear of the system bars** and the keyboard (`SafeAreaEdges.All`): since Android 15 an app draws
-  under them unless it says otherwise, and the screens' own top would sit under the clock.
+  under them unless it says otherwise, and the screens' own top would sit under the clock. For the keyboard, MAUI does
+  so only when the window resizes for it rather than panning (#136): `App` asks for it (MAUI's own setting, applied when
+  the window starts, over the activity's attribute, which only covers the moment before). Panning, as before, only moved
+  the focused field into view, so the keyboard hid «Agregar» while typing the amount. With the page resized, a form (a
+  sheet on phones) sits above the keyboard, its fields scrolling and its buttons in view (D28: the page's side). The
+  app's page also asks for it (`interactive-widget=resizes-content`, as the web app's): both pages alike.
 
 ## D33 — Android releases: a version tag publishes the signed APK, and the app updates itself · Decided (2026-12-24)
 

@@ -180,7 +180,8 @@ To try it on a phone, by USB:
    `adb install -r bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
 4. When done, turn «USB debugging» (and «Install via USB») off again.
 
-What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), and the outbox.
+What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), the outbox, and
+the keyboard.
 For the outbox, with the app signed in, turn on airplane mode and add a movement: it shows «Sin enviar»; turn airplane
 mode off, and it is sent within seconds (the tag goes: the WebView's online event, D6; if it only goes after about
 30 seconds, or when you leave the app and come back, the event didn't come). Then add one in airplane mode again, close the app (swipe it
@@ -188,6 +189,11 @@ away), turn airplane mode off and open the app: it is sent once it signs in. And
 opens as you, not «Sin conexión» (screens that need the server say they couldn't load), and turning airplane mode off
 signs it in for real. In airplane mode, Movimientos says it couldn't load and still lets you add a movement (from the
 categories the phone keeps, once it has loaded them online); turning airplane mode off loads the month and sends it.
+
+For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
+typed, the form sits above the keyboard and «Agregar» stays in view; the rubro search's list opens above the field; no
+gap shows between the form and the keyboard; and once the keyboard closes, the form and the tabs sit as before. In the
+budget editor, a field typed in stays above the «Cancelar / Guardar» bar.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.
