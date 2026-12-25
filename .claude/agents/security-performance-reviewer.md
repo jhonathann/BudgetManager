@@ -1,6 +1,6 @@
 ---
 name: security-performance-reviewer
-description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request except docs-only, cosmetic and screen ones (CLAUDE.md, step 3), and always for changes to authentication, API endpoints, configuration, deployment, or database queries.
+description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request except docs-only, cosmetic and screen ones (CLAUDE.md, step 3), and always for changes to authentication, API endpoints, configuration, deployment, database queries, the Android app (`src/BudgetManager.Mobile`, `Updates/`), or what the pages load or open.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -40,7 +40,7 @@ by 3 people. You review the changes on the current branch and report problems. Y
   updates come only from this repository's releases, within their size and stall limits, and the app installs only
   a newer Teddy signed with the installed one's key. The release workflow keeps the signing key away from the build.
 - **Dependencies and CI:** vulnerable packages (the Android project isn't in the solution: run the check in
-  `src/BudgetManager.Mobile` too when it changes); GitHub Actions workflows with broader `permissions` than needed,
+  `src/BudgetManager.Mobile` too when it, `Directory.Packages.props`, or a project it references changes); GitHub Actions workflows with broader `permissions` than needed,
   or that run untrusted input.
 
 ## Performance

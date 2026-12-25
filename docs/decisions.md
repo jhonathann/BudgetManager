@@ -692,19 +692,22 @@ Budget transfers between categories are planned for after the MVP.
   when unsure, and a fix that moves a PR into a larger tier brings that tier's missing agents onto the whole branch.
   The user's decisions are the same in every tier. (The exact limits are in `CLAUDE.md`, step 3.)
 - **Amended 2026-12-24 (#107, the Android app shows the same screens, D32):** in the app the screens' code runs
-  natively, and a change that looks like style alone could make it load or open something outside, so neither
-  lighter tier takes:
-  - an address other than a relative one inside the app (anything absolute or with a scheme, `target="_blank"`), or
-    an SVG or HTML string given to a component;
-  - in a screen PR, a network, file, process or reflection API, `IServiceProvider`, or a type from `Auth/` or
-    `Updates/` used outside its folder (beyond who is signed in and their role);
-  - `Updates/` (what the app downloads and installs, D33) or `host.css` (the update and error bars).
+  natively, and a change that looks like style alone could make it load or open something outside, or reach the
+  phone. So the screen tier became two allow-lists, which a new kind of risk can't slip past as a ban list's gap can:
+  the files a screen PR may change (the Ui's `.razor` and `.cs` outside `Auth/` and `Updates/` and the files that wire
+  the app, `budget.css`, the `Branding/` art, the Ui tests, docs: no project, build or package file), and what the
+  screens' code may use (System basics, Blazor's components, MudBlazor's components and dialogs, Contracts, Domain,
+  the Ui's own code, and of the sign-in only who is signed in, their role and the session's state; so no network,
+  file, process, interop, reflection or JavaScript API). Neither lighter tier takes an address but a relative one
+  inside the app, an SVG or HTML string given to a component, `host.css`, or anything that could hide, cover or move
+  the update or error bars (D33 relies on the update bar).
 
   The pages' content security policies limit only what a page itself loads: not the C# in the app, and not links,
   which in the app open other apps. So these limits, not the policies, keep such a change in front of the security
-  reviewer. The Android project, `Updates/`, `host.css`, both pages and their policies, and both `global.json` files
-  join the security-relevant areas, which `CLAUDE.md` now lists one per line. The cosmetic tier's theme file may
-  change only theme values.
+  reviewer. The Android project, `Updates/`, the bars, both pages and their policies, the build's own files
+  (`.props`, `.targets`, `NuGet.config`, `.editorconfig`, every `global.json`) and `Shell/SiteAddress.cs` join the
+  security-relevant areas, which `CLAUDE.md` now lists one per line. The cosmetic tier's theme file may change only
+  theme values.
 - GitHub CodeQL default setup scans C# and workflows on every PR.
 - `CLAUDE.md` at the repo root holds the working agreement every Claude session follows.
 - Reviews are a second pair of eyes. Database constraints and tests remain what guarantees data integrity.
