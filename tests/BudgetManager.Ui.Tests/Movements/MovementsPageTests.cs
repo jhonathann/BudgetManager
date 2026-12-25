@@ -110,12 +110,17 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("movements")]
+    [InlineData("movements and tree")] // nothing to log a movement with either (the month alone: offline, below)
     [InlineData("tree")]
     [InlineData("names")]
     public void Movements_that_cannot_be_loaded_offer_to_retry(string failing)
     {
-        Api.FailOnce(failing switch { "movements" => MonthPath("2026-12"), "tree" => TreePath, _ => "api/members/names" }, HttpStatusCode.InternalServerError);
+        if (failing == "movements and tree")
+        {
+            Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        }
+
+        Api.FailOnce(failing == "names" ? "api/members/names" : TreePath, HttpStatusCode.InternalServerError);
         var page = Navigate();
         page.WaitForAssertion(() => Assert.Contains("No se pudieron cargar los movimientos.", page.Markup, StringComparison.Ordinal));
         Assert.True(page.Find(".add-movement").HasAttribute("disabled"));
@@ -141,18 +146,19 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_month_that_cannot_be_loaded_keeps_the_one_shown_and_the_arrows_move_from_it()
+    public void A_month_that_cannot_be_loaded_shows_without_its_data_and_the_arrows_move_from_it()
     {
         var page = Open();
         Api.FailOnce(MonthPath("2026-11"), HttpStatusCode.InternalServerError);
+        Api.Answer(MonthPath("2026-10"), new MovementMonthResponse(new(2026, 10, 1), 0m, [], []));
 
         Arrow(page, "Mes anterior");
-        page.WaitForAssertion(() => Assert.Contains("No se pudo actualizar la lista", page.Markup, StringComparison.Ordinal));
-        Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent);
-        Arrow(page, "Mes anterior"); // November again, not October
-
         page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
-        Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-11")], MonthsAsked());
+        page.WaitForAssertion(() => page.Find(".month-failed")); // without its data (D6), not December's left behind
+        Arrow(page, "Mes anterior");
+
+        page.WaitForAssertion(() => Assert.Equal("Octubre de 2026", page.Find(".month").TextContent));
+        Assert.Equal([MonthPath("2026-12"), MonthPath("2026-11"), MonthPath("2026-10")], MonthsAsked());
     }
 
     // ---- Filtering and searching (#91)
@@ -1131,6 +1137,7 @@ public partial class MovementsPageTests : UiTestContext
     public void A_plus_whose_movimientos_could_not_load_is_dropped_not_kept_for_later()
     {
         Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        Api.FailOnce(TreePath, HttpStatusCode.InternalServerError); // and no tree kept: nothing to log one with
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         var page = Render<Routes>();
         page.WaitForAssertion(() => page.Find(".shell-fab"));
@@ -1219,6 +1226,7 @@ public partial class MovementsPageTests : UiTestContext
     public void A_plus_pressed_while_a_failed_load_is_retried_is_dropped_not_kept_for_later()
     {
         Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        Api.FailOnce(TreePath, HttpStatusCode.InternalServerError); // and no tree kept
         var page = Navigate();
         page.WaitForAssertion(() => Assert.Single(page.FindAll("button"), b => b.TextContent.Trim() == "Reintentar"));
         var retry = Api.Hold(MonthPath("2026-12"));

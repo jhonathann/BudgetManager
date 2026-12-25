@@ -1,0 +1,18 @@
+@* What a screen says when it couldn't load: what failed, and «Reintentar». Loading's failed state, and a screen showing
+   what it can without its data (Movimientos offline, D6). *@
+
+<div class="@($"load-failed {Class}".TrimEnd())">
+    <MudAlert Severity="Severity.Error" Class="mb-4">@Text</MudAlert>
+    <MudButton Variant="Variant.Outlined" OnClick="OnRetry" Class="mb-4">Reintentar</MudButton>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public EventCallback OnRetry { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+}

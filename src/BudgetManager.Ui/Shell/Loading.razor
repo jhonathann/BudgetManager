@@ -7,8 +7,7 @@
 }
 else if (Failed)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@FailedText</MudAlert>
-    <MudButton Variant="Variant.Outlined" OnClick="OnRetry">Reintentar</MudButton>
+    <LoadFailed Text="@FailedText" OnRetry="OnRetry" />
 }
 else
 {
