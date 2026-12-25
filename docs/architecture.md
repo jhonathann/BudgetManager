@@ -54,7 +54,7 @@ src/
   BudgetManager.Admin/           server-side tool                          ≈ management commands
   BudgetManager.Import/          local reader for the spreadsheet import   ≈ a one-off script (D30), never deployed
   BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
-    Shell/ (layout, navigation, routes, the app-wide pieces: D29's return, D6's connection)   <feature>/
+    Shell/ (layout, navigation, routes, the app-wide pieces: D29's return, D6's connection and device memory)   <feature>/
   BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
   BudgetManager.Mobile/          the Android app (MAUI): mounts Ui (D32)    ≈ the same templates, in a phone app
 ```

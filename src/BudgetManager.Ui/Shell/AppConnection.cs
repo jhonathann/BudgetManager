@@ -11,6 +11,12 @@ public sealed class AppConnection(IJSRuntime js) : IAsyncDisposable
 {
     public const string Module = "./_content/BudgetManager.Ui/connection.js";
 
+    /// <summary>
+    /// After the connection comes back, how long its listeners wait before reaching for the server: a network is often
+    /// reported a moment before it carries requests.
+    /// </summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<AppConnection>? _self;
 

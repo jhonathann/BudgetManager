@@ -33,4 +33,10 @@ internal sealed class FakeDeviceMemory : IDeviceMemory
 
         return Task.CompletedTask;
     }
+
+    public Task ForgetAllAsync()
+    {
+        Texts.Clear();
+        return Task.CompletedTask;
+    }
 }

@@ -19,7 +19,7 @@ public sealed class RememberedSessionTests : UiTestContext
     private void Remember(MeResponse member) =>
         Memory.Texts[DeviceSession.MemberMemory] = JsonSerializer.Serialize(member, ContractJson.Options);
 
-    private MeResponse? Remembered() =>
+    private MeResponse? RememberedMember() =>
         Memory.Texts.TryGetValue(DeviceSession.MemberMemory, out var text) ? JsonSerializer.Deserialize<MeResponse>(text, ContractJson.Options) : null;
 
     [Fact]
@@ -27,8 +27,8 @@ public sealed class RememberedSessionTests : UiTestContext
     {
         await Session.StartAsync();
 
-        Assert.Equal(Member, Remembered());
-        Assert.False(Session.Remembered);
+        Assert.Equal(Member, RememberedMember());
+        Assert.False(Session.Unconfirmed);
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public sealed class RememberedSessionTests : UiTestContext
         await Session.StartAsync();
 
         Assert.Equal(SessionState.SignedIn, Session.State);
-        Assert.True(Session.Remembered);
+        Assert.True(Session.Unconfirmed);
         Assert.Equal(Member, Session.Me);
         Assert.Empty(Api.To("api/me"));
     }
@@ -55,13 +55,30 @@ public sealed class RememberedSessionTests : UiTestContext
 
         await Session.StartAsync();
 
-        Assert.True(Session.Remembered);
+        Assert.True(Session.Unconfirmed);
         Assert.Equal(Member, Session.Me);
+    }
+
+    [Fact]
+    public async Task The_member_is_kept_in_a_pinned_shape()
+    {
+        await Session.StartAsync();
+
+        Assert.Equal(
+            $$"""{"memberId":"{{Member.MemberId}}","displayName":"Ana","role":"member","deviceId":"{{Member.DeviceId}}"}""",
+            Memory.Texts[DeviceSession.MemberMemory]); // what an older app wrote must read back after an update
     }
 
     [Theory]
     [InlineData(null)] // nothing remembered
     [InlineData("{not json")] // not something this app wrote
+    [InlineData("{}")] // not a whole member
+    [InlineData("""{"memberId":"0195f3a0-0000-7000-8000-000000000001","displayName":" ","role":"member","deviceId":"0195f3a0-0000-7000-8000-000000000002"}""")]
+    [InlineData("""{"memberId":"0195f3a0-0000-7000-8000-000000000001","displayName":"Ana","role":"member","deviceId":"00000000-0000-0000-0000-000000000000"}""")]
+    [InlineData("""{"memberId":"00000000-0000-0000-0000-000000000000","displayName":"Ana","role":"member","deviceId":"0195f3a0-0000-7000-8000-000000000002"}""")]
+    [InlineData("""{"memberId":"0195f3a0-0000-7000-8000-000000000001","displayName":"Ana","role":7,"deviceId":"0195f3a0-0000-7000-8000-000000000002"}""")]
+    [InlineData("""{"memberId":"0195f3a0-0000-7000-8000-000000000001","displayName":"Ana","deviceId":"0195f3a0-0000-7000-8000-000000000002"}""")] // no role: not admin
+    [InlineData("""{"memberId":"0195f3a0-0000-7000-8000-000000000001","displayName":null,"role":"member","deviceId":"0195f3a0-0000-7000-8000-000000000002"}""")]
     public async Task Remembering_nobody_it_offers_to_retry(string? remembered)
     {
         if (remembered is not null)
@@ -88,8 +105,22 @@ public sealed class RememberedSessionTests : UiTestContext
 
         await Session.RetryAsync();
 
-        Assert.True(Session.Remembered);
+        Assert.True(Session.Unconfirmed);
         Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public async Task A_retry_that_fails_while_offering_to_retry_changes_nothing()
+    {
+        SignIn.SetResult(NoAnswer);
+        await Session.StartAsync();
+        var changes = 0;
+        Session.Changed += () => changes++;
+
+        await Session.RetryAsync();
+
+        Assert.Equal(SessionState.Unavailable, Session.State);
+        Assert.Equal(0, changes); // so it can't undo a retry that succeeded meanwhile
     }
 
     [Fact]
@@ -102,9 +133,9 @@ public sealed class RememberedSessionTests : UiTestContext
 
         await Session.RetryAsync();
 
-        Assert.False(Session.Remembered);
+        Assert.False(Session.Unconfirmed);
         Assert.Equal(Member, Session.Me);
-        Assert.Equal(Member, Remembered());
+        Assert.Equal(Member, RememberedMember());
     }
 
     [Fact]
@@ -120,9 +151,59 @@ public sealed class RememberedSessionTests : UiTestContext
         await Session.RetryAsync();
 
         Assert.Equal(SessionState.SignedOut, Session.State);
-        Assert.False(Session.Remembered);
-        Assert.Null(Remembered());
+        Assert.False(Session.Unconfirmed);
+        Assert.Null(RememberedMember());
         Assert.Equal(1, unpaired); // so what it kept goes too (AuthGate)
+    }
+
+    [Fact]
+    public async Task Any_token_that_reaches_the_server_confirms_it_even_with_the_same_role()
+    {
+        Remember(Member with { DisplayName = "Ana María" });
+        SignIn.SetResult(NoAnswer);
+        await Session.StartAsync();
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"member"}""")));
+
+        await Session.AccessTokenAsync(); // a screen's, or the outbox's, once the server is back
+
+        Assert.False(Session.Unconfirmed);
+        Assert.Equal(Member, Session.Me);
+    }
+
+    [Fact]
+    public async Task Another_tab_signing_in_confirms_it()
+    {
+        Remember(Member);
+        SignIn.SetResult(NoAnswer);
+        await Session.StartAsync();
+        SignIn.SetResult(SignedIn());
+
+        await Session.SignedInElsewhere();
+
+        Assert.False(Session.Unconfirmed);
+    }
+
+    [Fact]
+    public async Task Signing_out_forgets_what_the_device_remembers_first_even_if_the_server_never_answers()
+    {
+        await Session.StartAsync();
+        Memory.Texts["categories"] = "[]"; // someone else's, remembered too
+        Auth.Setup<int>("signOut", _ => true).SetResult(0);
+
+        Assert.False(await Session.SignOutAsync());
+
+        Assert.Empty(Memory.Texts);
+    }
+
+    [Fact]
+    public async Task Signed_out_it_forgets_everything_the_device_remembers()
+    {
+        await Session.StartAsync();
+        Memory.Texts["categories"] = "[]";
+
+        Session.SignedOutElsewhere();
+
+        Assert.Empty(Memory.Texts);
     }
 
     [Fact]
@@ -132,7 +213,7 @@ public sealed class RememberedSessionTests : UiTestContext
 
         Session.SignedOutElsewhere();
 
-        Assert.Null(Remembered());
+        Assert.Null(RememberedMember());
     }
 
     [Fact]
@@ -146,8 +227,8 @@ public sealed class RememberedSessionTests : UiTestContext
 
         await Session.AccessTokenAsync();
 
-        Assert.False(Session.Remembered);
-        Assert.Equal(MemberRole.Admin, Remembered()!.Role);
+        Assert.False(Session.Unconfirmed);
+        Assert.Equal(MemberRole.Admin, RememberedMember()!.Role);
     }
 
     [Fact]
@@ -187,12 +268,12 @@ public sealed class RememberedSessionTests : UiTestContext
         Remember(Member);
         SignIn.SetResult(NoAnswer);
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.True(Session.Remembered));
+        app.WaitForAssertion(() => Assert.True(Session.Unconfirmed));
         SignIn.SetResult(SignedIn());
 
         Reachable(connection);
 
-        app.WaitForAssertion(() => Assert.False(Session.Remembered));
+        app.WaitForAssertion(() => Assert.False(Session.Unconfirmed));
     }
 
     [Fact]
@@ -206,6 +287,41 @@ public sealed class RememberedSessionTests : UiTestContext
         Reachable(connection: true);
 
         app.WaitForAssertion(() => Assert.Equal(SessionState.SignedIn, Session.State));
+    }
+
+    [Fact]
+    public void The_connection_coming_back_is_tried_once_it_has_settled_once_for_many()
+    {
+        Remember(Member);
+        SignIn.SetResult(NoAnswer);
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.True(Session.Unconfirmed));
+        var signIns = Calls("signIn");
+        var connection = Services.GetRequiredService<AppConnection>();
+
+        connection.OnBack();
+        connection.OnBack(); // the network flapping
+        Clock.Advance(AppConnection.Settle - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(signIns, Calls("signIn")); // not yet: the network may not carry requests at once
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        app.WaitForAssertion(() => Assert.Equal(signIns + 1, Calls("signIn")));
+    }
+
+    [Fact]
+    public async Task Closing_the_app_drops_a_try_still_settling()
+    {
+        Remember(Member);
+        SignIn.SetResult(NoAnswer);
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.True(Session.Unconfirmed));
+        var signIns = Calls("signIn");
+        Services.GetRequiredService<AppConnection>().OnBack();
+
+        await DisposeComponentsAsync();
+        Clock.Advance(AppConnection.Settle);
+
+        Assert.Equal(signIns, Calls("signIn"));
     }
 
     [Fact]
@@ -225,6 +341,7 @@ public sealed class RememberedSessionTests : UiTestContext
         if (connection)
         {
             Services.GetRequiredService<AppConnection>().OnBack();
+            Clock.Advance(AppConnection.Settle);
         }
         else
         {

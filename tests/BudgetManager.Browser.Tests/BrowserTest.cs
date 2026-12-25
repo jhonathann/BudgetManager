@@ -20,6 +20,12 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>
+    /// A page of the site that doesn't start the app, for tests of a script alone (the app would use it too: an unpaired
+    /// one clears the outbox when it starts, say).
+    /// </summary>
+    protected const string Bare = "/favicon-48.png";
+
     public async ValueTask InitializeAsync()
     {
         _app = await LiveApp.StartAsync(database);

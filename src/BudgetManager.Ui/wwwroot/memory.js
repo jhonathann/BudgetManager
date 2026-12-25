@@ -8,6 +8,15 @@ export function recall(name) {
     return localStorage.getItem(prefix + name);
 }
 
+/** Forgets every name this app remembers (and nothing else of the site's). */
+export function forgetAll() {
+    for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(prefix)) {
+            localStorage.removeItem(key);
+        }
+    }
+}
+
 export function remember(name, text) {
     if (text === null) {
         localStorage.removeItem(prefix + name);

@@ -38,12 +38,6 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private static readonly TimeSpan[] Waits =
         [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(15)];
 
-    /// <summary>
-    /// After the connection comes back, the wait before sending: a network is often reported a moment before it carries
-    /// requests.
-    /// </summary>
-    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
-
     private readonly Lock _timer = new();
     private SynchronizationContext? _context;
     private ITimer? _retry;
@@ -267,7 +261,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         {
             _waits = 0;
             _backWhileSending = _sendingQueue;
-            Schedule(Settle);
+            Schedule(AppConnection.Settle);
         }
     }
 
@@ -290,7 +284,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
             if (_backWhileSending)
             {
                 _backWhileSending = false;
-                Schedule(Settle);
+                Schedule(AppConnection.Settle);
                 return;
             }
 

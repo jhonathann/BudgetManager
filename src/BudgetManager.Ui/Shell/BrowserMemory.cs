@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.JSInterop;
 
 namespace BudgetManager.Ui.Shell;
@@ -6,66 +7,41 @@ namespace BudgetManager.Ui.Shell;
 /// The web app's device memory (D6, #110): memory.js, over the browser's localStorage, which every tab of the site
 /// shares. A failure of the script or of the storage is nothing remembered, as <see cref="IDeviceMemory"/> promises.
 /// </summary>
+[SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Remembering is a shortcut: whatever the script, the storage or a page going away throws, it must not stop a sign-in or a sign-out (IDeviceMemory never throws).")]
 public sealed class BrowserMemory(IJSRuntime js) : IDeviceMemory, IAsyncDisposable
 {
     public const string Module = "./_content/BudgetManager.Ui/memory.js";
 
-    private Task<IJSObjectReference>? _module; // imported once, by whichever call comes first
+    private readonly ScriptModule _module = new(js, Module);
 
     public async Task<string?> RecallAsync(string name)
     {
         try
         {
-            return await (await ModuleAsync()).InvokeAsync<string?>("recall", name);
+            return await (await _module.GetAsync()).InvokeAsync<string?>("recall", name);
         }
-        catch (JSException)
+        catch (Exception)
         {
             return null;
         }
     }
 
-    public async Task RememberAsync(string name, string? text)
+    public Task RememberAsync(string name, string? text) => QuietlyAsync("remember", name, text);
+
+    public Task ForgetAllAsync() => QuietlyAsync("forgetAll");
+
+    public ValueTask DisposeAsync() => _module.DisposeAsync();
+
+    // A write that fails is lost: the next sign-in remembers it again.
+    private async Task QuietlyAsync(string function, params object?[] args)
     {
         try
         {
-            await (await ModuleAsync()).InvokeVoidAsync("remember", name, text);
+            await (await _module.GetAsync()).InvokeVoidAsync(function, args);
         }
-        catch (JSException)
+        catch (Exception)
         {
-            // Lost: the next sign-in remembers it again.
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is null)
-        {
-            return;
-        }
-
-        IJSObjectReference module;
-        try
-        {
-            module = await _module;
-        }
-        catch (JSException)
-        {
-            return; // it never loaded: nothing to let go
-        }
-
-        await module.DisposeAsync();
-    }
-
-    private async Task<IJSObjectReference> ModuleAsync()
-    {
-        try
-        {
-            return await (_module ??= js.InvokeAsync<IJSObjectReference>("import", Module).AsTask());
-        }
-        catch (JSException)
-        {
-            _module = null; // tried again next time
-            throw;
+            // Lost.
         }
     }
 }

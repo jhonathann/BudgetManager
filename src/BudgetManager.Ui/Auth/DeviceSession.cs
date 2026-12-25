@@ -16,12 +16,15 @@ namespace BudgetManager.Ui.Auth;
 /// a browser, which keeps one tab at a time at it and shares the access token across tabs; AppTransport in an app);
 /// this class reads what comes back. The device token stays where the transport keeps it (a browser's cookie no
 /// script can read; an app's secure storage). Who signed in last is remembered on the device (<see cref="IDeviceMemory"/>),
-/// so a device that can't reach the server opens as that member (<see cref="Remembered"/>, D6).
+/// so a device that can't reach the server opens as that member (<see cref="Unconfirmed"/>, D6).
 /// </summary>
 public sealed class DeviceSession(ISessionTransport transport, HttpClient http, IDeviceMemory memory) : IAsyncDisposable
 {
     /// <summary>The name the signed-in member is remembered under.</summary>
     public const string MemberMemory = "member";
+
+    // A remembered member is read strictly: every field there (a role left out would read as the first, admin).
+    private static readonly JsonSerializerOptions Strict = new(ContractJson.Options) { RespectRequiredConstructorParameters = true };
 
     private bool _subscribed;
     private IAsyncDisposable? _subscription; // the other tabs', in a browser
@@ -38,10 +41,10 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
 
     /// <summary>
     /// Signed in as the member this device remembers, not yet confirmed by the server (it couldn't be reached at
-    /// startup, D6): the screens work with what the device keeps, and the next sign-in that reaches the server confirms
-    /// it or signs the device out. False once the server has answered.
+    /// startup, D6): the screens work with what the device keeps, and the next sign-in or access token that reaches the
+    /// server confirms it, or signs the device out. How long a device stays so isn't limited (the user's choice).
     /// </summary>
-    public bool Remembered { get; private set; }
+    public bool Unconfirmed { get; private set; }
 
     /// <summary>Whether the signed-in member is an admin (the API decides what they may do; this only shapes the screens).</summary>
     public bool IsAdmin => Me?.Role == MemberRole.Admin;
@@ -70,6 +73,12 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
 
     /// <summary>Tries again after the server couldn't be reached (signed in as the member remembered, or not at all).</summary>
     public Task RetryAsync() => SignInAsync();
+
+    /// <summary>
+    /// The server may be reachable again (the connection came back, the app returned to the front): a device not
+    /// signed in for real (<see cref="SessionState.Unavailable"/>, or <see cref="Unconfirmed"/>) tries.
+    /// </summary>
+    public Task ReachableAsync() => State == SessionState.Unavailable || Unconfirmed ? SignInAsync() : Task.CompletedTask;
 
     /// <summary>
     /// Pairs this device with an admin's code, then signs in. If the code worked but the sign-in after it
@@ -128,11 +137,12 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// A token issued with another role than the one shown means the member's role changed (#62): learn who is
     /// signed in again, so the menus and admin screens follow, in every tab (they all get the new token). The role
     /// is read from the token itself, so this costs no request otherwise; it only shapes the screens, the API
-    /// decides. If the reload fails, the next token request tries again.
+    /// decides. A device signed in as the member it remembers (<see cref="Unconfirmed"/>) learns who it is with its
+    /// first token too. If the reload fails, the next token request tries again.
     /// </summary>
     private async Task FollowRoleChangeAsync(string token)
     {
-        if (State != SessionState.SignedIn || TokenRole(token) is not { } role || role == Me!.Role)
+        if (State != SessionState.SignedIn || (!Unconfirmed && (TokenRole(token) is not { } role || role == Me!.Role)))
         {
             return;
         }
@@ -141,9 +151,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
         var me = await LoadMeAsync(token);
         if (me.Value is not null && version == _version)
         {
-            (Me, Remembered) = (me.Value, false);
-            SetState(SessionState.SignedIn);
-            await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(Me, ContractJson.Options));
+            await SignedInAsAsync(me.Value);
         }
     }
 
@@ -181,6 +189,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// </summary>
     public async Task<bool> SignOutAsync()
     {
+        await memory.ForgetAllAsync(); // first: an answer lost on the way must not leave this member to open as
         var token = await AccessTokenAsync();
         if (token is null)
         {
@@ -221,9 +230,12 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     [JSInvokable]
     public void SignedOutElsewhere() => SetSignedOut(unpaired: false);
 
-    /// <summary>Another tab signed in (it may have just paired): a tab still showing pairing or a retry joins it.</summary>
+    /// <summary>
+    /// Another tab signed in (it may have just paired): a tab still showing pairing or a retry, or signed in as the
+    /// member it remembers, joins it.
+    /// </summary>
     [JSInvokable]
-    public Task SignedInElsewhere() => State is SessionState.SignedOut or SessionState.Unavailable ? SignInAsync() : Task.CompletedTask;
+    public Task SignedInElsewhere() => State == SessionState.SignedOut ? SignInAsync() : ReachableAsync();
 
     public async ValueTask DisposeAsync()
     {
@@ -251,11 +263,12 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
 
     /// <summary>
     /// The server couldn't be reached, or failed: signed in as the member this device remembers (D6), or, with none,
-    /// the app offers to retry. A device already signed in that way stays as it is.
+    /// the app offers to retry. A device already signed in that way, or already offering to retry, stays as it is (so
+    /// a retry that fails can't undo one that succeeded meanwhile).
     /// </summary>
     private async Task UnreachedAsync(int version)
     {
-        if (State == SessionState.SignedIn && Remembered)
+        if (State == SessionState.Unavailable || (State == SessionState.SignedIn && Unconfirmed))
         {
             return;
         }
@@ -272,20 +285,34 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
             return;
         }
 
-        (Me, Remembered) = (remembered, true);
+        (Me, Unconfirmed) = (remembered, true);
         SetState(SessionState.SignedIn);
     }
 
+    /// <summary>The member this device remembers, or null: none, or what it holds isn't a whole member this app wrote.</summary>
     private async Task<MeResponse?> RecallMemberAsync()
     {
         try
         {
-            return await memory.RecallAsync(MemberMemory) is { } text ? JsonSerializer.Deserialize<MeResponse>(text, ContractJson.Options) : null;
+            return await memory.RecallAsync(MemberMemory) is { } text
+                && JsonSerializer.Deserialize<MeResponse>(text, Strict) is { } member
+                && member.MemberId != Guid.Empty && member.DeviceId != Guid.Empty
+                && !string.IsNullOrWhiteSpace(member.DisplayName)
+                ? member
+                : null;
         }
         catch (JsonException)
         {
-            return null; // not one this app wrote: nothing remembered
+            return null;
         }
+    }
+
+    /// <summary>Signed in, as the server says (confirmed): shown, and remembered for a start with no connection.</summary>
+    private async Task SignedInAsAsync(MeResponse me)
+    {
+        (Me, Unconfirmed) = (me, false);
+        SetState(SessionState.SignedIn);
+        await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(me, ContractJson.Options));
     }
 
     /// <summary>
@@ -318,9 +345,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
             return false;
         }
 
-        (Me, Remembered) = (me.Value, false);
-        SetState(SessionState.SignedIn);
-        await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(Me, ContractJson.Options));
+        await SignedInAsAsync(me.Value);
         return true;
     }
 
@@ -359,9 +384,9 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
 
     private void SetSignedOut(bool unpaired)
     {
-        (Me, _unpaired, Remembered) = (null, unpaired, false);
-        _ = memory.RememberAsync(MemberMemory, null); // signed out: no member to open as (it never throws)
+        (Me, _unpaired, Unconfirmed) = (null, unpaired, false);
         SetState(SessionState.SignedOut);
+        _ = memory.ForgetAllAsync(); // signed out: nothing to open with (it never throws)
         if (unpaired)
         {
             Unpaired?.Invoke();

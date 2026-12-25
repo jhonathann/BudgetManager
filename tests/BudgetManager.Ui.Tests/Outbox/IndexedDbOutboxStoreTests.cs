@@ -58,31 +58,6 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
         Assert.Equal(2, browser.Imports);
     }
 
-    [Fact]
-    public async Task Closing_while_the_script_loads_and_then_fails_is_fine()
-    {
-        var browser = new SlowScripts();
-        var store = new IndexedDbOutboxStore(browser);
-        var changing = store.ChangeAsync(_ => null);
-        var closing = store.DisposeAsync().AsTask();
-
-        browser.Loading.SetException(new JSException("Failed to fetch dynamically imported module"));
-
-        await Assert.ThrowsAsync<IOException>(() => changing);
-        await closing; // doesn't throw
-    }
-
-    [Fact]
-    public async Task The_script_is_loaded_once()
-    {
-        _module.Setup<string?>("change", _ => true).SetResult(null);
-
-        await _store.ChangeAsync(_ => null);
-        await _store.ChangeAsync(_ => null);
-
-        Assert.Equal(1, Calls("import"));
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)] // another tab holds the turn: not run

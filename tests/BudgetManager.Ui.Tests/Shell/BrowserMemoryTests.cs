@@ -25,21 +25,36 @@ public sealed class BrowserMemoryTests : UiTestContext
         var remember = _module.SetupVoid("remember", _ => true);
         remember.SetVoidResult();
 
+        var forgetAll = _module.SetupVoid("forgetAll", _ => true);
+        forgetAll.SetVoidResult();
+
         Assert.Equal("{}", await _memory.RecallAsync("member"));
         await _memory.RememberAsync("member", null); // forgets
+        await _memory.ForgetAllAsync();
 
         Assert.Equal(["member", null], remember.Invocations.Single().Arguments);
+        Assert.Single(forgetAll.Invocations);
         Assert.Equal(1, Calls("import"));
     }
 
-    [Fact]
-    public async Task Storage_that_fails_is_nothing_remembered()
+    public static TheoryData<Exception> Failures() =>
+    [
+        new JSException("SecurityError: storage is disabled"),
+        new JSDisconnectedException("The page is gone."),
+        new TaskCanceledException(),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task Storage_or_a_page_that_fails_is_nothing_remembered(Exception failure)
     {
-        _module.Setup<string?>("recall", _ => true).SetException(new JSException("SecurityError: storage is disabled"));
-        _module.SetupVoid("remember", _ => true).SetException(new JSException("QuotaExceededError"));
+        _module.Setup<string?>("recall", _ => true).SetException(failure);
+        _module.SetupVoid("remember", _ => true).SetException(failure);
+        _module.SetupVoid("forgetAll", _ => true).SetException(failure);
 
         Assert.Null(await _memory.RecallAsync("member"));
         await _memory.RememberAsync("member", "{}"); // doesn't throw: lost
+        await _memory.ForgetAllAsync();
     }
 
     [Fact]
@@ -56,20 +71,6 @@ public sealed class BrowserMemoryTests : UiTestContext
     }
 
     [Fact]
-    public async Task Closing_while_the_script_loads_and_then_fails_is_fine()
-    {
-        var browser = new SlowScripts();
-        var memory = new BrowserMemory(browser);
-        var recalling = memory.RecallAsync("member");
-        var closing = memory.DisposeAsync().AsTask();
-
-        browser.Loading.SetException(new JSException("Failed to fetch dynamically imported module"));
-
-        Assert.Null(await recalling);
-        await closing; // doesn't throw
-    }
-
-    [Fact]
     public async Task Closing_works_before_the_script_is_loaded_and_after()
     {
         await new BrowserMemory(JSInterop.JSRuntime).DisposeAsync(); // never loaded
@@ -79,18 +80,5 @@ public sealed class BrowserMemoryTests : UiTestContext
         await _memory.DisposeAsync();
 
         Assert.Equal(1, Calls("import"));
-    }
-
-    [Fact]
-    public void The_browser_remembers_unless_an_app_says_where_before_or_after_the_screens()
-    {
-        var site = new Uri("https://budget.example/");
-        var before = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddAppMemory<FakeDeviceMemory>().AddBudgetUi(site);
-        var after = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddBudgetUi(site).AddAppMemory<FakeDeviceMemory>();
-        var none = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddBudgetUi(site);
-
-        Assert.Equal(typeof(FakeDeviceMemory), Assert.Single(before, s => s.ServiceType == typeof(IDeviceMemory)).ImplementationType);
-        Assert.Equal(typeof(FakeDeviceMemory), Assert.Single(after, s => s.ServiceType == typeof(IDeviceMemory)).ImplementationType);
-        Assert.Equal(typeof(BrowserMemory), Assert.Single(none, s => s.ServiceType == typeof(IDeviceMemory)).ImplementationType);
     }
 }

@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using BudgetManager.Ui.Shell;
 using Microsoft.JSInterop;
 
 namespace BudgetManager.Ui.Outbox;
@@ -12,7 +13,7 @@ public sealed class IndexedDbOutboxStore(IJSRuntime js) : IOutboxStore, IAsyncDi
 {
     public const string Module = "./_content/BudgetManager.Ui/outbox.js";
 
-    private Task<IJSObjectReference>? _module; // imported once, by whichever call comes first
+    private readonly ScriptModule _module = new(js, Module);
 
     public async Task<string?> ChangeAsync(Func<string?, string?> change)
     {
@@ -44,35 +45,16 @@ public sealed class IndexedDbOutboxStore(IJSRuntime js) : IOutboxStore, IAsyncDi
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is null)
-        {
-            return;
-        }
-
-        IJSObjectReference module;
-        try
-        {
-            module = await _module;
-        }
-        catch (JSException)
-        {
-            return; // it never loaded: nothing to let go
-        }
-
-        await module.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _module.DisposeAsync();
 
     private async Task<IJSObjectReference> ModuleAsync()
     {
         try
         {
-            return await (_module ??= js.InvokeAsync<IJSObjectReference>("import", Module).AsTask());
+            return await _module.GetAsync();
         }
         catch (JSException e)
         {
-            _module = null; // tried again next time
             throw new IOException("The outbox's script didn't load.", e);
         }
     }
