@@ -228,6 +228,47 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void The_android_icons_shortcut_opens_its_relay_which_asks_the_app_for_a_new_movement_as_the_widget_does()
+    {
+        // #126: the shortcut names the relay (NewMovementRelayActivity) and the app; both must match, or a long press on
+        // Teddy opens nothing. The relay and the widget ask with the activity's own intent; leaving Teddy drops a request.
+        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+        var relay = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementRelayActivity.cs.txt"));
+        var widget = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementWidget.cs.txt"));
+        var shortcuts = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "shortcuts.xml"));
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"));
+        System.Xml.Linq.XNamespace android = "http://schemas.android.com/apk/res/android";
+        var intent = shortcuts.Descendants("intent").Single();
+
+        Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", relay, StringComparison.Ordinal);
+        Assert.Contains("Name = ActivityName", relay, StringComparison.Ordinal);
+        Assert.Equal(project.Descendants("ApplicationId").Single().Value, intent.Attribute(android + "targetPackage")!.Value);
+        Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
+        Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
+        Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
+        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*Launch\.Drop\(\);", activity);
+        Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
+        Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
+        Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's
+    }
+
+    [Fact]
+    public void The_android_widget_names_its_own_layout_and_button()
+    {
+        // #126: the widget finds its layout and button by name (NewMovementWidget); a name that doesn't match draws nothing.
+        var widget = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementWidget.cs.txt"));
+        var layout = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "layout", "new_movement_widget.xml"));
+        System.Xml.Linq.XNamespace android = "http://schemas.android.com/apk/res/android";
+        var name = System.Text.RegularExpressions.Regex.Match(widget, "Layout = \"([a-z_]+)\"").Groups[1].Value;
+        var button = System.Text.RegularExpressions.Regex.Match(widget, "Button = \"([a-z_]+)\"").Groups[1].Value;
+
+        Assert.Equal("new_movement_widget", name); // the layout file's own name
+        Assert.Contains(layout.Descendants(), e => e.Attribute(android + "id")?.Value == $"@+id/{button}");
+        Assert.Contains("GetIdentifier(Layout, \"layout\",", widget, StringComparison.Ordinal);
+        Assert.Contains("GetIdentifier(Button, \"id\",", widget, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_android_app_shows_the_apps_name()
     {
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));

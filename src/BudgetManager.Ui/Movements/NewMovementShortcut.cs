@@ -9,6 +9,8 @@ namespace BudgetManager.Ui.Movements;
 /// screen acts on it as soon as it can: when its first load ends (it opens the form, or drops the ask if nothing loaded),
 /// or at once if already on view (the form, unless something is being sent; then, like its own disabled «Nuevo movimiento»
 /// button, nothing). Leaving the screen drops it. So an ask is acted on once, or not at all, never later out of nowhere.
+/// «Nuevo movimiento» from outside the app (the Android widget and the icon's shortcut, #126) is
+/// <see cref="NewMovementLaunch"/>'s, which then calls <see cref="Open"/>.
 /// </summary>
 public sealed class NewMovementShortcut
 {
@@ -32,6 +34,9 @@ public sealed class NewMovementShortcut
             navigation.NavigateTo(ShellLinks.Movements.Href);
         }
     }
+
+    /// <summary>Whether an ask is waiting (it stays).</summary>
+    public bool Waiting => _pending;
 
     /// <summary>Whether an ask is waiting; it is taken either way.</summary>
     public bool Take()

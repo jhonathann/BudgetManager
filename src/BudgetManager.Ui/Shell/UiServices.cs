@@ -32,6 +32,8 @@ public static class UiServices
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
+        services.AddSingleton<NewMovementLaunch>(); // asked from outside the screens (#126), before they exist too
+        services.AddScoped<BusyScreen>(); // what such a request must not take the screen away from
         services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
         services.TryAddSingleton<IDeviceMemory, BrowserMemory>(); // likewise
         services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers

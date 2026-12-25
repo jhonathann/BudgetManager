@@ -1427,6 +1427,19 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
     the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
     when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is
     in place. So no failure on the way loses the token the old file holds, which is still current (D15).
+- **«Nuevo movimiento» from the home screen** (#126): a 1×1 round + widget (`NewMovementWidget`) and a long-press
+  shortcut on Teddy's icon (`shortcuts.xml`), the user's choices, open Teddy on the form. Android can't put the form's
+  fields in a widget, so both only open the app: the activity hands the request to the screens (`NewMovementLaunch`),
+  which take it once signed in (from memory too, offline: D6; `NewMovementFromOutside`) and then do what the + button
+  does. A request never takes a busy screen away (`BusyScreen`): an open dialog (a second form over a first could save
+  a movement twice, and leaving a screen closes its dialogs) or the budget editor; what is open stays, and the request
+  is dropped. Leaving Teddy drops a request not acted on yet, Movimientos still loading too, so the form never opens
+  later out of nowhere. The activity is single-top, so the widget reaches the app already open rather than a second
+  one. Android opens a static shortcut by clearing its task, which would restart Teddy's screens, so the shortcut opens
+  an invisible relay in a task of its own (`NewMovementRelayActivity`) that asks as the widget does. Their names are
+  fixed, since the shortcut and widgets placed on a home screen name them (the activity's is the one .NET gave it
+  before, so the icon already on the home screen still opens it); the widget and the relay aren't exported (Android
+  and the launcher reach them anyway).
 - **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
   that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
   app is paired by typing the code (the QR opening the app: #122).

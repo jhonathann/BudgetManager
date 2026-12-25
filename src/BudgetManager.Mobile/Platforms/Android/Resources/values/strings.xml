@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows for the widget and the icon's shortcut (#126), in Spanish as the screens are (D28). -->
+<resources>
+    <string name="new_movement">Nuevo movimiento</string>
+    <string name="new_movement_short">Movimiento</string>
+    <string name="new_movement_widget_description">Abre «Nuevo movimiento» en Teddy</string>
+</resources>

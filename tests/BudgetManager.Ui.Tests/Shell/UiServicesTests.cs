@@ -73,6 +73,17 @@ public class UiServicesTests
     }
 
     [Fact]
+    public void A_new_movement_asked_from_outside_is_one_for_the_app_whatever_the_screens_container()
+    {
+        // #126: Android asks the app's own container, before any screens exist; the screens' container must see that one.
+        using var services = new ServiceCollection().AddBudgetUi(new Uri("https://budget.example/")).BuildServiceProvider();
+        using var screens = services.CreateScope();
+
+        Assert.Same(services.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>(),
+            screens.ServiceProvider.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>());
+    }
+
+    [Fact]
     public void The_web_app_installs_no_updates_of_its_own()
     {
         var services = new ServiceCollection().AddBudgetUi(new Uri("https://budget.example/"));

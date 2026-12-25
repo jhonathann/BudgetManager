@@ -616,6 +616,29 @@ public class BudgetPageTests : UiTestContext
 
 
     [Fact]
+    public async Task Nuevo_movimiento_from_outside_doesnt_take_the_budget_being_edited_away_but_does_once_it_closes()
+    {
+        // #126: the Android widget, with shares typed (or being saved) in place.
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var launch = Services.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>();
+        var page = Open();
+        page.Find(".edit-budget").Click();
+        page.WaitForAssertion(() => page.Find(".budget-editor"));
+
+        await page.InvokeAsync(launch.Ask);
+
+        Assert.Equal("/budget", new Uri(navigation.Uri).AbsolutePath);
+        Assert.NotNull(page.Find(".budget-editor"));
+        Assert.False(launch.Take()); // dropped, not kept for later
+
+        page.Find(".budget-cancel").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".budget-editor")));
+        await page.InvokeAsync(launch.Ask);
+
+        page.WaitForAssertion(() => Assert.Equal("/movements", new Uri(navigation.Uri).AbsolutePath));
+    }
+
+    [Fact]
     public void An_address_with_a_month_opens_on_it() // MonthScreen (#91): the rest of the address rules are in MonthScreenTests
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("/budget?mes=2026-11");

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's shortcut (#126, a long press on Teddy): «Nuevo movimiento». It opens the invisible relay
+     (NewMovementRelayActivity, its name fixed there), which hands it to Teddy without restarting it. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_movement" android:enabled="true" android:icon="@drawable/new_movement_shortcut"
+        android:shortcutShortLabel="@string/new_movement_short" android:shortcutLongLabel="@string/new_movement">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jhonathann.budget"
+            android:targetClass="com.jhonathann.budget.NewMovementRelayActivity" />
+    </shortcut>
+</shortcuts>
