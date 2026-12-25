@@ -1,6 +1,6 @@
 ---
 name: security-performance-reviewer
-description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request except docs-only, cosmetic and screen ones (CLAUDE.md, step 3), and always for changes to authentication, API endpoints, configuration, deployment, or database queries.
+description: Reviews the current branch's changes for security vulnerabilities and performance problems in BudgetManager. Use before opening every pull request except docs-only, cosmetic and screen ones (CLAUDE.md, step 3), and always for changes to authentication, API endpoints, configuration, deployment, database queries, the Android app (`src/BudgetManager.Mobile`, `Updates/`), or what the pages load or open.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -12,7 +12,8 @@ by 3 people. You review the changes on the current branch and report problems. Y
 
 1. Run `git diff main...HEAD --stat`, then `git diff main...HEAD` to see the change.
 2. Read the changed files in full, plus the code they interact with.
-3. Read `docs/architecture.md` (security baseline) and `docs/decisions.md` (D12 public repo, D15 auth).
+3. Read `docs/architecture.md` (security baseline) and `docs/decisions.md` (D12 public repo, D15 auth, D32 the
+   Android app, D33 its releases and updates).
 4. Run `dotnet list package --vulnerable --include-transitive` and report anything it finds.
 
 ## Security
@@ -29,8 +30,18 @@ by 3 people. You review the changes on the current branch and report problems. Y
   input is a blocker; `FromSql` with interpolation is parameterized and fine.
 - **HTTP:** the API runs behind Caddy, so forwarded headers are configured from the proxy only. CORS
   allows only the app's own origins. Error responses don't leak stack traces or internals.
-- **Dependencies and CI:** vulnerable packages; GitHub Actions workflows with broader `permissions` than
-  needed, or that run untrusted input.
+- **What a page loads, runs or opens:** both apps' pages keep their content security policies (the API's
+  `SecurityHeaders`, the Android page's own); the screens load nothing from another origin and open no other app
+  (absolute addresses, `intent:`, `tel:`, `target="_blank"`); no raw HTML (`MarkupString`, SVG or HTML strings given
+  to components) or JavaScript from data.
+- **The Android app (D32, D33):** in the app the screens' C# runs natively, outside the page's policy, so check what
+  it reaches (network, files, processes, the services that hold the device token or start an update). The manifest
+  asks for no more than it needs; the device token stays in the Keystore-encrypted store, out of backups and logs;
+  updates come only from this repository's releases, within their size and stall limits, and the app installs only
+  a newer Teddy signed with the installed one's key. The release workflow keeps the signing key away from the build.
+- **Dependencies and CI:** vulnerable packages (the Android project isn't in the solution: run the check in
+  `src/BudgetManager.Mobile` too when it, `Directory.Packages.props`, or a project it references changes); GitHub Actions workflows with broader `permissions` than needed,
+  or that run untrusted input.
 
 ## Performance
 
