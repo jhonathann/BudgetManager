@@ -13,7 +13,7 @@ namespace BudgetManager.Mobile;
 // rest (the «Agregar» buttons under the keyboard while typing the amount). MAUI sets the mode again when the window
 // starts, from its own setting (App), which is the one that counts; this one covers the moment before.
 // Its name is fixed (the one .NET gave it, as the phone knows it), so the launcher's icon and widgets keep finding it.
-// One at a time (SingleTop): the widget and the icon's shortcut (through NewMovementShortcutActivity) reach the app
+// One at a time (SingleTop): the widget and the icon's shortcut (through NewMovementRelayActivity) reach the app
 // already open, in OnNewIntent, instead of opening a second one.
 [Activity(Name = ActivityName, Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
@@ -27,6 +27,13 @@ public class MainActivity : MauiAppCompatActivity
 
     /// <summary>What the widget and the icon's shortcut ask (#126): open «Nuevo movimiento».</summary>
     public const string NewMovement = "com.jhonathann.budget.NEW_MOVEMENT";
+
+    /// <summary>
+    /// Opens Teddy asking for «Nuevo movimiento» (the widget's tap, the shortcut's relay): in its own task, which the app
+    /// already open takes in <see cref="OnNewIntent"/> (single-top) without restarting.
+    /// </summary>
+    public static Intent NewMovementIntent(Context context) =>
+        new Intent(context, typeof(MainActivity)).SetAction(NewMovement).AddFlags(ActivityFlags.NewTask);
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -44,8 +51,8 @@ public class MainActivity : MauiAppCompatActivity
         HandOver(intent);
     }
 
-    // Leaving Teddy drops a request the screens haven't taken (not signed in yet, or no connection), so it never opens
-    // the form later out of nowhere.
+    // Leaving Teddy drops a request not acted on yet (not signed in, no connection, Movimientos still loading), so it
+    // never opens the form later out of nowhere.
     protected override void OnStop()
     {
         base.OnStop();

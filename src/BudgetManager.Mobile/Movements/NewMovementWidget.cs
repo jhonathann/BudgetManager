@@ -19,17 +19,10 @@ namespace BudgetManager.Mobile.Movements;
 [ExcludeFromCodeCoverage(Justification = "Android's widget plumbing: tried on the phone (docs/development.md); what the request does is NewMovementLaunch's, tested in BudgetManager.Ui.Tests.")]
 public sealed class NewMovementWidget : AppWidgetProvider
 {
-    /// <summary>
-    /// Opens Teddy asking for «Nuevo movimiento»: in its own task, which the app already open takes (it is single-top,
-    /// so it gets the request in <c>OnNewIntent</c>) without restarting.
-    /// </summary>
-    public static Intent OpenNewMovement(Context context) =>
-        new Intent(context, typeof(MainActivity)).SetAction(MainActivity.NewMovement).AddFlags(ActivityFlags.NewTask);
-
     public override void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var tap = PendingIntent.GetActivity(context, 0, OpenNewMovement(context), PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
+        var tap = PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context), PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
         var views = new RemoteViews(context.PackageName, Resource.Layout.new_movement_widget);
         views.SetOnClickPendingIntent(Resource.Id.new_movement_widget_button, tap);
         appWidgetManager?.UpdateAppWidget(appWidgetIds, views);

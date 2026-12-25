@@ -228,23 +228,25 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
-    public void The_android_icons_shortcut_opens_its_go_between_which_asks_the_app_for_a_new_movement()
+    public void The_android_icons_shortcut_opens_its_relay_which_asks_the_app_for_a_new_movement_as_the_widget_does()
     {
-        // #126: the shortcut names the go-between (NewMovementShortcutActivity) and the app; both must match, or a long
-        // press on Teddy opens nothing. The go-between asks what the widget asks, and the activity answers that.
+        // #126: the shortcut names the relay (NewMovementRelayActivity) and the app; both must match, or a long press on
+        // Teddy opens nothing. The relay and the widget ask with the activity's own intent; leaving Teddy drops a request.
         var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
-        var goBetween = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementShortcutActivity.cs.txt"));
+        var relay = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementRelayActivity.cs.txt"));
         var widget = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "NewMovementWidget.cs.txt"));
         var shortcuts = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "shortcuts.xml"));
         var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"));
         System.Xml.Linq.XNamespace android = "http://schemas.android.com/apk/res/android";
         var intent = shortcuts.Descendants("intent").Single();
 
-        Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", goBetween, StringComparison.Ordinal);
-        Assert.Contains("Name = ActivityName", goBetween, StringComparison.Ordinal);
+        Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", relay, StringComparison.Ordinal);
+        Assert.Contains("Name = ActivityName", relay, StringComparison.Ordinal);
         Assert.Equal(project.Descendants("ApplicationId").Single().Value, intent.Attribute(android + "targetPackage")!.Value);
-        Assert.Contains("StartActivity(NewMovementWidget.OpenNewMovement(this))", goBetween, StringComparison.Ordinal);
-        Assert.Contains(".SetAction(MainActivity.NewMovement)", widget, StringComparison.Ordinal);
+        Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
+        Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
+        Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
+        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*Launch\.Drop\(\);", activity);
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's

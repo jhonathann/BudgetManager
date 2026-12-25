@@ -251,6 +251,8 @@
     }
 
     /// <summary>Whether a movement can be added now: loaded, with a rubro to log it under, nothing else being sent.</summary>
+    private bool opening; // acting on the "+" (UseShortcutAsync)
+
     private bool CanAdd => !deleting.Busy && movements.Value is { Rubros.AnyActive: true };
 
     protected override async Task OnParametersSetAsync()
@@ -306,25 +308,34 @@
     /// <summary>
     /// The phone's "+" (<see cref="NewMovementShortcut"/>): once the screen's first load has ended, it is taken and opens
     /// "Nuevo movimiento" as the «Nuevo movimiento» button does, where that button would (<see cref="CanAdd"/>); otherwise it
-    /// is dropped. A screen behind the current month catches up first, so the form starts on today. A screen already left
-    /// leaves the ask to the one on view.
+    /// is dropped. A screen behind the current month catches up first, so the form starts on today; the ask is taken only
+    /// then, so one dropped meanwhile (the app left the front) opens nothing, and one more while it catches up or while
+    /// the form opens is the same form. A screen already left leaves the ask to the one on view.
     /// </summary>
     private async Task UseShortcutAsync()
     {
-        if (!firstLoadEnded || !OnView || !Shortcut.Take())
+        if (!firstLoadEnded || !OnView || opening || !Shortcut.Waiting)
         {
             return;
         }
 
-        if (Behind)
+        opening = true;
+        try
         {
-            await ReloadAsync();
-        }
+            if (Behind)
+            {
+                await ReloadAsync();
+            }
 
-        if (CanAdd)
+            if (Shortcut.Take() && CanAdd)
+            {
+                StateHasChanged(); // the list, just loaded, is drawn behind the form
+                await AddAsync();
+            }
+        }
+        finally
         {
-            StateHasChanged(); // the list, just loaded, is drawn behind the form
-            await AddAsync();
+            opening = false;
         }
     }
 

@@ -35,6 +35,9 @@ public sealed class NewMovementShortcut
         }
     }
 
+    /// <summary>Whether an ask is waiting (it stays).</summary>
+    public bool Waiting => _pending;
+
     /// <summary>Whether an ask is waiting; it is taken either way.</summary>
     public bool Take()
     {

@@ -1,3 +1,4 @@
+using BudgetManager.Contracts.Movements;
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
@@ -75,8 +76,14 @@ public partial class MovementsPageTests
         await DisposeComponentsAsync();
 
         Launch.Ask();
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
+        plus.Ask();
+        Launch.Drop();
 
+        Assert.False(Launch.Take()); // dropped, as the app left the front
+        Launch.Ask();
         Assert.True(Launch.Take()); // left for the screens that open next
+        Assert.True(plus.Take()); // nothing listens for the app leaving any more
     }
 
     [Fact]
@@ -95,14 +102,14 @@ public partial class MovementsPageTests
     }
 
     [Fact]
-    public void Asked_over_an_open_movement_form_it_opens_no_second_one_and_is_dropped()
+    public async Task Asked_over_an_open_movement_form_it_opens_no_second_one_and_is_dropped()
     {
         var page = Render<Routes>();
         page.WaitForAssertion(() => page.Find(".shell-fab"));
         page.Find(".shell-fab").Click();
         FormOpens(page);
 
-        page.InvokeAsync(Launch.Ask);
+        await page.InvokeAsync(Launch.Ask);
 
         Assert.Single(page.FindAll(".mud-dialog"));
         Assert.False(Launch.Take()); // dropped, not kept for later
@@ -130,5 +137,58 @@ public partial class MovementsPageTests
         await page.InvokeAsync(Launch.Ask);
 
         FormOpens(page); // its closing was noticed
+    }
+
+    [Fact]
+    public void Leaving_the_app_while_movimientos_loads_drops_it_so_no_form_opens_later()
+    {
+        var load = Api.Hold(MonthPath("2026-12"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.InvokeAsync(Launch.Ask); // taken: Movimientos opens and waits for its month
+        page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
+
+        page.InvokeAsync(Launch.Drop); // the app left the front
+        load.SetResult();
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor a moment later
+            page.WaitForState(() => page.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public async Task Asked_twice_at_once_on_movimientos_it_is_one_form()
+    {
+        var page = Open(); // on view, loaded
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
+
+        await page.InvokeAsync(() => // the second while the first is opening its form
+        {
+            plus.Ask();
+            plus.Ask();
+        });
+
+        FormOpens(page);
+        Assert.Single(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void Leaving_the_app_while_movimientos_catches_up_drops_it_and_asked_again_meanwhile_it_is_one_form()
+    {
+        var january = Api.Hold(MonthPath("2027-01"));
+        Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, [], []));
+        var page = Open(); // December, left open
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
+        page.InvokeAsync(plus.Ask); // it catches up first: January waits
+        page.InvokeAsync(plus.Ask); // asked again meanwhile
+
+        page.InvokeAsync(Launch.Drop); // the app left the front
+        january.SetResult();
+
+        page.WaitForAssertion(() => Assert.Equal("Enero de 2027", page.Find(".month").TextContent));
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor a moment later
+            page.WaitForState(() => page.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
     }
 }

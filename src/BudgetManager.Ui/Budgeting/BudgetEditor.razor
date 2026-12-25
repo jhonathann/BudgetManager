@@ -8,13 +8,16 @@
    earlier one gets its own. A failure worth retrying shows above the buttons, with what was typed kept; when the
    categories changed meanwhile, or the role, the editor closes and the page says why (D29). Saving a month earlier
    than the start of the budget asks first: it moves the start back, and that can't be undone on screen (D14). On
-   phones Cancelar and Guardar are pinned to the bottom, in place of the tabs. *@
+   phones Cancelar and Guardar are pinned to the bottom, in place of the tabs. While it shows, the screen is busy
+   (BusyScreen): «Nuevo movimiento» from the Android widget doesn't take it away (#126). *@
 @using System.Globalization
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
+@implements IDisposable
 @inject IDialogService Dialogs
+@inject BusyScreen Screen
 
 <div class="budget-editor">
     <div class="info-banner budget-editing-note">
@@ -96,8 +99,13 @@
     /// <summary>"," and "." both mark decimals; no thousands separators, exponents or currency.</summary>
     private const NumberStyles PercentStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
-    protected override void OnInitialized() =>
+    protected override void OnInitialized()
+    {
+        Screen.Hold();
         texts = Budget.Categories.ToDictionary(c => c.CategoryId, c => (c.Share * 100).ToString("0.##", Formats.Spanish)); // a share has 4 decimals at most
+    }
+
+    public void Dispose() => Screen.Release();
 
     /// <summary>A typed percentage, if it is a number (a "%" after it, and spaces pasted as non-breaking ones, are fine).</summary>
     private static decimal? Percent(string text) =>

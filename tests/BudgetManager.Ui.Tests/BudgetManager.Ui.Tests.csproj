@@ -31,7 +31,7 @@
     <!-- And its activity and icon shortcut, which must name each other (#126). -->
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\MainActivity.cs" Link="Android\MainActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\Resources\xml\shortcuts.xml" Link="Android\shortcuts.xml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\BudgetManager.Mobile\Movements\NewMovementShortcutActivity.cs" Link="Android\NewMovementShortcutActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Mobile\Movements\NewMovementRelayActivity.cs" Link="Android\NewMovementRelayActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Movements\NewMovementWidget.cs" Link="Android\NewMovementWidget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\BudgetManager.Mobile.csproj" Link="Android\BudgetManager.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\.github\workflows\release.yml" Link="Android\release.yml" CopyToOutputDirectory="PreserveNewest" />

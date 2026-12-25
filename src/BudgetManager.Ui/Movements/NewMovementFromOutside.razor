@@ -1,0 +1,39 @@
+@* «Nuevo movimiento» asked from outside the screens (#126: the Android app's widget and icon shortcut,
+   NewMovementLaunch). It sits in the signed-in frame (MainLayout), so it is taken once signed in: on opening and
+   whenever it is asked, the same as the + button, unless the screen is busy (BusyScreen): then what is open stays, and
+   the request is dropped. Leaving the app also drops an ask Movimientos hasn't acted on yet, so the form never opens
+   while the app is away. Nothing to show. *@
+@implements IDisposable
+@using BudgetManager.Ui.Shell
+@inject NewMovementLaunch Launch
+@inject NewMovementShortcut Shortcut
+@inject BusyScreen Screen
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized()
+    {
+        Launch.Asked += OnAsked;
+        Launch.Dropped += OnDropped;
+        OpenIfAsked();
+    }
+
+    public void Dispose()
+    {
+        Launch.Asked -= OnAsked;
+        Launch.Dropped -= OnDropped;
+    }
+
+    // Android asks, and leaves, from another thread.
+    private void OnAsked() => _ = InvokeAsync(OpenIfAsked);
+
+    private void OnDropped() => _ = InvokeAsync(() => { _ = Shortcut.Take(); });
+
+    private void OpenIfAsked()
+    {
+        if (Launch.Take() && !Screen.IsBusy)
+        {
+            Shortcut.Open(Navigation);
+        }
+    }
+}
