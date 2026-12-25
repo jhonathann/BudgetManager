@@ -29,6 +29,10 @@ public class ApiClientTests : UiTestContext
     [InlineData("api/..\\health")]
     [InlineData("api/%2e%2e/health")] // encoded dots are dots too
     [InlineData("api/.%2E/health")]
+    [InlineData("api/categories/x/..")] // a dot segment, even one that stays under api/
+    [InlineData("api/./me")]
+    [InlineData("api/me/%2E")]
+    [InlineData("api/members\\..\\me")]
     [InlineData("API/me")]
     [InlineData("javascript:api/me")]
     [InlineData("")]
@@ -44,6 +48,8 @@ public class ApiClientTests : UiTestContext
 
     [Theory]
     [InlineData("api/movements?month=2026-12&q=caf%C3%A9%20%2F%20pan")]
+    [InlineData("api/movements?month=2026-12&q=..%2F..")] // dots in the query are text
+    [InlineData("api/movements/..x")] // a segment that only starts with dots
     [InlineData("api/members/0198a2b4-0000-7000-8000-000000000001/pairing-codes")]
     public async Task The_apis_own_paths_with_their_query_are_sent_as_given(string path)
     {
@@ -58,7 +64,7 @@ public class ApiClientTests : UiTestContext
         var client = new ApiClient(new HttpClient(Api) { BaseAddress = new Uri("https://localhost/budget/") }, Services.GetRequiredService<DeviceSession>());
 
         await client.GetAsync<MeResponse>("api/me");
-        await Assert.ThrowsAsync<ArgumentException>(() => client.GetAsync<MeResponse>("api/../../api/me")); // the site's root api/, not this one
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetAsync<MeResponse>("api/../../api/me")); // not the site's root api/
 
         Assert.Equal("https://localhost/budget/api/me", Api.Requests.Single().RequestUri!.AbsoluteUri);
     }

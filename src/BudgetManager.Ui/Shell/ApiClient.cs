@@ -51,17 +51,16 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
     }
 
     /// <summary>
-    /// Where a path leads, if it is one of the API's own: a relative <c>api/…</c> path that stays under the API's
-    /// <c>api/</c> once resolved (no <c>..</c> out of it). Being relative, it can't name another site, a scheme or
-    /// <c>//</c>. Anything else is a bug in the app, never something typed: it is refused before the token is sent.
+    /// Where a path leads, if it is one of the API's own: a relative <c>api/…</c> path, without a <c>.</c> or
+    /// <c>..</c> segment before its query (encoded or not, after <c>/</c> or <c>\</c>), so it leads exactly where it is
+    /// written. Being relative, it can't name another site, a scheme or <c>//</c>. Anything else is a bug in the app,
+    /// never something typed: it is refused before the token is sent.
     /// </summary>
     private Uri Address(string path)
     {
-        var site = http.BaseAddress!;
-        var api = new Uri(site, "api/").AbsolutePath;
-        var address = path.StartsWith("api/", StringComparison.Ordinal) ? new Uri(site, path) : null;
-        return address is not null && address.AbsolutePath.StartsWith(api, StringComparison.Ordinal)
-            ? address
+        var segments = path.Split('?', '#')[0].Split('/', '\\');
+        return path.StartsWith("api/", StringComparison.Ordinal) && !segments.Any(s => Uri.UnescapeDataString(s) is "." or "..")
+            ? new Uri(http.BaseAddress!, path)
             : throw new ArgumentException("Only the API's own api/ paths are called: the device's token goes with them.", nameof(path));
     }
 
