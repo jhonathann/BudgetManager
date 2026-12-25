@@ -1,9 +1,12 @@
 @* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
-   couldn't be reached at startup, and a moment of loading while it signs in. *@
+   couldn't be reached at startup, and a moment of loading while it signs in. Once signed in, the outbox starts
+   sending what was kept on the device (D6). *@
 @implements IDisposable
+@using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject AppFocus Focus
+@inject OutboxSender Outbox
 
 @switch (Session.State)
 {
@@ -38,9 +41,16 @@
         Session.Changed += OnChanged;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
+        await StartSendingAsync();
     }
 
     public void Dispose() => Session.Changed -= OnChanged;
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        await StartSendingAsync();
+    });
+
+    private Task StartSendingAsync() => Session.State == SessionState.SignedIn ? Outbox.StartAsync() : Task.CompletedTask;
 }

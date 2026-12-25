@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BudgetManager.Ui.Tests.Movements;
 
 /// <summary>The movements screen (#25). Today is Sunday 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
-public class MovementsPageTests : UiTestContext
+public partial class MovementsPageTests : UiTestContext
 {
     private const string TreePath = "api/categories?includeArchived=true";
 

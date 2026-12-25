@@ -1,5 +1,6 @@
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
+using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +29,9 @@ public static class UiServices
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
+        services.TryAddSingleton<IOutboxStore, NoOutboxStore>(); // an app that keeps one says where (D6)
+        services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
+        services.AddScoped<OutboxSender>();
         return services;
     }
 

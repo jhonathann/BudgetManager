@@ -47,6 +47,23 @@ Clients cache read-only data (category tree, current month) and queue new moveme
 (SQLite on Android, IndexedDB in the PWA). The queue flushes when online. Each entry carries a
 client-generated ID so retries are idempotent.
 
+- **Implemented (#110, part 1): the outbox, in the screens.** Only new movements are queued (income, edits and deletes
+  still need the server), in both apps (the stores come in part 2: until then an app keeps none, and nothing changes).
+  - **When:** a new movement that gets no answer at all is kept on the device (`MovementOutbox`, one for the device, in
+    its store after every change) and the form closes saying so. A server error isn't kept: the server answered, so the
+    form offers to try again as before. A store that fails, or holds a queue this app can't read (never written over),
+    keeps nothing, and the form says it couldn't save.
+  - **Sending** (`OutboxSender`): once signed in, when a movement is queued or the connection comes back, when the app
+    returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8, then every 15 minutes); the oldest
+    first, one at a time for the device. Saved, or saved before (its id; a 409 at the id means saved and edited since):
+    taken out. No answer, a server error, or the sign-in not working: kept, and sending stops until the next try.
+    Refused, or logged by someone else on this device: kept with why, not sent again.
+  - **On screen** (Movimientos): a kept movement shows on its day, at the top, tagged «Sin enviar», and isn't counted
+    in the totals until it is sent (the month then reloads, D29). A refused one shows «No se pudo guardar» and why, to be
+    corrected (sent again with its id) or discarded («Deshacer» keeps it again).
+  - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
+    by someone, comes back when the device sends it again.
+
 ## D7 — Automatic capture from bank notifications · Leaning (2026-12-11)
 
 - Android `NotificationListenerService` reads bank-app and SMS notifications (user grants access once).
