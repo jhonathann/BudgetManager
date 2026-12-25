@@ -39,6 +39,12 @@ public static class MovementLabels
         "No se pudo agregar el movimiento.",
         conflict: "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta.");
 
+    /// <summary>Why a movement kept on the device isn't sent: someone else logged it here (D6).</summary>
+    public const string LoggedByOther = "Lo registró otra persona en este dispositivo.";
+
+    /// <summary>Why a movement kept on the device waits: the server answered its sends with an error, again and again (D6).</summary>
+    public const string NotTaken = "El servidor no lo aceptó. Corrígelo o descártalo.";
+
     /// <summary>The texts for a refused change to movements.</summary>
     public static ChangeTexts Texts(string failure, string? conflict = null) => new(failure, "No puedes cambiar los movimientos.", FieldTexts, conflict);
 

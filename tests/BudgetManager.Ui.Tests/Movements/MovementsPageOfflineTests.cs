@@ -123,7 +123,7 @@ public partial class MovementsPageTests
         KeepsAnOutbox();
         var request = Request(Gas, new(2026, 12, 12), 60_000m);
         await Outbox.QueueAsync(request, AnaId, Now);
-        await Outbox.RefuseAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
         var page = Open();
         Assert.Equal("No se pudo guardar", page.Find(".queued .refused-tag").TextContent);
         Assert.Equal("Ese rubro se archivó mientras tanto: elige otro.", page.Find(".queued .movement-problem").TextContent);
@@ -147,7 +147,7 @@ public partial class MovementsPageTests
         KeepsAnOutbox();
         var request = Request(Gas, new(2026, 12, 12), 60_000m);
         await Outbox.QueueAsync(request, AnaId, Now);
-        await Outbox.RefuseAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
         Api.Unreachable("api/movements", "POST");
         var page = Open();
 
@@ -162,21 +162,30 @@ public partial class MovementsPageTests
     }
 
     [Fact]
-    public async Task Corrected_and_saved_but_not_taken_out_of_the_device_it_says_so()
+    public async Task Corrected_and_saved_but_not_taken_out_of_the_device_it_shows_once_and_goes_on_the_next_load()
     {
         var store = KeepsAnOutbox();
         var request = Request(Gas, new(2026, 12, 12), 60_000m);
         await Outbox.QueueAsync(request, AnaId, Now);
-        await Outbox.RefuseAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
-        Api.Answer("api/movements", SavedAs(request), "POST", HttpStatusCode.Created);
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        var corrected = request with { RubroId = Energia.Id };
+        Api.Answer("api/movements", SavedAs(corrected), "POST", HttpStatusCode.Created);
         var page = Open();
         page.Find(".queued .correct-queued").Click();
         PickRubro(page, "energ", "Energía");
-        store.WriteFails = true;
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 182_999.5m, [Groceries, GasBill, Lunch, Refund, SavedAs(corrected)], []));
+        var removals = store.Writes;
 
         DialogButton(page, "Guardar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        store.WriteFails = true; // the device can't take it out now
 
-        page.WaitForAssertion(() => Assert.Contains("Se guardó, pero sigue en la lista de este dispositivo: descártalo.", page.Markup, StringComparison.Ordinal));
+        page.Find("button[aria-label='Actualizar']").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".queued"))); // shown once, saved
+        store.WriteFails = false;
+        page.Find("button[aria-label='Actualizar']").Click();
+        page.WaitForAssertion(() => Assert.Empty(Outbox.Queue)); // taken out once it can be
+        Assert.True(store.Writes > removals);
     }
 
     [Fact]
@@ -266,7 +275,7 @@ public partial class MovementsPageTests
         KeepsAnOutbox();
         var request = Request(Gas, new(2026, 12, 12), 60_000m);
         await Outbox.QueueAsync(request, AnaId, Now);
-        await Outbox.RefuseAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
         Api.Raw("api/movements", HttpStatusCode.BadRequest, FakeApi.Problem("amount"), "POST");
         var page = Open();
         page.Find(".queued .correct-queued").Click();
@@ -276,5 +285,186 @@ public partial class MovementsPageTests
 
         page.WaitForAssertion(() => Assert.Contains(MovementLabels.AmountRule, page.Find(".mud-dialog .movement-amount").TextContent, StringComparison.Ordinal));
         Assert.Single(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task One_kept_that_the_month_already_has_as_it_is_shows_once_and_goes()
+    {
+        KeepsAnOutbox();
+        var request = Request(Tinto, new(2026, 12, 13), 3_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        Api.Unreachable("api/movements", "POST");
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, SavedAs(request)], []));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Empty(Outbox.Queue)); // its answer was lost: it was sent
+        Assert.Empty(page.FindAll(".queued"));
+        Assert.Single(page.FindAll(".movement-rubro"), e => e.TextContent == "Tinto");
+    }
+
+    [Fact]
+    public async Task One_kept_that_the_month_has_with_other_values_shows_both_and_says_so_once_sent()
+    {
+        KeepsAnOutbox();
+        var request = Request(Tinto, new(2026, 12, 13), 3_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.", correctable: false);
+        Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 125_999.5m, [Groceries, GasBill, Lunch, Refund, SavedAs(request with { Amount = 30_000m })], []));
+
+        var page = Open();
+
+        Assert.Equal(2, page.FindAll(".movement-rubro").Count(e => e.TextContent == "Tinto")); // the saved one, and the one kept
+        Assert.Empty(page.FindAll(".queued .correct-queued")); // correcting can't work: only discarding
+        Assert.Single(page.FindAll(".queued .discard-queued"));
+    }
+
+    [Fact]
+    public async Task One_logged_by_someone_else_on_this_device_can_only_be_discarded()
+    {
+        KeepsAnOutbox();
+        var request = Request(Tinto, new(2026, 12, 13), 3_000m);
+        await Outbox.QueueAsync(request, LuisId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, "Lo registró otra persona en este dispositivo.", correctable: false);
+
+        var page = Open();
+
+        Assert.Equal("Lo registró otra persona en este dispositivo.", page.Find(".queued .movement-problem").TextContent);
+        Assert.Empty(page.FindAll(".queued .correct-queued"));
+    }
+
+    [Fact]
+    public async Task One_refused_for_someone_else_can_only_be_discarded_too()
+    {
+        KeepsAnOutbox();
+        var request = Request(Gas, new(2026, 12, 12), 60_000m);
+        await Outbox.QueueAsync(request, LuisId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+
+        var page = Open();
+
+        Assert.Empty(page.FindAll(".queued .correct-queued")); // Ana can't save Luis's as hers
+    }
+
+    [Fact]
+    public async Task Deshacer_puts_back_a_refused_one_as_it_was()
+    {
+        KeepsAnOutbox();
+        var request = Request(Gas, new(2026, 12, 12), 60_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        var page = Open();
+
+        page.Find(".queued .discard-queued").Click();
+        page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Deshacer").Click());
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".queued")));
+        var back = Assert.Single(Outbox.Queue);
+        Assert.Equal("Ese rubro se archivó mientras tanto: elige otro.", back.Problem); // not sent again as if new
+        Assert.Empty(Api.To("api/movements", "POST"));
+    }
+
+    [Fact]
+    public async Task A_deshacer_the_device_cant_keep_says_so()
+    {
+        var store = KeepsAnOutbox();
+        await Outbox.QueueAsync(Request(Tinto, new(2026, 12, 13), 3_000m), AnaId, Now);
+        Api.Unreachable("api/movements", "POST");
+        var page = Open();
+        page.Find(".queued .discard-queued").Click();
+        store.WriteFails = true;
+
+        page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Deshacer").Click());
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo deshacer: el movimiento ya no está en este dispositivo.", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task One_being_sent_cant_be_discarded_meanwhile()
+    {
+        KeepsAnOutbox();
+        var request = Request(Tinto, new(2026, 12, 13), 3_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        var held = Api.Hold("api/movements", "POST");
+        Api.Answer("api/movements", SavedAs(request), "POST", HttpStatusCode.Created);
+
+        var page = Navigate(); // signing in starts sending it
+        page.WaitForAssertion(() => Assert.Equal(request.Id, Outbox.SendingNow));
+        page.WaitForAssertion(() => Assert.True(page.Find(".queued .discard-queued").HasAttribute("disabled")));
+
+        held.SetResult();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".queued")));
+    }
+
+    [Fact]
+    public void Kept_in_the_month_shown_no_reload_is_tried_and_no_failure_shows()
+    {
+        KeepsAnOutbox();
+        Api.Unreachable("api/movements", "POST");
+        var page = Open();
+        var asked = MonthsAsked().Count;
+        Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        page.Find(".add-movement").Click();
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Equal(asked, MonthsAsked().Count); // offline, a reload could only fail
+        Assert.DoesNotContain("No se pudo actualizar", page.Markup, StringComparison.Ordinal);
+        Assert.Single(page.FindAll(".queued"));
+    }
+
+    [Fact]
+    public void Kept_in_another_month_that_month_shows()
+    {
+        KeepsAnOutbox();
+        Api.Unreachable("api/movements", "POST");
+        var page = Open();
+        page.Find(".add-movement").Click();
+        Date(page, "30/11/2026");
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".queued")));
+    }
+
+    [Fact]
+    public void A_device_signed_out_during_a_save_keeps_nothing_and_shows_pairing()
+    {
+        KeepsAnOutbox();
+        Api.Respond("api/movements", HttpStatusCode.Unauthorized, "POST");
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+        SignIn.SetResult(new BudgetManager.Ui.Auth.AuthResult(401, "")); // revoked meanwhile
+
+        DialogButton(page, "Agregar");
+
+        page.WaitForAssertion(() => Assert.Equal("Vincular este dispositivo", page.Find("h1").TextContent));
+        Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public void Kept_with_agregar_otro_the_next_form_opens_without_reloading_behind()
+    {
+        KeepsAnOutbox();
+        Api.Unreachable("api/movements", "POST");
+        var page = Open();
+        var asked = MonthsAsked().Count;
+        page.Find(".add-movement").Click();
+        PickRubro(page, "tinto", "Tinto");
+        Amount(page, "3000");
+
+        DialogButton(page, "Agregar otro");
+
+        page.WaitForAssertion(() => Assert.Equal("", Input(page, "movement-rubro") ?? "")); // the next form
+        Assert.Equal(asked, MonthsAsked().Count); // behind it, drawn already: no reload that offline could only fail
+        Assert.Single(page.FindAll(".queued"));
     }
 }

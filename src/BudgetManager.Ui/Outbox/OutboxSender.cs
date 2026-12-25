@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using BudgetManager.Contracts.Movements;
 using BudgetManager.Ui.Auth;
@@ -7,59 +8,135 @@ using BudgetManager.Ui.Shell;
 namespace BudgetManager.Ui.Outbox;
 
 /// <summary>
-/// Sends the outbox's movements (D6, #110): the oldest first, one at a time for the device. It tries when started (the
-/// device signed in), when a movement is queued or the connection comes back, when the app returns to the front, and
-/// after each failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes). For each movement:
+/// Sends new movements, and the outbox's (D6, #110), with one set of rules for what each answer means:
 /// <list type="bullet">
-/// <item>saved, or saved before (its id is the app's: a resend saves nothing new, and a 409 at the id means it was saved
-/// and edited since): taken out;</item>
-/// <item>no answer, a server error, or the sign-in not working: kept, and the sending stops until the next try;</item>
-/// <item>refused (a rubro archived meanwhile, say), or logged by someone else on this device: kept with why, not sent
-/// again: it waits to be corrected or discarded (the movements' screen offers both).</item>
+/// <item>saved, or saved before with the same values (its id is the app's): done, taken out of the queue;</item>
+/// <item>no answer, or the sign-in not working: kept, and the sending stops until the next try;</item>
+/// <item>a server error, or a 403, 404, 408 or 429 (not answers the API gives a new movement: a proxy's, say): kept,
+/// counted, and after five in a row it waits as not taken, so the rest is sent;</item>
+/// <item>a 409 at its id: saved before with other values; it waits, saying so, to be discarded;</item>
+/// <item>refused (a rubro archived meanwhile, say): it waits with why, to be corrected or discarded;</item>
+/// <item>logged by someone else on this device: it isn't sent; it waits to be discarded.</item>
 /// </list>
-/// After a send that took something out, <see cref="Sent"/> tells the screens to reload (D29).
+/// A form's new movement (<see cref="AddAsync"/>) is kept when it gets no answer at all. The queue is sent once signed
+/// in, when a movement is queued or the connection comes back, when the app returns to the front, and after a failure
+/// on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes): the oldest first, one at a time for the device.
+/// Timed tries run on the screens' own context (in the Android app the timer fires on another thread).
 /// </summary>
 public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSession session, AppFocus focus, TimeProvider time) : IDisposable
 {
     private const string MovementsPath = "api/movements";
 
+    /// <summary>The sends in a row the server answered with an error before a movement waits as not taken.</summary>
+    public const int FailuresToPark = 5;
+
     private static readonly TimeSpan[] Waits =
         [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(15)];
 
+    private readonly Lock _timer = new();
+    private SynchronizationContext? _context;
     private ITimer? _retry;
-    private int _failures;
+    private int _waits;
+    private bool _subscribed;
     private bool _sent;
-    private bool _started;
     private bool _disposed;
 
-    /// <summary>Movements were sent: the screens showing them reload.</summary>
-    public event Action? Sent;
-
-    /// <summary>Starts sending (once the device is signed in); later calls do nothing.</summary>
+    /// <summary>Sends the queue (the device signed in); listens for what should send it again, once.</summary>
     public Task StartAsync()
     {
-        if (_started)
+        if (!_subscribed)
         {
-            return Task.CompletedTask;
+            (_subscribed, _context) = (true, SynchronizationContext.Current);
+            outbox.SendSoon += OnSendSoon;
+            focus.Returned += OnSendSoon;
         }
 
-        _started = true;
-        outbox.SendSoon += OnSendSoon;
-        focus.Returned += OnSendSoon;
         return SendAsync();
     }
 
     /// <summary>
-    /// Sends what is waiting, unless a send is already under way on the device (it carries on with what is queued
-    /// meanwhile).
+    /// Sends a new movement (or a corrected one, with its id): done, it goes from the queue if it was there; with no
+    /// answer at all while still signed in as the same member, it is kept (<see cref="KeptOnDevice"/>); otherwise the
+    /// answer, for the form to show. A correction is put back in the queue first, corrected, so a removal the device
+    /// can't make leaves it as saved, and the next send or load takes it out.
     /// </summary>
+    public async Task<ApiResult> AddAsync(MovementRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var member = session.Me?.MemberId;
+        var id = request.Id!.Value;
+        var correcting = outbox.Queue.FirstOrDefault(q => q.Id == id);
+        if (correcting is not null)
+        {
+            await outbox.QueueAsync(request, correcting.MemberId, correcting.QueuedAt, sendSoon: false); // sent just below
+        }
+
+        var result = await api.PostAsync<MovementResponse>(MovementsPath, request);
+        if (Outcome(result) == SendOutcome.Done)
+        {
+            if (correcting is not null)
+            {
+                await outbox.RemoveAsync(id);
+            }
+
+            return result;
+        }
+
+        return result.Status is null && member is { } who && session.Me?.MemberId == who && await outbox.QueueAsync(request, who, time.GetUtcNow())
+            ? new KeptOnDevice()
+            : result;
+    }
+
+    /// <summary>
+    /// Sends what is waiting, unless a send is already under way on the device (it carries on with what is queued
+    /// meanwhile). Never throws: a failure is tried again later.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Sending runs on its own (a timer, an event): a failure is tried again later, never taking the app down.")]
     public async Task SendAsync()
     {
-        if (_disposed || !await outbox.Sending.WaitAsync(0))
+        if (_disposed)
         {
             return;
         }
 
+        try
+        {
+            await outbox.TrySendTurnAsync(SendQueueAsync);
+        }
+        catch (Exception)
+        {
+            RetryLater();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_subscribed)
+        {
+            outbox.SendSoon -= OnSendSoon;
+            focus.Returned -= OnSendSoon;
+        }
+
+        lock (_timer)
+        {
+            _retry?.Dispose();
+        }
+    }
+
+    /// <summary>What an answer means for a movement sent.</summary>
+    internal static SendOutcome Outcome(ApiResult result) => result switch
+    {
+        { Succeeded: true } => SendOutcome.Done,
+        { Status: null or HttpStatusCode.Unauthorized } => SendOutcome.NoAnswer,
+        { Status: HttpStatusCode.Conflict, Field: var field } when field == MovementLabels.IdField => SendOutcome.SavedBefore,
+        { Unanswered: true } or { Status: HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests } => SendOutcome.Failed,
+        _ => SendOutcome.Refused,
+    };
+
+    // The turn is held: what it notes (the one being sent, whether any was) is this send's alone.
+    private async Task SendQueueAsync()
+    {
         _sent = false;
         try
         {
@@ -68,7 +145,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
             {
                 if (session.Me is not { } me)
                 {
-                    break; // not signed in: nothing can be sent yet
+                    return; // not signed in: signing in starts it again
                 }
 
                 if (!await SendOneAsync(next, me.MemberId))
@@ -80,80 +157,93 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         }
         finally
         {
-            outbox.Sending.Release();
+            outbox.SendingNowIs(null);
             if (_sent)
             {
-                Sent?.Invoke();
+                outbox.ReportSent();
             }
         }
     }
 
-    public void Dispose()
-    {
-        _disposed = true;
-        outbox.SendSoon -= OnSendSoon;
-        focus.Returned -= OnSendSoon;
-        _retry?.Dispose();
-    }
-
     /// <summary>
-    /// Sends one movement and keeps its outcome; false to stop for now (no answer, or the outcome couldn't be kept on
-    /// the device: what is queued is tried again later).
+    /// Sends one movement and keeps what its answer means; false to stop for now (no answer, an error not yet counted
+    /// out, or the outcome couldn't be kept on the device: what is queued is tried again later).
     /// </summary>
     private async Task<bool> SendOneAsync(QueuedMovement next, Guid me)
     {
         if (next.MemberId != me)
         {
-            return await outbox.RefuseAsync(next.Id, "Lo registró otra persona en este dispositivo.");
+            return await outbox.ParkAsync(next.Id, MovementLabels.LoggedByOther, correctable: false);
         }
 
+        outbox.SendingNowIs(next.Id);
         var result = await api.PostAsync<MovementResponse>(MovementsPath, next.Request);
-        switch (Outcome(result))
+        var outcome = Outcome(result);
+        if (outcome == SendOutcome.Done)
         {
-            case Sending.Done:
-                if (!await outbox.RemoveAsync(next.Id))
-                {
-                    return false;
-                }
-
-                (_sent, _failures) = (true, 0);
-                return true;
-            case Sending.Refused:
-                return await outbox.RefuseAsync(next.Id, Refusal.Explain(result, MovementLabels.AddTexts).Message);
-            default:
-                return false;
+            var removed = await outbox.RemoveAsync(next.Id);
+            (_sent, _waits) = removed ? (true, 0) : (_sent, _waits);
+            return removed;
         }
+
+        if (outcome == SendOutcome.Failed && next.Failures + 1 < FailuresToPark)
+        {
+            await outbox.FailedAsync(next.Id);
+            return false;
+        }
+
+        return outcome != SendOutcome.NoAnswer && await outbox.ParkAsync(next.Id, Why(outcome, result), correctable: outcome != SendOutcome.SavedBefore);
     }
 
-    /// <summary>What a send's answer means for the queued movement.</summary>
-    internal static Sending Outcome(ApiResult result) => result switch
+    // Why a movement waits, by what its send's answer meant.
+    private static string Why(SendOutcome outcome, ApiResult result) => outcome switch
     {
-        { Succeeded: true } => Sending.Done,
-        { Status: HttpStatusCode.Conflict, Field: var field } when field == MovementLabels.IdField => Sending.Done,
-        { Unanswered: true } => Sending.Retry,
-        { Status: HttpStatusCode.Unauthorized or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests } => Sending.Retry,
-        _ => Sending.Refused,
+        SendOutcome.SavedBefore => MovementLabels.FieldTexts[(HttpStatusCode.Conflict, MovementLabels.IdField)],
+        SendOutcome.Failed => MovementLabels.NotTaken,
+        _ => Refusal.Explain(result, MovementLabels.AddTexts).Message,
     };
 
     private void OnSendSoon()
     {
-        _retry?.Dispose();
-        _retry = null;
+        lock (_timer)
+        {
+            _retry?.Dispose();
+            _retry = null;
+        }
+
         _ = SendAsync();
     }
 
     private void RetryLater()
     {
-        var wait = Waits[Math.Min(_failures, Waits.Length - 1)];
-        _failures++;
-        _retry?.Dispose();
-        _retry = time.CreateTimer(_ => _ = SendAsync(), null, wait, Timeout.InfiniteTimeSpan);
+        lock (_timer)
+        {
+            var wait = Waits[Math.Min(_waits, Waits.Length - 1)];
+            _waits++;
+            _retry?.Dispose();
+            _retry = time.CreateTimer(_ => OnTimer(), null, wait, Timeout.InfiniteTimeSpan);
+        }
     }
 
-    internal enum Sending
+    // On the screens' context when there is one (the Android app's timer fires on another thread).
+    private void OnTimer()
+    {
+        if (_context is { } context)
+        {
+            context.Post(_ => _ = SendAsync(), null);
+        }
+        else
+        {
+            _ = SendAsync();
+        }
+    }
+
+    internal enum SendOutcome
     {
         Done,
-        Retry,
+        NoAnswer,
+        SavedBefore,
+        Failed,
         Refused,
     }
 }

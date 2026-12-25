@@ -1,6 +1,9 @@
 using System.Net;
+using System.Text.Json;
+using BudgetManager.Contracts;
 using BudgetManager.Contracts.Movements;
 using BudgetManager.Domain.Movements;
+using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Shell;
@@ -9,10 +12,11 @@ using static BudgetManager.Ui.Tests.Outbox.MovementOutboxTests;
 
 namespace BudgetManager.Ui.Tests.Outbox;
 
-/// <summary>Sending the outbox (D6, #110): in order, what each answer does, and when it tries again.</summary>
+/// <summary>Sending new movements and the outbox (D6, #110): in order, what each answer means, and when it tries again.</summary>
 public sealed class OutboxSenderTests : UiTestContext
 {
     private const string MovementsPath = "api/movements";
+    private const string SavedBeforeText = "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.";
 
     private readonly MemoryOutboxStore _store = new();
 
@@ -51,35 +55,49 @@ public sealed class OutboxSenderTests : UiTestContext
         }
     }
 
+    // ---- The queue
+
     [Fact]
-    public async Task Starting_sends_the_queue_oldest_first_and_takes_each_out_once_saved()
+    public async Task Starting_sends_the_queue_oldest_first_takes_each_out_once_saved_and_says_so_once()
     {
         var first = await QueueAsync();
         var second = await QueueAsync(12_000m);
         Api.Answer(MovementsPath, Saved(first), "POST", HttpStatusCode.Created);
         var sender = await SignedInAsync();
         var sent = 0;
-        sender.Sent += () => sent++;
+        Outbox.Sent += () => sent++;
 
         await sender.StartAsync();
 
         Assert.Equal([first.Id, second.Id], SentIds);
         Assert.Equal(first, Api.Body<MovementRequest>(Api.To(MovementsPath, "POST").First()));
         Assert.Empty(Outbox.Queue);
-        Assert.Equal(1, sent); // once, for the send
+        Assert.Equal(1, sent);
+        Assert.Null(Outbox.SendingNow);
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.OK)] // saved before: a resend saves nothing new
-    [InlineData(HttpStatusCode.Conflict)] // saved before, and edited since
-    public async Task One_saved_before_is_taken_out_too(HttpStatusCode status)
+    [Fact]
+    public async Task One_saved_before_as_it_is_is_taken_out_too()
     {
         var queued = await QueueAsync();
-        Api.Raw(MovementsPath, status, status == HttpStatusCode.OK ? System.Text.Json.JsonSerializer.Serialize(Saved(queued), BudgetManager.Contracts.ContractJson.Options) : FakeApi.Problem("id"), "POST");
+        Api.Raw(MovementsPath, HttpStatusCode.OK, JsonSerializer.Serialize(Saved(queued), ContractJson.Options), "POST");
 
         await (await SignedInAsync()).StartAsync();
 
         Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task One_saved_before_with_other_values_waits_saying_so_to_be_discarded()
+    {
+        await QueueAsync();
+        Api.Raw(MovementsPath, HttpStatusCode.Conflict, FakeApi.Problem("id"), "POST");
+
+        await (await SignedInAsync()).StartAsync();
+
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.Equal(SavedBeforeText, kept.Problem);
+        Assert.False(kept.Correctable);
     }
 
     [Fact]
@@ -103,7 +121,7 @@ public sealed class OutboxSenderTests : UiTestContext
             await Until(() => SentIds.Count == tries);
         }
 
-        Assert.Equal(2, Outbox.Queue.Count);
+        Assert.All(Outbox.Queue, q => Assert.Equal(0, q.Failures)); // no answer isn't counted against it
     }
 
     [Fact]
@@ -130,25 +148,58 @@ public sealed class OutboxSenderTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.Unauthorized)] // the sign-in not working: not the movement's fault
+    [InlineData(HttpStatusCode.Forbidden)] // not what the API answers a new movement: a proxy's, say
+    [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.RequestTimeout)]
     [InlineData(HttpStatusCode.TooManyRequests)]
-    public async Task A_server_or_sign_in_failure_keeps_it_to_try_again(HttpStatusCode status)
+    public async Task An_error_keeps_it_counted_and_after_five_in_a_row_it_waits_so_the_rest_is_sent(HttpStatusCode status)
+    {
+        var stuck = await QueueAsync();
+        var next = await QueueAsync(12_000m);
+        Api.Respond(MovementsPath, status, "POST");
+        var sender = await SignedInAsync();
+        await sender.StartAsync();
+        Assert.Equal(1, Outbox.Queue[0].Failures);
+        Assert.True(Outbox.Queue[0].Waiting);
+
+        var tries = 1;
+        foreach (var wait in new[] { 30, 60, 120 })
+        {
+            Clock.Advance(TimeSpan.FromSeconds(wait));
+            tries++;
+            await Until(() => SentIds.Count(id => id == stuck.Id) == tries);
+        }
+
+        Assert.Equal(4, Outbox.Queue[0].Failures);
+        Api.Answer(MovementsPath, Saved(next), "POST", HttpStatusCode.Created);
+        Api.FailOnce(MovementsPath, status, "POST");
+        Clock.Advance(TimeSpan.FromSeconds(240));
+
+        await Until(() => Outbox.Queue.Count == 1); // the fifth: it waits, and the next goes
+        var waiting = Assert.Single(Outbox.Queue);
+        Assert.Equal(stuck, waiting.Request);
+        Assert.Equal("El servidor no lo aceptó. Corrígelo o descártalo.", waiting.Problem);
+        Assert.True(waiting.Correctable);
+    }
+
+    [Fact]
+    public async Task The_sign_in_not_working_keeps_it_uncounted()
     {
         await QueueAsync();
-        Api.Respond(MovementsPath, status, "POST");
+        Api.Respond(MovementsPath, HttpStatusCode.Unauthorized, "POST");
 
         await (await SignedInAsync()).StartAsync();
 
-        Assert.True(Assert.Single(Outbox.Queue).Waiting);
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.True(kept.Waiting);
+        Assert.Equal(0, kept.Failures);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "rubroId", "Ese rubro se archivó mientras tanto: elige otro.")]
     [InlineData(HttpStatusCode.BadRequest, "amount", MovementLabels.AmountRule)]
-    [InlineData(HttpStatusCode.Forbidden, null, "No puedes cambiar los movimientos.")]
-    [InlineData(HttpStatusCode.NotFound, null, Refusal.Gone)]
-    public async Task A_refused_one_waits_with_why_and_the_rest_is_sent(HttpStatusCode status, string? field, string why)
+    [InlineData(HttpStatusCode.Conflict, null, "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta.")]
+    public async Task A_refused_one_waits_with_why_to_be_corrected_and_the_rest_is_sent(HttpStatusCode status, string? field, string why)
     {
         var refused = await QueueAsync();
         var next = await QueueAsync(12_000m);
@@ -160,6 +211,7 @@ public sealed class OutboxSenderTests : UiTestContext
         var waiting = Assert.Single(Outbox.Queue);
         Assert.Equal(refused, waiting.Request);
         Assert.Equal(why, waiting.Problem);
+        Assert.True(waiting.Correctable);
         Assert.Equal([refused.Id, next.Id], SentIds);
     }
 
@@ -170,15 +222,17 @@ public sealed class OutboxSenderTests : UiTestContext
 
         await (await SignedInAsync()).StartAsync();
 
-        Assert.Equal("Lo registró otra persona en este dispositivo.", Assert.Single(Outbox.Queue).Problem);
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.Equal("Lo registró otra persona en este dispositivo.", kept.Problem);
+        Assert.False(kept.Correctable);
         Assert.Empty(SentIds);
     }
 
     [Fact]
-    public async Task A_refused_one_isnt_sent_again()
+    public async Task A_waiting_refused_one_isnt_sent_again()
     {
         var refused = await QueueAsync();
-        await Outbox.RefuseAsync(refused.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
+        await Outbox.ParkAsync(refused.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
 
         await (await SignedInAsync()).StartAsync();
 
@@ -186,18 +240,20 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Fact]
-    public async Task Not_signed_in_nothing_is_sent()
+    public async Task Not_signed_in_nothing_is_sent_and_signing_in_again_starts_it()
     {
         await QueueAsync();
+        Api.Answer(MovementsPath, Saved(Outbox.Queue[0].Request), "POST", HttpStatusCode.Created);
 
-        await Sender.SendAsync();
-
+        await Sender.StartAsync();
         Assert.Empty(SentIds);
-        Assert.Single(Outbox.Queue);
+
+        await (await SignedInAsync()).StartAsync(); // signed in: started again
+        Assert.Empty(Outbox.Queue);
     }
 
     [Fact]
-    public async Task One_send_at_a_time()
+    public async Task One_send_at_a_time_and_the_one_being_sent_is_known()
     {
         var first = await QueueAsync();
         var held = Api.Hold(MovementsPath, "POST");
@@ -205,13 +261,22 @@ public sealed class OutboxSenderTests : UiTestContext
         var sender = await SignedInAsync();
         var sending = sender.StartAsync();
         await Until(() => SentIds.Count == 1);
+        Assert.Equal(first.Id, Outbox.SendingNow);
+
+        var sent = 0;
+        Outbox.Sent += () => sent++;
 
         await sender.SendAsync(); // already under way: returns at once
+        await using var other = Services.CreateAsyncScope(); // another screen container's sender
+        await other.ServiceProvider.GetRequiredService<OutboxSender>().SendAsync();
 
         Assert.Single(SentIds);
+        Assert.Equal(first.Id, Outbox.SendingNow); // the send under way's, untouched
         held.SetResult();
         await sending;
+        Assert.Equal(1, sent); // and its news kept
         Assert.Empty(Outbox.Queue);
+        Assert.Null(Outbox.SendingNow);
     }
 
     [Fact]
@@ -227,9 +292,6 @@ public sealed class OutboxSenderTests : UiTestContext
         await Until(() => SentIds.Count == 2);
         Services.GetRequiredService<AppFocus>().OnReturned();
         await Until(() => SentIds.Count == 3);
-
-        await sender.StartAsync(); // once is enough
-        Assert.Equal(3, SentIds.Count);
     }
 
     [Fact]
@@ -254,13 +316,82 @@ public sealed class OutboxSenderTests : UiTestContext
     public async Task When_the_device_cant_record_a_refusal_it_tries_again_later()
     {
         await QueueAsync();
-        Api.Respond(MovementsPath, HttpStatusCode.Forbidden, "POST");
+        Api.Raw(MovementsPath, HttpStatusCode.Conflict, FakeApi.Problem("rubroId"), "POST");
         _store.WriteFails = true;
 
         await (await SignedInAsync()).StartAsync();
 
         Assert.True(Assert.Single(Outbox.Queue).Waiting);
         Assert.Single(SentIds);
+    }
+
+    [Fact]
+    public async Task A_store_that_throws_doesnt_stop_it_trying_again()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        await sender.StartAsync();
+        Assert.Single(SentIds);
+        _store.Fails = new InvalidOperationException("Platform failure");
+        Clock.Advance(TimeSpan.FromSeconds(30));
+        await Until(() => SentIds.Count == 2); // the queue as last read, sent; the store's failure kept nothing
+
+        _store.Fails = null;
+        Clock.Advance(TimeSpan.FromSeconds(60));
+
+        await Until(() => SentIds.Count == 3); // and it tried again
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_while_sending_is_tried_again_later()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        Api.During = path => _ = path == MovementsPath ? throw new InvalidOperationException("A bug") : 0; // not a network failure: thrown through
+
+        await sender.StartAsync(); // doesn't throw
+        Api.During = null;
+        Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Until(() => SentIds.Count == 2);
+    }
+
+    [Fact]
+    public async Task A_timed_try_runs_on_the_screens_own_context()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        var context = new CountingContext();
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            await sender.StartAsync(); // started on it
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Until(() => SentIds.Count == 2);
+        Assert.Equal(1, context.Posts);
+    }
+
+    // A screens' context: runs what is posted to it, counting.
+    private sealed class CountingContext : SynchronizationContext
+    {
+        public int Posts { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Posts++;
+            d(state);
+        }
     }
 
     [Fact]
@@ -281,16 +412,106 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Fact]
+    public async Task Disposed_without_starting_it_listens_to_nothing()
+    {
+        var sender = await SignedInAsync();
+
+        sender.Dispose();
+        Outbox.ConnectionBack();
+
+        Assert.Empty(SentIds);
+    }
+
+    [Fact]
     public async Task Nothing_sent_raises_nothing()
     {
         await QueueAsync();
         Api.Unreachable(MovementsPath, "POST");
         var sender = await SignedInAsync();
         var sent = 0;
-        sender.Sent += () => sent++;
+        Outbox.Sent += () => sent++;
 
         await sender.StartAsync();
 
         Assert.Equal(0, sent);
+    }
+
+    // ---- A form's new movement (AddAsync)
+
+    [Fact]
+    public async Task A_new_movement_saved_is_the_servers_answer()
+    {
+        var request = Movement();
+        Api.Answer(MovementsPath, Saved(request), "POST", HttpStatusCode.Created);
+
+        var result = await (await SignedInAsync()).AddAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, result.Status);
+        Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task A_new_movement_without_an_answer_is_kept_for_whoever_logged_it()
+    {
+        Api.Unreachable(MovementsPath, "POST");
+        var request = Movement();
+
+        var result = await (await SignedInAsync()).AddAsync(request);
+
+        Assert.IsType<KeptOnDevice>(result);
+        Assert.True(result.Succeeded);
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.Equal(request, kept.Request);
+        Assert.Equal(Member.MemberId, kept.MemberId);
+    }
+
+    [Fact]
+    public async Task A_new_movement_with_a_server_error_isnt_kept()
+    {
+        Api.Respond(MovementsPath, HttpStatusCode.InternalServerError, "POST");
+
+        var result = await (await SignedInAsync()).AddAsync(Movement());
+
+        Assert.Equal(HttpStatusCode.InternalServerError, result.Status);
+        Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task A_new_movement_without_an_answer_from_a_device_signed_out_meanwhile_isnt_kept()
+    {
+        var sender = await SignedInAsync();
+        Api.Respond(MovementsPath, HttpStatusCode.Unauthorized, "POST");
+        SignIn.SetResult(new AuthResult(401, "")); // the server refuses the device: signed out during the save
+
+        var result = await sender.AddAsync(Movement());
+
+        Assert.Null(result.Status);
+        Assert.Null(Session.Me);
+        Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task Without_being_signed_in_nothing_is_kept()
+    {
+        Api.Unreachable(MovementsPath, "POST");
+
+        var result = await Sender.AddAsync(Movement());
+
+        Assert.Null(result.Status);
+        Assert.Empty(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task A_correction_saved_goes_from_the_queue()
+    {
+        var refused = await QueueAsync();
+        await Outbox.ParkAsync(refused.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        var corrected = refused with { Amount = 50_000m };
+        Api.Answer(MovementsPath, Saved(corrected), "POST", HttpStatusCode.Created);
+
+        var result = await (await SignedInAsync()).AddAsync(corrected);
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(Outbox.Queue);
     }
 }

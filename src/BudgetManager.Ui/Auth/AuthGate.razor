@@ -1,12 +1,13 @@
 @* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
-   couldn't be reached at startup, and a moment of loading while it signs in. Once signed in, the outbox starts
-   sending what was kept on the device (D6). *@
+   couldn't be reached at startup, and a moment of loading while it signs in. Once signed in (each time), the outbox
+   sends what was kept on the device, without holding up the screens (D6); a device the server refused loses it. *@
 @implements IDisposable
 @using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject AppFocus Focus
-@inject OutboxSender Outbox
+@inject OutboxSender Sender
+@inject MovementOutbox Outbox
 
 @switch (Session.State)
 {
@@ -39,12 +40,19 @@
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnChanged;
+        Session.NoLongerPaired += OnNoLongerPaired;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
         await StartSendingAsync();
     }
 
-    public void Dispose() => Session.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Session.NoLongerPaired -= OnNoLongerPaired;
+    }
+
+    private void OnNoLongerPaired() => _ = Outbox.ClearAsync();
 
     private void OnChanged() => InvokeAsync(async () =>
     {
@@ -52,5 +60,14 @@
         await StartSendingAsync();
     });
 
-    private Task StartSendingAsync() => Session.State == SessionState.SignedIn ? Outbox.StartAsync() : Task.CompletedTask;
+    // Not awaited: sending may wait on the network, and never throws (a failure is tried again later).
+    private Task StartSendingAsync()
+    {
+        if (Session.State == SessionState.SignedIn)
+        {
+            _ = Sender.StartAsync();
+        }
+
+        return Task.CompletedTask;
+    }
 }

@@ -36,6 +36,12 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     /// <summary>Raised whenever <see cref="State"/> changes.</summary>
     public event Action? Changed;
 
+    /// <summary>
+    /// The server refused this device's token: it is no longer paired (revoked, idle, replaced; D15). What the device
+    /// kept for it goes (the outbox, D6). Not raised when the device simply has no token it can read.
+    /// </summary>
+    public event Action? NoLongerPaired;
+
     /// <summary>Signs in with the device's token, if it has one, and learns who is signed in.</summary>
     public async Task StartAsync()
     {
@@ -97,7 +103,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
                 await FollowRoleChangeAsync(token);
                 return token;
             case (int)HttpStatusCode.Unauthorized:
-                SetSignedOut();
+                SetSignedOut(refusedByServer: result.Body is not null);
                 return null;
             default:
                 return null;
@@ -190,7 +196,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var status = await transport.SignOutAsync(token);
         if (status == (int)HttpStatusCode.NoContent)
         {
-            SetSignedOut();
+            SetSignedOut(refusedByServer: false);
         }
 
         return status;
@@ -198,7 +204,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
 
     /// <summary>Another tab signed this device out.</summary>
     [JSInvokable]
-    public void SignedOutElsewhere() => SetSignedOut();
+    public void SignedOutElsewhere() => SetSignedOut(refusedByServer: false);
 
     /// <summary>Another tab signed in (it may have just paired): a tab still showing pairing or a retry joins it.</summary>
     [JSInvokable]
@@ -220,7 +226,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var result = await transport.SignInAsync();
         if (result.Status == (int)HttpStatusCode.Unauthorized)
         {
-            SetSignedOut();
+            SetSignedOut(refusedByServer: result.Body is not null);
         }
         else if (result.Status != (int)HttpStatusCode.OK || !await AcceptAsync(result.Body!, version))
         {
@@ -296,10 +302,14 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         }
     }
 
-    private void SetSignedOut()
+    private void SetSignedOut(bool refusedByServer)
     {
         Me = null;
         SetState(SessionState.SignedOut);
+        if (refusedByServer)
+        {
+            NoLongerPaired?.Invoke();
+        }
     }
 
     private void SetState(SessionState state)

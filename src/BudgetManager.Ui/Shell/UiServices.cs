@@ -50,6 +50,17 @@ public static class UiServices
     }
 
     /// <summary>
+    /// For an app that keeps an outbox (D6, #110): new movements that got no answer are kept in
+    /// <typeparamref name="TStore"/>, one for the device, and sent later. Before or after <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppOutbox<TStore>(this IServiceCollection services)
+        where TStore : class, IOutboxStore
+    {
+        services.Replace(ServiceDescriptor.Singleton<IOutboxStore, TStore>());
+        return services;
+    }
+
+    /// <summary>
     /// For an app that installs its own updates (D13, D33: the Android app), which mounts <see cref="UpdateBar"/>: it
     /// offers a newer release from GitHub, and <typeparamref name="TInstaller"/> hands it to the phone's installer.
     /// </summary>

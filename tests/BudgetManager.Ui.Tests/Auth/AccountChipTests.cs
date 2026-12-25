@@ -2,7 +2,9 @@ using System.Net;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Shell;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Auth;
 
@@ -23,6 +25,53 @@ public class AccountChipTests : UiTestContext
         app.WaitForAssertion(() => Assert.Equal("Vincular este dispositivo", app.Find("h1").TextContent));
         Assert.Equal(SessionState.SignedOut, Session.State);
         Assert.DoesNotContain(Api.Requests, r => r.RequestUri!.AbsolutePath == "/api/members"); // not an admin
+    }
+
+    [Theory]
+    [InlineData(1, " Hay 1 movimiento sin enviar en este dispositivo: se perderá.")]
+    [InlineData(2, " Hay 2 movimientos sin enviar en este dispositivo: se perderán.")]
+    public async Task Signing_out_says_how_many_movements_kept_on_the_device_are_lost_and_clears_them(int kept, string warning)
+    {
+        var outbox = KeepsAnOutbox();
+        for (var i = 0; i < kept; i++)
+        {
+            await outbox.QueueAsync(Outbox.MovementOutboxTests.Movement(), Member.MemberId, Now);
+        }
+
+        Api.Unreachable("api/movements", "POST");
+        Auth.Setup<int>("signOut", _ => true).SetResult(204);
+        var app = SignedInApp();
+
+        var message = ConfirmSignOut(app);
+
+        Assert.Equal("Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo." + warning, message);
+        var until = DateTime.UtcNow.AddSeconds(10); // cleared after the pairing screen shows: watched directly
+        while (outbox.Queue.Count > 0)
+        {
+            Assert.True(DateTime.UtcNow < until, "It wasn't cleared.");
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_sign_out_keeps_the_movements_kept_on_the_device()
+    {
+        var outbox = KeepsAnOutbox();
+        await outbox.QueueAsync(Outbox.MovementOutboxTests.Movement(), Member.MemberId, Now);
+        Api.Unreachable("api/movements", "POST");
+        Auth.Setup<int>("signOut", _ => true).SetResult(0);
+        var app = SignedInApp();
+
+        ConfirmSignOut(app);
+
+        app.WaitForAssertion(() => Assert.Contains("No se pudo cerrar la sesión", app.Markup, StringComparison.Ordinal));
+        Assert.Single(outbox.Queue);
+    }
+
+    private MovementOutbox KeepsAnOutbox()
+    {
+        Services.AddSingleton<IOutboxStore>(new Outbox.MemoryOutboxStore());
+        return Services.GetRequiredService<MovementOutbox>();
     }
 
     [Fact]

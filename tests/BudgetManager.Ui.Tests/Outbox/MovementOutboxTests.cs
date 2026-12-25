@@ -3,7 +3,7 @@ using BudgetManager.Ui.Outbox;
 
 namespace BudgetManager.Ui.Tests.Outbox;
 
-/// <summary>The device's outbox (D6, #110): what it keeps, in what order, and what it does when its store fails.</summary>
+/// <summary>The device's outbox (D6, #110): what it keeps, in what order, how it's stored, and what it does when its store fails.</summary>
 public sealed class MovementOutboxTests : IDisposable
 {
     private static readonly Guid Ana = Guid.CreateVersion7();
@@ -14,10 +14,16 @@ public sealed class MovementOutboxTests : IDisposable
 
     public MovementOutboxTests() => _outbox = new MovementOutbox(_store);
 
-    public void Dispose() => _outbox.Dispose();
+    public void Dispose()
+    {
+        _outbox.Dispose();
+        _store.Dispose();
+    }
 
     internal static MovementRequest Movement(decimal amount = 45_000m, Guid? id = null) =>
         new(id ?? Guid.CreateVersion7(), Guid.CreateVersion7(), new DateOnly(2026, 12, 13), amount, "Éxito", null);
+
+    private MovementOutbox Another() => new(_store); // another tab, sharing the store
 
     [Fact]
     public async Task A_queued_movement_is_kept_in_the_store_and_read_back_by_the_next_start()
@@ -28,12 +34,45 @@ public sealed class MovementOutboxTests : IDisposable
         Assert.True(await _outbox.QueueAsync(first, Ana, Now));
         Assert.True(await _outbox.QueueAsync(second, Ana, Now.AddMinutes(1)));
 
-        using var next = new MovementOutbox(_store); // the app started again
+        using var next = Another(); // the app started again
         await next.LoadAsync();
         Assert.Equal([first, second], next.Queue.Select(q => q.Request)); // oldest first
         Assert.Equal([Ana, Ana], next.Queue.Select(q => q.MemberId));
         Assert.Equal([Now, Now.AddMinutes(1)], next.Queue.Select(q => q.QueuedAt));
         Assert.All(next.Queue, q => Assert.True(q.Waiting));
+    }
+
+    [Fact]
+    public async Task It_is_stored_in_its_own_format_which_a_later_app_still_reads()
+    {
+        var id = Guid.Parse("01940000-0000-7000-8000-000000000001");
+        var rubro = Guid.Parse("01940000-0000-7000-8000-000000000002");
+        var member = Guid.Parse("01940000-0000-7000-8000-000000000003");
+        var stored = """{"version":1,"movements":[{"id":"01940000-0000-7000-8000-000000000001","rubroId":"01940000-0000-7000-8000-000000000002","occurredOn":"2026-12-13","amount":45000,"merchant":"\u00C9xito","note":null,"memberId":"01940000-0000-7000-8000-000000000003","queuedAt":"2026-12-13T15:00:00+00:00","problem":null,"correctable":true,"failures":0}]}""";
+
+        await _outbox.QueueAsync(new MovementRequest(id, rubro, new DateOnly(2026, 12, 13), 45_000m, "Éxito", null), member, Now);
+
+        Assert.Equal(stored, _store.Text); // what's written: a change here changes what every device has
+        using var later = Another();
+        _store.Text = stored;
+        await later.LoadAsync();
+        Assert.Equal(new QueuedMovement(id, rubro, new DateOnly(2026, 12, 13), 45_000m, "Éxito", null, member, Now), Assert.Single(later.Queue));
+    }
+
+    [Fact]
+    public async Task Two_tabs_sharing_the_store_dont_write_over_each_other()
+    {
+        using var tab = Another();
+        await tab.LoadAsync(); // read before the first tab kept anything
+        var first = Movement();
+        var second = Movement(12_000m);
+
+        await _outbox.QueueAsync(first, Ana, Now);
+        await tab.QueueAsync(second, Ana, Now.AddMinutes(1));
+        await _outbox.RemoveAsync(first.Id!.Value);
+
+        await _outbox.LoadAsync();
+        Assert.Equal([second], _outbox.Queue.Select(q => q.Request)); // the second tab's is still there
     }
 
     [Fact]
@@ -43,7 +82,7 @@ public sealed class MovementOutboxTests : IDisposable
         var second = Movement(12_000m);
         await _outbox.QueueAsync(first, Ana, Now);
         await _outbox.QueueAsync(second, Ana, Now.AddMinutes(1));
-        await _outbox.RefuseAsync(first.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.");
+        await _outbox.ParkAsync(first.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
 
         var corrected = first with { Amount = 50_000m };
         await _outbox.QueueAsync(corrected, Ana, Now.AddMinutes(5));
@@ -54,34 +93,87 @@ public sealed class MovementOutboxTests : IDisposable
     }
 
     [Fact]
-    public async Task A_refused_movement_waits_with_why_and_a_removed_one_goes()
+    public async Task A_parked_movement_waits_with_why_and_a_removed_one_goes()
     {
         var first = Movement();
         var second = Movement(12_000m);
         await _outbox.QueueAsync(first, Ana, Now);
         await _outbox.QueueAsync(second, Ana, Now);
 
-        Assert.True(await _outbox.RefuseAsync(first.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro."));
+        Assert.True(await _outbox.ParkAsync(first.Id!.Value, "Lo registró otra persona en este dispositivo.", correctable: false));
         Assert.True(await _outbox.RemoveAsync(second.Id!.Value));
 
-        var kept = Assert.Single(_outbox.Queue);
-        Assert.False(kept.Waiting);
-        Assert.Equal("Ese rubro se archivó mientras tanto: elige otro.", kept.Problem);
-        using var next = new MovementOutbox(_store);
+        using var next = Another();
         await next.LoadAsync();
-        Assert.Equal("Ese rubro se archivó mientras tanto: elige otro.", Assert.Single(next.Queue).Problem);
+        var kept = Assert.Single(next.Queue);
+        Assert.False(kept.Waiting);
+        Assert.False(kept.Correctable);
+        Assert.Equal("Lo registró otra persona en este dispositivo.", kept.Problem);
     }
 
     [Fact]
-    public async Task Refusing_or_removing_one_not_queued_changes_nothing()
+    public async Task Failed_sends_are_counted_on_the_device()
     {
         var first = Movement();
         await _outbox.QueueAsync(first, Ana, Now);
 
-        Assert.True(await _outbox.RefuseAsync(Guid.CreateVersion7(), "x"));
+        await _outbox.FailedAsync(first.Id!.Value);
+        await _outbox.FailedAsync(first.Id!.Value);
+
+        using var next = Another();
+        await next.LoadAsync();
+        Assert.Equal(2, Assert.Single(next.Queue).Failures);
+    }
+
+    [Fact]
+    public async Task A_discarded_one_is_put_back_as_it_was_in_its_place()
+    {
+        var first = Movement();
+        var second = Movement(12_000m);
+        var third = Movement(3_000m);
+        await _outbox.QueueAsync(first, Ana, Now);
+        await _outbox.QueueAsync(second, Ana, Now.AddMinutes(1));
+        await _outbox.QueueAsync(third, Ana, Now.AddMinutes(2));
+        await _outbox.ParkAsync(second.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        var discarded = _outbox.Queue[1];
+        await _outbox.RemoveAsync(second.Id!.Value);
+
+        Assert.True(await _outbox.RestoreAsync(discarded));
+        Assert.True(await _outbox.RestoreAsync(discarded)); // there already: nothing more
+
+        Assert.Equal([first, second, third], _outbox.Queue.Select(q => q.Request));
+        Assert.Equal(discarded, _outbox.Queue[1]); // its refusal too
+        await _outbox.RemoveAsync(third.Id!.Value);
+        var last = _outbox.Queue[1];
+        await _outbox.RemoveAsync(second.Id!.Value);
+        await _outbox.RestoreAsync(last); // the newest: at the end
+        Assert.Equal([first, second], _outbox.Queue.Select(q => q.Request));
+    }
+
+    [Fact]
+    public async Task Clearing_empties_it()
+    {
+        await _outbox.QueueAsync(Movement(), Ana, Now);
+
+        Assert.True(await _outbox.ClearAsync());
+        Assert.True(await _outbox.ClearAsync()); // empty already: nothing to write
+
+        Assert.Empty(_outbox.Queue);
+        Assert.Equal(2, _store.Writes);
+    }
+
+    [Fact]
+    public async Task Changing_one_not_queued_changes_nothing()
+    {
+        var first = Movement();
+        await _outbox.QueueAsync(first, Ana, Now);
+
+        Assert.True(await _outbox.ParkAsync(Guid.CreateVersion7(), "x", correctable: true));
+        Assert.True(await _outbox.FailedAsync(Guid.CreateVersion7()));
         Assert.True(await _outbox.RemoveAsync(Guid.CreateVersion7()));
 
         Assert.True(Assert.Single(_outbox.Queue).Waiting);
+        Assert.Equal(1, _store.Writes);
     }
 
     [Fact]
@@ -93,9 +185,24 @@ public sealed class MovementOutboxTests : IDisposable
 
         Assert.False(await _outbox.QueueAsync(Movement(), Ana, Now));
         Assert.False(await _outbox.RemoveAsync(first.Id!.Value));
-        Assert.False(await _outbox.RefuseAsync(first.Id!.Value, "x"));
+        Assert.False(await _outbox.ParkAsync(first.Id!.Value, "x", correctable: true));
 
         Assert.True(Assert.Single(_outbox.Queue).Waiting); // as it was
+    }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("platform")] // what a platform's store might throw: not an IOException, still not the app's end
+    public async Task A_store_that_fails_to_read_keeps_nothing_and_a_passing_failure_clears_itself(string kind)
+    {
+        await _outbox.QueueAsync(Movement(), Ana, Now);
+        _store.Fails = kind == "io" ? new IOException("busy") : new InvalidOperationException("busy");
+
+        Assert.False(await _outbox.QueueAsync(Movement(), Ana, Now));
+        _store.Fails = null;
+
+        Assert.True(await _outbox.QueueAsync(Movement(), Ana, Now));
+        Assert.Equal(2, _outbox.Queue.Count);
     }
 
     [Theory]
@@ -103,6 +210,8 @@ public sealed class MovementOutboxTests : IDisposable
     [InlineData("""{"version":2,"movements":[]}""")] // a later app's format
     [InlineData("""{"version":1}""")]
     [InlineData("null")]
+    [InlineData("""{"version":1,"movements":[null]}""")]
+    [InlineData("""{"version":1,"movements":[{"id":"01940000-0000-7000-8000-000000000001","amount":5}]}""")] // incomplete
     public async Task A_queue_it_cant_read_shows_as_empty_and_is_never_written_over(string text)
     {
         _store.Text = text;
@@ -110,18 +219,9 @@ public sealed class MovementOutboxTests : IDisposable
         await _outbox.LoadAsync();
         Assert.Empty(_outbox.Queue);
         Assert.False(await _outbox.QueueAsync(Movement(), Ana, Now));
+        Assert.False(await _outbox.ClearAsync());
 
         Assert.Equal(text, _store.Text);
-        Assert.Equal(0, _store.Writes);
-    }
-
-    [Fact]
-    public async Task A_store_that_cant_be_read_is_never_written_over()
-    {
-        _store.ReadFails = true;
-
-        Assert.False(await _outbox.QueueAsync(Movement(), Ana, Now));
-
         Assert.Equal(0, _store.Writes);
     }
 
@@ -131,45 +231,58 @@ public sealed class MovementOutboxTests : IDisposable
         using var none = new MovementOutbox(new NoOutboxStore());
 
         Assert.False(await none.QueueAsync(Movement(), Ana, Now));
+        await none.LoadAsync();
         Assert.Empty(none.Queue);
+        Assert.True(await none.TrySendTurnAsync(() => Task.CompletedTask));
     }
 
     [Fact]
-    public async Task It_says_when_the_queue_changed_and_when_to_send()
+    public async Task It_says_when_the_queue_changed_when_to_send_and_who_is_being_sent()
     {
         var changed = 0;
         var sendSoon = 0;
+        var sent = 0;
         _outbox.Changed += () => changed++;
         _outbox.SendSoon += () => sendSoon++;
+        _outbox.Sent += () => sent++;
         var first = Movement();
 
         await _outbox.QueueAsync(first, Ana, Now); // changed, and worth sending
-        await _outbox.RefuseAsync(first.Id!.Value, "x"); // changed
         _outbox.ConnectionBack(); // worth sending
+        _outbox.SendingNowIs(first.Id); // changed
+        Assert.Equal(first.Id, _outbox.SendingNow);
+        _outbox.ReportSent();
         _store.WriteFails = true;
         await _outbox.RemoveAsync(first.Id!.Value); // failed: nothing changed
 
         Assert.Equal(2, changed);
         Assert.Equal(2, sendSoon);
+        Assert.Equal(1, sent);
     }
 
     [Fact]
-    public void Until_loaded_the_queue_is_empty()
+    public async Task Loading_reads_the_latest_queue_each_time()
     {
-        _store.Text = "anything";
+        await _outbox.LoadAsync();
+        using var tab = Another();
+        await tab.QueueAsync(Movement(), Ana, Now);
 
-        Assert.Empty(_outbox.Queue);
+        await _outbox.LoadAsync();
+
+        Assert.Single(_outbox.Queue);
     }
 
     [Fact]
-    public async Task Loading_reads_the_store_once()
+    public async Task One_send_at_a_time_for_the_device()
     {
-        _store.Text = """{"version":1,"movements":[]}""";
-        await _outbox.LoadAsync();
-        _store.Text = "changed elsewhere";
+        var release = new TaskCompletionSource();
+        var sending = _outbox.TrySendTurnAsync(() => release.Task);
 
-        await _outbox.LoadAsync();
-
-        Assert.True(await _outbox.QueueAsync(Movement(), Ana, Now)); // read before: not the new text
+        Assert.False(await _outbox.TrySendTurnAsync(() => Task.CompletedTask)); // the same process
+        using var tab = Another();
+        Assert.False(await tab.TrySendTurnAsync(() => Task.CompletedTask)); // another tab, through the store
+        release.SetResult();
+        Assert.True(await sending);
+        Assert.True(await tab.TrySendTurnAsync(() => Task.CompletedTask));
     }
 }

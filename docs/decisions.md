@@ -49,18 +49,29 @@ client-generated ID so retries are idempotent.
 
 - **Implemented (#110, part 1): the outbox, in the screens.** Only new movements are queued (income, edits and deletes
   still need the server), in both apps (the stores come in part 2: until then an app keeps none, and nothing changes).
-  - **When:** a new movement that gets no answer at all is kept on the device (`MovementOutbox`, one for the device, in
-    its store after every change) and the form closes saying so. A server error isn't kept: the server answered, so the
-    form offers to try again as before. A store that fails, or holds a queue this app can't read (never written over),
-    keeps nothing, and the form says it couldn't save.
-  - **Sending** (`OutboxSender`): once signed in, when a movement is queued or the connection comes back, when the app
-    returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8, then every 15 minutes); the oldest
-    first, one at a time for the device. Saved, or saved before (its id; a 409 at the id means saved and edited since):
-    taken out. No answer, a server error, or the sign-in not working: kept, and sending stops until the next try.
-    Refused, or logged by someone else on this device: kept with why, not sent again.
+  - **The store** keeps the queue as one text (a file on Android, one IndexedDB entry in the PWA; not SQLite), and
+    changes it in one step under a lock every tab shares (the latest read, changed, written), so tabs don't write over
+    each other; one tab sends at a time. Its format is the app's own, pinned by a test. A store that fails keeps
+    nothing; a queue this app can't read shows as empty and is never written over.
+  - **When:** a new movement that gets no answer at all, while still signed in as the same member, is kept on the
+    device and the form closes saying so. A server error isn't kept: the server answered, so the form offers to try
+    again as before.
+  - **Sending** (`OutboxSender`, the one place that says what an answer means): once signed in (each time), when a
+    movement is queued, when the app returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8,
+    then every 15 minutes; the platform's "connection back" signal comes in part 2); the oldest first, one at a time.
+    Saved, or saved before as it is: taken out. No answer, or the sign-in not working: kept, and sending stops until
+    the next try. A server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and
+    counted; after five in a row it waits as «El servidor no lo aceptó», so the rest is sent. A 409 at its id (saved
+    before with other values): it waits saying so («ya se había guardado, sin tus últimos cambios»), to be discarded.
+    Refused: it waits with why, to be corrected (sent again with its id) or discarded. Logged by someone else on this
+    device: not sent, and only discarded.
   - **On screen** (Movimientos): a kept movement shows on its day, at the top, tagged «Sin enviar», and isn't counted
-    in the totals until it is sent (the month then reloads, D29). A refused one shows «No se pudo guardar» and why, to be
-    corrected (sent again with its id) or discarded («Deshacer» keeps it again).
+    in the totals until it is sent (the month then reloads, D29). One the month already has as it is (its answer was
+    lost) shows once, and goes from the queue. «Descartar» waits while that movement is being sent; «Deshacer» puts it
+    back as it was.
+  - **Signing out** with movements waiting says how many will be lost, and clears them; a device the server refuses
+    (revoked, idle, replaced) loses them too. A device that only can't read its token keeps them (D15: pairing again
+    picks them up for the same member).
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
