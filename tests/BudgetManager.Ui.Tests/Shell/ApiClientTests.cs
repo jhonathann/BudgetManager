@@ -49,7 +49,7 @@ public class ApiClientTests : UiTestContext
     {
         await Client.GetAsync<MeResponse>(path);
 
-        Assert.Equal("/" + path, Api.Requests.Single().RequestUri!.PathAndQuery); // as sent
+        Assert.Equal("https://localhost/" + path, Api.Requests.Single().RequestUri!.AbsoluteUri); // as sent, to the API's host
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class ApiClientTests : UiTestContext
         await client.GetAsync<MeResponse>("api/me");
         await Assert.ThrowsAsync<ArgumentException>(() => client.GetAsync<MeResponse>("api/../../api/me")); // the site's root api/, not this one
 
-        Assert.Equal("/budget/api/me", Api.Requests.Single().RequestUri!.AbsolutePath);
+        Assert.Equal("https://localhost/budget/api/me", Api.Requests.Single().RequestUri!.AbsoluteUri);
     }
 
     [Fact]
