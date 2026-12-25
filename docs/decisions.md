@@ -106,6 +106,24 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - The queue isn't encrypted on either: it holds what the screens show anyway (amounts, rubros, merchants, notes),
     in the app's or the browser's private storage (not encrypted at rest there, nor out of reach of the browser's
     extensions on the site), and it leaves the device with signing out or a refused device.
+- **Implemented (#110, part 3a): opening with no connection.** A device that can't reach the server when it starts
+  (or the server fails) opens as the member who signed in last on it, the user's choice: every screen works as when
+  the signal drops with the app open (one offline mode). Screens that need the server say they couldn't load; what
+  can be done offline (logging a movement, part 3b) is kept.
+  - **What the device remembers** (`IDeviceMemory`: small texts by name, in the browser's localStorage under the
+    app's prefix or the Android app's own preferences file, out of backups; never needed, so a failure is nothing
+    remembered): who signed in, after each sign-in that reached the server, in a shape pinned by a test; one that
+    isn't a whole member this app wrote counts as nobody. All of it is forgotten whenever the device is signed out,
+    and as soon as signing out starts, with nothing remembered while it is under way, and once more if it ends
+    without certainty (an answer lost on the way leaves nobody to open as, whatever another tab did meanwhile; the
+    user's choice).
+  - **Confirming it:** `DeviceSession.Unconfirmed` says the server hasn't confirmed the member yet. The next sign-in
+    or access token that reaches the server does (who the server says, a role changed meanwhile included), or signs
+    the device out (refused: it loses what it kept, as above). It is tried 3 seconds after the connection comes back
+    (as the outbox's sending), at once when the app returns to the front, and when another tab signs in; «Sin
+    conexión» (now only for a device that remembers nobody) does the same by itself. A try that fails changes nothing.
+  - How long a device that can't reach the server keeps opening as its member isn't limited (the user's choice).
+  - The API decides what anyone may do; a remembered role only shapes the screens, as a signed-in one does (D15).
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
@@ -488,6 +506,12 @@ Test fixtures use made-up amounts and merchants.
   can't save as unreachable (the token it has is still current), one it can't save after pairing as paired but not
   signed in (a retry shows pairing again, as the code is used, or signs in with a token the device had before), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
   sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
+- **Opening with no connection** (#110, part 3a, D6): a device that can't reach the server at startup opens as the
+  member it remembers (`DeviceSession.Unconfirmed`), and signs in for real when the connection comes back or the app
+  returns to the front; a refused device is then signed out. The device token isn't involved: what is remembered is
+  who signed in (`MeResponse`), forgotten on every sign-out, and nothing is remembered while one is under way. In the
+  Android app a token the store can't read (a passing error, shown as pairing) forgets it too, so the next start, if
+  offline, shows «Sin conexión»; the token, kept, still signs in at the next start with a connection.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
@@ -1145,7 +1169,8 @@ Budget transfers between categories are planned for after the MVP.
   otherwise), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
   a spinner.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
-  conexión" with a retry when the server couldn't be reached at startup, and the app bar's account menu with
+  conexión" with a retry when the server couldn't be reached at startup (since #110 part 3a, only when the device
+  remembers no member: one that does opens as them, D6), and the app bar's account menu with
   "Cerrar sesión" (since #91, beside the name at the foot of the sidebar, and in "Más" on a phone); how they follow D15's client rules is in D15 ("Implemented (#19, part 3)").
 - **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
   adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
@@ -1288,7 +1313,8 @@ no push (#63):
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
   is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
-  10 seconds), `connection.js` (D6: the connection coming back sends it) and the published offline worker (#58).
+  10 seconds), `connection.js` (D6: the connection coming back sends it), `memory.js` (D6: what the device remembers
+  between starts) and the published offline worker (#58).
   Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test

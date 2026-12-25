@@ -16,10 +16,6 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
 {
     private const string Unsent = "Sin enviar";
 
-    // A page of the site that doesn't start the app, for the tests of outbox.js alone (the app uses the outbox too: an
-    // unpaired one clears it when it starts).
-    private const string Bare = "/favicon-48.png";
-
     [BrowserFact]
     public async Task A_movement_saved_offline_is_kept_shown_unsent_and_sent_once_the_browser_is_online_again()
     {

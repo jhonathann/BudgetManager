@@ -14,7 +14,8 @@ public static class UiServices
     /// What the shared screens need from any app that hosts them (the web app, the Android app), given the API's
     /// address. The session goes through the browser (auth.js, which always talks to its own origin: the web app is
     /// served by the API, D28) unless the app says otherwise (<see cref="AddAppSession{TStore}"/>), and so does the
-    /// outbox (IndexedDB, unless <see cref="AddAppOutbox{TStore}"/>).
+    /// outbox (IndexedDB, unless <see cref="AddAppOutbox{TStore}"/>) and what the device remembers (localStorage, unless
+    /// <see cref="AddAppMemory{TMemory}"/>).
     /// </summary>
     public static IServiceCollection AddBudgetUi(this IServiceCollection services, Uri apiBaseAddress)
     {
@@ -32,6 +33,7 @@ public static class UiServices
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
         services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
+        services.TryAddSingleton<IDeviceMemory, BrowserMemory>(); // likewise
         services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
         services.AddScoped<OutboxSender>();
         return services;
@@ -60,6 +62,17 @@ public static class UiServices
         where TStore : class, IOutboxStore
     {
         services.Replace(ServiceDescriptor.Singleton<IOutboxStore, TStore>());
+        return services;
+    }
+
+    /// <summary>
+    /// For an app that keeps what the device remembers in its own place (D6, #110: the Android app, its preferences),
+    /// not the browser's localStorage. Before or after <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppMemory<TMemory>(this IServiceCollection services)
+        where TMemory : class, IDeviceMemory
+    {
+        services.Replace(ServiceDescriptor.Singleton<IDeviceMemory, TMemory>());
         return services;
     }
 

@@ -1,5 +1,7 @@
 @* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
-   couldn't be reached at startup, and a moment of loading while it signs in. Once signed in (each time), the outbox
+   couldn't be reached at startup and the device remembers no member (one that does opens as them, D6), and a moment
+   of loading while it signs in. Either way it signs in for real again when the connection comes back or the app
+   returns to the front. Once signed in (each time), the outbox
    sends what was kept on the device, without holding up the screens (D6); a device no longer paired (signed out,
    or refused) loses it, and says how many it lost. *@
 @implements IDisposable
@@ -44,6 +46,8 @@
     {
         Session.Changed += OnChanged;
         Session.Unpaired += OnUnpaired;
+        Connection.Settled += OnReachable; // once the network carries requests (as the outbox's sending waits)
+        Focus.Returned += OnReachable;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
         await Connection.WatchAsync(); // for what was kept offline (D6)
@@ -54,7 +58,12 @@
     {
         Session.Changed -= OnChanged;
         Session.Unpaired -= OnUnpaired;
+        Connection.Settled -= OnReachable;
+        Focus.Returned -= OnReachable;
     }
+
+    // The server may be reachable again: a device not signed in for real tries (DeviceSession decides).
+    private void OnReachable() => _ = InvokeAsync(Session.ReachableAsync);
 
     private void OnUnpaired() => _ = InvokeAsync(async () =>
     {

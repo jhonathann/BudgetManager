@@ -48,13 +48,43 @@ public class AppConnectionTests : UiTestContext
     public void Coming_back_with_nobody_listening_is_fine() => Connection.OnBack();
 
     [Fact]
+    public void It_says_it_settled_once_after_the_last_time_the_connection_came_back()
+    {
+        var settled = 0;
+        Connection.Settled += () => settled++;
+
+        Connection.OnBack();
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        Connection.OnBack(); // the network flapping: counted from the last
+        Clock.Advance(AppConnection.Settle - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(0, settled);
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.Equal(1, settled);
+    }
+
+    [Fact]
+    public async Task Closed_it_says_nothing_more()
+    {
+        var connection = new AppConnection(JSInterop.JSRuntime, Clock);
+        var settled = 0;
+        connection.Settled += () => settled++;
+        connection.OnBack();
+
+        await connection.DisposeAsync();
+        Clock.Advance(AppConnection.Settle);
+
+        Assert.Equal(0, settled);
+    }
+
+    [Fact]
     public async Task Closing_the_app_stops_watching()
     {
         var module = JSInterop.SetupModule(AppConnection.Module);
         module.SetupVoid("watch", _ => true).SetVoidResult();
         var unwatch = module.SetupVoid("unwatch", _ => true);
         unwatch.SetVoidResult();
-        var connection = new AppConnection(JSInterop.JSRuntime);
+        var connection = new AppConnection(JSInterop.JSRuntime, Clock);
         await connection.WatchAsync();
 
         await connection.DisposeAsync();
@@ -68,7 +98,7 @@ public class AppConnectionTests : UiTestContext
         var module = JSInterop.SetupModule(AppConnection.Module);
         module.SetupVoid("watch", _ => true).SetVoidResult();
         var unwatch = module.SetupVoid("unwatch", _ => true);
-        var watcher = new AppConnection(JSInterop.JSRuntime);
+        var watcher = new AppConnection(JSInterop.JSRuntime, Clock);
         await watcher.WatchAsync();
 
         var closing = watcher.DisposeAsync().AsTask();
@@ -84,7 +114,7 @@ public class AppConnectionTests : UiTestContext
         var module = JSInterop.SetupModule(AppConnection.Module);
         module.SetupVoid("watch", _ => true).SetVoidResult();
         module.SetupVoid("unwatch", _ => true).SetException(new Microsoft.JSInterop.JSDisconnectedException("The WebView is gone."));
-        var watcher = new AppConnection(JSInterop.JSRuntime);
+        var watcher = new AppConnection(JSInterop.JSRuntime, Clock);
         await watcher.WatchAsync();
 
         await watcher.DisposeAsync(); // doesn't throw
@@ -93,7 +123,7 @@ public class AppConnectionTests : UiTestContext
     [Fact]
     public async Task Closing_before_watching_does_nothing()
     {
-        await new AppConnection(JSInterop.JSRuntime).DisposeAsync();
+        await new AppConnection(JSInterop.JSRuntime, Clock).DisposeAsync();
 
         Assert.Equal(0, Calls("unwatch"));
     }

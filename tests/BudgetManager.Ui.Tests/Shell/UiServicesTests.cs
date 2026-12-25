@@ -15,6 +15,21 @@ public class UiServicesTests
         Assert.Equal(new Uri("https://budget.example/"), scope.ServiceProvider.GetRequiredService<HttpClient>().BaseAddress);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_browser_remembers_in_localstorage_unless_the_app_says_where_whichever_it_registers_first(bool appFirst)
+    {
+        var site = new Uri("https://budget.example/");
+        var app = appFirst
+            ? new ServiceCollection().AddAppMemory<FakeDeviceMemory>().AddBudgetUi(site)
+            : new ServiceCollection().AddBudgetUi(site).AddAppMemory<FakeDeviceMemory>();
+        var browser = new ServiceCollection().AddBudgetUi(site);
+
+        Assert.Equal(typeof(FakeDeviceMemory), Assert.Single(app, s => s.ServiceType == typeof(IDeviceMemory)).ImplementationType);
+        Assert.Equal(typeof(BrowserMemory), Assert.Single(browser, s => s.ServiceType == typeof(IDeviceMemory)).ImplementationType);
+    }
+
     [Fact]
     public void A_browser_signs_in_through_auth_js_unless_the_app_says_otherwise()
     {

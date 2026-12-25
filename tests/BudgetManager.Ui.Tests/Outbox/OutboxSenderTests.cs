@@ -470,7 +470,7 @@ public sealed class OutboxSenderTests : UiTestContext
 
         Api.Answer(MovementsPath, Saved(first), "POST", HttpStatusCode.Created);
         await Task.Run(Connection.OnBack, Xunit.TestContext.Current.CancellationToken); // told on another thread
-        Clock.Advance(OutboxSender.Settle - TimeSpan.FromMilliseconds(1));
+        Clock.Advance(AppConnection.Settle - TimeSpan.FromMilliseconds(1));
         Assert.Single(SentIds); // not yet: the network may not carry requests at once
         Clock.Advance(TimeSpan.FromMilliseconds(1));
 
@@ -489,7 +489,7 @@ public sealed class OutboxSenderTests : UiTestContext
         await Until(() => SentIds.Count == 2); // no answer again: next in a minute (at 1:30)
 
         Connection.OnBack();
-        Clock.Advance(OutboxSender.Settle);
+        Clock.Advance(AppConnection.Settle);
         await Until(() => SentIds.Count == 3); // no answer yet: the waits started over, next in 30 s
         Clock.Advance(TimeSpan.FromSeconds(30));
         await Until(() => SentIds.Count == 4); // next in a minute
@@ -510,10 +510,10 @@ public sealed class OutboxSenderTests : UiTestContext
         await Until(() => SentIds.Count == 1);
 
         Connection.OnBack();
-        Clock.Advance(OutboxSender.Settle); // the send under way still holds the turn
+        Clock.Advance(AppConnection.Settle); // the send under way still holds the turn
         held.SetResult(); // then gets no answer
         await sending;
-        Clock.Advance(OutboxSender.Settle);
+        Clock.Advance(AppConnection.Settle);
 
         await Until(() => SentIds.Count == 2); // not 30 s later
     }
@@ -529,7 +529,7 @@ public sealed class OutboxSenderTests : UiTestContext
         Api.Answer(MovementsPath, Saved(kept), "POST", HttpStatusCode.Created);
 
         Connection.OnBack();
-        Clock.Advance(OutboxSender.Settle);
+        Clock.Advance(AppConnection.Settle);
 
         await Until(() => SentIds.Count == 1);
         Assert.Equal([kept.Id], SentIds);
