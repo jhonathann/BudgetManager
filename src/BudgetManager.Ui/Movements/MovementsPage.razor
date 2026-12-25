@@ -429,7 +429,10 @@
     /// </summary>
     private Task CorrectAsync(QueuedMovement queued) =>
         AskOnlyAsync("Corregir movimiento", "Guardar", new MovementValues(queued.RubroId, queued.OccurredOn, queued.Amount, queued.Merchant, queued.Note),
-            recordedBy: null, MovementLabels.AddTexts, v => Sender.AddAsync(Request(queued.Id, v)));
+            recordedBy: null, MovementLabels.AddTexts, async v =>
+                Session.Me?.MemberId == queued.MemberId
+                    ? await Sender.AddAsync(Request(queued.Id, v))
+                    : new ApiResult(HttpStatusCode.Forbidden)); // someone else signed in meanwhile (another tab): not theirs to save
 
     /// <summary>Discards a movement kept on the device, with «Deshacer» to put it back as it was.</summary>
     private async Task DiscardAsync(QueuedMovement queued)
@@ -440,12 +443,13 @@
             return;
         }
 
+        var discardedBy = Session.Me!.MemberId;
         Snackbar.Add($"Movimiento descartado: {Describe(queued.RubroId, queued.OccurredOn, queued.Amount)}.", Severity.Normal, config =>
         {
             config.Action = "Deshacer";
             config.OnClick = async _ =>
             {
-                if (Session.Me?.MemberId != queued.MemberId)
+                if (Session.Me?.MemberId != discardedBy)
                 {
                     return; // signed out meanwhile (the device cleared it): not put back
                 }

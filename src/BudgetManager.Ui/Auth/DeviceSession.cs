@@ -21,6 +21,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     private bool _subscribed;
     private IAsyncDisposable? _subscription; // the other tabs', in a browser
     private int _version; // bumped on every state change, so a late answer can't undo a newer one
+    private bool _unpaired; // the last sign-out was the device no longer paired (not merely a token it couldn't read)
 
     public SessionState State { get; private set; } = SessionState.Starting;
 
@@ -170,7 +171,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var token = await AccessTokenAsync();
         if (token is null)
         {
-            return State == SessionState.SignedOut;
+            return State == SessionState.SignedOut && _unpaired; // refused: done; only no token it can read: not
         }
 
         var status = await SignOutWithAsync(token);
@@ -185,7 +186,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var fresh = await AccessTokenAsync();
         if (fresh is null)
         {
-            return State == SessionState.SignedOut;
+            return State == SessionState.SignedOut && _unpaired;
         }
 
         return await SignOutWithAsync(fresh) == (int)HttpStatusCode.NoContent;
@@ -305,7 +306,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
 
     private void SetSignedOut(bool unpaired)
     {
-        Me = null;
+        (Me, _unpaired) = (null, unpaired);
         SetState(SessionState.SignedOut);
         if (unpaired)
         {

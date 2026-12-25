@@ -68,7 +68,8 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         ArgumentNullException.ThrowIfNull(request);
         var member = session.Me?.MemberId;
         var id = request.Id!.Value;
-        var correcting = outbox.Queue.FirstOrDefault(q => q.Id == id);
+        await outbox.LoadAsync(); // the queue as it now is (another tab may have cleared it)
+        var correcting = outbox.Queue.FirstOrDefault(q => q.Id == id && q.MemberId == member); // only the signed-in member's
         if (correcting is not null)
         {
             await outbox.QueueAsync(request, correcting.MemberId, correcting.QueuedAt, sendSoon: false); // sent just below
@@ -90,7 +91,8 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
             return result;
         }
 
-        return result.Status is null && member is { } who && session.Me?.MemberId == who && await outbox.QueueAsync(request, who, time.GetUtcNow())
+        var someoneElses = outbox.Queue.Any(q => q.Id == id && q.MemberId != member); // never taken over by another member
+        return result.Status is null && !someoneElses && member is { } who && session.Me?.MemberId == who && await outbox.QueueAsync(request, who, time.GetUtcNow())
             ? new KeptOnDevice()
             : result;
     }

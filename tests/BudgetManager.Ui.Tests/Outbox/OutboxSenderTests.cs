@@ -507,6 +507,19 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_new_movement_without_an_answer_is_kept_behind_the_ones_already_waiting()
+    {
+        var waiting = await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var request = Movement(12_000m);
+
+        var result = await (await SignedInAsync()).AddAsync(request);
+
+        Assert.IsType<KeptOnDevice>(result);
+        Assert.Equal([waiting, request], Outbox.Queue.Select(q => q.Request));
+    }
+
+    [Fact]
     public async Task A_new_movement_with_a_server_error_isnt_kept()
     {
         Api.Respond(MovementsPath, HttpStatusCode.InternalServerError, "POST");
@@ -588,6 +601,36 @@ public sealed class OutboxSenderTests : UiTestContext
         var kept = Assert.Single(Outbox.Queue);
         Assert.True(kept.Waiting); // to be sent: the next send finds it saved (its id), and takes it out
         Assert.Equal(corrected, kept.Request);
+    }
+
+    [Fact]
+    public async Task Someone_elses_kept_movement_is_never_taken_over()
+    {
+        var theirs = await QueueAsync(member: Guid.CreateVersion7());
+        await Outbox.ParkAsync(theirs.Id!.Value, ParkReason.LoggedByOther);
+        Api.Unreachable(MovementsPath, "POST");
+
+        var result = await (await SignedInAsync()).AddAsync(theirs with { Amount = 50_000m });
+
+        Assert.Null(result.Status); // not kept for whoever is signed in
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.Equal(theirs, kept.Request); // as it was
+        Assert.Equal(ParkReason.LoggedByOther, kept.Parked);
+    }
+
+    [Fact]
+    public async Task Not_signed_in_a_kept_one_is_neither_corrected_nor_kept_again()
+    {
+        var kept = await QueueAsync();
+        await Outbox.ParkAsync(kept.Id!.Value, ParkReason.NotTaken);
+        Api.Unreachable(MovementsPath, "POST");
+
+        var result = await Sender.AddAsync(kept with { Amount = 50_000m }); // the session not started: no one signed in
+
+        Assert.Null(result.Status);
+        var still = Assert.Single(Outbox.Queue);
+        Assert.Equal(kept, still.Request);
+        Assert.Equal(ParkReason.NotTaken, still.Parked);
     }
 
     [Fact]

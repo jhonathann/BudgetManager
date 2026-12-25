@@ -500,4 +500,57 @@ public partial class MovementsPageTests
         page.WaitForAssertion(() => Assert.Equal("Vincular este dispositivo", page.Find("h1").TextContent));
         Assert.Empty(Outbox.Queue);
     }
+
+    [Fact]
+    public async Task A_correction_saved_after_someone_else_signed_in_is_not_saved_as_theirs()
+    {
+        KeepsAnOutbox();
+        var request = Request(Gas, new(2026, 12, 12), 60_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, ParkReason.Refused, new ApiResult(HttpStatusCode.Conflict, "rubroId"));
+        var page = Open();
+        page.Find(".queued .correct-queued").Click();
+        PickRubro(page, "energ", "Energía");
+        Api.Answer("api/me", Member with { MemberId = LuisId, DisplayName = "Luis" }); // another tab: Ana signed out, Luis paired
+        await page.InvokeAsync(() => Session.SignedOutElsewhere());
+        await page.InvokeAsync(() => Session.SignedInElsewhere());
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("No puedes cambiar los movimientos.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(Api.To("api/movements", "POST")); // nothing sent as Luis's
+    }
+
+    [Fact]
+    public async Task Deshacer_brings_back_a_discarded_movement_someone_else_logged()
+    {
+        KeepsAnOutbox();
+        var request = Request(Tinto, new(2026, 12, 13), 3_000m);
+        await Outbox.QueueAsync(request, LuisId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, ParkReason.LoggedByOther);
+        var page = Open();
+
+        page.Find(".queued .discard-queued").Click();
+        page.WaitForAssertion(() => page.FindAll("button").Single(b => b.TextContent.Trim() == "Deshacer").Click());
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".queued"))); // Ana discarded it, Ana puts it back
+    }
+
+    [Fact]
+    public async Task A_correction_saved_after_the_device_signed_out_sends_nothing()
+    {
+        KeepsAnOutbox();
+        var request = Request(Gas, new(2026, 12, 12), 60_000m);
+        await Outbox.QueueAsync(request, AnaId, Now);
+        await Outbox.ParkAsync(request.Id!.Value, ParkReason.Refused, new ApiResult(HttpStatusCode.Conflict, "rubroId"));
+        var page = Open();
+        page.Find(".queued .correct-queued").Click();
+        PickRubro(page, "energ", "Energía");
+        await page.InvokeAsync(() => Session.SignedOutElsewhere()); // another tab signed out
+
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("No puedes cambiar los movimientos.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(Api.To("api/movements", "POST"));
+    }
 }
