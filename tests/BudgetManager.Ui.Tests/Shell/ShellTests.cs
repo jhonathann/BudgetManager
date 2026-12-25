@@ -207,10 +207,24 @@ public class ShellTests : UiTestContext
     [Fact]
     public void The_android_apps_window_resizes_for_the_keyboard_rather_than_panning()
     {
-        // Panning only moves the focused field into view, so the keyboard still hid the form's buttons (#136).
-        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+        // Panning only moves the focused field into view, so the keyboard still hid the form's buttons (#136). MAUI sets
+        // the window's mode again when it starts, from the app's own setting: that is the one that counts.
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
 
-        Assert.Contains("WindowSoftInputMode = SoftInput.AdjustResize", activity, StringComparison.Ordinal);
+        Assert.Matches(@"UseWindowSoftInputModeAdjust\(\s*this\.On<[^>]*Android>\(\),\s*[\w.]*WindowSoftInputModeAdjust\.Resize\)", app);
+    }
+
+    [Fact]
+    public void On_phones_a_field_brought_into_view_stays_clear_of_the_bars_at_the_bottom()
+    {
+        // With the page resized for the keyboard (#136) the tabs, a screen's pinned actions and the new-version bar sit
+        // just above it: the page keeps their height free when it scrolls a field into view.
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
+
+        Assert.Matches(@"html \{\s*scroll-padding-bottom: var\(--tabbar-h\);", css);
+        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 56px\);", css);
+        Assert.Matches(@"html:has\(\.pinned-actions\) \{\s*scroll-padding-bottom: calc\(96px \+ env\(safe-area-inset-bottom\)\);", css);
+        Assert.Matches(@"html:has\(\.pinned-actions \.general-error\) \{\s*scroll-padding-bottom: calc\(200px \+ env\(safe-area-inset-bottom\)\);", css);
     }
 
     [Fact]
