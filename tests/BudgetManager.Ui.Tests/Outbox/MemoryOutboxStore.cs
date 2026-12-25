@@ -21,6 +21,9 @@ internal sealed class MemoryOutboxStore : IOutboxStore, IDisposable
     /// <summary>Thrown only when something is to be written (a store that reads but can't write).</summary>
     public bool WriteFails { get; set; }
 
+    /// <summary>Writes that still work before every later one fails (null: no limit).</summary>
+    public int? WritesLeft { get; set; }
+
     public async Task<string?> ChangeAsync(Func<string?, string?> change)
     {
         await _lock.WaitAsync();
@@ -33,10 +36,12 @@ internal sealed class MemoryOutboxStore : IOutboxStore, IDisposable
 
             if (change(Text) is { } written)
             {
-                if (WriteFails)
+                if (WriteFails || WritesLeft is <= 0)
                 {
                     throw new IOException("Storage full");
                 }
+
+                WritesLeft--;
 
                 (Text, Writes) = (written, Writes + 1);
             }

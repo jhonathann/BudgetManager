@@ -37,10 +37,11 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     public event Action? Changed;
 
     /// <summary>
-    /// The server refused this device's token: it is no longer paired (revoked, idle, replaced; D15). What the device
-    /// kept for it goes (the outbox, D6). Not raised when the device simply has no token it can read.
+    /// This device is no longer paired: it signed out here, or the server refused its token (revoked, idle, replaced;
+    /// D15). What it kept for its member goes (the outbox, D6). Not raised when it simply has no token it can read, nor
+    /// for another tab's sign-out (that tab's own raised it).
     /// </summary>
-    public event Action? NoLongerPaired;
+    public event Action? Unpaired;
 
     /// <summary>Signs in with the device's token, if it has one, and learns who is signed in.</summary>
     public async Task StartAsync()
@@ -103,7 +104,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
                 await FollowRoleChangeAsync(token);
                 return token;
             case (int)HttpStatusCode.Unauthorized:
-                SetSignedOut(refusedByServer: result.Body is not null);
+                SetSignedOut(unpaired: result.Refused);
                 return null;
             default:
                 return null;
@@ -196,7 +197,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var status = await transport.SignOutAsync(token);
         if (status == (int)HttpStatusCode.NoContent)
         {
-            SetSignedOut(refusedByServer: false);
+            SetSignedOut(unpaired: true);
         }
 
         return status;
@@ -204,7 +205,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
 
     /// <summary>Another tab signed this device out.</summary>
     [JSInvokable]
-    public void SignedOutElsewhere() => SetSignedOut(refusedByServer: false);
+    public void SignedOutElsewhere() => SetSignedOut(unpaired: false);
 
     /// <summary>Another tab signed in (it may have just paired): a tab still showing pairing or a retry joins it.</summary>
     [JSInvokable]
@@ -226,7 +227,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var result = await transport.SignInAsync();
         if (result.Status == (int)HttpStatusCode.Unauthorized)
         {
-            SetSignedOut(refusedByServer: result.Body is not null);
+            SetSignedOut(unpaired: result.Refused);
         }
         else if (result.Status != (int)HttpStatusCode.OK || !await AcceptAsync(result.Body!, version))
         {
@@ -302,13 +303,13 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         }
     }
 
-    private void SetSignedOut(bool refusedByServer)
+    private void SetSignedOut(bool unpaired)
     {
         Me = null;
         SetState(SessionState.SignedOut);
-        if (refusedByServer)
+        if (unpaired)
         {
-            NoLongerPaired?.Invoke();
+            Unpaired?.Invoke();
         }
     }
 

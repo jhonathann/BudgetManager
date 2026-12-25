@@ -1,6 +1,7 @@
 @* Shows the app only to a signed-in device: pairing while it isn't paired (D15), a retry when the server
    couldn't be reached at startup, and a moment of loading while it signs in. Once signed in (each time), the outbox
-   sends what was kept on the device, without holding up the screens (D6); a device the server refused loses it. *@
+   sends what was kept on the device, without holding up the screens (D6); a device no longer paired (signed out,
+   or refused) loses it, and says how many it lost. *@
 @implements IDisposable
 @using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
@@ -8,6 +9,7 @@
 @inject AppFocus Focus
 @inject OutboxSender Sender
 @inject MovementOutbox Outbox
+@inject ISnackbar Snackbar
 
 @switch (Session.State)
 {
@@ -40,7 +42,7 @@
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnChanged;
-        Session.NoLongerPaired += OnNoLongerPaired;
+        Session.Unpaired += OnUnpaired;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
         await StartSendingAsync();
@@ -49,10 +51,24 @@
     public void Dispose()
     {
         Session.Changed -= OnChanged;
-        Session.NoLongerPaired -= OnNoLongerPaired;
+        Session.Unpaired -= OnUnpaired;
     }
 
-    private void OnNoLongerPaired() => _ = Outbox.ClearAsync();
+    private void OnUnpaired() => _ = InvokeAsync(async () =>
+    {
+        switch (await Outbox.ClearAsync())
+        {
+            case null:
+                Snackbar.Add("No se pudieron borrar los movimientos sin enviar de este dispositivo.", Severity.Warning);
+                break;
+            case 1:
+                Snackbar.Add("Se descartó 1 movimiento sin enviar de este dispositivo.", Severity.Info);
+                break;
+            case > 1 and var count:
+                Snackbar.Add($"Se descartaron {count} movimientos sin enviar de este dispositivo.", Severity.Info);
+                break;
+        }
+    });
 
     private void OnChanged() => InvokeAsync(async () =>
     {

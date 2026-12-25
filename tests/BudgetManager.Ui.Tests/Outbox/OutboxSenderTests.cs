@@ -147,6 +147,47 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task The_server_out_of_reach_behind_its_proxy_counts_as_no_signal(HttpStatusCode status)
+    {
+        await QueueAsync();
+        Api.Respond(MovementsPath, status, "POST");
+        var sender = await SignedInAsync();
+
+        await sender.StartAsync();
+        for (var i = 0; i < 6; i++)
+        {
+            Services.GetRequiredService<AppFocus>().OnReturned(); // app switches during an outage
+            await Until(() => SentIds.Count == i + 2);
+        }
+
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.True(kept.Waiting); // never parked for it
+        Assert.Equal(0, kept.Failures);
+    }
+
+    [Fact]
+    public async Task A_send_that_finds_another_under_way_tries_again_shortly()
+    {
+        await QueueAsync();
+        Api.Unreachable(MovementsPath, "POST");
+        var sender = await SignedInAsync();
+        using var tab = new MovementOutbox(_store); // another tab, holding the turn
+        var release = new TaskCompletionSource();
+        var holding = tab.TrySendTurnAsync(() => release.Task);
+
+        await sender.StartAsync();
+        Assert.Empty(SentIds);
+        release.SetResult();
+        await holding;
+        Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Until(() => SentIds.Count == 1);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.Forbidden)] // not what the API answers a new movement: a proxy's, say
     [InlineData(HttpStatusCode.NotFound)]
@@ -232,7 +273,7 @@ public sealed class OutboxSenderTests : UiTestContext
     public async Task A_waiting_refused_one_isnt_sent_again()
     {
         var refused = await QueueAsync();
-        await Outbox.ParkAsync(refused.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        await Outbox.ParkAsync(refused.Id!.Value, ParkReason.Refused, new ApiResult(HttpStatusCode.Conflict, "rubroId"));
 
         await (await SignedInAsync()).StartAsync();
 
@@ -288,7 +329,7 @@ public sealed class OutboxSenderTests : UiTestContext
 
         await QueueAsync(); // sent at once
         await Until(() => SentIds.Count == 1);
-        Outbox.ConnectionBack();
+        Services.GetRequiredService<AppFocus>().OnReturned();
         await Until(() => SentIds.Count == 2);
         Services.GetRequiredService<AppFocus>().OnReturned();
         await Until(() => SentIds.Count == 3);
@@ -404,7 +445,7 @@ public sealed class OutboxSenderTests : UiTestContext
 
         sender.Dispose();
         Clock.Advance(TimeSpan.FromMinutes(1));
-        Outbox.ConnectionBack();
+        Services.GetRequiredService<AppFocus>().OnReturned();
         await sender.SendAsync();
         await Task.Delay(30, Xunit.TestContext.Current.CancellationToken);
 
@@ -417,7 +458,7 @@ public sealed class OutboxSenderTests : UiTestContext
         var sender = await SignedInAsync();
 
         sender.Dispose();
-        Outbox.ConnectionBack();
+        Services.GetRequiredService<AppFocus>().OnReturned();
 
         Assert.Empty(SentIds);
     }
@@ -502,10 +543,58 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_correction_refused_again_waits_again_saying_why()
+    {
+        var refused = await QueueAsync();
+        await Outbox.ParkAsync(refused.Id!.Value, ParkReason.NotTaken);
+        Api.Raw(MovementsPath, HttpStatusCode.Conflict, FakeApi.Problem("rubroId"), "POST");
+
+        var result = await (await SignedInAsync()).AddAsync(refused with { Amount = 50_000m });
+
+        Assert.Equal(HttpStatusCode.Conflict, result.Status);
+        var waiting = Assert.Single(Outbox.Queue);
+        Assert.Equal(ParkReason.Refused, waiting.Parked);
+        Assert.Equal("Ese rubro se archivó mientras tanto: elige otro.", waiting.Problem);
+        Assert.Equal(50_000m, waiting.Amount); // the values tried
+    }
+
+    [Fact]
+    public async Task A_correction_saved_before_with_other_values_waits_to_be_discarded()
+    {
+        var refused = await QueueAsync();
+        await Outbox.ParkAsync(refused.Id!.Value, ParkReason.NotTaken);
+        Api.Raw(MovementsPath, HttpStatusCode.Conflict, FakeApi.Problem("id"), "POST");
+
+        await (await SignedInAsync()).AddAsync(refused with { Amount = 50_000m });
+
+        var waiting = Assert.Single(Outbox.Queue);
+        Assert.Equal(ParkReason.SavedBefore, waiting.Parked);
+        Assert.False(waiting.Correctable);
+    }
+
+    [Fact]
+    public async Task A_correction_saved_that_the_device_cant_take_out_stays_as_saved_for_the_next_send()
+    {
+        var refused = await QueueAsync();
+        await Outbox.ParkAsync(refused.Id!.Value, ParkReason.NotTaken);
+        var corrected = refused with { Amount = 50_000m };
+        Api.Answer(MovementsPath, Saved(corrected), "POST", HttpStatusCode.Created);
+        var sender = await SignedInAsync();
+        _store.WritesLeft = 1; // the correction is put back; the removal after saving fails
+
+        var result = await sender.AddAsync(corrected);
+
+        Assert.True(result.Succeeded);
+        var kept = Assert.Single(Outbox.Queue);
+        Assert.True(kept.Waiting); // to be sent: the next send finds it saved (its id), and takes it out
+        Assert.Equal(corrected, kept.Request);
+    }
+
+    [Fact]
     public async Task A_correction_saved_goes_from_the_queue()
     {
         var refused = await QueueAsync();
-        await Outbox.ParkAsync(refused.Id!.Value, "Ese rubro se archivó mientras tanto: elige otro.", correctable: true);
+        await Outbox.ParkAsync(refused.Id!.Value, ParkReason.Refused, new ApiResult(HttpStatusCode.Conflict, "rubroId"));
         var corrected = refused with { Amount = 50_000m };
         Api.Answer(MovementsPath, Saved(corrected), "POST", HttpStatusCode.Created);
 

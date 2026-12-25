@@ -44,8 +44,8 @@ integration (tray icon, reading other apps), which a budget app doesn't need.
 ## D6 — Offline: outbox, not full sync · Decided (2026-12-11)
 
 Clients cache read-only data (category tree, current month) and queue new movements locally
-(SQLite on Android, IndexedDB in the PWA). The queue flushes when online. Each entry carries a
-client-generated ID so retries are idempotent.
+(a file on Android, IndexedDB in the PWA; first planned as SQLite on Android, see part 1 below). The queue flushes
+when online. Each entry carries a client-generated ID so retries are idempotent.
 
 - **Implemented (#110, part 1): the outbox, in the screens.** Only new movements are queued (income, edits and deletes
   still need the server), in both apps (the stores come in part 2: until then an app keeps none, and nothing changes).
@@ -60,18 +60,24 @@ client-generated ID so retries are idempotent.
     movement is queued, when the app returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8,
     then every 15 minutes; the platform's "connection back" signal comes in part 2); the oldest first, one at a time.
     Saved, or saved before as it is: taken out. No answer, or the sign-in not working: kept, and sending stops until
-    the next try. A server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and
-    counted; after five in a row it waits as «El servidor no lo aceptó», so the rest is sent. A 409 at its id (saved
+    the next try; so is the server out of reach behind its proxy (502, 503, 504: an outage parks nothing). Another
+    server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and counted; after five
+    in a row it waits as «El servidor no lo aceptó», so the rest is sent. A send that finds another under way
+    (another tab's) tries again shortly; each send reads the queue again first, so one discarded meanwhile isn't
+    sent. A correction follows the same rules (refused again, it waits again, saying why). A 409 at its id (saved
     before with other values): it waits saying so («ya se había guardado, sin tus últimos cambios»), to be discarded.
     Refused: it waits with why, to be corrected (sent again with its id) or discarded. Logged by someone else on this
-    device: not sent, and only discarded.
+    device: not sent, and only discarded. Why one waits is kept as a reason, worded when shown. Merchant and note are
+    kept as the server keeps them (trimmed, none when empty), so the one saved is recognised.
   - **On screen** (Movimientos): a kept movement shows on its day, at the top, tagged «Sin enviar», and isn't counted
     in the totals until it is sent (the month then reloads, D29). One the month already has as it is (its answer was
     lost) shows once, and goes from the queue. «Descartar» waits while that movement is being sent; «Deshacer» puts it
     back as it was.
   - **Signing out** with movements waiting says how many will be lost, and clears them; a device the server refuses
-    (revoked, idle, replaced) loses them too. A device that only can't read its token keeps them (D15: pairing again
-    picks them up for the same member).
+    (revoked, idle, replaced; in a browser, also one whose cookie was cleared, since every 401 there is the server's)
+    loses them too, and says how many («Se descartaron N movimientos sin enviar de este dispositivo»), or that it
+    couldn't. An app that only can't read its token keeps them (D15: pairing again picks them up for the same member).
+    «Deshacer» after a discard puts nothing back once the device signed out.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
@@ -855,7 +861,9 @@ Budget transfers between categories are planned for after the MVP.
   `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
   with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
   `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
-  `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91). Namespaces follow folders (IDE0130).
+  `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91); `Ui/Outbox` holds the
+  device's outbox (D6: what is kept offline and sent later, the movements' now, captured notifications' with #111).
+  Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
   monthly view is Budgeting's). What stays private is another feature's rules and helpers: call its service

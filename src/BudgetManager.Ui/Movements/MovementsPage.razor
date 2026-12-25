@@ -147,7 +147,6 @@
     private const string KeptText = "Sin conexión: el movimiento quedó guardado en este dispositivo y se enviará cuando vuelva la conexión.";
 
     private Loads<ShownMovements> movements = null!;
-    private bool kept; // the last dialog's movement was kept on the device, not sent
     private bool firstLoadEnded;
     private string? search;
     private bool searchOpen;
@@ -186,7 +185,7 @@
     /// Whether the month loaded already has a kept movement, as kept: sent meanwhile (its answer lost, or not yet taken
     /// out), so it shows once, sent. One saved with other values still shows, kept, until its send says so.
     /// </summary>
-    private bool SavedAsKept(QueuedMovement q) => movements.Value!.Month.Movements.Any(m => m.Id == q.Id && SameValues(m, q));
+    private bool SavedAsKept(QueuedMovement q) => movements.Value!.Month.Movements.Any(q.IsSavedAs);
 
     /// <summary>The days that show, the newest first: the movements' and those kept on the device.</summary>
     private IEnumerable<DateOnly> Days =>
@@ -324,7 +323,7 @@
         while (true)
         {
             var id = Guid.CreateVersion7();
-            var nextDay = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts, v => AddOrKeepAsync(Request(id, v)), offersAnother: true);
+            var (nextDay, kept) = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts, v => Sender.AddAsync(Request(id, v)), offersAnother: true);
             if (nextDay is not { } day)
             {
                 await behind;
@@ -332,12 +331,12 @@
             }
 
             start = start with { OccurredOn = day };
-            behind = Task.WhenAll(behind, ShowBehindAsync(day)); // every reload is awaited, so an error in any surfaces
+            behind = Task.WhenAll(behind, ShowBehindAsync(day, kept)); // every reload is awaited, so an error in any surfaces
         }
     }
 
     /// <summary>Shows the month of a movement just added, behind the next dialog (one kept in the month shown is drawn already).</summary>
-    private async Task ShowBehindAsync(DateOnly day)
+    private async Task ShowBehindAsync(DateOnly day, bool kept)
     {
         if (!(kept && Months.Of(day) == movements.Value!.Month.Month))
         {
@@ -348,9 +347,9 @@
     }
 
     private Task EditAsync(MovementResponse movement) =>
-        AskAsync("Editar movimiento", "Guardar", new MovementValues(movement.RubroId, movement.OccurredOn, movement.Amount, movement.Merchant, movement.Note),
+        AskOnlyAsync("Editar movimiento", "Guardar", new MovementValues(movement.RubroId, movement.OccurredOn, movement.Amount, movement.Merchant, movement.Note),
             movements.Value!.Name(movement.CreatedBy), MovementLabels.Texts("No se pudo guardar el movimiento."),
-            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)), offersAnother: false);
+            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)));
 
     /// <summary>
     /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the movement was saved in
@@ -358,11 +357,17 @@
     /// it was added. After "Agregar otro", returns the day the next movement starts on instead, and the caller shows
     /// that month; otherwise null.
     /// </summary>
-    private async Task<DateOnly?> AskAsync(
+    private async Task<(DateOnly? NextDay, bool Kept)> AskAsync(
         string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send, bool offersAnother)
     {
-        kept = false;
+        var kept = false; // this dialog's movement was kept on the device (D6), not sent
         var saves = new DialogSaves<MovementValues>(v => v.OccurredOn);
+        var sending = saves.Sending(async v =>
+        {
+            var result = await send(v);
+            kept = result is KeptOnDevice;
+            return result;
+        });
         var parameters = new DialogParameters<MovementDialog>
         {
             { d => d.Title, title },
@@ -371,7 +376,7 @@
             { d => d.Recent, () => Recent },
             { d => d.Start, start },
             { d => d.RecordedBy, recordedBy },
-            { d => d.Send, saves.Sending(send) },
+            { d => d.Send, sending },
             { d => d.Texts, texts },
             { d => d.Reload, ReloadAsync },
             { d => d.OffersAnother, offersAnother },
@@ -398,28 +403,22 @@
 
         if (result is { Data: AnotherMovement })
         {
-            return saved!.OccurredOn;
+            return (saved!.OccurredOn, kept);
         }
 
         if (kept && Months.Of(saved!.OccurredOn) == movements.Value!.Month.Month)
         {
-            return null; // kept in the month shown: drawn already, and offline a reload would only fail
+            return (null, kept); // kept in the month shown: drawn already, and offline a reload would only fail
         }
 
         await GoToAsync(saves.DayToShow(saved) ?? Wanted); // after any other close: what was done shows
-        return null;
+        return (null, kept);
     }
 
-    /// <summary>
-    /// Sends a new movement (or a corrected one) through the outbox's rules (<see cref="OutboxSender.AddAsync"/>): with no
-    /// answer at all it is kept on the device (D6), the dialog closes as saved, and the page says it was kept.
-    /// </summary>
-    private async Task<ApiResult> AddOrKeepAsync(MovementRequest request)
-    {
-        var result = await Sender.AddAsync(request);
-        kept = result is KeptOnDevice;
-        return result;
-    }
+    /// <summary>Opens the dialog for one movement (an edit, a correction): as <see cref="AskAsync"/>, no next one.</summary>
+    private async Task AskOnlyAsync(
+        string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send) =>
+        await AskAsync(title, save, start, recordedBy, texts, send, offersAnother: false);
 
     /// <summary>Whether a kept movement can be corrected: refused, correctable, and logged by whoever is signed in (D6).</summary>
     private bool CanCorrect(QueuedMovement queued) => queued is { Waiting: false, Correctable: true } && queued.MemberId == Session.Me!.MemberId;
@@ -429,8 +428,8 @@
     /// again with its id (taken out of the queue once saved, or kept again, corrected, when there is still no answer).
     /// </summary>
     private Task CorrectAsync(QueuedMovement queued) =>
-        AskAsync("Corregir movimiento", "Guardar", new MovementValues(queued.RubroId, queued.OccurredOn, queued.Amount, queued.Merchant, queued.Note),
-            recordedBy: null, MovementLabels.AddTexts, v => AddOrKeepAsync(Request(queued.Id, v)), offersAnother: false);
+        AskOnlyAsync("Corregir movimiento", "Guardar", new MovementValues(queued.RubroId, queued.OccurredOn, queued.Amount, queued.Merchant, queued.Note),
+            recordedBy: null, MovementLabels.AddTexts, v => Sender.AddAsync(Request(queued.Id, v)));
 
     /// <summary>Discards a movement kept on the device, with «Deshacer» to put it back as it was.</summary>
     private async Task DiscardAsync(QueuedMovement queued)
@@ -446,6 +445,11 @@
             config.Action = "Deshacer";
             config.OnClick = async _ =>
             {
+                if (Session.Me?.MemberId != queued.MemberId)
+                {
+                    return; // signed out meanwhile (the device cleared it): not put back
+                }
+
                 if (!await Outbox.RestoreAsync(queued))
                 {
                     Snackbar.Add("No se pudo deshacer: el movimiento ya no está en este dispositivo.", Severity.Error);
@@ -457,14 +461,11 @@
     /// <summary>Takes out of the queue the kept movements the month loaded has, as kept: they were sent.</summary>
     private async Task ForgetSentAsync(MovementMonthResponse month)
     {
-        foreach (var sentMeanwhile in Outbox.Queue.Where(q => month.Movements.Any(m => m.Id == q.Id && SameValues(m, q))).ToList())
+        foreach (var sentMeanwhile in Outbox.Queue.Where(q => month.Movements.Any(q.IsSavedAs)).ToList())
         {
             await Outbox.RemoveAsync(sentMeanwhile.Id);
         }
     }
-
-    private static bool SameValues(MovementResponse m, QueuedMovement q) =>
-        m.RubroId == q.RubroId && m.OccurredOn == q.OccurredOn && m.Amount == q.Amount && m.Merchant == q.Merchant && m.Note == q.Note;
 
     /// <summary>Deletes without asking, with «Deshacer» for a few seconds (<see cref="PendingDeletes"/>).</summary>
     private Task DeleteAsync(MovementResponse movement) =>

@@ -24,7 +24,7 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
     /// <summary>The queue changed (a movement queued, sent, refused or discarded), or the one being sent did.</summary>
     public event Action? Changed;
 
-    /// <summary>A movement was queued, or the connection came back: worth sending now.</summary>
+    /// <summary>A movement was queued, or put back to be sent: worth sending now.</summary>
     public event Action? SendSoon;
 
     /// <summary>Movements were sent: the screens showing them reload (D29), in every container.</summary>
@@ -69,11 +69,14 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
         return queued;
     }
 
-    /// <summary>Puts back a discarded movement as it was (its place by when it was queued, its refusal if any).</summary>
-    public Task<bool> RestoreAsync(QueuedMovement entry)
+    /// <summary>
+    /// Puts back a discarded movement as it was (its place by when it was queued, its refusal if any); one still to be
+    /// sent is worth sending now.
+    /// </summary>
+    public async Task<bool> RestoreAsync(QueuedMovement entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return ChangeAsync(queue =>
+        var restored = await ChangeAsync(queue =>
         {
             if (queue.Exists(q => q.Id == entry.Id))
             {
@@ -84,28 +87,42 @@ public sealed class MovementOutbox(IOutboxStore store) : IDisposable
             queue.Insert(index < 0 ? queue.Count : index, entry);
             return true;
         });
+        if (restored && entry.Waiting)
+        {
+            SendSoon?.Invoke();
+        }
+
+        return restored;
     }
 
     /// <summary>Takes a movement out of the queue (sent, or discarded). False when the store failed.</summary>
     public Task<bool> RemoveAsync(Guid id) => ChangeAsync(queue => queue.RemoveAll(q => q.Id == id) > 0);
 
-    /// <summary>Keeps a movement the server didn't take, with why, so it waits to be corrected (if it can be) or discarded.</summary>
-    public Task<bool> ParkAsync(Guid id, string problem, bool correctable) =>
-        Update(id, q => q with { Problem = problem, Correctable = correctable });
+    /// <summary>
+    /// Keeps a movement the server didn't take, with why (and, refused, the answer it got), so it waits to be corrected,
+    /// when it can be, or discarded.
+    /// </summary>
+    public Task<bool> ParkAsync(Guid id, ParkReason reason, Shell.ApiResult? answer = null) =>
+        Update(id, q => q with { Parked = reason, RefusedStatus = (int?)answer?.Status, RefusedField = answer?.Field });
 
     /// <summary>Counts a send the server answered with an error. False when the store failed.</summary>
     public Task<bool> FailedAsync(Guid id) => Update(id, q => q with { Failures = q.Failures + 1 });
 
-    /// <summary>Empties the queue (the device signed out, or was revoked: D6). False when the store failed.</summary>
-    public Task<bool> ClearAsync() => ChangeAsync(queue =>
+    /// <summary>
+    /// Empties the queue (the device is no longer paired: signed out, or refused; D6), and says how many it held; null
+    /// when the store failed.
+    /// </summary>
+    public async Task<int?> ClearAsync()
     {
-        var had = queue.Count > 0;
-        queue.Clear();
-        return had;
-    });
-
-    /// <summary>The connection came back (the platform says so): worth sending now.</summary>
-    public void ConnectionBack() => SendSoon?.Invoke();
+        var had = 0;
+        var cleared = await ChangeAsync(queue =>
+        {
+            had = queue.Count;
+            queue.Clear();
+            return had > 0;
+        });
+        return cleared ? had : null;
+    }
 
     /// <summary>Tells every container that movements were sent (the sender's).</summary>
     public void ReportSent() => Sent?.Invoke();

@@ -131,7 +131,7 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
         {
             turn.SignedIn = null;
             await RemoveAsync(); // no longer paired (revoked, idle, replaced): forget it, as the API deletes a browser's cookie
-            return new AuthResult(401, answer);
+            return new AuthResult(401, answer, Refused: true);
         }
 
         if (status != (int)HttpStatusCode.OK)

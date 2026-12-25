@@ -16,7 +16,12 @@ public sealed class BrowserTransport(IJSRuntime js) : ISessionTransport, IAsyncD
 
     public DevicePlatform Platform => DevicePlatform.Web;
 
-    public Task<AuthResult> SignInAsync() => CallAsync<AuthResult>("signIn");
+    /// <summary>A browser's 401 is always the server's (auth.js sends the cookie it can't see): refused.</summary>
+    public async Task<AuthResult> SignInAsync()
+    {
+        var result = await CallAsync<AuthResult>("signIn");
+        return result.Status == 401 ? result with { Refused = true } : result;
+    }
 
     public Task<AuthResult> PairAsync(string requestJson) => CallAsync<AuthResult>("pair", requestJson);
 

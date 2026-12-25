@@ -80,7 +80,7 @@ public sealed class OutboxLifecycleTests : UiTestContext
     public async Task A_device_the_server_refuses_loses_what_it_kept()
     {
         await Outbox.QueueAsync(Movement(), Member.MemberId, Now);
-        SignIn.SetResult(new AuthResult(401, "")); // revoked: the server's answer
+        SignIn.SetResult(new AuthResult(401, "")); // revoked: the server's answer (a browser's 401 always is)
 
         var app = Open();
 
@@ -89,10 +89,45 @@ public sealed class OutboxLifecycleTests : UiTestContext
     }
 
     [Fact]
-    public async Task A_device_that_just_has_no_token_it_can_read_keeps_what_it_kept()
+    public async Task A_device_the_server_refuses_says_how_many_movements_it_lost()
     {
         await Outbox.QueueAsync(Movement(), Member.MemberId, Now);
-        SignIn.SetResult(new AuthResult(401)); // the device's own: nothing to send (a token it can't read, say)
+        await Outbox.QueueAsync(Movement(12_000m), Member.MemberId, Now);
+        SignIn.SetResult(new AuthResult(401, ""));
+
+        var app = Open();
+
+        app.WaitForAssertion(() => Assert.Contains("Se descartaron 2 movimientos sin enviar de este dispositivo.", app.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_device_refused_that_cant_clear_what_it_kept_says_so()
+    {
+        await Outbox.QueueAsync(Movement(), Member.MemberId, Now);
+        _store.WriteFails = true;
+        SignIn.SetResult(new AuthResult(401, ""));
+
+        var app = Open();
+
+        app.WaitForAssertion(() => Assert.Contains("No se pudieron borrar los movimientos sin enviar de este dispositivo.", app.Markup, StringComparison.Ordinal));
+        Assert.Single(Outbox.Queue);
+    }
+
+    [Fact]
+    public async Task A_browsers_401_is_always_the_servers()
+    {
+        var transport = Services.GetRequiredService<ISessionTransport>();
+        SignIn.SetResult(new AuthResult(401, ""));
+        Assert.True((await transport.SignInAsync()).Refused);
+        SignIn.SetResult(SignedIn());
+        Assert.False((await transport.SignInAsync()).Refused);
+    }
+
+    [Fact]
+    public async Task An_app_that_just_has_no_token_it_can_read_keeps_what_it_kept()
+    {
+        Services.AddAppSession<MemoryTokenStore>(); // the Android app's sign-in, with no token stored (or one it can't read)
+        await Outbox.QueueAsync(Movement(), Member.MemberId, Now);
 
         var app = Open();
 

@@ -8,8 +8,8 @@ namespace BudgetManager.Ui.Auth;
 
 /// <summary>
 /// "Cerrar sesión" (D15): asks first, saying the device is revoked, so coming back takes a new code; for an admin,
-/// whether it is the last admin device; and how many movements kept on the device would be lost (D6: signing out
-/// clears them). Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
+/// whether it is the last admin device; and how many movements kept on the device would be lost (D6: a device no longer
+/// paired clears them, AuthGate). Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
 /// </summary>
 public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService dialogs, ISnackbar snackbar, MovementOutbox outbox)
 {
@@ -42,10 +42,7 @@ public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService
         if (!await session.SignOutAsync())
         {
             snackbar.Add("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.", Severity.Error);
-            return;
         }
-
-        await outbox.ClearAsync();
     }
 
     /// <summary>

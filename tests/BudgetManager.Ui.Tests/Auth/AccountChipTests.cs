@@ -45,6 +45,7 @@ public class AccountChipTests : UiTestContext
         var message = ConfirmSignOut(app);
 
         Assert.Equal("Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo." + warning, message);
+        app.WaitForAssertion(() => Assert.Contains(kept == 1 ? "Se descartó 1 movimiento sin enviar" : $"Se descartaron {kept} movimientos sin enviar", app.Markup, StringComparison.Ordinal));
         var until = DateTime.UtcNow.AddSeconds(10); // cleared after the pairing screen shows: watched directly
         while (outbox.Queue.Count > 0)
         {
