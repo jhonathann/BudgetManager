@@ -278,12 +278,13 @@ render $B/teddy.svg 96 src/BudgetManager.Ui/wwwroot/teddy-96.png
 ## Reviews before every PR
 
 Three review agents live in `.claude/agents/` and run on the branch before a PR is opened, except for
-docs-only PRs (see `CLAUDE.md`, D22):
+docs-only PRs (D22), cosmetic PRs (none run) and screen PRs (only `code-reviewer` and `design-reviewer`); the
+limits of each tier are in `CLAUDE.md`, step 3 (D18):
 
 | Agent | Checks |
 | --- | --- |
 | `code-reviewer` | Correctness bugs and data integrity: money types, calculated-vs-stored values, dates and month boundaries, idempotent writes, archiving, constraints and migrations, test coverage |
-| `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, vulnerable packages; N+1 queries, missing indexes, unbounded queries |
+| `security-performance-reviewer` | Auth and authorization, secrets and personal data, input handling, SQL injection, HTTP setup, what pages load or open (content security policies), the Android app and its updates (D32, D33), vulnerable packages; N+1 queries, missing indexes, unbounded queries |
 | `design-reviewer` | Code design (D25): the right layer and feature folder, thin endpoints, one job per class, rules in one place, duplication, domain naming, consistency with existing patterns, no needless abstraction |
 
 Their findings are presented to the user in one table and handled as D18 and `CLAUDE.md` (step 3) say: who decides, what is fixed without asking, and at most one re-review. Results go in the PR's **Review** section. They complement CI and CodeQL; they don't replace tests

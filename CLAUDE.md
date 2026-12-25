@@ -34,28 +34,33 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    changes to `CLAUDE.md`, `.claude/` or `.github/` never count) skip the review agents: scan their diff yourself
    for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR.
    Two lighter tiers (D18), where "docs" means as for docs-only PRs (never `CLAUDE.md`, `.claude/` or `.github/`):
-   - **Cosmetic PRs** (only the look): every changed file is a `.css` file under `src/BudgetManager.Ui` or
+   - **Cosmetic PRs** (only the look): every changed file is `budget.css`, a `.css` file under
      `src/BudgetManager.Web/wwwroot/css`, a `.razor` file under `src/BudgetManager.Ui` whose C# doesn't change (not its
      `@code`, nor any `@` expression, event handler, binding, condition, loop or `@key` in its markup: only elements,
-     classes, styles and look parameters such as `Variant`, `Size`, `Class` or `Typo`), `Shell/BudgetTheme.cs`, their
-     tests, or docs; nothing under an `Auth/` or `Updates/` folder; no file added from outside (a font, an image, an
-     icon set, a package); nothing loaded from another site (below); nothing in a security-relevant area below; and
-     nothing a screen shows, says, checks, links to or saves changes. They skip the review agents too: check the diff yourself against those
-     limits, for text contrast of at least 4.5:1 (3:1 for a field's outline or an icon), for focus outlines and
+     classes, styles and look parameters such as `Variant`, `Size`, `Class` or `Typo`), `Shell/BudgetTheme.cs` with
+     only theme values changed (colours, sizes, weights, and the names of fonts the app already bundles), their
+     tests, or docs; nothing under an `Auth/` or `Updates/` folder, nor `host.css` or a rule for the update or error
+     bars (`.update-bar`, `#update-bar`, `#blazor-error-ui`); no file added from outside (a font, an image, an icon
+     set, a package); no address other than a relative one inside the app, nor an SVG or HTML string given to a
+     component (security-relevant areas, below); nothing else in a security-relevant area; and nothing a screen
+     shows, says, checks, links to or saves changes. They skip the review agents too: check the diff yourself against
+     those limits, for text contrast of at least 4.5:1 (3:1 for a field's outline or an icon), for focus outlines and
      `aria-label`s kept, and for real-looking data and secrets as above, and write "Cosmetic: self-checked, no review
      agents" in the PR's Review section.
    - **Screen PRs** (what a screen does, not what the app trusts): every changed file is under `src/BudgetManager.Ui`
      (or is a cosmetic file), its tests, or docs, and:
-     - none is under `Auth/` or `Updates/`;
+     - none is under `Auth/` or `Updates/`, nor is `host.css` or changes a rule for the update or error bars;
      - none is `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `_Imports.razor` or a `.csproj`;
      - none is a script, nor any file in the Ui library's `wwwroot` other than `budget.css` (the web app's
        `wwwroot/css` files are cosmetic files);
-     - the change adds or changes no raw HTML (`MarkupString`), no JavaScript call from C# (`IJSRuntime`), no link or
-       navigation built from data, no use of `DeviceSession` beyond `Me`, `IsAdmin`, `State` and `Changed` (the rest
-       reads or changes the device's sign-in), no direct `HttpClient`, and nothing written to the console or a log;
-     - the change loads nothing from another site (#107: the Android app shows the same screens): no address of
-       another origin in markup, CSS or code (an `href`, `src`, `url()`, `@import`, a font or an image), and no outside
-       page shown in the app; a change that does goes to the full tier;
+     - the change adds or changes no raw HTML (`MarkupString`, or an SVG or HTML string given to a component), no
+       JavaScript call from C# (`IJSRuntime`), no link or navigation built from data, no address other than a relative
+       one inside the app (security-relevant areas, below), and nothing written to the console or a log;
+     - it uses nothing the screens' code could reach beyond the page (in the Android app it runs natively, outside the
+       page's content security policy, D32): no network, file, process or reflection API (`HttpClient`, sockets,
+       `System.IO`, `Process`, loading assemblies), no `IServiceProvider`, and no type from an `Auth/` or `Updates/`
+       folder outside it, but `DeviceSession`'s `Me`, `IsAdmin`, `State` and `Changed` (the rest reads or changes the
+       device's sign-in);
      - nothing else is in a security-relevant area below. Changing what a role sees or may do (`Session.IsAdmin`) is
        authorization. A field's check on a screen counts as screen work, not "input validation", only when the API
        already enforces the same rule (check it); a check the API lacks is input validation.
@@ -98,20 +103,33 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      merging. In a screen PR this rule is replaced: re-review only after fixing a blocker or major, with
      `code-reviewer`, plus `design-reviewer` when the finding was its own; the fixes not re-reviewed are listed the
      same way.
-   - **Security-relevant areas** (used above): authentication and authorization (roles, tokens, pairing,
-     devices; any file under an `Auth/` folder, the Ui's `Shell/ApiClient.cs` (it sends the device's token),
-     `Shell/UiServices.cs` and `Shell/Routes.razor`, and any query that filters by role, member or device), the Android
-     app's own project (`src/BudgetManager.Mobile`: its manifest and platform files, `MauiProgram.cs`, `App.cs`, its
-     page and that page's content security policy, its token store and its installer) and the app's updates (the Ui's
-     `Updates/` folder: what it downloads and hands to the installer, D33), anything loaded from another site, secrets
-     and configuration, logging, error responses, CORS, forwarded headers and other HTTP setup, input
-     validation, any SQL text (`FromSql*`, `ExecuteSql*`, `SqlQuery*` including the `Raw` variants,
-     `migrationBuilder.Sql`, a hand-built `NpgsqlCommand`), raw HTML (`MarkupString`), JavaScript (any `.js`, and calls
-     from C# through `IJSRuntime`), links or navigation built from data, dependencies (`*.csproj`,
-     `Directory.Packages.props`, `.config/dotnet-tools.json`, and any file taken from outside: fonts, images, icons),
-     deployment (`Dockerfile`,
-     `compose.yaml`, `deploy/`), `.github/`, `.claude/`, `CLAUDE.md`, `scripts/`, and fixture or doc data that
-     looks real (names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages; D12).
+   - **Security-relevant areas** (used above):
+     - authentication and authorization (roles, tokens, pairing, devices): any file under an `Auth/` folder, the Ui's
+       `Shell/ApiClient.cs` (it sends the device's token), `Shell/UiServices.cs` and `Shell/Routes.razor`, and any query
+       that filters by role, member or device;
+     - the Android app (D32, D33): every file under `src/BudgetManager.Mobile` (its manifest and platform files, its
+       page and that page's content security policy, `MauiProgram.cs`, `App.cs`, its SDK pin, its token store and its
+       installer), any file under an `Updates/` folder (what the app downloads and hands to the installer), and
+       `host.css` (the update and error bars);
+     - what a page loads, runs or opens: both apps' pages (`index.html`) and their content security policies; any
+       address other than a relative one inside the app, in markup, CSS or code (anything absolute or with a scheme:
+       `https://`, `//host`, `data:`, `javascript:`, `intent:`, `tel:`, `mailto:`, an app's own scheme; and any
+       `target="_blank"`), tests aside (the API reached through `ApiClient` is the app's own); raw HTML (`MarkupString`,
+       or an SVG or HTML string given to a component, such as an `Icon` that isn't one of MudBlazor's `Icons.*`);
+       JavaScript (any `.js`, and calls from C# through `IJSRuntime`); links or navigation built from data;
+     - secrets and configuration, logging, error responses, CORS, forwarded headers and other HTTP setup, and input
+       validation;
+     - any SQL text (`FromSql*`, `ExecuteSql*`, `SqlQuery*` including the `Raw` variants, `migrationBuilder.Sql`, a
+       hand-built `NpgsqlCommand`);
+     - dependencies (`*.csproj`, `Directory.Packages.props`, `.config/dotnet-tools.json`, both `global.json` files,
+       and any file taken from outside: fonts, images, icons);
+     - deployment (`Dockerfile`, `compose.yaml`, `deploy/`) and the repository's own tooling (`.github/`, `.claude/`,
+       `CLAUDE.md`, `scripts/`);
+     - fixture or doc data that looks real (names, amounts, account or card numbers, emails, phone numbers, addresses
+       or server IPs, or pasted bank messages; D12).
+
+     The Android app's icon and splash screen are drawn from the Ui's `Branding/` SVGs: changing their art is screen
+     work (an address inside one is not).
    - Findings left unfixed go in the PR with the reason. Only something outside this branch's change becomes a
      follow-up issue, and only with the user's agreement for a blocker or major. **An unfixed security finding
      is never described in detail anywhere public** (issue, PR, commit message, code comment, test name or
