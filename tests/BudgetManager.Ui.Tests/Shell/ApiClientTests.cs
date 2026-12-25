@@ -33,6 +33,10 @@ public class ApiClientTests : UiTestContext
     [InlineData("api/./me")]
     [InlineData("api/me/%2E")]
     [InlineData("api/members\\..\\me")]
+    [InlineData("api/.. ")] // spaces and control characters, which the address would drop at the end
+    [InlineData("api/me/.\t")]
+    [InlineData("api/x/..\r\n")]
+    [InlineData("api/movements?q=caf\u00E9 pan")] // query text unescaped
     [InlineData("API/me")]
     [InlineData("javascript:api/me")]
     [InlineData("")]

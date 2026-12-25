@@ -52,14 +52,16 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
 
     /// <summary>
     /// Where a path leads, if it is one of the API's own: a relative <c>api/…</c> path, without a <c>.</c> or
-    /// <c>..</c> segment before its query (encoded or not, after <c>/</c> or <c>\</c>), so it leads exactly where it is
+    /// <c>..</c> segment before its query (encoded or not, after <c>/</c> or <c>\</c>) and without a space or control
+    /// character anywhere (the address would drop some, and text belongs escaped), so it leads exactly where it is
     /// written. Being relative, it can't name another site, a scheme or <c>//</c>. Anything else is a bug in the app,
     /// never something typed: it is refused before the token is sent.
     /// </summary>
     private Uri Address(string path)
     {
         var segments = path.Split('?', '#')[0].Split('/', '\\');
-        return path.StartsWith("api/", StringComparison.Ordinal) && !segments.Any(s => Uri.UnescapeDataString(s) is "." or "..")
+        return path.StartsWith("api/", StringComparison.Ordinal) && !path.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            && !segments.Any(s => Uri.UnescapeDataString(s) is "." or "..")
             ? new Uri(http.BaseAddress!, path)
             : throw new ArgumentException("Only the API's own api/ paths are called: the device's token goes with them.", nameof(path));
     }
