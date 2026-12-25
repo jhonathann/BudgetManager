@@ -140,16 +140,16 @@ public partial class MovementsPageTests
     }
 
     [Fact]
-    public void Leaving_the_app_while_movimientos_loads_drops_it_so_no_form_opens_later()
+    public async Task Leaving_the_app_while_movimientos_loads_drops_it_so_no_form_opens_later()
     {
         var load = Api.Hold(MonthPath("2026-12"));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         var page = Render<Routes>();
         page.WaitForAssertion(() => page.Find(".shell-fab"));
-        page.InvokeAsync(Launch.Ask); // taken: Movimientos opens and waits for its month
+        await page.InvokeAsync(Launch.Ask); // taken: Movimientos opens and waits for its month
         page.WaitForAssertion(() => page.Find("[aria-label='Cargando']"));
 
-        page.InvokeAsync(Launch.Drop); // the app left the front
+        await page.InvokeAsync(Launch.Drop); // the app left the front, before the month ends loading
         load.SetResult();
 
         page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
@@ -174,17 +174,17 @@ public partial class MovementsPageTests
     }
 
     [Fact]
-    public void Leaving_the_app_while_movimientos_catches_up_drops_it_and_asked_again_meanwhile_it_is_one_form()
+    public async Task Leaving_the_app_while_movimientos_catches_up_drops_it_and_asked_again_meanwhile_it_is_one_form()
     {
         var january = Api.Hold(MonthPath("2027-01"));
         Api.Answer(MonthPath("2027-01"), new MovementMonthResponse(new(2027, 1, 1), 0m, [], []));
         var page = Open(); // December, left open
         Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 9, 0, 0, TimeSpan.Zero));
         var plus = Services.GetRequiredService<NewMovementShortcut>();
-        page.InvokeAsync(plus.Ask); // it catches up first: January waits
-        page.InvokeAsync(plus.Ask); // asked again meanwhile
+        await page.InvokeAsync(plus.Ask); // it catches up first: January waits
+        await page.InvokeAsync(plus.Ask); // asked again meanwhile
 
-        page.InvokeAsync(Launch.Drop); // the app left the front
+        await page.InvokeAsync(Launch.Drop); // the app left the front, before the month ends loading
         january.SetResult();
 
         page.WaitForAssertion(() => Assert.Equal("Enero de 2027", page.Find(".month").TextContent));
