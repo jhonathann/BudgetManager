@@ -24,7 +24,7 @@ namespace BudgetManager.Ui.Outbox;
 /// a failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes), and shortly after the connection comes back
 /// (<see cref="AppConnection"/>; the waits then start over, and a send it finds under way that then gets no answer is
 /// tried again as shortly): the oldest first, one at a time for the
-/// device, read again before each (so one discarded meanwhile isn't sent). A send that finds another under way (another
+/// device, read again before each (so one discarded meanwhile isn't sent; nothing is sent when it can't be read). A send that finds another under way (another
 /// tab's) tries again shortly.
 /// Timed tries run on the screens' own context (in the Android app the timer fires on another thread).
 /// </summary>
@@ -170,8 +170,19 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
 
         try
         {
-            while (!_disposed && await NextAsync() is { } next)
+            while (!_disposed)
             {
+                if (!await outbox.LoadAsync())
+                {
+                    RetryLater(); // the queue as it now is couldn't be read: nothing is sent from an older copy
+                    return;
+                }
+
+                if (outbox.Queue.FirstOrDefault(q => q.Waiting) is not { } next)
+                {
+                    return;
+                }
+
                 if (session.Me is not { } me)
                 {
                     return; // not signed in: signing in starts it again
@@ -197,13 +208,6 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
                 outbox.ReportSent();
             }
         }
-    }
-
-    // The oldest waiting, from the queue as it now is (one discarded meanwhile, or by another tab, isn't sent).
-    private async Task<QueuedMovement?> NextAsync()
-    {
-        await outbox.LoadAsync();
-        return outbox.Queue.FirstOrDefault(q => q.Waiting);
     }
 
     /// <summary>

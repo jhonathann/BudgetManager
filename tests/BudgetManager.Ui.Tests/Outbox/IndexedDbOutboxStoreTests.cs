@@ -57,6 +57,31 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
         Assert.Equal(2, browser.Imports);
     }
 
+    [Fact]
+    public async Task Closing_while_the_script_loads_and_then_fails_is_fine()
+    {
+        var browser = new SlowScripts();
+        var store = new IndexedDbOutboxStore(browser);
+        var changing = store.ChangeAsync(_ => null);
+        var closing = store.DisposeAsync().AsTask();
+
+        browser.Loading.SetException(new JSException("Failed to fetch dynamically imported module"));
+
+        await Assert.ThrowsAsync<IOException>(() => changing);
+        await closing; // doesn't throw
+    }
+
+    // A browser whose script loads when the test says.
+    private sealed class SlowScripts : IJSRuntime
+    {
+        public TaskCompletionSource<IJSObjectReference> Loading { get; } = new();
+
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => (TValue)await Loading.Task;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
+    }
+
     // A browser where the script can't be fetched.
     private sealed class NoScripts : IJSRuntime
     {

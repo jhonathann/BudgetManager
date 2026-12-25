@@ -62,6 +62,34 @@ public class AppFocusTests : UiTestContext
     }
 
     [Fact]
+    public async Task Closing_waits_for_the_script_to_stop_watching()
+    {
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetVoidResult();
+        var unwatch = module.SetupVoid("unwatch", _ => true);
+        var watcher = new AppFocus(JSInterop.JSRuntime);
+        await watcher.WatchAsync();
+
+        var closing = watcher.DisposeAsync().AsTask();
+        Assert.False(closing.IsCompleted);
+        unwatch.SetVoidResult();
+
+        await closing;
+    }
+
+    [Fact]
+    public async Task Closing_after_the_page_is_gone_is_fine()
+    {
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetVoidResult();
+        module.SetupVoid("unwatch", _ => true).SetException(new Microsoft.JSInterop.JSDisconnectedException("The WebView is gone."));
+        var watcher = new AppFocus(JSInterop.JSRuntime);
+        await watcher.WatchAsync();
+
+        await watcher.DisposeAsync(); // doesn't throw
+    }
+
+    [Fact]
     public async Task Closing_before_watching_does_nothing()
     {
         await new AppFocus(JSInterop.JSRuntime).DisposeAsync();

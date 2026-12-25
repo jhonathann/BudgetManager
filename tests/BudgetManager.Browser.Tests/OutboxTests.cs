@@ -16,6 +16,10 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
 {
     private const string Unsent = "Sin enviar";
 
+    // A page of the site that doesn't start the app, for the tests of outbox.js alone (the app uses the outbox too: an
+    // unpaired one clears it when it starts).
+    private const string Bare = "/favicon-48.png";
+
     [BrowserFact]
     public async Task A_movement_saved_offline_is_kept_shown_unsent_and_sent_once_the_browser_is_online_again()
     {
@@ -60,8 +64,8 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
     {
         var first = await Context.NewPageAsync();
         var second = await Context.NewPageAsync();
-        await first.GotoAsync("/");
-        await second.GotoAsync("/");
+        await first.GotoAsync(Bare);
+        await second.GotoAsync(Bare);
 
         const string load = "async () => { window.outbox = await import('/_content/BudgetManager.Ui/outbox.js'); }";
         await first.EvaluateAsync(load);
@@ -82,8 +86,8 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
     {
         var stuck = await Context.NewPageAsync();
         var other = await Context.NewPageAsync();
-        await stuck.GotoAsync("/");
-        await other.GotoAsync("/");
+        await stuck.GotoAsync(Bare);
+        await other.GotoAsync(Bare);
         await stuck.EvaluateAsync("() => { navigator.locks.request('budget-outbox', () => new Promise(() => { })); }"); // never let go
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -98,6 +102,62 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
 
         Assert.Equal("failed", outcome); // as a store that can't keep: the form still sends
         Assert.InRange(waited.Elapsed, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(20));
+    }
+
+    [BrowserFact]
+    public async Task A_change_whose_database_doesnt_open_fails_instead_of_waiting_forever()
+    {
+        var holder = await Context.NewPageAsync();
+        var upgrader = await Context.NewPageAsync();
+        var other = await Context.NewPageAsync();
+        await holder.GotoAsync(Bare);
+        await upgrader.GotoAsync(Bare);
+        await other.GotoAsync(Bare);
+
+        // The outbox's database, made by outbox.js, then held open by a page that won't let go; another page asks for a
+        // newer version of it, which waits on that one, and every later open waits behind it.
+        await holder.EvaluateAsync("""
+            async () => {
+                const outbox = await import('/_content/BudgetManager.Ui/outbox.js');
+                await outbox.change({ invokeMethodAsync: () => Promise.resolve(null) });
+                window.held = await new Promise(r => { const o = indexedDB.open('budget-outbox', 1); o.onsuccess = () => r(o.result); });
+            }
+            """);
+        await upgrader.EvaluateAsync("() => { indexedDB.open('budget-outbox', 2); }");
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var outcome = await other.EvaluateAsync<string>("""
+            async () => {
+                const outbox = await import('/_content/BudgetManager.Ui/outbox.js');
+                const given = new Promise(r => setTimeout(() => r('waited 30 s'), 30_000));
+                const changing = outbox.change({ invokeMethodAsync: () => Promise.resolve(null) }).then(() => 'changed', () => 'failed');
+                return Promise.race([changing, given]);
+            }
+            """);
+
+        Assert.Equal("failed", outcome);
+        Assert.InRange(waited.Elapsed, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(20));
+    }
+
+    [BrowserFact]
+    public async Task A_browser_that_wont_keep_the_storage_still_keeps_the_change()
+    {
+        var tab = await Context.NewPageAsync();
+        await tab.GotoAsync(Bare);
+
+        var outcome = await tab.EvaluateAsync<string>("""
+            async () => {
+                let unhandled = 0;
+                addEventListener('unhandledrejection', () => unhandled++);
+                navigator.storage.persist = () => Promise.reject(new Error('Not allowed'));
+                const outbox = await import('/_content/BudgetManager.Ui/outbox.js');
+                const written = await outbox.change({ invokeMethodAsync: () => Promise.resolve('queue') });
+                await new Promise(r => setTimeout(r, 200));
+                return `${written}, unhandled: ${unhandled}`;
+            }
+            """);
+
+        Assert.Equal("queue, unhandled: 0", outcome);
     }
 
     // Movimientos, with a rubro to log a movement in, ready to log one offline.

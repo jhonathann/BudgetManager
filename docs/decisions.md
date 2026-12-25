@@ -64,7 +64,7 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     the next try; so is the server out of reach behind its proxy (502, 503, 504: an outage parks nothing). Another
     server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and counted; after five
     in a row it waits as «El servidor no lo aceptó», so the rest is sent. A send that finds another under way
-    (another tab's) tries again shortly; each send reads the queue again first, so one discarded meanwhile isn't
+    (another tab's) tries again shortly; each send reads the queue again first (and sends nothing when it can't), so one discarded meanwhile isn't
     sent. A correction follows the same rules (refused again, it waits again, saying why). A 409 at its id (saved
     before with other values): it waits saying so («ya se había guardado, sin tus últimos cambios»), to be discarded.
     Refused: it waits with why, to be corrected (sent again with its id) or discarded. Logged by someone else on this
@@ -74,7 +74,7 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     in the totals until it is sent (the month then reloads, D29). One the month already has as it is (its answer was
     lost) shows once, and goes from the queue. «Descartar» waits while that movement is being sent; «Deshacer» puts it
     back as it was.
-  - **Signing out** with movements waiting says how many will be lost, and clears them; a device the server refuses
+  - **Signing out** with movements waiting says how many will be lost (or that it couldn't check), and clears them; a device the server refuses
     (revoked, idle, replaced; in a browser, also one whose cookie was cleared, since every 401 there is the server's)
     loses them too, and says how many («Se descartaron N movimientos sin enviar de este dispositivo»), or that it
     couldn't. An app that only can't read its token keeps them (D15: pairing again picks them up for the same member).
@@ -86,7 +86,9 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     (a strict-durability transaction, done before the lock goes), so a tab never writes over another's movement.
     Another lock, not waited for, lets one tab send at a time. A change that can't start within 10 seconds (a tab
     stuck holding the lock, a database that doesn't open) fails, as any failure of the script or the browser's
-    storage does: nothing is kept, and the form still sends, so a stuck tab never blocks saving. The first write asks
+    storage does: nothing is kept, and the form still sends. So a stuck tab (rare: one frozen mid-change) delays
+    things rather than blocking them: about 10 seconds for each change (Movimientos waits that long for the queue
+    before showing the month, and the form up to about 20), accepted (the user's choice). The first write asks
     the browser to keep the site's storage (`navigator.storage.persist()`: Chrome decides without asking, an installed
     app gets it; Firefox may ask), so a short disk doesn't evict it. Safari, used in a tab rather than installed,
     still deletes a site's storage after 7 days of use without a visit, while the device stays paired: kept movements
@@ -1285,7 +1287,9 @@ no push (#63):
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
-  is typed) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
+  is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
+  10 seconds), `connection.js` (D6: the connection coming back sends it) and the published offline worker (#58).
+  Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
   opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and

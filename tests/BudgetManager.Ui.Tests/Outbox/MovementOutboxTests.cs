@@ -349,6 +349,21 @@ public sealed class MovementOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task Loading_says_whether_the_queue_as_it_now_is_could_be_read()
+    {
+        var kept = Movement();
+        await _outbox.QueueAsync(kept, Ana, Now);
+
+        Assert.True(await _outbox.LoadAsync());
+        _store.Fails = new IOException("A tab is stuck");
+        Assert.False(await _outbox.LoadAsync());
+        Assert.Equal([kept.Id], _outbox.Queue.Select(q => (Guid?)q.Id)); // the one read before: not what the device now holds
+        _store.Fails = null;
+        _store.Text = "{}"; // not this app's
+        Assert.False(await _outbox.LoadAsync());
+    }
+
+    [Fact]
     public async Task It_says_when_the_queue_changed_when_to_send_and_who_is_being_sent()
     {
         var changed = 0;

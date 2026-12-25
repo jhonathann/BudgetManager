@@ -294,6 +294,30 @@ public sealed class OutboxSenderTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_send_that_cant_read_the_queue_sends_nothing_from_an_older_copy_and_tries_again_later()
+    {
+        var discarded = await QueueAsync();
+        var kept = await QueueAsync(12_000m);
+        await Outbox.LoadAsync(); // this tab's copy holds both
+        using (var otherTab = new MovementOutbox(_store))
+        {
+            Assert.True(await otherTab.RemoveAsync(discarded.Id!.Value)); // discarded there
+        }
+
+        _store.Fails = new IOException("A tab is stuck");
+        Api.Answer(MovementsPath, Saved(kept), "POST", HttpStatusCode.Created);
+        var sender = await SignedInAsync();
+
+        await sender.StartAsync();
+        Assert.Empty(SentIds); // not the discarded one, from the copy read before
+        _store.Fails = null;
+        Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Until(() => SentIds.Count == 1);
+        Assert.Equal([kept.Id], SentIds);
+    }
+
+    [Fact]
     public async Task One_send_at_a_time_and_the_one_being_sent_is_known()
     {
         var first = await QueueAsync();
@@ -376,12 +400,13 @@ public sealed class OutboxSenderTests : UiTestContext
         Assert.Single(SentIds);
         _store.Fails = new InvalidOperationException("Platform failure");
         Clock.Advance(TimeSpan.FromSeconds(30));
-        await Until(() => SentIds.Count == 2); // the queue as last read, sent; the store's failure kept nothing
+        await Task.Delay(30, Xunit.TestContext.Current.CancellationToken);
+        Assert.Single(SentIds); // the queue couldn't be read: nothing sent from the copy read before
 
         _store.Fails = null;
         Clock.Advance(TimeSpan.FromSeconds(60));
 
-        await Until(() => SentIds.Count == 3); // and it tried again
+        await Until(() => SentIds.Count == 2); // and it tried again
     }
 
     [Fact]
@@ -508,6 +533,25 @@ public sealed class OutboxSenderTests : UiTestContext
 
         await Until(() => SentIds.Count == 1);
         Assert.Equal([kept.Id], SentIds);
+    }
+
+    [Fact]
+    public async Task Closed_while_sending_it_stops_before_the_next_one()
+    {
+        var first = await QueueAsync();
+        await QueueAsync(12_000m);
+        var held = Api.Hold(MovementsPath, "POST");
+        Api.Answer(MovementsPath, Saved(first), "POST", HttpStatusCode.Created);
+        var sender = await SignedInAsync();
+        var sending = sender.StartAsync();
+        await Until(() => SentIds.Count == 1);
+
+        sender.Dispose(); // its screens' container closed
+        held.SetResult();
+        await sending;
+
+        Assert.Single(SentIds); // the second waits for the next sender
+        Assert.Single(Outbox.Queue);
     }
 
     [Fact]

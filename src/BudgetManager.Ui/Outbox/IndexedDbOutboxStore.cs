@@ -46,10 +46,22 @@ public sealed class IndexedDbOutboxStore(IJSRuntime js) : IOutboxStore, IAsyncDi
 
     public async ValueTask DisposeAsync()
     {
-        if (_module is not null)
+        if (_module is null)
         {
-            await (await _module).DisposeAsync();
+            return;
         }
+
+        IJSObjectReference module;
+        try
+        {
+            module = await _module;
+        }
+        catch (JSException)
+        {
+            return; // it never loaded: nothing to let go
+        }
+
+        await module.DisposeAsync();
     }
 
     private async Task<IJSObjectReference> ModuleAsync()

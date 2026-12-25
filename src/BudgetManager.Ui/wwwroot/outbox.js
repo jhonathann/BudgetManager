@@ -4,7 +4,7 @@
 //   answers written, durably, before the lock goes, so two tabs never write over each other;
 // - one tab at a time sends (another lock, not waited for: a tab that finds it taken tries again later);
 // - a change that can't start within 10 seconds (another tab stuck holding the lock, a database that doesn't open)
-//   fails, as a store that can't keep: the form still sends, so a stuck tab never blocks saving;
+//   fails, as a store that can't keep: the form still sends, so a stuck tab delays saving but never blocks it;
 // - the first write asks the browser to keep this site's storage (persisted, not evicted when the disk is short).
 // It is storage only (connection.js says when the connection is back). The browser tests run it (tests/BudgetManager.Browser.Tests, D31); keep it this small.
 
@@ -73,7 +73,10 @@ async function run(mode, use) {
  * and answers the text to write (null: nothing). Returns the text as it then stands.
  */
 export function change(changer) {
-    return navigator.locks.request(changeLock, { signal: AbortSignal.timeout(wait) }, async () => {
+    const giveUp = new AbortController(); // not AbortSignal.timeout: Safari has Web Locks from 15.4, that from 16
+    const timer = setTimeout(() => giveUp.abort(), wait);
+    return navigator.locks.request(changeLock, { signal: giveUp.signal }, async () => {
+        clearTimeout(timer);
         const latest = (await run('readonly', store => store.get(key))) ?? null;
         const next = await changer.invokeMethodAsync('Change', latest);
         if (next === null) {

@@ -44,10 +44,22 @@ public sealed class AppFocus(IJSRuntime js) : IAsyncDisposable
     {
         if (_module is not null)
         {
-            await _module.InvokeVoidAsync("unwatch");
-            await _module.DisposeAsync();
+            try
+            {
+                await CloseAsync(_module);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page is already gone (the Android app's WebView torn down): so is its listener.
+            }
         }
 
         _self?.Dispose();
+    }
+
+    private static async Task CloseAsync(IJSObjectReference module)
+    {
+        await module.InvokeVoidAsync("unwatch");
+        await module.DisposeAsync();
     }
 }
