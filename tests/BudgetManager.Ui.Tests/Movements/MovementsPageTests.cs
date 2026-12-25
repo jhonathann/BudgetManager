@@ -110,12 +110,17 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("movements")]
+    [InlineData("movements and tree")] // nothing to log a movement with either (the month alone: offline, below)
     [InlineData("tree")]
     [InlineData("names")]
     public void Movements_that_cannot_be_loaded_offer_to_retry(string failing)
     {
-        Api.FailOnce(failing switch { "movements" => MonthPath("2026-12"), "tree" => TreePath, _ => "api/members/names" }, HttpStatusCode.InternalServerError);
+        if (failing == "movements and tree")
+        {
+            Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        }
+
+        Api.FailOnce(failing == "names" ? "api/members/names" : TreePath, HttpStatusCode.InternalServerError);
         var page = Navigate();
         page.WaitForAssertion(() => Assert.Contains("No se pudieron cargar los movimientos.", page.Markup, StringComparison.Ordinal));
         Assert.True(page.Find(".add-movement").HasAttribute("disabled"));
@@ -1131,6 +1136,7 @@ public partial class MovementsPageTests : UiTestContext
     public void A_plus_whose_movimientos_could_not_load_is_dropped_not_kept_for_later()
     {
         Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        Api.FailOnce(TreePath, HttpStatusCode.InternalServerError); // and no tree kept: nothing to log one with
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         var page = Render<Routes>();
         page.WaitForAssertion(() => page.Find(".shell-fab"));
@@ -1219,6 +1225,7 @@ public partial class MovementsPageTests : UiTestContext
     public void A_plus_pressed_while_a_failed_load_is_retried_is_dropped_not_kept_for_later()
     {
         Api.FailOnce(MonthPath("2026-12"), HttpStatusCode.InternalServerError);
+        Api.FailOnce(TreePath, HttpStatusCode.InternalServerError); // and no tree kept
         var page = Navigate();
         page.WaitForAssertion(() => Assert.Single(page.FindAll("button"), b => b.TextContent.Trim() == "Reintentar"));
         var retry = Api.Hold(MonthPath("2026-12"));

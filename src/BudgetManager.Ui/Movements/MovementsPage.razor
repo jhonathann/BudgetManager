@@ -35,6 +35,8 @@
 @inject NavigationManager Navigation
 @inject MovementOutbox Outbox
 @inject OutboxSender Sender
+@inject IDeviceMemory Memory
+@inject AppConnection Connection
 
 <ScreenTitle Name="Movimientos" />
 
@@ -42,7 +44,7 @@
 <div class="screen-header">
     <div>
         <MudText Typo="Typo.h4" HtmlTag="h1">Movimientos</MudText>
-        @if (movements.Value is not null)
+        @if (movements.Value is { Offline: false })
         {
             <MudText Typo="Typo.body2" Class="screen-subtitle">@TotalLabel: <strong class="total">@Formats.Money(Shown.Sum(m => m.Amount))</strong></MudText>
         }
@@ -60,7 +62,14 @@
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="No se pudieron cargar los movimientos." OnRetry="ReloadAsync">
     @{ var shownMonth = movements.Value!.Month; }
 
-    @if (!movements.Value.Rubros.AnyActive)
+    @if (movements.Value.Offline)
+    {
+        @* The month couldn't load, but the tree is here (D6): what was kept on the device shows below, and a new one can
+           be logged. *@
+        <MudAlert Severity="Severity.Error" Class="mb-4 offline-alert">No se pudieron cargar los movimientos.</MudAlert>
+        <MudButton Variant="Variant.Outlined" OnClick="ReloadAsync" Class="mb-4 offline-retry">Reintentar</MudButton>
+    }
+    else if (!movements.Value.Rubros.AnyActive)
     {
         <MudText Class="empty">@(Session.IsAdmin ? "Para registrar movimientos, primero crea rubros en Categorías." : "Para registrar movimientos, un administrador debe crear rubros en Categorías.")</MudText>
     }
@@ -151,6 +160,7 @@
     private string? search;
     private bool searchOpen;
     private PendingDeletes deleting = null!;
+    private KeptTree keptTree = null!;
 
     /// <summary>The address's parameter for the category whose movements show (Inicio's «Ver movimientos de …» sets it).</summary>
     public const string CategoryParameter = "categoria";
@@ -202,9 +212,10 @@
 
     /// <summary>
     /// What is on screen: a month's movements, the family's rubros (and the tree, for the category chips), and who logged
-    /// each movement.
+    /// each movement. <paramref name="Offline"/>: the month couldn't load, so it is empty, the tree is the one the device
+    /// keeps (or the one just loaded), and only what was kept on the device shows (D6).
     /// </summary>
-    private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members, List<CategoryResponse> Tree)
+    private sealed record ShownMovements(MovementMonthResponse Month, RubroChoices Rubros, List<FamilyMemberResponse> Members, List<CategoryResponse> Tree, bool Offline = false)
     {
         private readonly Dictionary<Guid, string> _names = Members.ToDictionary(m => m.Id, m => m.DisplayName);
 
@@ -219,6 +230,8 @@
         Shortcut.Asked += OnShortcut;
         Outbox.Changed += OnOutboxChanged;
         Outbox.Sent += OnSent;
+        Connection.Settled += OnConnectionSettled;
+        keptTree = new KeptTree(Memory);
         movements = new Loads<ShownMovements>(Snackbar);
         deleting = new PendingDeletes(Snackbar, Time, ReloadAsync, StateHasChanged);
     }
@@ -240,6 +253,7 @@
         Shortcut.Asked -= OnShortcut;
         Outbox.Changed -= OnOutboxChanged;
         Outbox.Sent -= OnSent;
+        Connection.Settled -= OnConnectionSettled;
         Shortcut.Take(); // leaving drops an ask not acted on
         base.Dispose(disposing);
     }
@@ -253,6 +267,16 @@
     {
         await ReloadAsync();
         StateHasChanged();
+    });
+
+    // The connection came back: a month that couldn't load loads now (and is drawn again: this isn't a click on the page).
+    private void OnConnectionSettled() => _ = InvokeAsync(async () =>
+    {
+        if (movements.Value is { Offline: true })
+        {
+            await ReloadAsync();
+            StateHasChanged();
+        }
     });
 
     // "+" pressed with Movimientos on view; the list is drawn again after (this isn't a click on the page).
@@ -287,7 +311,11 @@
         }
     }
 
-    /// <summary>Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>).</summary>
+    /// <summary>
+    /// Loads the month asked for, the tree (archived items too) and the names (<see cref="ShownMonth"/>). The tree is kept
+    /// on the device each time it loads; when the month can't load and nothing is on screen yet (or only that), the screen
+    /// is offline (D6): empty, with the tree just loaded or the one kept, so a movement can still be logged.
+    /// </summary>
     protected override Task LoadMonthAsync() =>
         LoadAsync(movements, async asked =>
         {
@@ -295,14 +323,26 @@
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
             var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
             await Task.WhenAll(monthLoad, treeLoad, namesLoad, Outbox.LoadAsync());
+            if (treeLoad.Result.Value is { } fresh)
+            {
+                await keptTree.KeepAsync(fresh);
+            }
+
             if (monthLoad.Result.Value is { } month)
             {
                 await ForgetSentAsync(month);
             }
+
+            if (monthLoad.Result.Value is { } loaded && treeLoad.Result.Value is { } tree && namesLoad.Result.Value is { } members)
+            {
+                return new ApiResult<ShownMovements>(monthLoad.Result.Status, new ShownMovements(loaded, new RubroChoices(tree), members, tree));
+            }
+
             return new ApiResult<ShownMovements>(
                 monthLoad.Result.Status,
-                monthLoad.Result.Value is { } loaded && treeLoad.Result.Value is { } tree && namesLoad.Result.Value is { } members
-                    ? new ShownMovements(loaded, new RubroChoices(tree), members, tree)
+                monthLoad.Result.Value is null && movements.Value is null or { Offline: true }
+                    && (treeLoad.Result.Value ?? await keptTree.RecallAsync()) is { } kept
+                    ? new ShownMovements(new MovementMonthResponse(asked, 0m, [], []), new RubroChoices(kept), [], kept, Offline: true)
                     : null);
         }, loaded => loaded.Month.Month);
 

@@ -186,7 +186,8 @@ mode off, and it is sent within seconds (the tag goes: the WebView's online even
 30 seconds, or when you leave the app and come back, the event didn't come). Then add one in airplane mode again, close the app (swipe it
 away), turn airplane mode off and open the app: it is sent once it signs in. And open the app in airplane mode: it
 opens as you, not «Sin conexión» (screens that need the server say they couldn't load), and turning airplane mode off
-signs it in for real.
+signs it in for real. In airplane mode, Movimientos says it couldn't load and still lets you add a movement (from the
+categories the phone keeps, once it has loaded them online); turning airplane mode off loads the month and sends it.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.

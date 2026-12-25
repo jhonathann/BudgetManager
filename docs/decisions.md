@@ -124,6 +124,14 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     conexión» (now only for a device that remembers nobody) does the same by itself. A try that fails changes nothing.
   - How long a device that can't reach the server keeps opening as its member isn't limited (the user's choice).
   - The API decides what anyone may do; a remembered role only shapes the screens, as a signed-in one does (D15).
+- **Implemented (#110, part 3b): the movement form offline.** Each time Movimientos loads the category tree, the device
+  keeps it (`KeptTree`, in what the device remembers: only what the form needs, the categories' opening balances left
+  out; read back strictly, a tree that isn't whole being none; forgotten with the rest on signing out). When the month
+  can't load and nothing is on screen yet, the screen shows «No se pudieron cargar los movimientos.» with «Reintentar»,
+  the movements kept on the device for that month below it (no total, no search or filters), and «Nuevo movimiento»
+  (and the phone's +) works from the tree just loaded or the one kept, the user's choice; «Recientes» is empty, as it
+  comes with the month. With no tree at all the screen offers to retry as before. A month already on screen stays when
+  a reload fails (it says so). When the connection comes back, an offline Movimientos loads the month by itself.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
