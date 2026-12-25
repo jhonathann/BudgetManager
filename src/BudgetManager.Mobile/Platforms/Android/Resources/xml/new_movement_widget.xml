@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widget (#126): one cell, nothing to refresh (it only opens the form). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="40dp" android:minHeight="40dp"
+    android:targetCellWidth="1" android:targetCellHeight="1"
+    android:updatePeriodMillis="0" android:resizeMode="none" android:widgetCategory="home_screen"
+    android:initialLayout="@layout/new_movement_widget" android:previewLayout="@layout/new_movement_widget"
+    android:description="@string/new_movement_widget_description" />

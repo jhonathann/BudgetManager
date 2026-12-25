@@ -1,9 +1,16 @@
 @* The app's frame (#91): on wide screens a sidebar with the brand, every screen and who is signed in; under 860px the
    sidebar gives way to bottom tabs (TabBar). Both are always here and budget.css shows one: a hidden one is out of
-   reach of the keyboard and of screen readers too. *@
+   reach of the keyboard and of screen readers too. Signed in only (AuthGate), so it is where «Nuevo movimiento» asked
+   from outside the screens (#126: the Android app's widget and shortcut) is taken: on opening and whenever it is asked,
+   the same as the + button. *@
 @inherits LayoutComponentBase
+@implements IDisposable
 @using BudgetManager.Ui.Auth
+@using BudgetManager.Ui.Movements
 @inject DeviceSession Session
+@inject NewMovementLaunch Launch
+@inject NewMovementShortcut Shortcut
+@inject NavigationManager Navigation
 
 <div class="shell">
     <aside class="shell-sidebar">
@@ -26,3 +33,24 @@
     </main>
     <TabBar />
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Launch.Asked += OnAsked;
+        OpenIfAsked();
+    }
+
+    public void Dispose() => Launch.Asked -= OnAsked;
+
+    // Android may ask from another thread.
+    private void OnAsked() => _ = InvokeAsync(OpenIfAsked);
+
+    private void OpenIfAsked()
+    {
+        if (Launch.Take())
+        {
+            Shortcut.Open(Navigation);
+        }
+    }
+}

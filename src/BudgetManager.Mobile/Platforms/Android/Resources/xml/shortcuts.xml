@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's shortcut (#126, a long press on Teddy): «Nuevo movimiento», which MainActivity hands to the screens. The
+     activity's name is fixed in MainActivity (Name), so this intent keeps finding it. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_movement" android:enabled="true" android:icon="@drawable/new_movement_shortcut"
+        android:shortcutShortLabel="@string/new_movement_short" android:shortcutLongLabel="@string/new_movement">
+        <intent android:action="com.jhonathann.budget.NEW_MOVEMENT"
+            android:targetPackage="com.jhonathann.budget" android:targetClass="crc6417984e63e05fd6c8.MainActivity" />
+    </shortcut>
+</shortcuts>

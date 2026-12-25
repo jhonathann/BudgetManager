@@ -228,6 +228,22 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void The_android_icons_shortcut_reaches_the_app_and_asks_for_a_new_movement()
+    {
+        // #126: the shortcut names the activity and what it asks; both must match the activity's own (MainActivity), or a
+        // long press on Teddy opens nothing.
+        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+        var shortcuts = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "shortcuts.xml"));
+        System.Xml.Linq.XNamespace android = "http://schemas.android.com/apk/res/android";
+        var intent = shortcuts.Descendants("intent").Single();
+
+        Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", activity, StringComparison.Ordinal);
+        Assert.Contains($"NewMovement = \"{intent.Attribute(android + "action")!.Value}\"", activity, StringComparison.Ordinal);
+        Assert.Equal("com.jhonathann.budget", intent.Attribute(android + "targetPackage")!.Value);
+        Assert.Contains("Name = ActivityName", activity, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_android_app_shows_the_apps_name()
     {
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));
