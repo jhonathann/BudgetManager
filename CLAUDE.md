@@ -52,23 +52,28 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      - **Files:** `.razor` and `.cs` files under `src/BudgetManager.Ui`, but none under an `Auth/` or `Updates/` folder
        and not `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `Shell/SiteAddress.cs` or
        `_Imports.razor`; `budget.css`; the `Branding/` SVGs and the PNGs rendered from them (`docs/development.md`, "The
-       app's icon"); the `.cs` and `.razor` files of `tests/BudgetManager.Ui.Tests` outside its `Auth/` and `Updates/` folders;
-       cosmetic files; and docs. So no
+       app's icon"); the `.cs` and `.razor` files of `tests/BudgetManager.Ui.Tests` outside its `Auth/` and `Updates/`
+       folders; cosmetic files; and docs. So no
        project, build, package, analyzer or SDK file (`.csproj`, `.props`, `.targets`, `NuGet.config`, `.editorconfig`,
-       `global.json`), no script, and no other file in a `wwwroot`.
+       `global.json`), no script, and no other file in a `wwwroot`. Nor, in an allowed file, a part (`partial`) of a type
+       declared in an excluded file or folder, or code in the `BudgetManager.Ui.Auth` or `BudgetManager.Ui.Updates`
+       namespaces.
      - **What the screens' code uses** (their tests aside): `System` basics (collections, LINQ, text, dates,
        globalization), ASP.NET Core's `Microsoft.AspNetCore.Components` namespaces (components, forms, routing, web),
        MudBlazor's components with `ISnackbar` and `IDialogService`, `BudgetManager.Contracts`, `BudgetManager.Domain`,
-       and the Ui's own code. From `Auth/` and `Updates/`, only `DeviceSession`'s `Me`, `IsAdmin`, `State` (with
-       `SessionState`) and `Changed` (the rest reads or changes the device's sign-in), besides uses already there that
-       the change doesn't touch (such as `MoreSheet`'s sign-out). In the Android app the screens' code runs natively,
+       and the Ui's own code (not the types of the excluded files). From `Auth/` and `Updates/`, only `DeviceSession`'s
+       `Me`, `IsAdmin`, `State` (with `SessionState`) and `Changed` (the rest reads or changes the device's sign-in).
+       Uses already in the code that the change doesn't touch may stay (the JavaScript calls in `MoneyField` and
+       `AppFocus`, `MoreSheet`'s sign-out). In the Android app the screens' code runs natively,
        outside the page's content security policy (D32), so the list leaves out on purpose every network, file,
        process, interop or reflection API, `IServiceProvider`, JavaScript from C# (`IJSRuntime`, MudBlazor's other
        services), and `unsafe` or `extern` code.
-     - **What the change adds or changes:** no raw HTML (`MarkupString`, or an SVG or HTML string given to a
-       component), no link or navigation built from data, no address but a relative one inside the app, an API path
-       only as a literal `api/…` with data in its segments or query, nothing that could hide, cover or move the update
-       or error bars (security-relevant areas, below), and nothing written to the console or a log.
+     - **What the change adds or changes:** no raw HTML (`MarkupString`, `AddMarkupContent`, or an SVG or HTML string
+       given to a component), no link or navigation built from data, no address but a relative one inside the app, an
+       API path only as a literal `api/…` whose segments hold only typed values (an id, a number, or a date or month
+       through the app's formatters) and whose query holds text only escaped (`Uri.EscapeDataString`), nothing that
+       could hide, cover or move the update or error bars (security-relevant areas, below), and nothing written to the
+       console or a log.
      - Nothing else is in a security-relevant area below. Changing what a role sees or may do (`Session.IsAdmin`) is
        authorization. A field's check on a screen counts as screen work, not "input validation", only when the API
        already enforces the same rule (check it); a check the API lacks is input validation.
@@ -119,16 +124,20 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      - the Android app (D32, D33): every file under `src/BudgetManager.Mobile` (its manifest and platform files, its
        page and that page's content security policy, `MauiProgram.cs`, `App.cs`, its SDK pin, its token store and its
        installer), any file under an `Updates/` folder (what the app downloads and hands to the installer), and the
-       update and error bars: `host.css`, and anything else that could hide, cover or move them (a rule naming or
-       matching them, by element, attribute or universal selector; a z-index above 1101; `--tabbar-h`;
-       `.pinned-actions`, which hides the update bar);
+       update and error bars (`.update-bar`, `#update-bar`, `#blazor-error-ui`): `host.css`, and anything else that
+       could hide, cover or move them (a rule naming or matching them, by element, attribute or universal selector; a
+       z-index above 1101, a `--mud-zindex-*` variable other than the drawer's, or the theme's `ZIndex`; a MudBlazor
+       layer above the drawer left showing, such as an app bar, popover, overlay or dialog; a rule on `html`, `body` or
+       `:root` that creates a containing block or clips, such as `transform`, `filter`, `backdrop-filter`,
+       `perspective`, `contain`, `will-change` or `zoom`; `--tabbar-h`; `.pinned-actions`, which hides the update bar);
      - what a page loads, runs or opens: both apps' pages (`index.html`) and their content security policies; any
        address but a relative one inside the app, in markup, CSS or code, tests aside, and any `target="_blank"`
-       (relative: no scheme and not starting with `//`, `/\` or `\`, so `movements`, `/budget`, `@page` routes and the
+       (relative, judged after removing leading and trailing spaces and control characters and every tab and newline:
+       no scheme and not starting with `//`, `/\` or `\`, so `movements`, `/budget`, `@page` routes and the
        URIs `NavigationManager` builds on the app's own address are relative, and `https://`, `data:`, `javascript:`,
        `intent:`, `tel:`, `mailto:` or an app's own scheme are not; the API reached through `ApiClient` is the app's
-       own); raw HTML (`MarkupString`,
-       or an SVG or HTML string given to a component, such as an `Icon` that isn't one of MudBlazor's `Icons.*`);
+       own); raw HTML (`MarkupString`, `AddMarkupContent`, or an SVG or HTML string given to a component, such as an
+       `Icon` that isn't one of MudBlazor's `Icons.*`);
        JavaScript (any `.js`, and calls from C# through `IJSRuntime`); links or navigation built from data;
      - secrets and configuration, logging, error responses, CORS, forwarded headers and other HTTP setup, and input
        validation;

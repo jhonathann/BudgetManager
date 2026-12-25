@@ -698,7 +698,8 @@ Budget transfers between categories are planned for after the MVP.
   the app, `budget.css`, the `Branding/` art, the Ui tests, docs: no project, build or package file), and what the
   screens' code may use (System basics, Blazor's components, MudBlazor's components and dialogs, Contracts, Domain,
   the Ui's own code, and of the sign-in only who is signed in, their role and the session's state; so no network,
-  file, process, interop, reflection or JavaScript API). Neither lighter tier takes an address but a relative one
+  file, process, interop, reflection or JavaScript API; and an API path holds only typed values, text only escaped in
+  its query, since the client sends the device's token with it). Neither lighter tier takes an address but a relative one
   inside the app, an SVG or HTML string given to a component, `host.css`, or anything that could hide, cover or move
   the update or error bars (D33 relies on the update bar).
 
