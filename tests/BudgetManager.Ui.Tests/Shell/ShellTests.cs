@@ -192,6 +192,27 @@ public class ShellTests : UiTestContext
         head.WaitForAssertion(() => Assert.Equal("Inicio · Teddy", head.Find("title").TextContent));
     }
 
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Android")]
+    public void A_page_resizes_for_the_phones_keyboard_so_a_form_stays_above_it(string app)
+    {
+        // #136: by default a browser lays the keyboard over the page, hiding a sheet's lower half (its «Agregar»); the
+        // page resizing instead lets the sheet fit above the keyboard (MudBlazor sizes dialogs to the visible height).
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
+
+        Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
+    }
+
+    [Fact]
+    public void The_android_apps_window_resizes_for_the_keyboard_rather_than_panning()
+    {
+        // Panning only moves the focused field into view, so the keyboard still hid the form's buttons (#136).
+        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+
+        Assert.Contains("WindowSoftInputMode = SoftInput.AdjustResize", activity, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_android_app_shows_the_apps_name()
     {
