@@ -21,12 +21,14 @@ namespace BudgetManager.Ui.Outbox;
 /// </list>
 /// A form's new movement (<see cref="AddAsync"/>) is kept when it gets no answer at all, and a correction follows the
 /// same rules. The queue is sent once signed in, when a movement is queued, when the app returns to the front, and after
-/// a failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes): the oldest first, one at a time for the
-/// device, read again before each (so one discarded meanwhile isn't sent). A send that finds another under way (another
+/// a failure on a growing wait (30 s, 1, 2, 4, 8 and then every 15 minutes), and shortly after the connection comes back
+/// (<see cref="AppConnection"/>; the waits then start over, and a send it finds under way that then gets no answer is
+/// tried again as shortly): the oldest first, one at a time for the
+/// device, read again before each (so one discarded meanwhile isn't sent; nothing is sent when it can't be read). A send that finds another under way (another
 /// tab's) tries again shortly.
 /// Timed tries run on the screens' own context (in the Android app the timer fires on another thread).
 /// </summary>
-public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSession session, AppFocus focus, TimeProvider time) : IDisposable
+public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSession session, AppFocus focus, AppConnection connection, TimeProvider time) : IDisposable
 {
     private const string MovementsPath = "api/movements";
 
@@ -36,6 +38,12 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private static readonly TimeSpan[] Waits =
         [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(15)];
 
+    /// <summary>
+    /// After the connection comes back, the wait before sending: a network is often reported a moment before it carries
+    /// requests.
+    /// </summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
+
     private readonly Lock _timer = new();
     private SynchronizationContext? _context;
     private ITimer? _retry;
@@ -43,6 +51,8 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private bool _subscribed;
     private bool _sent;
     private bool _disposed;
+    private bool _sendingQueue; // under the timer's lock: a send holds the turn
+    private bool _backWhileSending; // under the timer's lock: the connection came back during that send
 
     /// <summary>Sends the queue (the device signed in); listens for what should send it again, once.</summary>
     public Task StartAsync()
@@ -52,6 +62,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
             (_subscribed, _context) = (true, SynchronizationContext.Current);
             outbox.SendSoon += OnSendSoon;
             focus.Returned += OnSendSoon;
+            connection.Back += OnBack;
         }
 
         return SendAsync();
@@ -129,6 +140,7 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         {
             outbox.SendSoon -= OnSendSoon;
             focus.Returned -= OnSendSoon;
+            connection.Back -= OnBack;
         }
 
         lock (_timer)
@@ -151,10 +163,26 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     private async Task SendQueueAsync()
     {
         _sent = false;
+        lock (_timer)
+        {
+            _sendingQueue = true;
+        }
+
         try
         {
-            while (!_disposed && await NextAsync() is { } next)
+            while (!_disposed)
             {
+                if (!await outbox.LoadAsync())
+                {
+                    RetryLater(); // the queue as it now is couldn't be read: nothing is sent from an older copy
+                    return;
+                }
+
+                if (outbox.Queue.FirstOrDefault(q => q.Waiting) is not { } next)
+                {
+                    return;
+                }
+
                 if (session.Me is not { } me)
                 {
                     return; // not signed in: signing in starts it again
@@ -169,19 +197,17 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         }
         finally
         {
+            lock (_timer)
+            {
+                (_sendingQueue, _backWhileSending) = (false, false);
+            }
+
             outbox.SendingNowIs(null);
             if (_sent)
             {
                 outbox.ReportSent();
             }
         }
-    }
-
-    // The oldest waiting, from the queue as it now is (one discarded meanwhile, or by another tab, isn't sent).
-    private async Task<QueuedMovement?> NextAsync()
-    {
-        await outbox.LoadAsync();
-        return outbox.Queue.FirstOrDefault(q => q.Waiting);
     }
 
     /// <summary>
@@ -233,12 +259,27 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
         _ = SendAsync();
     }
 
+    // The connection came back: the waits start over, and the queue is sent once it has settled. A send under way (its
+    // request perhaps lost with the old network) that then gets no answer is tried again as shortly.
+    private void OnBack()
+    {
+        lock (_timer)
+        {
+            _waits = 0;
+            _backWhileSending = _sendingQueue;
+            Schedule(Settle);
+        }
+    }
+
     // A short wait, without counting it as a failure; one already set stays.
     private void RetrySoon()
     {
         lock (_timer)
         {
-            _retry ??= time.CreateTimer(_ => OnTimer(), null, Waits[0], Timeout.InfiniteTimeSpan);
+            if (_retry is null)
+            {
+                Schedule(Waits[0]);
+            }
         }
     }
 
@@ -246,11 +287,23 @@ public sealed class OutboxSender(MovementOutbox outbox, ApiClient api, DeviceSes
     {
         lock (_timer)
         {
-            var wait = Waits[Math.Min(_waits, Waits.Length - 1)];
+            if (_backWhileSending)
+            {
+                _backWhileSending = false;
+                Schedule(Settle);
+                return;
+            }
+
+            Schedule(Waits[Math.Min(_waits, Waits.Length - 1)]);
             _waits++;
-            _retry?.Dispose();
-            _retry = time.CreateTimer(_ => OnTimer(), null, wait, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    // The next try, in place of the one set (under the timer's lock).
+    private void Schedule(TimeSpan wait)
+    {
+        _retry?.Dispose();
+        _retry = time.CreateTimer(_ => OnTimer(), null, wait, Timeout.InfiniteTimeSpan);
     }
 
     // On the screens' context when there is one (the Android app's timer fires on another thread).

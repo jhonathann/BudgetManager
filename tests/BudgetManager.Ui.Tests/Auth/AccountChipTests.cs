@@ -55,6 +55,19 @@ public class AccountChipTests : UiTestContext
     }
 
     [Fact]
+    public void Signing_out_when_the_device_cant_read_what_it_kept_says_so()
+    {
+        Services.AddSingleton<IOutboxStore>(new Outbox.MemoryOutboxStore { Fails = new IOException("A tab is stuck") });
+        Auth.Setup<int>("signOut", _ => true).SetResult(204);
+        var app = SignedInApp();
+
+        var message = ConfirmSignOut(app);
+
+        Assert.Equal("Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo."
+            + " No se pudo comprobar si hay movimientos sin enviar en este dispositivo; si los hay, se perderán.", message);
+    }
+
+    [Fact]
     public async Task A_failed_sign_out_keeps_the_movements_kept_on_the_device()
     {
         var outbox = KeepsAnOutbox();

@@ -48,7 +48,7 @@ Clients cache read-only data (category tree, current month) and queue new moveme
 when online. Each entry carries a client-generated ID so retries are idempotent.
 
 - **Implemented (#110, part 1): the outbox, in the screens.** Only new movements are queued (income, edits and deletes
-  still need the server), in both apps (the stores come in part 2: until then an app keeps none, and nothing changes).
+  still need the server), in both apps (each with its store: part 2, below).
   - **The store** keeps the queue as one text (a file on Android, one IndexedDB entry in the PWA; not SQLite), and
     changes it in one step under a lock every tab shares (the latest read, changed, written), so tabs don't write over
     each other; one tab sends at a time. Its format is the app's own, pinned by a test. A store that fails keeps
@@ -58,12 +58,13 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     again as before.
   - **Sending** (`OutboxSender`, the one place that says what an answer means): once signed in (each time), when a
     movement is queued, when the app returns to the front, and after a failure on a growing wait (30 s, 1, 2, 4, 8,
-    then every 15 minutes; the platform's "connection back" signal comes in part 2); the oldest first, one at a time.
+    then every 15 minutes), and 3 seconds after the connection comes back (a network is often reported a moment
+    before it carries requests; part 2, below); the oldest first, one at a time.
     Saved, or saved before as it is: taken out. No answer, or the sign-in not working: kept, and sending stops until
     the next try; so is the server out of reach behind its proxy (502, 503, 504: an outage parks nothing). Another
     server error, or a 403, 404, 408 or 429 (not what the API answers a new movement): kept and counted; after five
     in a row it waits as «El servidor no lo aceptó», so the rest is sent. A send that finds another under way
-    (another tab's) tries again shortly; each send reads the queue again first, so one discarded meanwhile isn't
+    (another tab's) tries again shortly; each send reads the queue again first (and sends nothing when it can't), so one discarded meanwhile isn't
     sent. A correction follows the same rules (refused again, it waits again, saying why). A 409 at its id (saved
     before with other values): it waits saying so («ya se había guardado, sin tus últimos cambios»), to be discarded.
     Refused: it waits with why, to be corrected (sent again with its id) or discarded. Logged by someone else on this
@@ -73,11 +74,38 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     in the totals until it is sent (the month then reloads, D29). One the month already has as it is (its answer was
     lost) shows once, and goes from the queue. «Descartar» waits while that movement is being sent; «Deshacer» puts it
     back as it was.
-  - **Signing out** with movements waiting says how many will be lost, and clears them; a device the server refuses
+  - **Signing out** with movements waiting says how many will be lost (or that it couldn't check), and clears them; a device the server refuses
     (revoked, idle, replaced; in a browser, also one whose cookie was cleared, since every 401 there is the server's)
     loses them too, and says how many («Se descartaron N movimientos sin enviar de este dispositivo»), or that it
     couldn't. An app that only can't read its token keeps them (D15: pairing again picks them up for the same member).
     «Deshacer» after a discard puts nothing back once the device signed out.
+- **Implemented (#110, part 2): the stores, and the connection coming back.** The queue is kept in the browser's
+  IndexedDB unless the app says otherwise (`AddAppOutbox<TStore>()`, as the Android app does).
+  - **The web app** (`IndexedDbOutboxStore`, with `outbox.js`): one IndexedDB entry for the site, which every tab
+    shares. A change takes a Web Lock every tab shares, reads the entry, has .NET change it, and writes it back
+    (a strict-durability transaction, done before the lock goes), so a tab never writes over another's movement.
+    Another lock, not waited for, lets one tab send at a time. A change that can't start within 10 seconds (a tab
+    stuck holding the lock, a database that doesn't open) fails, as any failure of the script or the browser's
+    storage does: nothing is kept, and the form still sends. So a stuck tab (rare: one frozen mid-change) delays
+    things rather than blocking them: about 10 seconds for each change (Movimientos waits that long for the queue
+    before showing the month, and the form up to about 20), accepted (the user's choice). The first write asks
+    the browser to keep the site's storage (`navigator.storage.persist()`: Chrome decides without asking, an installed
+    app gets it; Firefox may ask), so a short disk doesn't evict it. Safari, used in a tab rather than installed,
+    still deletes a site's storage after 7 days of use without a visit, while the device stays paired: kept movements
+    are lost then, without the notice above. The family uses the Android app or an installed PWA; install it on an
+    iPhone.
+  - **The Android app** (`FileOutboxStore`, `Mobile/Outbox`): one file in the app's private folder, which backups and
+    device transfers leave out (as the token's, D32), written durably (`Mobile/Storage/DurableFile`, shared with the
+    token's store: written, flushed, renamed over the old one, the folder flushed). One process, so one change at a
+    time is enough.
+  - **The connection coming back** (`AppConnection`, with `connection.js`, as `AppFocus` for the app's return, D29):
+    the page's `online` event, in both apps (the Android app's WebView follows the phone's network; the phone checks
+    it, `docs/development.md`). A signal for the whole app: the sender listens, and so can what comes later (#111's
+    notifications, the cached data). 3 seconds later the queue is sent and the waits start over; a send it finds
+    under way (its request perhaps lost with the old network) that then gets no answer is tried again as shortly.
+  - The queue isn't encrypted on either: it holds what the screens show anyway (amounts, rubros, merchants, notes),
+    in the app's or the browser's private storage (not encrypted at rest there, nor out of reach of the browser's
+    extensions on the site), and it leaves the device with signing out or a refused device.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
@@ -1259,7 +1287,9 @@ no push (#63):
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
-  is typed) and the published offline worker (#58). Screens stay tested with bUnit; a browser test isn't added for a
+  is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
+  10 seconds), `connection.js` (D6: the connection coming back sends it) and the published offline worker (#58).
+  Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
   opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and
@@ -1340,6 +1370,8 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   flushed too. The app has no backup (`allowBackup="false"`) and nothing of it goes to a cloud backup or a new phone
   (`dataExtractionRules`): a copy of the token never reaches another phone, and a restore never brings back one the
   server has retired.
+  - **The outbox** (D6, #110 part 2): `AddAppOutbox<FileOutboxStore>()`, one file next to the token's, written the
+    same durable way (`DurableFile`), not encrypted (D6 says why), and kept out of backups by the same rules.
   - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
     the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
     when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is

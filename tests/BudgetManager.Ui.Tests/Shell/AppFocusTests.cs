@@ -24,11 +24,12 @@ public class AppFocusTests : UiTestContext
     {
         Api.Answer("api/me", Member);
         var module = JSInterop.SetupModule(AppFocus.Module);
-        module.SetupVoid("watch", _ => true).SetVoidResult();
+        var watch = module.SetupVoid("watch", _ => true);
+        watch.SetVoidResult();
 
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Equal(1, Calls("watch")));
+        app.WaitForAssertion(() => Assert.Single(watch.Invocations)); // focus.js's own (connection.js has a watch too)
     }
 
     [Fact]
@@ -58,6 +59,34 @@ public class AppFocusTests : UiTestContext
         await focus.DisposeAsync();
 
         Assert.Equal(1, Calls("unwatch"));
+    }
+
+    [Fact]
+    public async Task Closing_waits_for_the_script_to_stop_watching()
+    {
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetVoidResult();
+        var unwatch = module.SetupVoid("unwatch", _ => true);
+        var watcher = new AppFocus(JSInterop.JSRuntime);
+        await watcher.WatchAsync();
+
+        var closing = watcher.DisposeAsync().AsTask();
+        Assert.False(closing.IsCompleted);
+        unwatch.SetVoidResult();
+
+        await closing;
+    }
+
+    [Fact]
+    public async Task Closing_after_the_page_is_gone_is_fine()
+    {
+        var module = JSInterop.SetupModule(AppFocus.Module);
+        module.SetupVoid("watch", _ => true).SetVoidResult();
+        module.SetupVoid("unwatch", _ => true).SetException(new Microsoft.JSInterop.JSDisconnectedException("The WebView is gone."));
+        var watcher = new AppFocus(JSInterop.JSRuntime);
+        await watcher.WatchAsync();
+
+        await watcher.DisposeAsync(); // doesn't throw
     }
 
     [Fact]

@@ -136,7 +136,7 @@ public sealed class OutboxLifecycleTests : UiTestContext
     }
 
     [Fact]
-    public void An_app_says_where_it_keeps_its_outbox_before_or_after_the_screens()
+    public void The_browser_keeps_the_outbox_unless_an_app_says_where_before_or_after_the_screens()
     {
         var store = new MemoryOutboxStore();
         var before = new ServiceCollection().AddAppOutbox<MemoryOutboxStore>().AddBudgetUi(new Uri("https://budget.example/"));
@@ -145,7 +145,7 @@ public sealed class OutboxLifecycleTests : UiTestContext
 
         Assert.Equal(typeof(MemoryOutboxStore), Assert.Single(before, s => s.ServiceType == typeof(IOutboxStore)).ImplementationType);
         Assert.Equal(typeof(MemoryOutboxStore), Assert.Single(after, s => s.ServiceType == typeof(IOutboxStore)).ImplementationType);
-        Assert.Equal(typeof(NoOutboxStore), Assert.Single(none, s => s.ServiceType == typeof(IOutboxStore)).ImplementationType);
+        Assert.Equal(typeof(IndexedDbOutboxStore), Assert.Single(none, s => s.ServiceType == typeof(IOutboxStore)).ImplementationType);
         store.Dispose();
     }
 }

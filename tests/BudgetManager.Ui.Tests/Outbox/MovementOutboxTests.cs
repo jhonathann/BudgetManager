@@ -349,14 +349,18 @@ public sealed class MovementOutboxTests : IDisposable
     }
 
     [Fact]
-    public async Task An_app_without_an_outbox_keeps_nothing()
+    public async Task Loading_says_whether_the_queue_as_it_now_is_could_be_read()
     {
-        using var none = new MovementOutbox(new NoOutboxStore());
+        var kept = Movement();
+        await _outbox.QueueAsync(kept, Ana, Now);
 
-        Assert.False(await none.QueueAsync(Movement(), Ana, Now));
-        await none.LoadAsync();
-        Assert.Empty(none.Queue);
-        Assert.True(await none.TrySendTurnAsync(() => Task.CompletedTask));
+        Assert.True(await _outbox.LoadAsync());
+        _store.Fails = new IOException("A tab is stuck");
+        Assert.False(await _outbox.LoadAsync());
+        Assert.Equal([kept.Id], _outbox.Queue.Select(q => (Guid?)q.Id)); // the one read before: not what the device now holds
+        _store.Fails = null;
+        _store.Text = "{}"; // not this app's
+        Assert.False(await _outbox.LoadAsync());
     }
 
     [Fact]
