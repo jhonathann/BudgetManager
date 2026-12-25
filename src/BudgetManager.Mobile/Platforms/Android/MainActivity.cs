@@ -59,7 +59,7 @@ public class MainActivity : MauiAppCompatActivity
         Launch.Drop();
     }
 
-    // The screens take it once signed in (MainLayout), as they take the + button.
+    // The screens take it once signed in (NewMovementFromOutside), as they take the + button.
     private static void HandOver(Intent? intent)
     {
         if (intent?.Action == NewMovement)
