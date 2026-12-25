@@ -3,12 +3,13 @@ using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 
 namespace BudgetManager.Ui.Tests.Movements;
 
 /// <summary>
 /// «Nuevo movimiento» asked from outside the screens (#126: the Android app's widget and icon shortcut): kept until the
-/// signed-in screens take it, then the same as the + button.
+/// signed-in screens take it, then the same as the + button; never over an open dialog, and dropped on leaving the app.
 /// </summary>
 public partial class MovementsPageTests
 {
@@ -76,5 +77,58 @@ public partial class MovementsPageTests
         Launch.Ask();
 
         Assert.True(Launch.Take()); // left for the screens that open next
+    }
+
+    [Fact]
+    public void Dropped_before_the_screens_take_it_it_opens_nothing()
+    {
+        Launch.Ask();
+        Launch.Drop(); // the app left the front before it signed in
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/");
+
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+
+        Assert.Empty(page.FindAll(".mud-dialog"));
+        Assert.Equal("/", new Uri(navigation.Uri).AbsolutePath);
+    }
+
+    [Fact]
+    public void Asked_over_an_open_movement_form_it_opens_no_second_one_and_is_dropped()
+    {
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        page.Find(".shell-fab").Click();
+        FormOpens(page);
+
+        page.InvokeAsync(Launch.Ask);
+
+        Assert.Single(page.FindAll(".mud-dialog"));
+        Assert.False(Launch.Take()); // dropped, not kept for later
+    }
+
+    [Fact]
+    public async Task Asked_over_another_screens_dialog_it_leaves_it_open_then_once_closed_it_opens_the_form()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/budget");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+        var dialogs = Services.GetRequiredService<IDialogService>();
+        var answer = page.InvokeAsync(() => dialogs.ShowMessageBoxAsync("Otro diálogo", "Algo que decidir.", yesText: "Entendido"));
+        page.WaitForAssertion(() => page.Find(".mud-dialog"));
+
+        await page.InvokeAsync(Launch.Ask);
+
+        Assert.Equal("/budget", new Uri(navigation.Uri).AbsolutePath); // not taken away from it
+        Assert.Contains("Otro diálogo", page.Find(".mud-dialog-title").TextContent, StringComparison.Ordinal);
+        Assert.False(Launch.Take());
+
+        page.Find(".mud-dialog-actions button").Click();
+        await answer;
+        await page.InvokeAsync(Launch.Ask);
+
+        FormOpens(page); // its closing was noticed
     }
 }

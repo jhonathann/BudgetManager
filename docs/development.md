@@ -190,9 +190,12 @@ opens as you, not «Sin conexión» (screens that need the server say they could
 signs it in for real. In airplane mode, Movimientos says it couldn't load and still lets you add a movement (from the
 categories the phone keeps, once it has loaded them online); turning airplane mode off loads the month and sends it.
 
-From the home screen (#126): a long press on Teddy's icon offers «Nuevo movimiento», and the round + widget (added from
-the launcher's widgets) opens Teddy on the form, with the app closed and with it open on another screen; the form opens
-once, and pressing back from it leaves Teddy as usual.
+From the home screen (#126): a long press on Teddy's icon offers «Nuevo movimiento» (its icon a purple circle with a +),
+and it and the round + widget (added from the launcher's widgets) open Teddy on the form, with the app closed and with
+it open on another screen; the form opens once, what was on that screen is still there behind it (the app didn't
+restart), and pressing back from it leaves Teddy as usual. With a dialog open in Teddy (a half-typed «Nuevo
+movimiento»), either only brings Teddy back, the dialog as it was. Teddy reopened from Recents after a reboot doesn't
+open the form by itself.
 
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
 typed, the form sits above the keyboard and «Agregar» stays in view; the rubro search's list opens above the field; no

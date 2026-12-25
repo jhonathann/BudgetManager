@@ -12,8 +12,9 @@ namespace BudgetManager.Mobile;
 // form's fields scroll above it and its buttons stay in view. Panning only moved the focused field into view, hiding the
 // rest (the «Agregar» buttons under the keyboard while typing the amount). MAUI sets the mode again when the window
 // starts, from its own setting (App), which is the one that counts; this one covers the moment before.
-// Its name is fixed (the one .NET gives it, as the phone knows it): the icon's shortcut names it (Resources/xml/shortcuts.xml).
-// One at a time (SingleTop): the widget and the shortcut reach the app already open instead of opening a second one.
+// Its name is fixed (the one .NET gave it, as the phone knows it), so the launcher's icon and widgets keep finding it.
+// One at a time (SingleTop): the widget and the icon's shortcut (through NewMovementShortcutActivity) reach the app
+// already open, in OnNewIntent, instead of opening a second one.
 [Activity(Name = ActivityName, Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
     WindowSoftInputMode = SoftInput.AdjustResize)]
@@ -21,7 +22,7 @@ namespace BudgetManager.Mobile;
 [ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» to the screens (NewMovementLaunch, tested in BudgetManager.Ui.Tests); tried on the phone.")]
 public class MainActivity : MauiAppCompatActivity
 {
-    /// <summary>The activity's name on the phone (it was .NET's own for it before, so the launcher's icons still find it).</summary>
+    /// <summary>The activity's name on the phone (it was .NET's own for it before, so the launcher's icon still finds it).</summary>
     public const string ActivityName = "crc6417984e63e05fd6c8.MainActivity";
 
     /// <summary>What the widget and the icon's shortcut ask (#126): open «Nuevo movimiento».</summary>
@@ -30,7 +31,8 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        if (savedInstanceState is null) // recreated by Android: what opened it was already handed over
+        // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
+        if (savedInstanceState is null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) == false)
         {
             HandOver(Intent);
         }
@@ -42,12 +44,22 @@ public class MainActivity : MauiAppCompatActivity
         HandOver(intent);
     }
 
+    // Leaving Teddy drops a request the screens haven't taken (not signed in yet, or no connection), so it never opens
+    // the form later out of nowhere.
+    protected override void OnStop()
+    {
+        base.OnStop();
+        Launch.Drop();
+    }
+
     // The screens take it once signed in (MainLayout), as they take the + button.
     private static void HandOver(Intent? intent)
     {
         if (intent?.Action == NewMovement)
         {
-            IPlatformApplication.Current?.Services.GetService<NewMovementLaunch>()?.Ask();
+            Launch.Ask();
         }
     }
+
+    private static NewMovementLaunch Launch => IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>();
 }

@@ -2,7 +2,8 @@
    sidebar gives way to bottom tabs (TabBar). Both are always here and budget.css shows one: a hidden one is out of
    reach of the keyboard and of screen readers too. Signed in only (AuthGate), so it is where «Nuevo movimiento» asked
    from outside the screens (#126: the Android app's widget and shortcut) is taken: on opening and whenever it is asked,
-   the same as the + button. *@
+   the same as the + button, but never over an open dialog (a second form over a first one could save a movement twice,
+   and leaving a screen closes its dialogs): then what is open stays, and the request is dropped. *@
 @inherits LayoutComponentBase
 @implements IDisposable
 @using BudgetManager.Ui.Auth
@@ -11,6 +12,7 @@
 @inject NewMovementLaunch Launch
 @inject NewMovementShortcut Shortcut
 @inject NavigationManager Navigation
+@inject IDialogService Dialogs
 
 <div class="shell">
     <aside class="shell-sidebar">
@@ -35,20 +37,35 @@
 </div>
 
 @code {
+    // The dialogs opened while it shows, until they close (each one's Result ends then, however it closes).
+    private readonly List<IDialogReference> _dialogs = [];
+
     protected override void OnInitialized()
     {
+        Dialogs.DialogInstanceAddedAsync += OnDialogOpened;
         Launch.Asked += OnAsked;
         OpenIfAsked();
     }
 
-    public void Dispose() => Launch.Asked -= OnAsked;
+    public void Dispose()
+    {
+        Launch.Asked -= OnAsked;
+        Dialogs.DialogInstanceAddedAsync -= OnDialogOpened;
+    }
+
+    private Task OnDialogOpened(IDialogReference dialog)
+    {
+        _dialogs.Add(dialog);
+        return Task.CompletedTask;
+    }
 
     // Android may ask from another thread.
     private void OnAsked() => _ = InvokeAsync(OpenIfAsked);
 
     private void OpenIfAsked()
     {
-        if (Launch.Take())
+        _dialogs.RemoveAll(dialog => dialog.Result.IsCompleted);
+        if (Launch.Take() && _dialogs.Count == 0)
         {
             Shortcut.Open(Navigation);
         }
