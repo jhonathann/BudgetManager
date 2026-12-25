@@ -19,7 +19,7 @@ public sealed class BrowserMemoryTests : UiTestContext
     }
 
     [Fact]
-    public async Task It_recalls_and_remembers_through_the_script_loaded_once()
+    public async Task It_recalls_remembers_and_forgets_through_the_script()
     {
         _module.Setup<string?>("recall", i => Equals(i.Arguments[0], "member")).SetResult("{}");
         var remember = _module.SetupVoid("remember", _ => true);
@@ -29,12 +29,11 @@ public sealed class BrowserMemoryTests : UiTestContext
         forgetAll.SetVoidResult();
 
         Assert.Equal("{}", await _memory.RecallAsync("member"));
-        await _memory.RememberAsync("member", null); // forgets
+        await _memory.RememberAsync("member", "{}");
         await _memory.ForgetAllAsync();
 
-        Assert.Equal(["member", null], remember.Invocations.Single().Arguments);
+        Assert.Equal(["member", "{}"], remember.Invocations.Single().Arguments);
         Assert.Single(forgetAll.Invocations);
-        Assert.Equal(1, Calls("import"));
     }
 
     public static TheoryData<Exception> Failures() =>
@@ -58,27 +57,20 @@ public sealed class BrowserMemoryTests : UiTestContext
     }
 
     [Fact]
-    public async Task A_script_that_doesnt_load_is_nothing_remembered_and_is_tried_again_next_time()
+    public async Task A_script_that_doesnt_load_is_nothing_remembered()
     {
-        var browser = new NoScripts();
-        await using var memory = new BrowserMemory(browser);
+        await using var memory = new BrowserMemory(new NoScripts());
 
         Assert.Null(await memory.RecallAsync("member"));
-        await memory.RememberAsync("member", "{}");
-
-        Assert.Equal(2, browser.Imports);
-        await memory.DisposeAsync(); // never loaded: nothing to let go
+        await memory.RememberAsync("member", "{}"); // doesn't throw: lost
     }
 
     [Fact]
-    public async Task Closing_works_before_the_script_is_loaded_and_after()
+    public async Task Closing_lets_the_script_go()
     {
-        await new BrowserMemory(JSInterop.JSRuntime).DisposeAsync(); // never loaded
         _module.Setup<string?>("recall", _ => true).SetResult(null);
         await _memory.RecallAsync("member");
 
         await _memory.DisposeAsync();
-
-        Assert.Equal(1, Calls("import"));
     }
 }

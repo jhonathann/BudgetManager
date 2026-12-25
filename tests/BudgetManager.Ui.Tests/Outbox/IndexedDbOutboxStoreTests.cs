@@ -47,15 +47,11 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
     }
 
     [Fact]
-    public async Task A_script_that_doesnt_load_is_an_io_failure_and_is_tried_again_next_time()
+    public async Task A_script_that_doesnt_load_is_an_io_failure()
     {
-        var browser = new NoScripts();
-        await using var store = new IndexedDbOutboxStore(browser);
+        await using var store = new IndexedDbOutboxStore(new NoScripts());
 
         await Assert.ThrowsAsync<IOException>(() => store.ChangeAsync(_ => null));
-        await Assert.ThrowsAsync<IOException>(() => store.ChangeAsync(_ => null));
-
-        Assert.Equal(2, browser.Imports);
     }
 
     [Theory]
@@ -105,14 +101,11 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
     }
 
     [Fact]
-    public async Task Closing_works_before_the_script_is_loaded_and_after()
+    public async Task Closing_lets_the_script_go()
     {
-        await new IndexedDbOutboxStore(JSInterop.JSRuntime).DisposeAsync(); // never loaded
         _module.Setup<string?>("change", _ => true).SetResult(null);
         await _store.ChangeAsync(_ => null);
 
         await _store.DisposeAsync();
-
-        Assert.Equal(1, Calls("import"));
     }
 }

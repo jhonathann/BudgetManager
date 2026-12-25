@@ -18,9 +18,5 @@ export function forgetAll() {
 }
 
 export function remember(name, text) {
-    if (text === null) {
-        localStorage.removeItem(prefix + name);
-    } else {
-        localStorage.setItem(prefix + name, text);
-    }
+    localStorage.setItem(prefix + name, text);
 }

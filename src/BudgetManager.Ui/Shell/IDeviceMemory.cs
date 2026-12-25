@@ -12,8 +12,8 @@ public interface IDeviceMemory
     /// <summary>What was remembered under <paramref name="name"/>, or null.</summary>
     Task<string?> RecallAsync(string name);
 
-    /// <summary>Remembers <paramref name="text"/> under <paramref name="name"/>; null forgets it.</summary>
-    Task RememberAsync(string name, string? text);
+    /// <summary>Remembers <paramref name="text"/> under <paramref name="name"/>.</summary>
+    Task RememberAsync(string name, string text);
 
     /// <summary>Forgets everything it remembers (the device is signed out), whoever remembered it.</summary>
     Task ForgetAllAsync();

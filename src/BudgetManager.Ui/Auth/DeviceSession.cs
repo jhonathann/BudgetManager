@@ -30,6 +30,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     private IAsyncDisposable? _subscription; // the other tabs', in a browser
     private int _version; // bumped on every state change, so a late answer can't undo a newer one
     private bool _unpaired; // the last sign-out was the device no longer paired (not merely a token it couldn't read)
+    private bool _signingOut; // a sign-out under way: nothing is remembered meanwhile (it forgot first)
 
     public SessionState State { get; private set; } = SessionState.Starting;
 
@@ -78,7 +79,10 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// The server may be reachable again (the connection came back, the app returned to the front): a device not
     /// signed in for real (<see cref="SessionState.Unavailable"/>, or <see cref="Unconfirmed"/>) tries.
     /// </summary>
-    public Task ReachableAsync() => State == SessionState.Unavailable || Unconfirmed ? SignInAsync() : Task.CompletedTask;
+    public Task ReachableAsync() => AwaitingServer ? SignInAsync() : Task.CompletedTask;
+
+    // Not signed in for real: offering to retry, or signed in as the member remembered (only ever while signed in).
+    private bool AwaitingServer => State == SessionState.Unavailable || Unconfirmed;
 
     /// <summary>
     /// Pairs this device with an admin's code, then signs in. If the code worked but the sign-in after it
@@ -123,7 +127,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
         {
             case (int)HttpStatusCode.OK:
                 var token = Token(result.Body);
-                await FollowRoleChangeAsync(token);
+                await ReloadMemberIfNeededAsync(token);
                 return token;
             case (int)HttpStatusCode.Unauthorized:
                 SetSignedOut(unpaired: result.Refused);
@@ -140,9 +144,10 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// decides. A device signed in as the member it remembers (<see cref="Unconfirmed"/>) learns who it is with its
     /// first token too. If the reload fails, the next token request tries again.
     /// </summary>
-    private async Task FollowRoleChangeAsync(string token)
+    private async Task ReloadMemberIfNeededAsync(string token)
     {
-        if (State != SessionState.SignedIn || (!Unconfirmed && (TokenRole(token) is not { } role || role == Me!.Role)))
+        var needed = State == SessionState.SignedIn && (Unconfirmed || (TokenRole(token) is { } role && role != Me!.Role));
+        if (!needed)
         {
             return;
         }
@@ -189,7 +194,20 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// </summary>
     public async Task<bool> SignOutAsync()
     {
-        await memory.ForgetAllAsync(); // first: an answer lost on the way must not leave this member to open as
+        _signingOut = true; // a sign-in landing meanwhile (its own token, the outbox's) remembers nothing
+        try
+        {
+            await memory.ForgetAllAsync(); // first: an answer lost on the way must not leave this member to open as
+            return await SignOutForgottenAsync();
+        }
+        finally
+        {
+            _signingOut = false;
+        }
+    }
+
+    private async Task<bool> SignOutForgottenAsync()
+    {
         var token = await AccessTokenAsync();
         if (token is null)
         {
@@ -268,7 +286,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
     /// </summary>
     private async Task UnreachedAsync(int version)
     {
-        if (State == SessionState.Unavailable || (State == SessionState.SignedIn && Unconfirmed))
+        if (AwaitingServer)
         {
             return;
         }
@@ -307,12 +325,18 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
         }
     }
 
-    /// <summary>Signed in, as the server says (confirmed): shown, and remembered for a start with no connection.</summary>
+    /// <summary>
+    /// Signed in, as the server says (confirmed): shown, and remembered for a start with no connection, unless a
+    /// sign-out is under way (it forgot first, D6).
+    /// </summary>
     private async Task SignedInAsAsync(MeResponse me)
     {
         (Me, Unconfirmed) = (me, false);
         SetState(SessionState.SignedIn);
-        await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(me, ContractJson.Options));
+        if (!_signingOut)
+        {
+            await memory.RememberAsync(MemberMemory, JsonSerializer.Serialize(me, ContractJson.Options));
+        }
     }
 
     /// <summary>

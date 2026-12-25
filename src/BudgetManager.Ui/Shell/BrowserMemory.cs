@@ -26,7 +26,7 @@ public sealed class BrowserMemory(IJSRuntime js) : IDeviceMemory, IAsyncDisposab
         }
     }
 
-    public Task RememberAsync(string name, string? text) => QuietlyAsync("remember", name, text);
+    public Task RememberAsync(string name, string text) => QuietlyAsync("remember", name, text);
 
     public Task ForgetAllAsync() => QuietlyAsync("forgetAll");
 

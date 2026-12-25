@@ -27,18 +27,11 @@ internal sealed class PreferencesMemory : IDeviceMemory
         }
     }
 
-    public Task RememberAsync(string name, string? text)
+    public Task RememberAsync(string name, string text)
     {
         try
         {
-            if (text is null)
-            {
-                Preferences.Default.Remove(name, File);
-            }
-            else
-            {
-                Preferences.Default.Set(name, text, File);
-            }
+            Preferences.Default.Set(name, text, File);
         }
         catch (Exception)
         {

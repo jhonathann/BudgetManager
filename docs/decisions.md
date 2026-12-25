@@ -114,7 +114,8 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     app's prefix or the Android app's own preferences file, out of backups; never needed, so a failure is nothing
     remembered): who signed in, after each sign-in that reached the server, in a shape pinned by a test; one that
     isn't a whole member this app wrote counts as nobody. All of it is forgotten whenever the device is signed out,
-    and as soon as signing out starts (an answer lost on the way leaves nobody to open as; the user's choice).
+    and as soon as signing out starts, with nothing remembered while it is under way (an answer lost on the way
+    leaves nobody to open as; the user's choice).
   - **Confirming it:** `DeviceSession.Unconfirmed` says the server hasn't confirmed the member yet. The next sign-in
     or access token that reaches the server does (who the server says, a role changed meanwhile included), or signs
     the device out (refused: it loses what it kept, as above). It is tried 3 seconds after the connection comes back
@@ -507,9 +508,9 @@ Test fixtures use made-up amounts and merchants.
 - **Opening with no connection** (#110, part 3a, D6): a device that can't reach the server at startup opens as the
   member it remembers (`DeviceSession.Unconfirmed`), and signs in for real when the connection comes back or the app
   returns to the front; a refused device is then signed out. The device token isn't involved: what is remembered is
-  who signed in (`MeResponse`), forgotten on every sign-out. In the Android app a token the store can't read (a
-  passing error, shown as pairing) forgets it too, so that start, if offline, shows «Sin conexión»; the token, kept,
-  still signs in at the next start with a connection.
+  who signed in (`MeResponse`), forgotten on every sign-out, and nothing is remembered while one is under way. In the
+  Android app a token the store can't read (a passing error, shown as pairing) forgets it too, so the next start, if
+  offline, shows «Sin conexión»; the token, kept, still signs in at the next start with a connection.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 

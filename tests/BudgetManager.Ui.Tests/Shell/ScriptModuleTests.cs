@@ -33,6 +33,60 @@ public sealed class ScriptModuleTests : UiTestContext
     }
 
     [Fact]
+    public async Task Callers_sharing_a_failed_import_leave_a_newer_one_in_place()
+    {
+        var browser = new QueuedScripts();
+        var module = new ScriptModule(browser, Path);
+        var screens = new HeldContext(); // each caller resumes only when the test says
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(screens);
+        Task<IJSObjectReference> first, second;
+        try
+        {
+            first = module.GetAsync();
+            second = module.GetAsync(); // waits on the same import
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
+        browser.Loads[0].SetException(new JSException("Failed to fetch dynamically imported module"));
+        screens.RunNext(); // the first gives up...
+        var again = module.GetAsync(); // ...and its caller tries again: a new import
+        screens.RunNext(); // then the second gives up
+
+        await Assert.ThrowsAsync<JSException>(() => first);
+        await Assert.ThrowsAsync<JSException>(() => second);
+        var later = module.GetAsync();
+        Assert.Equal(2, browser.Loads.Count); // the later call shares the newer import, not a third
+        Assert.False(later.IsCompleted || again.IsCompleted);
+    }
+
+    // A screens' context whose posted work waits until the test runs it, one at a time, in order.
+    private sealed class HeldContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Work, object? State)> _posted = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posted.Enqueue((d, state));
+
+        public void RunNext()
+        {
+            var (work, state) = _posted.Dequeue();
+            var before = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                work(state);
+            }
+            finally
+            {
+                SetSynchronizationContext(before);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Closing_works_before_it_is_loaded_and_after()
     {
         await new ScriptModule(JSInterop.JSRuntime, Path).DisposeAsync(); // never loaded

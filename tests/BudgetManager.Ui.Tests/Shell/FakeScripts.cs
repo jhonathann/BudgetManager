@@ -17,6 +17,23 @@ internal sealed class NoScripts : IJSRuntime
         InvokeAsync<TValue>(identifier, args);
 }
 
+/// <summary>A browser whose every import waits for the test, each its own (<see cref="Loads"/>, in order).</summary>
+internal sealed class QueuedScripts : IJSRuntime
+{
+    public List<TaskCompletionSource<IJSObjectReference>> Loads { get; } = [];
+
+    // The import's own task, so a test can order what runs when it ends.
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+    {
+        var load = new TaskCompletionSource<IJSObjectReference>();
+        Loads.Add(load);
+        return new ValueTask<TValue>((Task<TValue>)(object)load.Task);
+    }
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, args);
+}
+
 /// <summary>A browser whose script loads (or fails to) when the test says.</summary>
 internal sealed class SlowScripts : IJSRuntime
 {

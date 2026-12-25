@@ -14,13 +14,18 @@ public sealed class ScriptModule(IJSRuntime js, string path) : IAsyncDisposable
     /// <summary>The module, imported if it isn't yet. A failed import throws its <see cref="JSException"/>.</summary>
     public async Task<IJSObjectReference> GetAsync()
     {
+        var attempt = _module ??= js.InvokeAsync<IJSObjectReference>("import", path).AsTask();
         try
         {
-            return await (_module ??= js.InvokeAsync<IJSObjectReference>("import", path).AsTask());
+            return await attempt;
         }
         catch (JSException)
         {
-            _module = null; // tried again next time
+            if (_module == attempt)
+            {
+                _module = null; // tried again next time (unless a caller already started that)
+            }
+
             throw;
         }
     }

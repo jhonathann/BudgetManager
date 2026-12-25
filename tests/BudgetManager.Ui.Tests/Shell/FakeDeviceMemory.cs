@@ -20,17 +20,9 @@ internal sealed class FakeDeviceMemory : IDeviceMemory
         return Texts.GetValueOrDefault(name);
     }
 
-    public Task RememberAsync(string name, string? text)
+    public Task RememberAsync(string name, string text)
     {
-        if (text is null)
-        {
-            Texts.Remove(name);
-        }
-        else
-        {
-            Texts[name] = text;
-        }
-
+        Texts[name] = text;
         return Task.CompletedTask;
     }
 

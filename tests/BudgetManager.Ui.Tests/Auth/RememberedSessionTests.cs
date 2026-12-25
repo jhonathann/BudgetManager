@@ -196,6 +196,21 @@ public sealed class RememberedSessionTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_device_signing_out_before_it_is_confirmed_remembers_nothing_even_when_its_own_token_confirms_it()
+    {
+        Remember(Member);
+        SignIn.SetResult(NoAnswer);
+        await Session.StartAsync();
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"member"}"""))); // the server is back: the sign-out's own token confirms the member
+        Auth.Setup<int>("signOut", _ => true).SetResult(0); // then its answer is lost
+
+        Assert.False(await Session.SignOutAsync());
+
+        Assert.False(Session.Unconfirmed); // confirmed meanwhile, and shown
+        Assert.Empty(Memory.Texts); // but nothing to open as
+    }
+
+    [Fact]
     public async Task Signed_out_it_forgets_everything_the_device_remembers()
     {
         await Session.StartAsync();

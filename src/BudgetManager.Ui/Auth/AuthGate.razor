@@ -13,7 +13,6 @@
 @inject OutboxSender Sender
 @inject MovementOutbox Outbox
 @inject ISnackbar Snackbar
-@inject TimeProvider Time
 
 @switch (Session.State)
 {
@@ -47,7 +46,7 @@
     {
         Session.Changed += OnChanged;
         Session.Unpaired += OnUnpaired;
-        Connection.Back += OnConnectionBack;
+        Connection.Settled += OnReachable; // once the network carries requests (as the outbox's sending waits)
         Focus.Returned += OnReachable;
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
@@ -59,30 +58,12 @@
     {
         Session.Changed -= OnChanged;
         Session.Unpaired -= OnUnpaired;
-        Connection.Back -= OnConnectionBack;
+        Connection.Settled -= OnReachable;
         Focus.Returned -= OnReachable;
-        lock (_settling)
-        {
-            _settled?.Dispose();
-            _settled = null;
-        }
     }
-
-    private readonly Lock _settling = new();
-    private ITimer? _settled;
 
     // The server may be reachable again: a device not signed in for real tries (DeviceSession decides).
     private void OnReachable() => _ = InvokeAsync(Session.ReachableAsync);
-
-    // The connection came back: tried once it has settled (as the outbox's sending is), one try for any number of these.
-    private void OnConnectionBack()
-    {
-        lock (_settling)
-        {
-            _settled?.Dispose();
-            _settled = Time.CreateTimer(_ => OnReachable(), null, AppConnection.Settle, Timeout.InfiniteTimeSpan);
-        }
-    }
 
     private void OnUnpaired() => _ = InvokeAsync(async () =>
     {

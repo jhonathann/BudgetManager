@@ -19,7 +19,7 @@ public sealed class DeviceMemoryTests(BrowserDatabase database, BrowserFixture b
     }
 
     [BrowserFact]
-    public async Task It_remembers_across_tabs_under_its_own_prefix_and_forgets_when_told()
+    public async Task It_remembers_across_tabs_under_its_own_prefix()
     {
         var first = await TabAsync();
         var second = await TabAsync();
@@ -27,11 +27,9 @@ public sealed class DeviceMemoryTests(BrowserDatabase database, BrowserFixture b
         await first.EvaluateAsync("() => window.memory.remember('member', '{\"name\":\"Ana\"}')");
         var recalled = await second.EvaluateAsync<string?>("() => window.memory.recall('member')");
         var unprefixed = await second.EvaluateAsync<string?>("() => localStorage.getItem('member')");
-        await second.EvaluateAsync("() => window.memory.remember('member', null)");
 
         Assert.Equal("{\"name\":\"Ana\"}", recalled);
         Assert.Null(unprefixed); // kept under the app's own prefix, apart from anything else on the site
-        Assert.Null(await first.EvaluateAsync<string?>("() => window.memory.recall('member')"));
     }
 
     [BrowserFact]
