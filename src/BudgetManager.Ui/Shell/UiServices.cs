@@ -1,5 +1,6 @@
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
+using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +29,9 @@ public static class UiServices
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
         services.AddScoped<NewMovementShortcut>();
+        services.TryAddSingleton<IOutboxStore, NoOutboxStore>(); // an app that keeps one says where (D6)
+        services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
+        services.AddScoped<OutboxSender>();
         return services;
     }
 
@@ -42,6 +46,17 @@ public static class UiServices
         services.TryAddSingleton<IDeviceTokenStore, TStore>(); // the device's, like its turn: one, whatever the containers
         services.TryAddSingleton<DeviceTurn>(); // one turn at the server for the device
         services.Replace(ServiceDescriptor.Scoped<ISessionTransport, AppTransport>());
+        return services;
+    }
+
+    /// <summary>
+    /// For an app that keeps an outbox (D6, #110): new movements that got no answer are kept in
+    /// <typeparamref name="TStore"/>, one for the device, and sent later. Before or after <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppOutbox<TStore>(this IServiceCollection services)
+        where TStore : class, IOutboxStore
+    {
+        services.Replace(ServiceDescriptor.Singleton<IOutboxStore, TStore>());
         return services;
     }
 

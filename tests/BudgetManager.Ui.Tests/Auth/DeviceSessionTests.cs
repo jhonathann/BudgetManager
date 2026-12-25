@@ -183,6 +183,63 @@ public class DeviceSessionTests : UiTestContext
         Assert.Equal(0, Calls("unsubscribe"));
     }
 
+    [Theory]
+    [InlineData(false, false, false)] // the app can't read its token: not signed out, so it isn't counted as done
+    [InlineData(true, false, true)] // the server refused it: no longer paired, done
+    [InlineData(false, true, false)] // the same, after a sign-out refused for a stale token
+    [InlineData(true, true, true)]
+    public async Task A_sign_out_whose_token_is_refused_is_done_only_when_the_server_refused_the_device(bool refused, bool afterStaleToken, bool done)
+    {
+        var transport = new ScriptedTransport(SignedIn("access-1"));
+        Api.Answer("api/me", Member);
+        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
+        await session.StartAsync();
+        var noLongerSignedIn = new AuthResult(401, Refused: refused);
+        if (afterStaleToken)
+        {
+            transport.Answers.Enqueue(SignedIn("access-1")); // the sign-out's token, refused: a fresh one is asked for
+        }
+
+        transport.Answers.Enqueue(noLongerSignedIn);
+
+        Assert.Equal(done, await session.SignOutAsync());
+        Assert.Equal(SessionState.SignedOut, session.State);
+    }
+
+    [Fact]
+    public async Task A_sign_out_refused_for_a_stale_token_whose_fresh_sign_in_gets_no_answer_is_not_done()
+    {
+        var transport = new ScriptedTransport(SignedIn("access-1"));
+        Api.Answer("api/me", Member);
+        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
+        await session.StartAsync();
+        transport.Answers.Enqueue(SignedIn("access-1"));
+        transport.Answers.Enqueue(new AuthResult(0)); // the fresh one: no answer
+
+        Assert.False(await session.SignOutAsync());
+        Assert.Equal(SessionState.SignedIn, session.State);
+    }
+
+    // A transport that answers sign-ins in turn (then the last again), and every sign-out with a refusal.
+    private sealed class ScriptedTransport(AuthResult first) : ISessionTransport
+    {
+        private AuthResult _last = first;
+
+        public Queue<AuthResult> Answers { get; } = new();
+
+        public DevicePlatform Platform => DevicePlatform.Android;
+
+        public Task<AuthResult> SignInAsync() => Task.FromResult(_last = Answers.TryDequeue(out var next) ? next : _last);
+
+        public Task<AuthResult> PairAsync(string requestJson) => SignInAsync();
+
+        public Task ForgetAsync() => Task.CompletedTask;
+
+        public Task<int> SignOutAsync(string accessToken) => Task.FromResult(401);
+
+        public Task<IAsyncDisposable?> SubscribeAsync(DeviceSession session) => Task.FromResult<IAsyncDisposable?>(null);
+    }
+
     [Fact]
     public void A_result_never_prints_its_body()
     {

@@ -1,19 +1,28 @@
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
+using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Shell;
 using MudBlazor;
 
 namespace BudgetManager.Ui.Auth;
 
 /// <summary>
-/// "Cerrar sesión" (D15): asks first, saying the device is revoked, so coming back takes a new code, and, for an admin,
-/// whether it is the last admin device. Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
+/// "Cerrar sesión" (D15): asks first, saying the device is revoked, so coming back takes a new code; for an admin,
+/// whether it is the last admin device; and how many movements kept on the device would be lost (D6: a device no longer
+/// paired clears them, AuthGate). Used by the sidebar's account (AccountChip) and the "Más" sheet (phones, #91).
 /// </summary>
-public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService dialogs, ISnackbar snackbar)
+public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService dialogs, ISnackbar snackbar, MovementOutbox outbox)
 {
     public async Task AskAsync()
     {
         var message = "Este dispositivo dejará de tener acceso. Para volver a entrar necesitarás un código nuevo.";
+        await outbox.LoadAsync();
+        message += outbox.Queue.Count switch
+        {
+            0 => "",
+            1 => " Hay 1 movimiento sin enviar en este dispositivo: se perderá.",
+            var count => $" Hay {count} movimientos sin enviar en este dispositivo: se perderán.",
+        };
         if (session.IsAdmin)
         {
             message += await LastAdminDeviceAsync() switch

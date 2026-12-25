@@ -2221,3 +2221,17 @@ body:has(.update-bar:not([hidden])) {
         display: none;
     }
 }
+
+/* ---- A movement kept on the device (D6, #110): tagged, not counted, with its own actions (discard; correct, when the
+   server refused it). The tag sits under the row's text like a line of it. ---- */
+.list-row.movement.queued .row-text > .tag {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+
+.queued-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+}

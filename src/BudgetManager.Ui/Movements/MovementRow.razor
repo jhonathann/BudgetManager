@@ -1,0 +1,50 @@
+@* One movement's row in Movimientos (#25, #91): its category's tile, its rubro, where it sits (category › concept ·
+   merchant), its note and amount (a refund in green). The page adds a tag under the text, and what ends the row: a
+   movement's menu, or the actions of one kept on the device (D6). *@
+@using BudgetManager.Ui.Categories
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+<div class="@Class">
+    <span class="row-tile" style="@CategoryDot.Swatch(Rubro.Color)" aria-hidden="true">@Avatar.Initial(Rubro.Name)</span>
+    <div class="row-text">
+        <span class="row-title movement-rubro">@Rubro.Name</span>
+        <span class="row-sub movement-where">@Where</span>
+        @if (Note is not null)
+        {
+            <span class="row-sub movement-note">@Note</span>
+        }
+        @Tags
+    </div>
+    <span class="@(Amount < 0 ? "row-amount movement-amount success" : "row-amount movement-amount")">@Formats.Money(Amount)</span>
+    @End
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public RubroChoice Rubro { get; set; } = null!;
+
+    [Parameter]
+    public string? Merchant { get; set; }
+
+    [Parameter]
+    public string? Note { get; set; }
+
+    [Parameter, EditorRequired]
+    public decimal Amount { get; set; }
+
+    /// <summary>The row's classes (a kept one adds its own).</summary>
+    [Parameter]
+    public string Class { get; set; } = "list-row movement";
+
+    /// <summary>A tag under the text (a kept movement's).</summary>
+    [Parameter]
+    public RenderFragment? Tags { get; set; }
+
+    /// <summary>What ends the row: its menu, or a kept movement's actions.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment End { get; set; } = null!;
+
+    /// <summary>Where the rubro sits, and the merchant if any: "Comida › Mercado · Éxito".</summary>
+    private string Where => string.Join(" · ", new[] { Rubro.Path, Merchant }.Where(part => !string.IsNullOrEmpty(part)));
+}

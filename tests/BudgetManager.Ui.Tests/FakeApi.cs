@@ -40,9 +40,12 @@ public sealed class FakeApi : HttpMessageHandler
     public void Unreachable(string path, string method = "GET") =>
         _answers[Key(method, path)] = () => throw new HttpRequestException("unreachable");
 
-    /// <summary>Answers the next request for this path with this status, then goes back to the usual answer.</summary>
-    public void FailOnce(string path, HttpStatusCode status, string method = "GET") =>
-        Next(Key(method, path)).Enqueue(() => new HttpResponseMessage(status));
+    /// <summary>
+    /// Answers the next request for this path with this status (and body text, such as a problem), then goes back to
+    /// the usual answer.
+    /// </summary>
+    public void FailOnce(string path, HttpStatusCode status, string method = "GET", string? body = null) =>
+        Next(Key(method, path)).Enqueue(() => new HttpResponseMessage(status) { Content = body is null ? null : new StringContent(body) });
 
     /// <summary>Answers this path with this body (a stream that stalls, say), made anew for each request.</summary>
     public void Content(string path, Func<HttpContent> content, string method = "GET") =>

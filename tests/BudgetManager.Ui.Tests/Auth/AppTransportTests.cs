@@ -160,6 +160,8 @@ public sealed class AppTransportTests : IDisposable
         var again = await _session.SignInAsync();
 
         Assert.Equal((401, 401), (refused.Status, again.Status));
+        Assert.True(refused.Refused); // the server's: no longer paired (D6: what the device kept goes)
+        Assert.False(again.Refused); // the app's own: nothing to send
         Assert.Null(_store.Token);
         Assert.Single(_server.Requests); // the second didn't ask: nothing left to sign in with
     }

@@ -38,7 +38,9 @@ public interface ISessionTransport
 /// What a session transport answers (ISessionTransport, as auth.js does): the HTTP status (0 when unreachable), the
 /// response body as JSON text, and for pairing, whether the code was used.
 /// </summary>
-public sealed record AuthResult(int Status, string? Body = null, bool Paired = false)
+/// <param name="Refused">The server refused the device's token (a 401 of its own): no longer paired. A device with no
+/// token to send answers 401 itself, not refused.</param>
+public sealed record AuthResult(int Status, string? Body = null, bool Paired = false, bool Refused = false)
 {
     /// <summary>Leaves the body out: it can hold an access token, which must never reach a log.</summary>
     public override string ToString() => $"AuthResult {{ Status = {Status}, Paired = {Paired} }}";

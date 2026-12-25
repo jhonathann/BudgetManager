@@ -6,7 +6,7 @@
  │ MAUI Blazor Hybrid app       │       │ Blazor WebAssembly PWA       │
  │  • shared Razor UI           │       │  • shared Razor UI           │
  │  • notification listener     │       │  • outbox (IndexedDB)        │
- │  • outbox (SQLite)           │       └──────────────┬───────────────┘
+ │  • outbox (a file)           │       └──────────────┬───────────────┘
  └──────────────┬───────────────┘                      │
                 │            HTTPS (JSON API)          │
                 └──────────────────┬───────────────────┘

@@ -11,7 +11,11 @@
    may have been saved there). Deleting asks nothing: the movement goes, «Deshacer» shows for six seconds, and only then
    is the delete sent (leaving the screen meanwhile keeps it); a movement already gone counts as deleted. Rubros are named from the
    whole tree, archived ones included, so old movements keep their names. Kept fresh as D29 says (Loads, Changes,
-   Refusal, RefreshButton), like Ingresos. *@
+   Refusal, RefreshButton), like Ingresos.
+   Offline (D6, #110): a new movement that got no answer is kept on the device (MovementOutbox) and sent later
+   (OutboxSender); it shows on its day, at the top, tagged «Sin enviar» and not counted in the totals until it is sent,
+   and then the screen reloads. One the server refused when it was sent waits tagged «No se pudo guardar», with why, to
+   be corrected (sent again with its id) or discarded («Deshacer» brings it back). *@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
@@ -19,6 +23,7 @@
 @using BudgetManager.Contracts.Categories
 @using BudgetManager.Contracts.Movements
 @using BudgetManager.Ui.Categories
+@using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
 @inject ApiClient Api
@@ -28,6 +33,8 @@
 @inject NewMovementShortcut Shortcut
 @inject TimeProvider Time
 @inject NavigationManager Navigation
+@inject MovementOutbox Outbox
+@inject OutboxSender Sender
 
 <ScreenTitle Name="Movimientos" />
 
@@ -70,38 +77,63 @@
                 }
             </div>
         </div>
-        @if (!Shown.Any())
+        @if (!Shown.Any() && !QueuedShown.Any())
         {
             <MudText Class="empty">@(Narrowed ? "Ningún movimiento coincide." : "No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».")</MudText>
         }
     }
     @* The API lists them as they happened, a day's in the order logged: reversed, the newest day and entry come first.
        A filter or a search shows only what matches, and each day's total is of what shows; days left empty go. *@
-    @foreach (var day in Shown.Reverse().GroupBy(m => m.OccurredOn))
+    @foreach (var day in Days)
     {
-        <section @key="day.Key" class="day-group" aria-label="@Formats.DayHeading(day.Key)">
+        var sent = Shown.Where(m => m.OccurredOn == day).Reverse().ToList();
+        <section @key="day" class="day-group" aria-label="@Formats.DayHeading(day)">
             <div class="day-head">
-                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading">@Formats.DayHeading(day.Key)</MudText>
-                <span class="day-total">@Formats.Money(day.Sum(m => m.Amount))</span>
+                <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="day-heading">@Formats.DayHeading(day)</MudText>
+                @if (sent.Count > 0)
+                {
+                    <span class="day-total">@Formats.Money(sent.Sum(m => m.Amount))</span>
+                }
             </div>
             <div class="list-card">
-                @foreach (var movement in day)
+                @foreach (var queued in QueuedShown.Where(q => q.OccurredOn == day).Reverse())
+                {
+                    <MovementRow @key="(Kept: true, queued.Id)" Rubro="movements.Value.Rubro(queued.RubroId)" Merchant="@queued.Merchant" Note="@queued.Note"
+                                 Amount="queued.Amount" Class="list-row movement queued">
+                        <Tags>
+                            @if (queued.Waiting)
+                            {
+                                <span class="tag queued-tag">Sin enviar</span>
+                            }
+                            else
+                            {
+                                <span class="tag danger refused-tag">No se pudo guardar</span>
+                                <span class="row-sub movement-problem">@queued.Problem</span>
+                            }
+                        </Tags>
+                        <End>
+                            <div class="queued-actions">
+                                @if (CanCorrect(queued))
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Class="correct-queued"
+                                               OnClick="() => CorrectAsync(queued)">Corregir</MudButton>
+                                }
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Class="discard-queued"
+                                               Disabled="Outbox.SendingNow == queued.Id" aria-label="@($"Descartar {Describe(queued.RubroId, queued.OccurredOn, queued.Amount)}")"
+                                               OnClick="() => DiscardAsync(queued)" />
+                            </div>
+                        </End>
+                    </MovementRow>
+                }
+                @foreach (var movement in sent)
                 {
                     var rubro = movements.Value.Rubro(movement.RubroId);
-                    <div @key="movement.Id" class="list-row movement">
-                        <span class="row-tile" style="@Tile(rubro)" aria-hidden="true">@Avatar.Initial(rubro.Name)</span>
-                        <div class="row-text">
-                            <span class="row-title movement-rubro">@rubro.Name</span>
-                            <span class="row-sub movement-where">@Where(rubro, movement)</span>
-                            @if (movement.Note is not null)
-                            {
-                                <span class="row-sub movement-note">@movement.Note</span>
-                            }
-                        </div>
-                        <span class="@(movement.Amount < 0 ? "row-amount movement-amount success" : "row-amount movement-amount")">@Formats.Money(movement.Amount)</span>
-                        <RowMenu Label="@Describe(movement)" Title="@rubro.Name" Detail="@($"{rubro.Path} · {Formats.Money(movement.Amount)}")"
-                                 OnEdit="() => EditAsync(movement)" OnDelete="() => DeleteAsync(movement)" Disabled="deleting.Busy" />
-                    </div>
+                    <MovementRow @key="(Kept: false, movement.Id)" Rubro="rubro" Merchant="@movement.Merchant" Note="@movement.Note" Amount="movement.Amount">
+                        <End>
+                            <RowMenu Label="@Describe(movement)" Title="@rubro.Name" Detail="@($"{rubro.Path} · {Formats.Money(movement.Amount)}")"
+                                     OnEdit="() => EditAsync(movement)" OnDelete="() => DeleteAsync(movement)" Disabled="deleting.Busy" />
+                        </End>
+                    </MovementRow>
                 }
             </div>
         </section>
@@ -112,17 +144,7 @@
 @code {
     private const string MovementsPath = "api/movements";
 
-    /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
-    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
-    {
-        [(HttpStatusCode.BadRequest, Field(nameof(MovementRequest.Amount)))] = MovementLabels.AmountRule,
-        [(HttpStatusCode.BadRequest, Field(nameof(MovementRequest.OccurredOn)))] = RuleTexts.Date,
-        [(HttpStatusCode.BadRequest, Field(nameof(MovementRequest.Merchant)))] = MovementLabels.MerchantRule,
-        [(HttpStatusCode.BadRequest, Field(nameof(MovementRequest.Note)))] = RuleTexts.Note,
-        [(HttpStatusCode.Conflict, Field(nameof(MovementRequest.RubroId)))] = "Ese rubro se archivó mientras tanto: elige otro.",
-        // A save that got no answer had worked, and what was typed changed before trying again (#24).
-        [(HttpStatusCode.Conflict, Field(nameof(MovementRequest.Id)))] = "Este movimiento ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
-    };
+    private const string KeptText = "Sin conexión: el movimiento quedó guardado en este dispositivo y se enviará cuando vuelva la conexión.";
 
     private Loads<ShownMovements> movements = null!;
     private bool firstLoadEnded;
@@ -146,12 +168,28 @@
 
     /// <summary>The month's movements that show: of the category filtered by, matching the search, and not being deleted.</summary>
     private IEnumerable<MovementResponse> Shown =>
-        movements.Value!.Month.Movements.Where(m =>
-        {
-            var rubro = movements.Value.Rubro(m.RubroId);
-            return !deleting.Hides(m.Id) && (Filter is not { } category || rubro.CategoryId == category)
-                && RubroChoices.Matches(search, rubro.Name, m.Merchant, m.Note);
-        });
+        movements.Value!.Month.Movements.Where(m => !deleting.Hides(m.Id) && Matches(m.RubroId, m.Merchant, m.Note));
+
+    /// <summary>Whether a movement is of the category filtered by, and matches the search.</summary>
+    private bool Matches(Guid rubroId, string? merchant, string? note)
+    {
+        var rubro = movements.Value!.Rubro(rubroId);
+        return (Filter is not { } category || rubro.CategoryId == category) && RubroChoices.Matches(search, rubro.Name, merchant, note);
+    }
+
+    /// <summary>The movements kept on the device for the month shown (D6), of the category filtered by and matching the search.</summary>
+    private IEnumerable<QueuedMovement> QueuedShown =>
+        Outbox.Queue.Where(q => Months.Of(q.OccurredOn) == movements.Value!.Month.Month && !SavedAsKept(q) && Matches(q.RubroId, q.Merchant, q.Note));
+
+    /// <summary>
+    /// Whether the month loaded already has a kept movement, as kept: sent meanwhile (its answer lost, or not yet taken
+    /// out), so it shows once, sent. One saved with other values still shows, kept, until its send says so.
+    /// </summary>
+    private bool SavedAsKept(QueuedMovement q) => movements.Value!.Month.Movements.Any(q.IsSavedAs);
+
+    /// <summary>The days that show, the newest first: the movements' and those kept on the device.</summary>
+    private IEnumerable<DateOnly> Days =>
+        Shown.Select(m => m.OccurredOn).Concat(QueuedShown.Select(q => q.OccurredOn)).Distinct().OrderDescending();
 
     /// <summary>Whether a filter or a search narrows what shows.</summary>
     private bool Narrowed => Filter is not null || !string.IsNullOrWhiteSpace(search);
@@ -179,6 +217,8 @@
     protected override void OnInitialized()
     {
         Shortcut.Asked += OnShortcut;
+        Outbox.Changed += OnOutboxChanged;
+        Outbox.Sent += OnSent;
         movements = new Loads<ShownMovements>(Snackbar);
         deleting = new PendingDeletes(Snackbar, Time, ReloadAsync, StateHasChanged);
     }
@@ -198,9 +238,22 @@
         deleting.Dispose(); // leaving within «Deshacer» keeps the movement (nothing was sent), and its message goes
 
         Shortcut.Asked -= OnShortcut;
+        Outbox.Changed -= OnOutboxChanged;
+        Outbox.Sent -= OnSent;
         Shortcut.Take(); // leaving drops an ask not acted on
         base.Dispose(disposing);
     }
+
+    // The queue on the device changed (a movement kept, refused or discarded): drawn again.
+    private void OnOutboxChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // Movements kept on the device were sent: the month reloads with them counted (D29), and is drawn again (this
+    // isn't a click on the page).
+    private void OnSent() => _ = InvokeAsync(async () =>
+    {
+        await ReloadAsync();
+        StateHasChanged();
+    });
 
     // "+" pressed with Movimientos on view; the list is drawn again after (this isn't a click on the page).
     private void OnShortcut() => _ = InvokeAsync(async () =>
@@ -241,7 +294,11 @@
             var monthLoad = Api.GetAsync<MovementMonthResponse>($"{MovementsPath}?month={Months.Format(asked)}");
             var treeLoad = Api.GetAsync<List<CategoryResponse>>("api/categories?includeArchived=true");
             var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
-            await Task.WhenAll(monthLoad, treeLoad, namesLoad);
+            await Task.WhenAll(monthLoad, treeLoad, namesLoad, Outbox.LoadAsync());
+            if (monthLoad.Result.Value is { } month)
+            {
+                await ForgetSentAsync(month);
+            }
             return new ApiResult<ShownMovements>(
                 monthLoad.Result.Status,
                 monthLoad.Result.Value is { } loaded && treeLoad.Result.Value is { } tree && namesLoad.Result.Value is { } members
@@ -261,13 +318,12 @@
         var today = Formats.Today();
         var shownMonth = movements.Value!.Month.Month;
         var start = new MovementValues(RubroId: null, Months.Of(today) == shownMonth ? today : shownMonth, Amount: null, null, null);
-        var texts = Texts("No se pudo agregar el movimiento.", conflict: "El movimiento se eliminó mientras se guardaba. Revisa la lista y vuelve a agregarlo si hace falta.");
+        var texts = MovementLabels.AddTexts;
         var behind = Task.CompletedTask; // the list reloading behind the next dialog
         while (true)
         {
             var id = Guid.CreateVersion7();
-            var nextDay = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts,
-                async v => await Api.PostAsync<MovementResponse>(MovementsPath, Request(id, v)), offersAnother: true);
+            var (nextDay, kept) = await AskAsync("Nuevo movimiento", "Agregar", start, recordedBy: null, texts, v => Sender.AddAsync(Request(id, v)), offersAnother: true);
             if (nextDay is not { } day)
             {
                 await behind;
@@ -275,21 +331,25 @@
             }
 
             start = start with { OccurredOn = day };
-            behind = Task.WhenAll(behind, ShowBehindAsync(day)); // every reload is awaited, so an error in any surfaces
+            behind = Task.WhenAll(behind, ShowBehindAsync(day, kept)); // every reload is awaited, so an error in any surfaces
         }
     }
 
-    /// <summary>Shows the month of a movement just added, behind the next dialog.</summary>
-    private async Task ShowBehindAsync(DateOnly day)
+    /// <summary>Shows the month of a movement just added, behind the next dialog (one kept in the month shown is drawn already).</summary>
+    private async Task ShowBehindAsync(DateOnly day, bool kept)
     {
-        await GoToAsync(day);
+        if (!(kept && Months.Of(day) == movements.Value!.Month.Month))
+        {
+            await GoToAsync(day);
+        }
+
         StateHasChanged(); // the handler that added it is still running: the list redraws only when asked
     }
 
     private Task EditAsync(MovementResponse movement) =>
-        AskAsync("Editar movimiento", "Guardar", new MovementValues(movement.RubroId, movement.OccurredOn, movement.Amount, movement.Merchant, movement.Note),
-            movements.Value!.Name(movement.CreatedBy), Texts("No se pudo guardar el movimiento."),
-            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)), offersAnother: false);
+        AskOnlyAsync("Editar movimiento", "Guardar", new MovementValues(movement.RubroId, movement.OccurredOn, movement.Amount, movement.Merchant, movement.Note),
+            movements.Value!.Name(movement.CreatedBy), MovementLabels.Texts("No se pudo guardar el movimiento."),
+            v => Api.PutAsync($"{MovementsPath}/{movement.Id}", Request(null, v)));
 
     /// <summary>
     /// Opens the add/edit dialog, which sends the change; when it closes, shows the month the movement was saved in
@@ -297,10 +357,17 @@
     /// it was added. After "Agregar otro", returns the day the next movement starts on instead, and the caller shows
     /// that month; otherwise null.
     /// </summary>
-    private async Task<DateOnly?> AskAsync(
+    private async Task<(DateOnly? NextDay, bool Kept)> AskAsync(
         string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send, bool offersAnother)
     {
+        var kept = false; // this dialog's movement was kept on the device (D6), not sent
         var saves = new DialogSaves<MovementValues>(v => v.OccurredOn);
+        var sending = saves.Sending(async v =>
+        {
+            var result = await send(v);
+            kept = result is KeptOnDevice;
+            return result;
+        });
         var parameters = new DialogParameters<MovementDialog>
         {
             { d => d.Title, title },
@@ -309,7 +376,7 @@
             { d => d.Recent, () => Recent },
             { d => d.Start, start },
             { d => d.RecordedBy, recordedBy },
-            { d => d.Send, saves.Sending(send) },
+            { d => d.Send, sending },
             { d => d.Texts, texts },
             { d => d.Reload, ReloadAsync },
             { d => d.OffersAnother, offersAnother },
@@ -325,6 +392,10 @@
         {
             Snackbar.Add(refusal.Message, Severity.Error); // not a Changes refusal: the month to show is decided below, and loaded once
         }
+        else if (saved is not null && kept)
+        {
+            Snackbar.Add(KeptText, Severity.Info);
+        }
         else if (saved is not null && offersAnother)
         {
             Snackbar.Add("Movimiento agregado.", Severity.Success);
@@ -332,17 +403,78 @@
 
         if (result is { Data: AnotherMovement })
         {
-            return saved!.OccurredOn;
+            return (saved!.OccurredOn, kept);
+        }
+
+        if (kept && Months.Of(saved!.OccurredOn) == movements.Value!.Month.Month)
+        {
+            return (null, kept); // kept in the month shown: drawn already, and offline a reload would only fail
         }
 
         await GoToAsync(saves.DayToShow(saved) ?? Wanted); // after any other close: what was done shows
-        return null;
+        return (null, kept);
+    }
+
+    /// <summary>Opens the dialog for one movement (an edit, a correction): as <see cref="AskAsync"/>, no next one.</summary>
+    private async Task AskOnlyAsync(
+        string title, string save, MovementValues start, string? recordedBy, ChangeTexts texts, Func<MovementValues, Task<ApiResult>> send) =>
+        await AskAsync(title, save, start, recordedBy, texts, send, offersAnother: false);
+
+    /// <summary>Whether a kept movement can be corrected: refused, correctable, and logged by whoever is signed in (D6).</summary>
+    private bool CanCorrect(QueuedMovement queued) => queued is { Waiting: false, Correctable: true } && queued.MemberId == Session.Me!.MemberId;
+
+    /// <summary>
+    /// Corrects a movement the server refused when the outbox sent it: the form opens with its values; saving sends it
+    /// again with its id (taken out of the queue once saved, or kept again, corrected, when there is still no answer).
+    /// </summary>
+    private Task CorrectAsync(QueuedMovement queued) =>
+        AskOnlyAsync("Corregir movimiento", "Guardar", new MovementValues(queued.RubroId, queued.OccurredOn, queued.Amount, queued.Merchant, queued.Note),
+            recordedBy: null, MovementLabels.AddTexts, async v =>
+                Session.Me?.MemberId == queued.MemberId
+                    ? await Sender.AddAsync(Request(queued.Id, v))
+                    : new ApiResult(HttpStatusCode.Forbidden)); // someone else signed in meanwhile (another tab): not theirs to save
+
+    /// <summary>Discards a movement kept on the device, with «Deshacer» to put it back as it was.</summary>
+    private async Task DiscardAsync(QueuedMovement queued)
+    {
+        if (!await Outbox.RemoveAsync(queued.Id))
+        {
+            Snackbar.Add("No se pudo descartar el movimiento. Inténtalo de nuevo.", Severity.Error);
+            return;
+        }
+
+        var discardedBy = Session.Me!.MemberId;
+        Snackbar.Add($"Movimiento descartado: {Describe(queued.RubroId, queued.OccurredOn, queued.Amount)}.", Severity.Normal, config =>
+        {
+            config.Action = "Deshacer";
+            config.OnClick = async _ =>
+            {
+                if (Session.Me?.MemberId != discardedBy)
+                {
+                    return; // signed out meanwhile (the device cleared it): not put back
+                }
+
+                if (!await Outbox.RestoreAsync(queued))
+                {
+                    Snackbar.Add("No se pudo deshacer: el movimiento ya no está en este dispositivo.", Severity.Error);
+                }
+            };
+        });
+    }
+
+    /// <summary>Takes out of the queue the kept movements the month loaded has, as kept: they were sent.</summary>
+    private async Task ForgetSentAsync(MovementMonthResponse month)
+    {
+        foreach (var sentMeanwhile in Outbox.Queue.Where(q => month.Movements.Any(q.IsSavedAs)).ToList())
+        {
+            await Outbox.RemoveAsync(sentMeanwhile.Id);
+        }
     }
 
     /// <summary>Deletes without asking, with «Deshacer» for a few seconds (<see cref="PendingDeletes"/>).</summary>
     private Task DeleteAsync(MovementResponse movement) =>
         deleting.DeleteAsync(movement.Id, $"Movimiento eliminado: {Describe(movement)}.",
-            () => Api.DeleteAsync($"{MovementsPath}/{movement.Id}"), Texts("No se pudo eliminar el movimiento."));
+            () => Api.DeleteAsync($"{MovementsPath}/{movement.Id}"), MovementLabels.Texts("No se pudo eliminar el movimiento."));
 
     /// <summary>
     /// The «Recientes» the form offers: the member's last rubros that can still be picked. The server already leaves out
@@ -372,24 +504,13 @@
     private void FilterBy(Guid? category) =>
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(CategoryParameter, category?.ToString()), replace: true);
 
-    /// <summary>A movement's tile: its category's colour when it is one of the palette's, else the plain tile.</summary>
-    private static string? Tile(RubroChoice rubro) => CategoryDot.Swatch(rubro.Color);
-
-
-    private static ChangeTexts Texts(string failure, string? conflict = null) =>
-        new(failure, "No puedes cambiar los movimientos.", FieldTexts, conflict);
-
     private static MovementRequest Request(Guid? id, MovementValues v) => new(id, v.RubroId, v.OccurredOn, v.Amount, v.Merchant, v.Note);
 
     // ---- Small helpers
 
-    /// <summary>Where the rubro sits, and the merchant if any: "Comida › Mercado · Éxito".</summary>
-    private static string Where(RubroChoice rubro, MovementResponse movement) =>
-        string.Join(" · ", new[] { rubro.Path, movement.Merchant }.Where(part => !string.IsNullOrEmpty(part)));
-
     // The exact amount, centavos too: it names one movement (to act on, to delete), where whole pesos could name two.
-    private string Describe(MovementResponse movement) =>
-        $"{movements.Value!.Rubro(movement.RubroId).Name} · {Formats.Day(movement.OccurredOn)} · {Formats.ExactMoney(movement.Amount)}";
+    private string Describe(MovementResponse movement) => Describe(movement.RubroId, movement.OccurredOn, movement.Amount);
 
-    private static string Field(string property) => ContractJson.FieldName(property);
+    private string Describe(Guid rubroId, DateOnly day, decimal amount) =>
+        $"{movements.Value!.Rubro(rubroId).Name} · {Formats.Day(day)} · {Formats.ExactMoney(amount)}";
 }

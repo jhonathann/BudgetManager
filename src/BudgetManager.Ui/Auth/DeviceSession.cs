@@ -21,6 +21,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
     private bool _subscribed;
     private IAsyncDisposable? _subscription; // the other tabs', in a browser
     private int _version; // bumped on every state change, so a late answer can't undo a newer one
+    private bool _unpaired; // the last sign-out was the device no longer paired (not merely a token it couldn't read)
 
     public SessionState State { get; private set; } = SessionState.Starting;
 
@@ -35,6 +36,13 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
 
     /// <summary>Raised whenever <see cref="State"/> changes.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// This device is no longer paired: it signed out here, or the server refused its token (revoked, idle, replaced;
+    /// D15). What it kept for its member goes (the outbox, D6). Not raised when it simply has no token it can read, nor
+    /// for another tab's sign-out (that tab's own raised it).
+    /// </summary>
+    public event Action? Unpaired;
 
     /// <summary>Signs in with the device's token, if it has one, and learns who is signed in.</summary>
     public async Task StartAsync()
@@ -97,7 +105,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
                 await FollowRoleChangeAsync(token);
                 return token;
             case (int)HttpStatusCode.Unauthorized:
-                SetSignedOut();
+                SetSignedOut(unpaired: result.Refused);
                 return null;
             default:
                 return null;
@@ -163,7 +171,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var token = await AccessTokenAsync();
         if (token is null)
         {
-            return State == SessionState.SignedOut;
+            return State == SessionState.SignedOut && _unpaired; // refused: done; only no token it can read: not
         }
 
         var status = await SignOutWithAsync(token);
@@ -178,7 +186,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var fresh = await AccessTokenAsync();
         if (fresh is null)
         {
-            return State == SessionState.SignedOut;
+            return State == SessionState.SignedOut && _unpaired;
         }
 
         return await SignOutWithAsync(fresh) == (int)HttpStatusCode.NoContent;
@@ -190,7 +198,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var status = await transport.SignOutAsync(token);
         if (status == (int)HttpStatusCode.NoContent)
         {
-            SetSignedOut();
+            SetSignedOut(unpaired: true);
         }
 
         return status;
@@ -198,7 +206,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
 
     /// <summary>Another tab signed this device out.</summary>
     [JSInvokable]
-    public void SignedOutElsewhere() => SetSignedOut();
+    public void SignedOutElsewhere() => SetSignedOut(unpaired: false);
 
     /// <summary>Another tab signed in (it may have just paired): a tab still showing pairing or a retry joins it.</summary>
     [JSInvokable]
@@ -220,7 +228,7 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         var result = await transport.SignInAsync();
         if (result.Status == (int)HttpStatusCode.Unauthorized)
         {
-            SetSignedOut();
+            SetSignedOut(unpaired: result.Refused);
         }
         else if (result.Status != (int)HttpStatusCode.OK || !await AcceptAsync(result.Body!, version))
         {
@@ -296,10 +304,14 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http) 
         }
     }
 
-    private void SetSignedOut()
+    private void SetSignedOut(bool unpaired)
     {
-        Me = null;
+        (Me, _unpaired) = (null, unpaired);
         SetState(SessionState.SignedOut);
+        if (unpaired)
+        {
+            Unpaired?.Invoke();
+        }
     }
 
     private void SetState(SessionState state)
