@@ -449,6 +449,7 @@ public sealed class AppTransportTests : IDisposable
         var services = new ServiceCollection();
         services.AddBudgetUi(new Uri("https://budget.test/"));
         services.AddAppSession<MemoryTokenStore>();
+        services.AddAppMemory<Shell.FakeDeviceMemory>(); // as the Android app keeps its own
         services.AddSingleton<TimeProvider>(_clock);
         services.AddScoped(_ => new HttpClient(_server) { BaseAddress = new Uri("https://budget.test/") });
         await using var provider = services.BuildServiceProvider();

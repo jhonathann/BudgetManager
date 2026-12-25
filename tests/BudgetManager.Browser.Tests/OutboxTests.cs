@@ -160,6 +160,27 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
         Assert.Equal("queue, unhandled: 0", outcome);
     }
 
+    [BrowserFact]
+    public async Task The_device_memory_remembers_across_tabs_and_forgets_when_told()
+    {
+        var first = await Context.NewPageAsync();
+        var second = await Context.NewPageAsync();
+        await first.GotoAsync(Bare);
+        await second.GotoAsync(Bare);
+        const string memory = "async () => window.memory = await import('/_content/BudgetManager.Ui/memory.js')";
+        await first.EvaluateAsync(memory);
+        await second.EvaluateAsync(memory);
+
+        await first.EvaluateAsync("() => window.memory.remember('member', '{\"name\":\"Ana\"}')");
+        var recalled = await second.EvaluateAsync<string?>("() => window.memory.recall('member')");
+        var unprefixed = await second.EvaluateAsync<string?>("() => localStorage.getItem('member')");
+        await second.EvaluateAsync("() => window.memory.remember('member', null)");
+
+        Assert.Equal("{\"name\":\"Ana\"}", recalled);
+        Assert.Null(unprefixed); // kept under the app's own prefix, apart from anything else on the site
+        Assert.Null(await first.EvaluateAsync<string?>("() => window.memory.recall('member')"));
+    }
+
     // Movimientos, with a rubro to log a movement in, ready to log one offline.
     private async Task<IPage> MovementsAsync()
     {

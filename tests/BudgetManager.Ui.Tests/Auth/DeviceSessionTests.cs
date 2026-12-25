@@ -176,7 +176,7 @@ public class DeviceSessionTests : UiTestContext
     [Fact]
     public async Task Disposing_a_session_that_never_started_does_nothing()
     {
-        await using var session = new DeviceSession(new BrowserTransport(JSInterop.JSRuntime), new HttpClient(Api));
+        await using var session = new DeviceSession(new BrowserTransport(JSInterop.JSRuntime), new HttpClient(Api), Memory);
 
         await session.DisposeAsync();
 
@@ -192,7 +192,7 @@ public class DeviceSessionTests : UiTestContext
     {
         var transport = new ScriptedTransport(SignedIn("access-1"));
         Api.Answer("api/me", Member);
-        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
+        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") }, Memory);
         await session.StartAsync();
         var noLongerSignedIn = new AuthResult(401, Refused: refused);
         if (afterStaleToken)
@@ -211,7 +211,7 @@ public class DeviceSessionTests : UiTestContext
     {
         var transport = new ScriptedTransport(SignedIn("access-1"));
         Api.Answer("api/me", Member);
-        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
+        await using var session = new DeviceSession(transport, new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") }, Memory);
         await session.StartAsync();
         transport.Answers.Enqueue(SignedIn("access-1"));
         transport.Answers.Enqueue(new AuthResult(0)); // the fresh one: no answer

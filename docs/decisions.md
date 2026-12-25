@@ -106,6 +106,17 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - The queue isn't encrypted on either: it holds what the screens show anyway (amounts, rubros, merchants, notes),
     in the app's or the browser's private storage (not encrypted at rest there, nor out of reach of the browser's
     extensions on the site), and it leaves the device with signing out or a refused device.
+- **Implemented (#110, part 3a): opening with no connection.** A device that can't reach the server when it starts
+  (or the server fails) opens as the member who signed in last on it, the user's choice: every screen works as when
+  the signal drops with the app open (one offline mode). Screens that need the server say they couldn't load; what
+  can be done offline (logging a movement, part 3b) is kept. The device remembers who signed in (`IDeviceMemory`:
+  small texts by name, in the browser's localStorage or the Android app's preferences, out of backups; never
+  needed, so a failure is nothing remembered) after each sign-in, and forgets them whenever it is signed out.
+  `DeviceSession.Remembered` says the server hasn't confirmed it yet; the next sign-in that reaches it does (who the
+  server says, a role changed meanwhile included) or signs the device out (refused: it loses what it kept, as above).
+  That sign-in is tried when the connection comes back and when the app returns to the front, as «Sin conexión»
+  (now only for a device that remembers nobody) also does by itself. The API decides what anyone may do; a remembered
+  role only shapes the screens, as a signed-in one does (D15).
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
@@ -488,6 +499,10 @@ Test fixtures use made-up amounts and merchants.
   can't save as unreachable (the token it has is still current), one it can't save after pairing as paired but not
   signed in (a retry shows pairing again, as the code is used, or signs in with a token the device had before), and one it can't remove as removed; neither the store's token nor the new one is ever in what the transport hands back. Pairing
   sends the transport's platform (`android`). The app has no other tabs, so nothing is shared or broadcast.
+- **Opening with no connection** (#110, part 3a, D6): a device that can't reach the server at startup opens as the
+  member it remembers (`DeviceSession.Remembered`), and signs in for real when the connection comes back or the app
+  returns to the front; a refused device is then signed out. The device token isn't involved: what is remembered is
+  who signed in (`MeResponse`), forgotten on every sign-out.
 
 ## D16 — .NET 10 LTS and the test toolchain · Decided (2026-12-11)
 
@@ -1288,7 +1303,8 @@ no push (#63):
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
   is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
-  10 seconds), `connection.js` (D6: the connection coming back sends it) and the published offline worker (#58).
+  10 seconds), `connection.js` (D6: the connection coming back sends it), `memory.js` (D6: what the device remembers
+  between starts) and the published offline worker (#58).
   Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
 - **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test

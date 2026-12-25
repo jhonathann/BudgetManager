@@ -74,7 +74,8 @@ must be running for `dotnet test`.
 
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
 (`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
-the offline outbox and the connection coming back (`outbox.js`, `connection.js`, D6) and the published
+the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
+`memory.js`, D6) and the published
 offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
 only them (Docker must be running):
@@ -183,7 +184,9 @@ What the tests can't reach, and the phone shows: pairing (the token store), an u
 For the outbox, with the app signed in, turn on airplane mode and add a movement: it shows «Sin enviar»; turn airplane
 mode off, and it is sent within seconds (the tag goes: the WebView's online event, D6; if it only goes after about
 30 seconds, or when you leave the app and come back, the event didn't come). Then add one in airplane mode again, close the app (swipe it
-away), turn airplane mode off and open the app: it is sent once it signs in.
+away), turn airplane mode off and open the app: it is sent once it signs in. And open the app in airplane mode: it
+opens as you, not «Sin conexión» (screens that need the server say they couldn't load), and turning airplane mode off
+signs it in for real.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.

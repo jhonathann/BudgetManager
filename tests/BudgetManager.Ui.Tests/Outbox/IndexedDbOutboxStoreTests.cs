@@ -1,4 +1,5 @@
 using BudgetManager.Ui.Outbox;
+using BudgetManager.Ui.Tests.Shell;
 using Microsoft.JSInterop;
 
 namespace BudgetManager.Ui.Tests.Outbox;
@@ -69,32 +70,6 @@ public sealed class IndexedDbOutboxStoreTests : UiTestContext
 
         await Assert.ThrowsAsync<IOException>(() => changing);
         await closing; // doesn't throw
-    }
-
-    // A browser whose script loads when the test says.
-    private sealed class SlowScripts : IJSRuntime
-    {
-        public TaskCompletionSource<IJSObjectReference> Loading { get; } = new();
-
-        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => (TValue)await Loading.Task;
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, args);
-    }
-
-    // A browser where the script can't be fetched.
-    private sealed class NoScripts : IJSRuntime
-    {
-        public int Imports { get; private set; }
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        {
-            Imports++;
-            return ValueTask.FromException<TValue>(new JSException("Failed to fetch dynamically imported module"));
-        }
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, args);
     }
 
     [Fact]

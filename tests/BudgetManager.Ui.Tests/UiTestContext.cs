@@ -6,6 +6,7 @@ using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Shell;
 using BudgetManager.Ui.Tests.Outbox;
+using BudgetManager.Ui.Tests.Shell;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -36,6 +37,7 @@ public abstract class UiTestContext : BunitContext
         Clock.SetLocalTimeZone(TimeZoneInfo.Utc);
         Services.AddSingleton<TimeProvider>(Clock);
         Services.AddSingleton<IOutboxStore>(new MemoryOutboxStore { WriteFails = true }); // keeps nothing, unless a test gives one that does
+        Services.AddSingleton<IDeviceMemory>(Memory);
         Services.AddScoped(_ => new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") });
 
         Money = JSInterop.SetupModule(MoneyField.Module);
@@ -49,6 +51,9 @@ public abstract class UiTestContext : BunitContext
     }
 
     protected FakeApi Api { get; } = new();
+
+    /// <summary>What the device remembers between starts (D6): nothing at first.</summary>
+    internal FakeDeviceMemory Memory { get; } = new();
 
     /// <summary>The app's clock, at <see cref="Now"/>, in UTC as the device's time zone.</summary>
     protected FakeTimeProvider Clock { get; } = new(Now);
