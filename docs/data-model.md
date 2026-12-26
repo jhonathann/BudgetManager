@@ -316,7 +316,7 @@ the family's own accounts) and phase 4 (investments, net worth).
 
 | Phase | Table | Purpose |
 | --- | --- | --- |
-| 2 | `captured_notifications` | Raw bank notifications (package, text, received at) and their parse result |
+| 2 | `captured_movements` | What a parser read from a bank notification (amount, merchant, account or card, bank, when), waiting in the review inbox (#113); the raw text stays on the phone (D7) |
 | 2 | `merchant_rules` | Merchant name → rubro memory for auto-categorization |
 | 4 | `investment_cash_flows` | Contributions (+) and withdrawals (−) per account, optionally linked to a movement |
 | 4 | `valuations` | Account value on a date (the "value check" rows of the investments workbook) |

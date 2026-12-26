@@ -97,6 +97,7 @@ public class UiServicesTests
         using var provider = app.BuildServiceProvider();
 
         Assert.IsType<FakeCaptureDevice>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
+        Assert.IsType<FakeCaptureStore>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureStore>());
         Assert.NotNull(provider.GetRequiredService<BudgetManager.Ui.Capture.CapturedNotifications>());
         Assert.IsType<BudgetManager.Ui.Capture.NoCaptureDevice>(new ServiceCollection().AddBudgetUi(site).BuildServiceProvider()
             .GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());

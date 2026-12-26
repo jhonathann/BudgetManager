@@ -95,9 +95,10 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     are lost then, without the notice above. The family uses the Android app or an installed PWA; install it on an
     iPhone.
   - **The Android app** (`FileOutboxStore`, `Mobile/Outbox`): one file in the app's private folder, which backups and
-    device transfers leave out (as the token's, D32), written durably (`Mobile/Storage/DurableFile`, shared with the
-    token's store: written, flushed, renamed over the old one, the folder flushed). One process, so one change at a
-    time is enough.
+    device transfers leave out (as the token's, D32), written durably (`Mobile/Storage/DurableTextFile`, shared with
+    what the phone captured, D7, over `DurableFile`, shared with the token's store: written, flushed, renamed over the
+    old one, the folder flushed), the whole change off the screen's thread. One process, so one change at a time is
+    enough.
   - **The connection coming back** (`AppConnection`, with `connection.js`, as `AppFocus` for the app's return, D29):
     the page's `online` event, in both apps (the Android app's WebView follows the phone's network; the phone checks
     it, `docs/development.md`). A signal for the whole app: the sender listens, and so can what comes later (#111's
@@ -153,12 +154,22 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   user before any code, as these are the most sensitive data the app holds):
   - **Only on the phone**, in Teddy's private storage (no backup carries it, D32); nothing raw goes to the server
     (the parsed captures will, #113).
-  - **Kept 30 days**, then deleted by themselves.
+  - **Kept 30 days**, then deleted by themselves, whenever anything reads or writes them (not only when a new one
+    comes, so turning access off doesn't keep them).
   - **Only the apps the user switches on**: Teddy lists the apps that posted a notification since it was given access
-    (their names only, also kept 30 days) and records the switched-on ones, per phone. The Android app only.
-  - **Samples for the parsers** leave the phone masked (digits replaced: amounts, card and account numbers, dates;
-    the words kept), to a file the user copies to `docs/private/` on the PC: never in the repo, an issue or a chat in
-    the clear.
+    (their names and packages only, kept 30 days after their last notification unless switched on) and records the
+    switched-on ones, per phone. The Android app only. The screen says that an app switched on keeps all of its
+    notifications (an SMS app: every message); the rows keep their place while it is open, so a tap never lands on a
+    row that moved. Ongoing notifications and group summaries aren't noted, and a notification Android reports again
+    unchanged (its key, title and text) is kept once.
+  - **Nothing outlives the sign-in**: signing out or a revoked device forgets what was captured and the switches,
+    and nothing is recorded until the device signs in again (also on a fresh install).
+  - **Kept in a versioned format**: a later app reads it; one it can't read shows as nothing and is never written
+    over (as the outbox, D6), so an update can't lose the samples.
+  - **Samples for the parsers** are collected in Teddy (a release), not in «Teddy dev», which can be read over USB
+    (D32): there only made-up test notifications. They leave the phone masked (digits replaced: amounts, card and
+    account numbers, dates; the words kept), to a file the user copies to `docs/private/` on the PC: never in the
+    repo, an issue or a chat in the clear, nor read from the phone by any other way.
 - Extraction: one template parser per bank (amount, merchant, account/card).
 - Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
 - Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.
@@ -946,7 +957,8 @@ Budget transfers between categories are planned for after the MVP.
   with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
   `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
   `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91); `Ui/Outbox` holds the
-  device's outbox (D6: what is kept offline and sent later, the movements' now, captured notifications' with #111).
+  device's outbox (D6: what is kept offline and sent later, the movements' now, parsed captures' with #113), and
+  `Ui/Capture` what the phone captures (D7: the apps noted and switched on, the notifications kept, only on the phone).
   Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the

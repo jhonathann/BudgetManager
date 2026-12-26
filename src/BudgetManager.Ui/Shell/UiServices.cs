@@ -38,6 +38,8 @@ public static class UiServices
         services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
         services.TryAddSingleton<IDeviceMemory, BrowserMemory>(); // likewise
         services.TryAddSingleton<ICaptureDevice, NoCaptureDevice>(); // nothing to capture, unless the app captures (D7)
+        services.TryAddSingleton<ICaptureStore, NoCaptureStore>(); // likewise: nothing kept
+        services.TryAddSingleton<CapturedNotifications>(); // signing out forgets what the phone kept (AuthGate)
         services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
         services.AddScoped<OutboxSender>();
         return services;
@@ -79,8 +81,7 @@ public static class UiServices
         where TStore : class, ICaptureStore
     {
         services.Replace(ServiceDescriptor.Singleton<ICaptureDevice, TDevice>());
-        services.TryAddSingleton<ICaptureStore, TStore>();
-        services.TryAddSingleton<CapturedNotifications>();
+        services.Replace(ServiceDescriptor.Singleton<ICaptureStore, TStore>());
         return services;
     }
 

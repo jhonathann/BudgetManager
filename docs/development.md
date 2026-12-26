@@ -211,8 +211,10 @@ when Teddy is reopened (#142).
 Notification capture (D7, #111), in «Teddy dev» or Teddy: «Más» → «Notificaciones» asks for access («Dar acceso»
 opens the phone's setting; once given, the banner goes when you come back). A sideloaded app may find that switch
 greyed out (Android's restricted settings): in the app's info, the ⋮ menu → «Allow restricted settings», then try
-again. On Xiaomi, also allow «Autostart» and no battery restrictions for it, or the phone stops it in the background
-and it misses notifications. Then every app that posts a notification appears, switched off; switch one on and its
+again; Play Protect may warn about a sideloaded app that reads notifications (it is Teddy's own build: allow it). On
+Xiaomi, also allow «Autostart» and no battery restrictions for it, or the phone stops it in the background and it
+misses notifications. In «Teddy dev» use only made-up notifications (`adb shell cmd notification post -t Title tag
+Text`): real bank ones are collected in Teddy (D7), and the capture file is never read from the phone. Then every app that posts a notification appears, switched off; switch one on and its
 next notifications are counted («1 guardada»); switch it off and what it kept goes.
 
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being

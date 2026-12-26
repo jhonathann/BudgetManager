@@ -3,8 +3,10 @@
    of loading while it signs in. Either way it signs in for real again when the connection comes back or the app
    returns to the front. Once signed in (each time), the outbox
    sends what was kept on the device, without holding up the screens (D6); a device no longer paired (signed out,
-   or refused) loses it, and says how many it lost. *@
+   or refused) loses it, and says how many it lost; it also loses the notifications the phone captured (D7), and
+   records none until it signs in again. *@
 @implements IDisposable
+@using BudgetManager.Ui.Capture
 @using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
@@ -12,6 +14,7 @@
 @inject AppConnection Connection
 @inject OutboxSender Sender
 @inject MovementOutbox Outbox
+@inject CapturedNotifications Captured
 @inject ISnackbar Snackbar
 
 @switch (Session.State)
@@ -67,6 +70,15 @@
 
     private void OnUnpaired() => _ = InvokeAsync(async () =>
     {
+        try
+        {
+            await Captured.ForgetAllAsync(); // D7: nothing the phone captured outlives the sign-in, and nothing more is
+        }
+        catch (IOException)
+        {
+            Snackbar.Add("No se pudieron borrar las notificaciones guardadas en este dispositivo.", Severity.Warning);
+        }
+
         switch (await Outbox.ClearAsync())
         {
             case null:
@@ -87,12 +99,26 @@
         await StartSendingAsync();
     });
 
+    // Signed in: the phone records again what the user switched on (D7). A storage failure is tried at the next sign-in.
+    private async Task ResumeCaptureAsync()
+    {
+        try
+        {
+            await Captured.ResumeAsync();
+        }
+        catch (IOException)
+        {
+            // Not resumed: nothing is recorded until the next sign-in tries again.
+        }
+    }
+
     // Not awaited: sending may wait on the network, and never throws (a failure is tried again later).
     private Task StartSendingAsync()
     {
         if (Session.State == SessionState.SignedIn)
         {
             _ = Sender.StartAsync();
+            _ = ResumeCaptureAsync();
         }
 
         return Task.CompletedTask;

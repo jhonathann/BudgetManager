@@ -8,7 +8,14 @@ public interface ICaptureStore
 {
     /// <summary>
     /// Reads the latest text (null: none written yet), gives it to <paramref name="change"/>, writes what that returns
-    /// (null: nothing to write), one change at a time, and returns the text as it then stands.
+    /// (null: nothing to write), one change at a time, and returns the text as it then stands. A failure of the phone's
+    /// storage throws <see cref="IOException"/>.
     /// </summary>
     Task<string?> ChangeAsync(Func<string?, string?> change);
+}
+
+/// <summary>The web app's: nothing to capture, so nothing kept.</summary>
+public sealed class NoCaptureStore : ICaptureStore
+{
+    public Task<string?> ChangeAsync(Func<string?, string?> change) => Task.FromResult<string?>(null);
 }

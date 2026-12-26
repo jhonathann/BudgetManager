@@ -1,11 +1,14 @@
 @* The Android app's side of Notificaciones de bancos (D7, #111): access to the phone's notifications (asked for until
    given, checked again when the app comes back from the phone's settings), then every app that posted one, each with
-   a switch: on, its notifications are kept (how many shows); off, none are, and those kept go. *@
+   its package name (an app can name itself like a bank) and a switch: on, its notifications are kept (how many
+   shows); off, none are, and those kept go. The rows keep their place while the screen is open (new apps at the end),
+   so a tap never lands on a row that moved; switched-on ones come first the next time it opens. *@
 @implements IDisposable
 @using BudgetManager.Ui.Shell
 @inject ICaptureDevice Device
 @inject CapturedNotifications Captured
 @inject AppFocus Focus
+@inject ISnackbar Snackbar
 
 @if (!Device.HasAccess)
 {
@@ -16,7 +19,7 @@
     </div>
 }
 
-@if (apps is null)
+@if (!loaded)
 {
     <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
 }
@@ -32,7 +35,8 @@ else
             <div @key="app.Package" class="list-row capture-app">
                 <div class="row-text">
                     <span class="row-title capture-app-name">@app.Label</span>
-                    <span class="row-sub">@(app.Recording ? Kept(app.Kept) : "No se guardan")</span>
+                    <span class="row-sub capture-app-package">@app.Package</span>
+                    <span class="row-sub capture-app-kept">@(app.Recording ? Kept(app.Kept) : "No se guardan")</span>
                 </div>
                 <MudSpacer />
                 <MudSwitch T="bool" Value="app.Recording" ValueChanged="on => SwitchAsync(app.Package, on)" Color="Color.Primary"
@@ -40,16 +44,18 @@ else
             </div>
         }
     </div>
+    <MudText Typo="Typo.caption" Class="d-block mt-3 mud-text-secondary capture-whole-app">Se guardan todas las notificaciones de la app que actives: si un banco te escribe por SMS, también tus otros mensajes.</MudText>
 }
 
 @code {
-    private IReadOnlyList<CaptureAppSummary>? apps;
+    private List<CaptureAppSummary> apps = [];
+    private bool loaded;
 
     protected override async Task OnInitializedAsync()
     {
         Captured.Changed += OnChanged;
         Focus.Returned += OnChanged; // back from the phone's settings: access may have been given
-        apps = await Captured.AppsAsync();
+        await ReloadAsync();
     }
 
     public void Dispose()
@@ -60,11 +66,31 @@ else
 
     private void OnChanged() => _ = InvokeAsync(async () =>
     {
-        apps = await Captured.AppsAsync();
+        await ReloadAsync();
         StateHasChanged();
     });
 
-    private Task SwitchAsync(string app, bool on) => Captured.SetRecordingAsync(app, on);
+    // What is kept now, in the order already shown: rows stay put, apps seen meanwhile go at the end.
+    private async Task ReloadAsync()
+    {
+        var now = await Captured.AppsAsync();
+        var shown = apps.Select(a => a.Package).ToList();
+        apps = [.. now.Where(a => shown.Contains(a.Package)).OrderBy(a => shown.IndexOf(a.Package)), .. now.Where(a => !shown.Contains(a.Package))];
+        loaded = true;
+    }
+
+    private async Task SwitchAsync(string app, bool on)
+    {
+        try
+        {
+            await Captured.SetRecordingAsync(app, on);
+        }
+        catch (IOException)
+        {
+            Snackbar.Add("No se pudo guardar el cambio.", Severity.Error);
+            await ReloadAsync(); // the switch shows what is kept
+        }
+    }
 
     private static string Kept(int count) => count == 1 ? "1 guardada" : $"{count} guardadas";
 }
