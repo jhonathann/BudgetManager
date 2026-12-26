@@ -75,7 +75,7 @@ must be running for `dotnet test`.
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
 (`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
-`memory.js`, D6) and the published
+`memory.js`, D6), the field typed in kept in view when the window shrinks (`keyboard.js`, #143) and the published
 offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
 only them (Docker must be running):

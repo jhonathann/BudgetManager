@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using BudgetManager.Ui.Updates;
@@ -14,7 +13,7 @@ namespace BudgetManager.Mobile;
 /// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
 /// of the keyboard only then. A window Android destroys takes its screens with it (#142).
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar (when the app has updates) components, which BudgetManager.Ui.Tests cover, and disconnects a destroyed window's web view (#142); source-checked in ShellTests, tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar (when the app has updates) components, which BudgetManager.Ui.Tests cover, starts them on Movimientos when the widget asked, and disconnects a destroyed window's web view (#142); source-checked in ShellTests, tried on the phone.")]
 public sealed class App : Microsoft.Maui.Controls.Application
 {
     public App() =>
@@ -24,14 +23,11 @@ public sealed class App : Microsoft.Maui.Controls.Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
-        // Opened by the widget or the icon's shortcut (#126), the screens start on Movimientos, this month in the address
-        // already (as the screen would write it, so it still follows the date): until the address first changes, MudBlazor
-        // takes any change for leaving the page and closes the dialogs, so the screen's own write closed the form (#142).
-        var services = IPlatformApplication.Current!.Services;
-        if (services.GetRequiredService<NewMovementLaunch>().Waiting)
+        // Opened by the widget or the icon's shortcut (#126), the screens start on Movimientos: nothing to navigate while
+        // the first screen loads (#142).
+        if (IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>().Waiting)
         {
-            var month = Months.Format(Months.Of(services.GetRequiredService<Formats>().Today()));
-            screens.StartPath = $"/{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={month}";
+            screens.StartPath = "/" + ShellLinks.Movements.Href;
         }
 
         screens.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });

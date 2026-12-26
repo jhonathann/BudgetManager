@@ -161,7 +161,7 @@ else
             { d => d.MemberName, member.DisplayName },
             { d => d.Current, member.Color },
         };
-        var result = await (await Dialogs.ShowAsync<MemberColorDialog>(null, parameters)).Result;
+        var result = await (await Dialogs.ShowAsync<MemberColorDialog>(null, parameters, DialogsOnLeaving.Options())).Result;
         if (result is { Canceled: false, Data: string color })
         {
             await changes.SendAsync(
@@ -197,7 +197,7 @@ else
     /// <summary>Asks first; if confirmed, sends the request (one change at a time) and reloads, or says why it was refused.</summary>
     private async Task ConfirmThenPostAsync(string title, string text, string yes, string path, object? body, string failure)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(title, text, yesText: yes, cancelText: "Cancelar");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(title, text, yesText: yes, cancelText: "Cancelar", options: DialogsOnLeaving.Options());
         if (confirmed == true)
         {
             await changes.SendAsync(() => Api.PostAsync(path, body), Texts(failure));
@@ -211,7 +211,7 @@ else
             { d => d.Code, code },
             { d => d.MemberName, memberName },
         };
-        await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters)).Result;
+        await (await Dialogs.ShowAsync<PairingCodeDialog>(null, parameters, DialogsOnLeaving.Options())).Result;
     }
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>

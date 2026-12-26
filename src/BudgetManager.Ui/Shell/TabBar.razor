@@ -40,12 +40,12 @@
     // A sheet from the bottom: MudBlazor's dialog (focus kept inside, Escape and the backdrop close it) at the bottom,
     // styled by budget.css's .bottom-sheet.
     private Task OpenMoreAsync() =>
-        Dialogs.ShowAsync<MoreSheet>("Más", new DialogOptions
+        Dialogs.ShowAsync<MoreSheet>("Más", DialogsOnLeaving.Options(new DialogOptions
         {
             Position = DialogPosition.BottomCenter,
             FullWidth = true,
             MaxWidth = MaxWidth.Small,
             BackdropClick = true,
             CloseOnEscapeKey = true,
-        });
+        }));
 }

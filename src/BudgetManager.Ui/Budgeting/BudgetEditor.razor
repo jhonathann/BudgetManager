@@ -199,6 +199,6 @@
         return await Dialogs.ShowMessageBoxAsync(
             "¿Adelantar el inicio del presupuesto?",
             $"El presupuesto empieza en {from}. Guardar {month} lo adelanta: los saldos iniciales se aplicarán desde {month} y lo gastado desde entonces contará. No se puede deshacer.",
-            yesText: "Guardar", cancelText: "Cancelar") == true;
+            yesText: "Guardar", cancelText: "Cancelar", options: DialogsOnLeaving.Options()) == true;
     }
 }

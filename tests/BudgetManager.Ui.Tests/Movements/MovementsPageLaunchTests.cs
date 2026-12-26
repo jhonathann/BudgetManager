@@ -247,4 +247,38 @@ public partial class MovementsPageTests
         Launch.Drop();
         Assert.False(Launch.Waiting);
     }
+
+    [Fact]
+    public void A_form_stays_open_when_only_the_month_in_the_address_changes_even_as_the_first_change()
+    {
+        // #142: MudBlazor took the first address change after the app started for leaving the page, and closed the form;
+        // here the app starts on an address with its month (as the Android app opened by the widget), so nothing changed
+        // it before the form opened.
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/movements?mes=2026-12");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".movement-toolbar, .empty")));
+        page.Find(".shell-fab").Click();
+        FormOpens(page);
+
+        page.InvokeAsync(() => navigation.NavigateTo("/movements?mes=2026-11", replace: true)); // e.g. «Agregar otro» into November
+
+        FormOpens(page);
+        Assert.Single(page.FindAll(".mud-dialog"));
+    }
+
+    [Fact]
+    public void Leaving_the_screen_closes_its_form()
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/movements?mes=2026-12");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".movement-toolbar, .empty")));
+        page.Find(".shell-fab").Click();
+        FormOpens(page);
+
+        page.InvokeAsync(() => navigation.NavigateTo("/budget")); // Back, on a phone
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+    }
 }

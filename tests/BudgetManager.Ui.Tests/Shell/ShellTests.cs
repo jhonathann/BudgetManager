@@ -264,8 +264,8 @@ public class ShellTests : UiTestContext
         Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;[^}]*\{\s*HandOver\(Intent\);\s*\}\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, both before the window's screens
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
         Assert.Contains("window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();", app, StringComparison.Ordinal); // #142: a closed window's screens go with it
-        Assert.Contains("if (services.GetRequiredService<NewMovementLaunch>().Waiting)", app, StringComparison.Ordinal); // opened by the widget: on Movimientos
-        Assert.Contains("screens.StartPath = $\"/{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={month}\";", app, StringComparison.Ordinal); // its month in the address already
+        Assert.Contains("if (IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>().Waiting)", app, StringComparison.Ordinal); // opened by the widget: on Movimientos
+        Assert.Contains("screens.StartPath = \"/\" + ShellLinks.Movements.Href;", app, StringComparison.Ordinal);
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's
@@ -297,6 +297,28 @@ public class ShellTests : UiTestContext
 
         Assert.Matches(@"#if DEBUG\s*builder\.Services\.AddBlazorWebViewDeveloperTools\(\);\s*#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program); // and the web view's developer tools only in Debug
         Assert.Matches(@"if \(IPlatformApplication\.Current!\.Services\.GetService<IAppInstaller>\(\) is not null\)\s*\{\s*screens\.RootComponents\.Add\(new RootComponent \{ Selector = ""#update-bar"", ComponentType = typeof\(UpdateBar\) \}\);", app);
+    }
+
+    [Fact]
+    public void Every_dialog_the_screens_open_closes_only_on_leaving_the_page()
+    {
+        // #142 (DialogsOnLeaving): a dialog without the app's options would be closed again by MudBlazor on the first
+        // change of the address's query (a screen writing its month), the widget's form included.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "BudgetManager.slnx")))
+        {
+            root = root.Parent!;
+        }
+
+        var screens = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", "BudgetManager.Ui"), "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".razor", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        var calls = screens
+            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"\.(ShowAsync<[^>]+>|ShowMessageBoxAsync)\([^;]*;").Select(m => (File: Path.GetFileName(f), m.Value)))
+            .ToList();
+
+        Assert.True(calls.Count >= 10, $"found {calls.Count}"); // the screens' dialogs, found
+        Assert.All(calls, call => Assert.True(call.Value.Contains("DialogsOnLeaving.Options(", StringComparison.Ordinal), $"{call.File}: {call.Value}"));
     }
 
     [Fact]

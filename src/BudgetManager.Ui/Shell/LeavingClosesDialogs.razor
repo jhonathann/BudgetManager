@@ -1,0 +1,29 @@
+@* Closes the open dialogs when the page's path changes (#142, DialogsOnLeaving): leaving a screen closes its dialogs, a
+   change of the month in the address (?mes=) doesn't. It knows the path from the start, unlike MudBlazor's own rule. *@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject BusyScreen Screen
+
+@code {
+    private string _path = "";
+
+    protected override void OnInitialized()
+    {
+        _path = Path(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var path = Path(e.Location);
+        if (path != _path)
+        {
+            _path = path;
+            Screen.CloseDialogs();
+        }
+    }
+
+    private string Path(string address) => Navigation.ToAbsoluteUri(address).AbsolutePath.TrimEnd('/');
+}

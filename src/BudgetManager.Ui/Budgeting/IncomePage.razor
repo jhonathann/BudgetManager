@@ -198,7 +198,7 @@
             { d => d.Texts, texts },
             { d => d.Reload, ReloadAsync },
         };
-        var result = await (await Dialogs.ShowAsync<IncomeEntryDialog>(null, parameters)).Result;
+        var result = await (await Dialogs.ShowAsync<IncomeEntryDialog>(null, parameters, DialogsOnLeaving.Options())).Result;
         if (result is { Data: Refusal refusal })
         {
             Snackbar.Add(refusal.Message, Severity.Error); // not a Changes refusal: the month to show is decided below, and loaded once
