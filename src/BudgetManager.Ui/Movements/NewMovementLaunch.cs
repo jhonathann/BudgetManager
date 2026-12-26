@@ -22,6 +22,9 @@ public sealed class NewMovementLaunch
     /// <summary>Whether it was asked since it was last taken; taken either way.</summary>
     public bool Take() => Interlocked.Exchange(ref _pending, 0) == 1;
 
+    /// <summary>Whether it was asked and not taken yet (it stays): the Android app then opens on Movimientos.</summary>
+    public bool Waiting => Volatile.Read(ref _pending) == 1;
+
     /// <summary>
     /// Forgets the screens listening so far (#142): the app's window was made again, and the closed window's screens,
     /// if still in memory, would take what is asked in a window no longer shown. Only screens that start listening after
