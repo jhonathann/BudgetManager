@@ -278,7 +278,7 @@
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },
         };
-        await changes.AfterDialogAsync(await (await Dialogs.ShowAsync<TreeItemDialog>(null, parameters)).Result);
+        await changes.AfterDialogAsync(await Dialogs.AskAsync<TreeItemDialog>(parameters));
     }
 
     // ---- Order, archive, restore
@@ -294,8 +294,7 @@
 
     private async Task ArchiveAsync(string name, string explanation, string path)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync($"¿Archivar «{name}»?", explanation, yesText: "Archivar", cancelText: "Cancelar");
-        if (confirmed == true)
+        if (await Dialogs.ConfirmAsync($"¿Archivar «{name}»?", explanation, "Archivar"))
         {
             await changes.SendAsync(() => Api.PostAsync(path), Texts("No se pudo archivar."));
         }

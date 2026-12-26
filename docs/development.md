@@ -75,7 +75,7 @@ must be running for `dotnet test`.
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
 (`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
-`memory.js`, D6) and the published
+`memory.js`, D6), the field typed in kept in view when the window shrinks (`keyboard.js`, #143) and the published
 offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
 only them (Docker must be running):
@@ -200,7 +200,7 @@ signs it in for real. In airplane mode, Movimientos says it couldn't load and st
 categories the phone keeps, once it has loaded them online); turning airplane mode off loads the month and sends it.
 
 From the home screen (#126): a long press on Teddy's icon offers «Nuevo movimiento» (its icon a purple circle with a +),
-and it and the round + widget (added from the launcher's widgets) open Teddy on the form, with the app closed (not running, and left with Back, #142) and with
+and it and the round + widget (added from the launcher's widgets) open Teddy on the form, with the app closed (not running, swiped away from Recents, and left with Back, #142) and with
 it open on another screen (with logcat open: no `Unexpected exception in DisconnectHandler` after Back, #142); the form opens once, what was on that screen is still there behind it (the app didn't
 restart), and pressing back from it leaves Teddy as usual. With a dialog open in Teddy (a half-typed «Nuevo
 movimiento») or the budget being edited, either only brings Teddy back, as it was. Tapped on «Sin conexión» or the

@@ -1,0 +1,32 @@
+@* MudBlazor's dialog provider, closing the open dialogs (cancelled) when the page's path changes: leaving a screen closes
+   its dialogs, a change of the month in the address (?mes=) doesn't (#142, AppDialogs). It knows the path from the
+   start, unlike MudBlazor's own rule. *@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<MudDialogProvider @ref="provider" />
+
+@code {
+    private MudDialogProvider provider = null!; // set by the first render, before any address change can come
+    private string path = "";
+
+    protected override void OnInitialized()
+    {
+        path = Path(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var next = Path(e.Location);
+        if (next != path)
+        {
+            path = next;
+            provider.DismissAll();
+        }
+    }
+
+    private string Path(string address) => Navigation.ToAbsoluteUri(address).AbsolutePath.TrimEnd('/');
+}

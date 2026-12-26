@@ -196,9 +196,9 @@
     private async Task<bool> ConfirmMovingStartAsync(DateOnly start)
     {
         var (month, from) = (Formats.MonthInText(Budget.Month), Formats.MonthInText(start));
-        return await Dialogs.ShowMessageBoxAsync(
+        return await Dialogs.ConfirmAsync(
             "¿Adelantar el inicio del presupuesto?",
             $"El presupuesto empieza en {from}. Guardar {month} lo adelanta: los saldos iniciales se aplicarán desde {month} y lo gastado desde entonces contará. No se puede deshacer.",
-            yesText: "Guardar", cancelText: "Cancelar") == true;
+            "Guardar");
     }
 }
