@@ -39,6 +39,24 @@ public class WatchedScriptTests : UiTestContext
         await script.DisposeAsync();
 
         Assert.Single(module.Invocations["unwatch"]);
+        var handed = (DotNetObjectReference<Listener>)module.Invocations["watch"].Single().Arguments[0]!;
+        Assert.Throws<ObjectDisposedException>(() => handed.Value); // let go: the listener isn't kept for the page
+    }
+
+    [Fact]
+    public async Task Closed_while_it_starts_watching_it_stops_after()
+    {
+        var module = JSInterop.SetupModule(Path);
+        var watch = module.SetupVoid("watch", _ => true);
+        var script = new WatchedScript<Listener>(JSInterop.JSRuntime, Path, _listener);
+        var watching = script.WatchAsync();
+
+        var closing = script.DisposeAsync().AsTask();
+        watch.SetVoidResult();
+        await watching;
+        await closing;
+
+        Assert.Single(module.Invocations["unwatch"]); // sent after the watching, as the calls keep their order
     }
 
     [Fact]

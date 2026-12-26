@@ -48,24 +48,23 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
             await LeftAloneAsync(tab, form);
         }
 
-        var links = tab.Context.Pages.Count;
         await tab.Locator(".shell-side-nav a").First.FocusAsync();
-        await tab.Keyboard.PressAsync("Control+Enter"); // the browser's: the link opens in a new tab
+        var opened = await tab.Context.RunAndWaitForPageAsync(() => tab.Keyboard.PressAsync("Control+Enter")); // the browser's: the link opens in a new tab
+        await opened.CloseAsync();
         await LeftAloneAsync(tab, form);
-        Assert.Equal(links + 1, tab.Context.Pages.Count);
 
         await PressOnThePageAsync(tab, "Enter");
         await LeftAloneAsync(tab, form);
         await PressOnThePageAsync(tab, "Control+Shift+Enter");
         await LeftAloneAsync(tab, form);
-        foreach (var held in new[] { "altKey: true", "metaKey: true", "repeat: true", "isComposing: true" })
+        foreach (var held in new object[] { new { altKey = true }, new { metaKey = true }, new { repeat = true }, new { isComposing = true } })
         {
             await DispatchAsync(tab, held);
             await LeftAloneAsync(tab, form);
         }
 
         await tab.EvaluateAsync("() => document.addEventListener('keydown', e => e.preventDefault(), { capture: true, once: true })");
-        await DispatchAsync(tab, "bubbles: true"); // taken first by another handler
+        await DispatchAsync(tab, new { }); // taken first by another handler
         await LeftAloneAsync(tab, form);
 
         await tab.SetViewportSizeAsync(390, 844); // a phone
@@ -93,10 +92,10 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
     }
 
     /// <summary>Ctrl+Enter as a browser reports it with something else about it (the page's own event).</summary>
-    private static async Task DispatchAsync(IPage tab, string extra) =>
+    private static async Task DispatchAsync(IPage tab, object extra) =>
         await tab.EvaluateAsync(
             "extra => document.body.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }, extra)))",
-            System.Text.Json.JsonDocument.Parse("{" + System.Text.RegularExpressions.Regex.Replace(extra, @"(\w+):", "\"$1\":") + "}").RootElement);
+            extra);
 
     /// <summary>Puts an element of the test's own on the page, focused.</summary>
     private static async Task FocusNewAsync(IPage tab, string html) =>

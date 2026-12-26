@@ -56,14 +56,14 @@ public sealed class AppConnection : IAsyncDisposable
         Back?.Invoke();
     }
 
+    // The script stops first: a return it reports meanwhile starts no wait that outlives the app.
     public async ValueTask DisposeAsync()
     {
+        await _script.DisposeAsync();
         lock (_settling)
         {
             _settled?.Dispose();
             _settled = null;
         }
-
-        await _script.DisposeAsync();
     }
 }

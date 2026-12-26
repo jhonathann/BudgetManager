@@ -1239,8 +1239,9 @@ Budget transfers between categories are planned for after the MVP.
   a spinner.
   - **On a computer, Ctrl+Enter** does what "+" does (#135, `new-movement-key.js` and `NewMovementKey`): on wide
     screens only, from any signed-in screen, but not while typing in a field (a focused switch or checkbox isn't one),
-    nor on a focused link (the browser's Ctrl+Enter opens it in a new tab), nor with another key held, nor over an
-    open dialog or the budget editor (`BusyScreen`). With a modifier, as the accessibility rules ask of a shortcut (a single
+    nor on a focused link (the browser's Ctrl+Enter opens it in a new tab: so too right after clicking the link of
+    the screen already open, which leaves the focus on it), nor with another key held, nor over an open dialog or the
+    budget editor (`BusyScreen`). With a modifier, as the accessibility rules ask of a shortcut (a single
     letter would need a way to turn it off, WCAG 2.1.4). The «Nuevo movimiento» buttons on Inicio and Movimientos say
     so: the browser's own hint («Nuevo movimiento (Ctrl+Enter)», no new layer on the page) and `aria-keyshortcuts`.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin

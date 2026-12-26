@@ -78,6 +78,25 @@ public class AppConnectionTests : UiTestContext
     }
 
     [Fact]
+    public async Task Coming_back_while_it_closes_says_nothing_after()
+    {
+        var module = JSInterop.SetupModule(AppConnection.Module);
+        var unwatch = module.SetupVoid("unwatch");
+        var connection = new AppConnection(JSInterop.JSRuntime, Clock);
+        var settled = 0;
+        connection.Settled += () => settled++;
+        await connection.WatchAsync();
+        var closing = connection.DisposeAsync().AsTask();
+
+        connection.OnBack(); // reported before the script stopped
+        unwatch.SetVoidResult();
+        await closing;
+        Clock.Advance(AppConnection.Settle);
+
+        Assert.Equal(0, settled);
+    }
+
+    [Fact]
     public async Task Closing_the_app_stops_watching()
     {
         var module = JSInterop.SetupModule(AppConnection.Module);
@@ -90,41 +109,5 @@ public class AppConnectionTests : UiTestContext
         await connection.DisposeAsync();
 
         Assert.Single(unwatch.Invocations);
-    }
-
-    [Fact]
-    public async Task Closing_waits_for_the_script_to_stop_watching()
-    {
-        var module = JSInterop.SetupModule(AppConnection.Module);
-        module.SetupVoid("watch", _ => true).SetVoidResult();
-        var unwatch = module.SetupVoid("unwatch", _ => true);
-        var watcher = new AppConnection(JSInterop.JSRuntime, Clock);
-        await watcher.WatchAsync();
-
-        var closing = watcher.DisposeAsync().AsTask();
-        Assert.False(closing.IsCompleted);
-        unwatch.SetVoidResult();
-
-        await closing;
-    }
-
-    [Fact]
-    public async Task Closing_after_the_page_is_gone_is_fine()
-    {
-        var module = JSInterop.SetupModule(AppConnection.Module);
-        module.SetupVoid("watch", _ => true).SetVoidResult();
-        module.SetupVoid("unwatch", _ => true).SetException(new Microsoft.JSInterop.JSDisconnectedException("The WebView is gone."));
-        var watcher = new AppConnection(JSInterop.JSRuntime, Clock);
-        await watcher.WatchAsync();
-
-        await watcher.DisposeAsync(); // doesn't throw
-    }
-
-    [Fact]
-    public async Task Closing_before_watching_does_nothing()
-    {
-        await new AppConnection(JSInterop.JSRuntime, Clock).DisposeAsync();
-
-        Assert.Equal(0, Calls("unwatch"));
     }
 }

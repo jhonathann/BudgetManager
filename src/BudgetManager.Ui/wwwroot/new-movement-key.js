@@ -18,7 +18,7 @@ export function watch(app) {
         }
 
         event.preventDefault();
-        app.invokeMethodAsync('OnPressed').catch(() => { }); // the app already closing: nothing to do
+        app.invokeMethodAsync('OnPressed');
     };
     document.addEventListener('keydown', listener);
 }
