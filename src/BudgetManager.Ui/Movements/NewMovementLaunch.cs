@@ -23,11 +23,11 @@ public sealed class NewMovementLaunch
     public bool Take() => Interlocked.Exchange(ref _pending, 0) == 1;
 
     /// <summary>
-    /// The app's window was made again (#142): Android closes it on Back while the app lives on, and the closed
-    /// window's screens are never disposed, so they would still take what is asked (in a window no longer shown). From
-    /// now on only the new window's screens, which start listening after this, take it.
+    /// Forgets the screens listening so far (#142): the app's window was made again, and the closed window's screens,
+    /// if still in memory, would take what is asked in a window no longer shown. Only screens that start listening after
+    /// this take it. A request already asked is kept.
     /// </summary>
-    public void NewWindow()
+    public void ForgetScreens()
     {
         Asked = null;
         Dropped = null;

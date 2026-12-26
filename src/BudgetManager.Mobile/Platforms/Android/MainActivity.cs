@@ -35,10 +35,16 @@ public class MainActivity : MauiAppCompatActivity
     public static Intent NewMovementIntent(Context context) =>
         new Intent(context, typeof(MainActivity)).SetAction(NewMovement).AddFlags(ActivityFlags.NewTask);
 
+    // The window on view (#142): Android may stop a closed one late, after the next has started.
+    private static MainActivity? current;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        // A new window: the closed one's screens no longer take requests, even if they're still in memory (#142; App
+        // disposes them, this holds if it couldn't). Before base.OnCreate, which builds the new window's screens.
+        Launch.ForgetScreens();
+        current = this;
         base.OnCreate(savedInstanceState);
-        Launch.NewWindow(); // a new window: the closed one's screens, still in memory, no longer take requests (#142)
         // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
         if (savedInstanceState is null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) == false)
         {
@@ -53,11 +59,24 @@ public class MainActivity : MauiAppCompatActivity
     }
 
     // Leaving Teddy drops a request not acted on yet (not signed in, no connection, Movimientos still loading), so it
-    // never opens the form later out of nowhere.
+    // never opens the form later out of nowhere; a closed window stopped late leaves the new one's request alone.
     protected override void OnStop()
     {
         base.OnStop();
-        Launch.Drop();
+        if (current == this)
+        {
+            Launch.Drop();
+        }
+    }
+
+    protected override void OnDestroy()
+    {
+        if (current == this)
+        {
+            current = null;
+        }
+
+        base.OnDestroy();
     }
 
     // The screens take it once signed in (NewMovementFromOutside), as they take the + button.

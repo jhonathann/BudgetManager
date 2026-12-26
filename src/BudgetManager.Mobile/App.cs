@@ -10,7 +10,7 @@ namespace BudgetManager.Mobile;
 /// keeps clear of the status and navigation bars and of the keyboard (since Android 15 an app draws under them unless it
 /// says otherwise), so the bars sit on the page colour. For the keyboard that takes the window resizing rather than
 /// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
-/// of the keyboard only then.
+/// of the keyboard only then. A window Android destroys takes its screens with it (#142).
 /// </summary>
 [ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover; tried on the phone.")]
 public sealed class App : Microsoft.Maui.Controls.Application
@@ -31,6 +31,11 @@ public sealed class App : Microsoft.Maui.Controls.Application
             BackgroundColor = Color.FromArgb("#07120A"),
             SafeAreaEdges = SafeAreaEdges.All,
         };
-        return new Window(page) { Title = AppName.Value };
+        var window = new Window(page) { Title = AppName.Value };
+        // Back closes the window while the app lives on, and MAUI doesn't dispose a closed window's screens by itself:
+        // they would go on acting unseen (taking the widget's request, sending, reloading, #142). Disconnecting the web
+        // view disposes them and their services, in the background (MAUI's default: it doesn't block the main thread).
+        window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();
+        return window;
     }
 }

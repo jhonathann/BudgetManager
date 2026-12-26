@@ -193,32 +193,42 @@ public partial class MovementsPageTests
     }
 
     [Fact]
-    public void A_new_window_s_screens_take_it_not_the_closed_window_s_still_in_memory()
+    public void Asked_after_the_screens_are_forgotten_it_waits_for_the_next_ones()
     {
-        var closed = Render<Routes>(); // the window closed on Back: never disposed, still listening
+        var closed = Render<Routes>(); // a closed window's screens, still in memory (#142)
         closed.WaitForAssertion(() => closed.Find(".shell-fab"));
-        var plus = Services.GetRequiredService<NewMovementShortcut>();
 
-        Launch.NewWindow(); // Android made the window again
+        Launch.ForgetScreens(); // the window was made again
         Launch.Ask(); // the widget, before the new window's screens exist
-        Launch.Drop();
-        plus.Ask();
-        Launch.Drop(); // the closed window's screens don't drop this one either
 
-        Assert.Empty(closed.FindAll(".mud-dialog"));
-        Assert.True(plus.Take());
+        Assert.True(Launch.Take()); // left for the new window's screens
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor opened by the old ones a moment later
+            closed.WaitForState(() => closed.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
     }
 
     [Fact]
-    public void Asked_after_a_new_window_it_waits_for_that_window_s_screens()
+    public void After_the_screens_are_forgotten_leaving_the_app_no_longer_reaches_them()
     {
         var closed = Render<Routes>();
         closed.WaitForAssertion(() => closed.Find(".shell-fab"));
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
 
-        Launch.NewWindow();
-        Launch.Ask();
+        Launch.ForgetScreens();
+        plus.Ask();
+        Launch.Drop();
 
-        Assert.Empty(closed.FindAll(".mud-dialog"));
-        Assert.True(Launch.Take()); // left for the new window's screens
+        Assert.True(plus.Take()); // the old screens didn't drop it
+    }
+
+    [Fact]
+    public async Task Screens_that_start_after_the_others_are_forgotten_take_what_is_asked()
+    {
+        Launch.ForgetScreens(); // the window made again, before its screens start
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+
+        await page.InvokeAsync(Launch.Ask); // the widget, with the new window on view
+
+        FormOpens(page);
     }
 }
