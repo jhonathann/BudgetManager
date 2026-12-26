@@ -43,4 +43,5 @@ An app that:
 | **4. Wealth** | Accounts and balances, net-worth statement, investment accounts with contributions + valuations and XIRR (per account and for the combined portfolio), goals and earmarked money, monthly savings allocation helper |
 | **5. Smarts** | Fast text classifier for categorization (trained on own data), optional self-hosted LLM, insights and alerts |
 
-Phases 3–5 are intentionally loose and will be refined once the MVP is in daily use.
+Phases 3–5 are intentionally loose and will be refined once the MVP is in daily use. Phase 3 starts with
+«Resumen» and its year view (D34).
