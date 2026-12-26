@@ -19,6 +19,60 @@ public class ApiClientTests : UiTestContext
         Assert.Equal("Bearer access-1", Api.Requests.Single().Headers.Authorization!.ToString());
     }
 
+    [Theory]
+    [InlineData("https://elsewhere.example/api/me")] // another site
+    [InlineData("//elsewhere.example/api/me")] // another site, the scheme left out
+    [InlineData("\\\\elsewhere.example/api/me")]
+    [InlineData("/api/me")] // from the site's root, not the API's address
+    [InlineData(" api/me")]
+    [InlineData("api/../health")] // out of api/
+    [InlineData("api/..\\health")]
+    [InlineData("api/%2e%2e/health")] // encoded dots are dots too
+    [InlineData("api/.%2E/health")]
+    [InlineData("api/categories/x/..")] // a dot segment, even one that stays under api/
+    [InlineData("api/./me")]
+    [InlineData("api/me/%2E")]
+    [InlineData("api/members\\..\\me")]
+    [InlineData("api/.. ")] // spaces and control characters, which the address would drop at the end
+    [InlineData("api/me/.\t")]
+    [InlineData("api/x/..\r\n")]
+    [InlineData("api/movements?q=caf\u00E9 pan")] // query text unescaped
+    [InlineData("API/me")]
+    [InlineData("javascript:api/me")]
+    [InlineData("")]
+    public async Task Anything_but_the_apis_own_paths_is_refused_before_the_token_is_sent(string path)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.GetAsync<MeResponse>(path));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.PostAsync(path));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.PutAsync(path, new AddMemberRequest("Luis")));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client.DeleteAsync(path));
+
+        Assert.Empty(Api.Requests); // nothing went anywhere
+    }
+
+    [Theory]
+    [InlineData("api/movements?month=2026-12&q=caf%C3%A9%20%2F%20pan")]
+    [InlineData("api/movements?month=2026-12&q=..%2F..")] // dots in the query are text
+    [InlineData("api/movements/..x")] // a segment that only starts with dots
+    [InlineData("api/members/0198a2b4-0000-7000-8000-000000000001/pairing-codes")]
+    public async Task The_apis_own_paths_with_their_query_are_sent_as_given(string path)
+    {
+        await Client.GetAsync<MeResponse>(path);
+
+        Assert.Equal("https://localhost/" + path, Api.Requests.Single().RequestUri!.AbsoluteUri); // as sent, to the API's host
+    }
+
+    [Fact]
+    public async Task At_an_address_with_a_folder_the_apis_paths_are_the_ones_under_it()
+    {
+        var client = new ApiClient(new HttpClient(Api) { BaseAddress = new Uri("https://localhost/budget/") }, Services.GetRequiredService<DeviceSession>());
+
+        await client.GetAsync<MeResponse>("api/me");
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetAsync<MeResponse>("api/../../api/me")); // not the site's root api/
+
+        Assert.Equal("https://localhost/budget/api/me", Api.Requests.Single().RequestUri!.AbsoluteUri);
+    }
+
     [Fact]
     public async Task A_refused_token_is_forgotten_and_the_request_tried_once_more()
     {
