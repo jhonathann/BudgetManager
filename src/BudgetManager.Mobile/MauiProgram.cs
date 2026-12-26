@@ -18,9 +18,10 @@ public static class MauiProgram
         builder.Services.AddAppSession<Auth.KeystoreTokenStore>();
         builder.Services.AddAppOutbox<Outbox.FileOutboxStore>();
         builder.Services.AddAppMemory<Storage.PreferencesMemory>();
-        builder.Services.AddAppUpdates<Updates.AndroidInstaller>();
 #if DEBUG
-        builder.Services.AddBlazorWebViewDeveloperTools();
+        builder.Services.AddBlazorWebViewDeveloperTools(); // «Teddy dev»: no updates (a release would replace Teddy, not it)
+#else
+        builder.Services.AddAppUpdates<Updates.AndroidInstaller>();
 #endif
         return builder.Build();
     }

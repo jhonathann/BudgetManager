@@ -255,7 +255,7 @@ public class ShellTests : UiTestContext
 
         Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", relay, StringComparison.Ordinal);
         Assert.Contains("Name = ActivityName", relay, StringComparison.Ordinal);
-        Assert.Equal(project.Descendants("ApplicationId").Single().Value, intent.Attribute(android + "targetPackage")!.Value);
+        Assert.Equal(project.Descendants("ApplicationId").Single(e => e.Parent!.Attribute("Condition") is null).Value, intent.Attribute(android + "targetPackage")!.Value); // Teddy's (a debug build is «Teddy dev»)
         Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
@@ -291,6 +291,6 @@ public class ShellTests : UiTestContext
         var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"));
 
         Assert.Contains($"<title>{AppName.Value}</title>", page, StringComparison.Ordinal);
-        Assert.Equal(AppName.Value, project.Descendants("ApplicationTitle").Single().Value); // under the icon
+        Assert.Equal(AppName.Value, project.Descendants("ApplicationTitle").Single(e => e.Parent!.Attribute("Condition") is null).Value); // under the icon (a debug build: «Teddy dev»)
     }
 }
