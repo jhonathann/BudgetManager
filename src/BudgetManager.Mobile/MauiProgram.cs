@@ -18,9 +18,12 @@ public static class MauiProgram
         builder.Services.AddAppSession<Auth.KeystoreTokenStore>();
         builder.Services.AddAppOutbox<Outbox.FileOutboxStore>();
         builder.Services.AddAppMemory<Storage.PreferencesMemory>();
-        builder.Services.AddAppUpdates<Updates.AndroidInstaller>();
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
+#else
+        // Updates in Release only: «Teddy dev» (a debug build) has none, a release would replace Teddy, not it. The one
+        // place that decides it: App mounts the update bar only when an installer is registered.
+        builder.Services.AddAppUpdates<Updates.AndroidInstaller>();
 #endif
         return builder.Build();
     }

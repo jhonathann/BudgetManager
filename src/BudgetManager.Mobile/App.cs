@@ -12,7 +12,7 @@ namespace BudgetManager.Mobile;
 /// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
 /// of the keyboard only then. A window Android destroys takes its screens with it (#142).
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover, and disconnects a destroyed window's web view (#142, source-checked in ShellTests); tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar (when the app has updates) components, which BudgetManager.Ui.Tests cover, and disconnects a destroyed window's web view (#142); source-checked in ShellTests, tried on the phone.")]
 public sealed class App : Microsoft.Maui.Controls.Application
 {
     public App() =>
@@ -24,7 +24,11 @@ public sealed class App : Microsoft.Maui.Controls.Application
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
         screens.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
         // Outside the screens' sign-in, so a phone that can't sign in is still offered the version that fixes it (D33).
-        screens.RootComponents.Add(new RootComponent { Selector = "#update-bar", ComponentType = typeof(UpdateBar) });
+        // Only with updates (MauiProgram decides: «Teddy dev», a debug build, has none).
+        if (IPlatformApplication.Current!.Services.GetService<IAppInstaller>() is not null)
+        {
+            screens.RootComponents.Add(new RootComponent { Selector = "#update-bar", ComponentType = typeof(UpdateBar) });
+        }
         var page = new ContentPage
         {
             Content = screens,

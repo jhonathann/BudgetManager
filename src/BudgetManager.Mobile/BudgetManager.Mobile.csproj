@@ -25,6 +25,13 @@
     <SupportedOSPlatformVersion>35.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
+  <!-- A debug build is «Teddy dev», a separate app next to Teddy: it installs on a family phone without touching
+       Teddy, its sign-in or what it keeps, and is paired once like another device (docs/development.md). -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <ApplicationTitle>Teddy dev</ApplicationTitle>
+    <ApplicationId>com.jhonathann.budget.dev</ApplicationId>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Teddy's icon (D28), as Android's adaptive icon: the gradient behind, the coin in front (each system crops it to
          its own shape). Both are drawn from Branding/teddy.svg. -->

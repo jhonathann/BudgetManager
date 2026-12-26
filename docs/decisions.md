@@ -1453,6 +1453,12 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   fixed, since the shortcut and widgets placed on a home screen name them (the activity's is the one .NET gave it
   before, so the icon already on the home screen still opens it); the widget and the relay aren't exported (Android
   and the launcher reach them anyway).
+- **«Teddy dev»** (#147, to try fixes such as #142 on a phone): a Debug build is a separate app
+  (`com.jhonathann.budget.dev`, named «Teddy dev»), so a change can be tried on a family phone, in the real web view,
+  without replacing Teddy or its sign-in; it is paired as another device. A debug build can be inspected over USB while
+  installed (the user's accepted trade-off), so it is kept only while trying a change: then revoked and uninstalled,
+  with USB debugging off. It has no updates (a release would replace Teddy, not it), and names what
+  must be unique on the phone after its own id (the update files' share). Releases are built in Release only (D33).
 - **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
   that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
   app is paired by typing the code (the QR opening the app: #122).
@@ -1474,9 +1480,9 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
   the session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
 - **Installing it:** the family installs the releases (D33). A build from the developer's machine, by USB
-  (`docs/development.md`, USB debugging off again afterwards), is for trying changes: it is signed with the machine's
-  debug key, and Android installs an update only over the same key, so a phone with it uninstalls it (and pairs
-  again) before taking a release.
+  (`docs/development.md`, USB debugging off again afterwards), is for trying changes: a Debug one is «Teddy dev», next
+  to Teddy (below); a Release one is signed with the machine's debug key, and Android installs an update only over the
+  same key, so a phone with it uninstalls it (and pairs again) before taking a release.
 - **The page keeps clear of the system bars** and the keyboard (`SafeAreaEdges.All`): since Android 15 an app draws
   under them unless it says otherwise, and the screens' own top would sit under the clock. For the keyboard, MAUI does
   so only when the window resizes for it rather than panning (#136): `App` asks for it (MAUI's own setting, applied when

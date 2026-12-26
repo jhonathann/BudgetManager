@@ -255,7 +255,7 @@ public class ShellTests : UiTestContext
 
         Assert.Contains($"ActivityName = \"{intent.Attribute(android + "targetClass")!.Value}\"", relay, StringComparison.Ordinal);
         Assert.Contains("Name = ActivityName", relay, StringComparison.Ordinal);
-        Assert.Equal(project.Descendants("ApplicationId").Single().Value, intent.Attribute(android + "targetPackage")!.Value);
+        Assert.Equal(project.Descendants("ApplicationId").Single(e => e.Parent!.Attribute("Condition") is null).Value, intent.Attribute(android + "targetPackage")!.Value); // Teddy's (a debug build is «Teddy dev»)
         Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
@@ -285,12 +285,24 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void A_release_of_the_android_app_has_its_updates_and_shows_their_bar()
+    {
+        // D33: updates are how a fix reaches the phones; only «Teddy dev» (a debug build, #147) goes without. CI builds
+        // Release only, so a registration on the wrong side of the #if would ship a Teddy without updates unseen.
+        var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+
+        Assert.Matches(@"#if DEBUG\s*builder\.Services\.AddBlazorWebViewDeveloperTools\(\);\s*#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program); // and the web view's developer tools only in Debug
+        Assert.Matches(@"if \(IPlatformApplication\.Current!\.Services\.GetService<IAppInstaller>\(\) is not null\)\s*\{\s*screens\.RootComponents\.Add\(new RootComponent \{ Selector = ""#update-bar"", ComponentType = typeof\(UpdateBar\) \}\);", app);
+    }
+
+    [Fact]
     public void The_android_app_shows_the_apps_name()
     {
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));
         var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"));
 
         Assert.Contains($"<title>{AppName.Value}</title>", page, StringComparison.Ordinal);
-        Assert.Equal(AppName.Value, project.Descendants("ApplicationTitle").Single().Value); // under the icon
+        Assert.Equal(AppName.Value, project.Descendants("ApplicationTitle").Single(e => e.Parent!.Attribute("Condition") is null).Value); // under the icon (a debug build: «Teddy dev»)
     }
 }

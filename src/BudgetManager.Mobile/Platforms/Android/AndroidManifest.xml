@@ -5,8 +5,9 @@
     <application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
                  android:icon="@mipmap/teddy_background" android:roundIcon="@mipmap/teddy_background_round"
                  android:supportsRtl="true">
-        <!-- Shares the downloaded update with the installer, read-only, one request at a time (D33). -->
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="com.jhonathann.budget.updates"
+        <!-- Shares the downloaded update with the installer, read-only, one request at a time (D33). Named after the
+             app, so «Teddy dev» (a debug build) has its own. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates"
                   android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_files" />
         </provider>
