@@ -11,7 +11,9 @@ public class CapturedNotificationsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 15, 0, 0, TimeSpan.Zero);
     private readonly FakeTimeProvider _clock = new(Now);
-    private readonly MemoryCaptureStore _store = new();
+    private readonly MemoryCaptureStore _store;
+
+    public CapturedNotificationsTests() => _store = new MemoryCaptureStore(_clock);
 
     private CapturedNotifications Captured() => new(_store, _clock);
 
@@ -212,7 +214,7 @@ public class CapturedNotificationsTests
         Assert.Empty(await captured.AppsAsync());
         Assert.DoesNotContain("Compraste", _store.Text, StringComparison.Ordinal);
 
-        await captured.ResumeAsync();
+        Assert.True(await captured.ResumeAsync());
         await captured.SeenAsync(Posted("com.example.bank"));
 
         Assert.Equal([new CaptureAppSummary("com.example.bank", "Banco Ejemplo", false, 0)], await captured.AppsAsync()); // switched off again
@@ -293,5 +295,66 @@ public class CapturedNotificationsTests
     public async Task A_notification_with_nothing_given_is_refused()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => Captured().SeenAsync(null!));
+    }
+
+    [Fact]
+    public async Task What_it_cant_read_goes_once_it_wasnt_written_for_30_days()
+    {
+        _store.Text = """{"version":2,"paused":false}""";
+        _store.WrittenAt = Now - CapturedNotifications.KeptFor - TimeSpan.FromMinutes(1); // all it held has aged too
+
+        Assert.Empty(await Captured().AppsAsync());
+
+        Assert.StartsWith("""{"version":1,"paused":true,""", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_it_cant_read_written_within_30_days_stays()
+    {
+        _store.Text = """{"version":2,"paused":false}""";
+        _store.WrittenAt = Now - CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1);
+
+        await Captured().AppsAsync();
+
+        Assert.Equal("""{"version":2,"paused":false}""", _store.Text);
+    }
+
+    [Fact]
+    public async Task Forgetting_when_there_is_nothing_to_forget_writes_nothing()
+    {
+        var captured = Captured();
+        await captured.ForgetAllAsync(); // a first sign-out start: written once
+        var writes = _store.Writes;
+
+        Assert.True(await captured.ForgetAllAsync()); // every signed-out start
+        Assert.Equal(writes, _store.Writes);
+    }
+
+    [Fact]
+    public async Task When_the_phone_s_storage_fails_changes_say_they_werent_saved_and_nothing_throws()
+    {
+        var captured = await RecordingAsync();
+        _store.WriteFails = true;
+
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999")); // left out, no exception
+        Assert.False(await captured.SetRecordingAsync("com.example.bank", recording: false));
+        Assert.False(await captured.ForgetAllAsync());
+        _store.ReadFails = true;
+        Assert.False(await captured.ResumeAsync());
+        Assert.Empty(await captured.AppsAsync()); // not even read: nothing to show
+    }
+
+    [Fact]
+    public async Task What_aged_shows_as_gone_even_when_the_phone_cant_write_then()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+        _clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1));
+        _store.WriteFails = true; // the phone is full
+
+        var apps = await captured.AppsAsync();
+
+        Assert.Equal(["Banco Ejemplo"], apps.Select(a => a.Label)); // the chat, aged, shown gone; written by the next change
+        Assert.Contains("com.example.chat", _store.Text, StringComparison.Ordinal);
     }
 }

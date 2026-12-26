@@ -7,8 +7,9 @@ namespace BudgetManager.Ui.Capture;
 /// The notifications the phone recorded (D7, #111): every app that posted one is noted (its name only), and only the
 /// apps the user switched on have theirs kept, as they came, for building the banks' parsers. All of it stays on the
 /// phone (<see cref="ICaptureStore"/>) for <see cref="KeptFor"/>, then goes by itself (whenever anything reads or
-/// writes it); an app switched on stays listed. Nothing is recorded while no one is signed in on the device: signing
-/// out forgets it all (<see cref="ForgetAllAsync"/>), and signing in starts again (<see cref="ResumeAsync"/>).
+/// writes it); an app switched on stays listed. Nothing is recorded while no one is signed in on the device: being
+/// signed out forgets it all (<see cref="ForgetAllAsync"/>), and signing in starts again (<see cref="ResumeAsync"/>).
+/// A failure of the phone's storage is handled here, as the outbox does: a change says whether it was saved.
 /// </summary>
 public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time)
 {
@@ -32,84 +33,107 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     /// <summary>
     /// A notification the phone showed: unless it is ongoing (a call, a download) or a group's summary, its app is noted
     /// (once a day is enough), and the notification kept when that app is switched on and it isn't the one last kept
-    /// again (Android reports a notification's updates too).
+    /// again (Android reports a notification's updates too). Not kept when the phone's storage fails: the next one tries.
     /// </summary>
     public async Task SeenAsync(PostedNotification posted)
     {
         ArgumentNullException.ThrowIfNull(posted);
-        if (posted.Ongoing || posted.Summary)
-        {
-            return;
-        }
-
-        if (await ChangeAsync(state => Seen(state, posted)))
+        if (!posted.Ongoing && !posted.Summary && await ChangeAsync(state => Seen(state, posted)) == true)
         {
             Changed?.Invoke();
         }
     }
 
-    /// <summary>Switches an app's recording on or off; off forgets what it kept.</summary>
-    public async Task SetRecordingAsync(string app, bool recording)
+    /// <summary>Switches an app's recording on or off; off forgets what it kept. False when it couldn't be saved.</summary>
+    public async Task<bool> SetRecordingAsync(string app, bool recording)
     {
-        if (await ChangeAsync(state => state with
+        var saved = await ChangeAsync(state => state with
         {
             Apps = [.. state.Apps.Select(a => a.Package == app ? a with { Recording = recording } : a)],
             Notifications = recording ? state.Notifications : [.. state.Notifications.Where(n => n.App != app)],
-        }))
+        });
+        if (saved == true)
         {
             Changed?.Invoke();
         }
+
+        return saved is not null;
     }
 
     /// <summary>
-    /// The device was signed out or revoked: everything goes (even what an older or newer app kept), and nothing is
-    /// recorded until <see cref="ResumeAsync"/>.
+    /// No one is signed in on the device (signed out, revoked, or its token unreadable): everything goes (even what an
+    /// older or newer app kept), and nothing is recorded until <see cref="ResumeAsync"/>. Nothing written when there is
+    /// nothing to forget. False when it couldn't be saved (tried again the next time).
     /// </summary>
-    public async Task ForgetAllAsync()
+    public async Task<bool> ForgetAllAsync()
     {
-        await store.ChangeAsync(_ => Write(Nothing));
-        Changed?.Invoke();
+        try
+        {
+            var forgot = false;
+            await store.ChangeAsync((saved, _) =>
+            {
+                forgot = Read(saved) is not { Paused: true, Apps.Count: 0, Notifications.Count: 0 };
+                return forgot ? Write(Nothing) : null;
+            });
+            if (forgot)
+            {
+                Changed?.Invoke();
+            }
+
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The device is signed in: recording goes on (apps noted again, switched off, after a sign-out).</summary>
-    public Task ResumeAsync() => ChangeAsync(state => state.Paused ? state with { Paused = false } : state);
+    public async Task<bool> ResumeAsync() => await ChangeAsync(state => state.Paused ? state with { Paused = false } : state) is not null;
 
     /// <summary>
     /// The apps noted, with how many notifications each kept: switched-on ones first, then by name. Empty while what is
-    /// kept is from an app this one can't read (left alone).
+    /// kept is from an app this one can't read (left alone), or can't be read at all. What has aged goes, if it can be
+    /// written then; it shows as gone either way.
     /// </summary>
     public async Task<IReadOnlyList<CaptureAppSummary>> AppsAsync()
     {
         Stored? state = null;
-        await ChangeAsync(current =>
-        {
-            state = current;
-            return current;
-        });
+        await ChangeAsync(current => state = current); // seen pruned even when writing that then fails
+
         var counts = (state?.Notifications ?? []).GroupBy(n => n.App).ToDictionary(g => g.Key, g => g.Count());
         return [.. (state?.Apps ?? [])
             .OrderByDescending(a => a.Recording).ThenBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
             .Select(a => new CaptureAppSummary(a.Package, a.Label, a.Recording, counts.GetValueOrDefault(a.Package)))];
     }
 
-    // One change: what has aged goes first (written even when the change itself is none), and a text this app can't read
-    // is never written over. True when something was written.
-    private async Task<bool> ChangeAsync(Func<Stored, Stored> change)
+    // One change: what has aged goes first (written even when the change itself is none). A text this app can't read is
+    // never written over, unless it wasn't written for KeptFor: then all it held has aged too, and it goes (paused, as
+    // nothing is known of who signed in). True when written, false when nothing was, null when the phone's storage failed.
+    private async Task<bool?> ChangeAsync(Func<Stored, Stored> change)
     {
         var written = false;
-        await store.ChangeAsync(saved =>
+        try
         {
-            if (Read(saved) is not { } state)
+            await store.ChangeAsync((saved, writtenAt) =>
             {
-                return null;
-            }
+                var now = time.GetUtcNow();
+                if (Read(saved) is not { } state)
+                {
+                    written = writtenAt < now - KeptFor;
+                    return written ? Write(Nothing) : null;
+                }
 
-            var aged = Prune(state, time.GetUtcNow());
-            var next = change(aged);
-            written = !ReferenceEquals(next, state);
-            return written ? Write(next) : null;
-        });
-        return written;
+                var next = change(Prune(state, now));
+                written = !ReferenceEquals(next, state);
+                return written ? Write(next) : null;
+            });
+            return written;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private Stored Seen(Stored state, PostedNotification posted)

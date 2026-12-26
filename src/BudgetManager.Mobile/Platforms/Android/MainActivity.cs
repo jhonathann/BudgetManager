@@ -53,7 +53,7 @@ public class MainActivity : MauiAppCompatActivity
             HandOver(Intent);
         }
 
-        Capture.BankNotificationListener.Reconnect(this); // a stopped app's listener stays disconnected until asked (D7)
+        Capture.AndroidCaptureDevice.Reconnect(); // a stopped app's listener stays disconnected until asked (D7)
     }
 
     protected override void OnNewIntent(Intent? intent)

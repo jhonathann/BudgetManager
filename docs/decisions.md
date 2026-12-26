@@ -161,15 +161,20 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     switched-on ones, per phone. The Android app only. The screen says that an app switched on keeps all of its
     notifications (an SMS app: every message); the rows keep their place while it is open, so a tap never lands on a
     row that moved. Ongoing notifications and group summaries aren't noted, and a notification Android reports again
-    unchanged (its key, title and text) is kept once.
-  - **Nothing outlives the sign-in**: signing out or a revoked device forgets what was captured and the switches,
-    and nothing is recorded until the device signs in again (also on a fresh install).
+    unchanged (its key, title and text) is kept once. That can also merge two equal purchases in a row if a bank
+    reuses one key: fine for samples, but the review inbox (#113) must tell a real repeat from an update (by Android's
+    notification time, say).
+  - **Nothing outlives the sign-in**: whenever the device ends up signed out, for any reason (signed out, revoked, a
+    token it couldn't read), it forgets what was captured and the switches, and nothing is recorded until it signs in
+    again (also on a fresh install). A forget that couldn't be saved says so and is tried again at every signed-out
+    start. A device revoked from another one stops recording the next time Teddy opens (or checks its sign-in).
   - **Reconnected by itself**: a stopped app (force-stopped, or killed from Recents, as Xiaomi does) has its
     listener disconnected until something reconnects it; asking Android for a rebind isn't enough there, so a few
     seconds after Teddy starts with access given and still no connection, it turns its listener off and on, which
     Android takes for a change of the app and reconnects. Tried on the phone.
   - **Kept in a versioned format**: a later app reads it; one it can't read shows as nothing and is never written
-    over (as the outbox, D6), so an update can't lose the samples.
+    over (as the outbox, D6), so an update can't lose the samples, unless it wasn't written for 30 days: then all it
+    held has aged too, and it goes. When the phone can't write (full), the screen still shows what hasn't aged.
   - **Samples for the parsers** are collected in Teddy (a release), not in «Teddy dev», which can be read over USB
     (D32): there only made-up test notifications. They leave the phone masked (digits replaced: amounts, card and
     account numbers, dates; the words kept), to a file the user copies to `docs/private/` on the PC: never in the
@@ -1455,6 +1460,10 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   server has retired.
   - **The outbox** (D6, #110 part 2): `AddAppOutbox<FileOutboxStore>()`, one file next to the token's, written the
     same durable way (`DurableFile`), not encrypted (D6 says why), and kept out of backups by the same rules.
+  - **The captured notifications** (D7, #111): `AddAppCapture<AndroidCaptureDevice, FileCaptureStore>()`, the
+    listener (`BankNotificationListener`, bound only by Android) and one file next to the outbox, written through the
+    same `DurableTextFile` and kept out of backups the same way; not encrypted, as the outbox. A debug build («Teddy
+    dev») can be read over USB, so it holds only made-up notifications (D7).
   - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
     the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
     when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is

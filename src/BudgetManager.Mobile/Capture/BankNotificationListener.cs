@@ -3,7 +3,6 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Service.Notification;
-using AndroidX.Core.App;
 using BudgetManager.Ui.Capture;
 
 namespace BudgetManager.Mobile.Capture;
@@ -24,41 +23,10 @@ public sealed class BankNotificationListener : NotificationListenerService
 {
     private readonly Dictionary<string, string> _labels = [];
 
-    // Whether Android has the listener connected now (it calls OnListenerConnected and OnListenerDisconnected).
+    /// <summary>Whether Android has the listener connected now (AndroidCaptureDevice reconnects it when not).</summary>
+    internal static bool Connected => _connected;
+
     private static volatile bool _connected;
-
-    /// <summary>
-    /// Has Android connect the listener again when Teddy starts with access given and it is still disconnected a moment
-    /// later: a stopped app (force-stopped, or killed by the phone, as Xiaomi does from Recents) stays disconnected, and
-    /// would miss every notification. Asking for a rebind isn't enough there; turning the listener off and on, for
-    /// Android a change of the app, is.
-    /// </summary>
-    public static void Reconnect(Context context)
-    {
-        if (NotificationManagerCompat.GetEnabledListenerPackages(context)?.Contains(context.PackageName!) != true)
-        {
-            return;
-        }
-
-        _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ =>
-        {
-            if (_connected)
-            {
-                return;
-            }
-
-            try
-            {
-                var listener = new ComponentName(context, Java.Lang.Class.FromType(typeof(BankNotificationListener)));
-                context.PackageManager!.SetComponentEnabledSetting(listener, ComponentEnabledState.Disabled, ComponentEnableOption.DontKillApp);
-                context.PackageManager.SetComponentEnabledSetting(listener, ComponentEnabledState.Default, ComponentEnableOption.DontKillApp);
-            }
-            catch (Java.Lang.Exception)
-            {
-                // Not reconnected: the next start tries again (or the user turns access off and on).
-            }
-        }, TaskScheduler.Default);
-    }
 
     public override void OnListenerConnected()
     {
@@ -85,22 +53,8 @@ public sealed class BankNotificationListener : NotificationListenerService
             extras?.GetCharSequence(Notification.ExtraTitle)?.ToString(),
             (extras?.GetCharSequence(Notification.ExtraBigText) ?? extras?.GetCharSequence(Notification.ExtraText))?.ToString(),
             Ongoing: sbn.IsOngoing, Summary: notification.Flags.HasFlag(NotificationFlags.GroupSummary));
-        if (IPlatformApplication.Current?.Services.GetService<CapturedNotifications>() is { } captured)
-        {
-            _ = KeepAsync(captured, posted);
-        }
-    }
-
-    private static async Task KeepAsync(CapturedNotifications captured, PostedNotification posted)
-    {
-        try
-        {
-            await captured.SeenAsync(posted);
-        }
-        catch (IOException)
-        {
-            // Not kept (the phone's storage failed): the next notification tries again.
-        }
+        // Not awaited: it never throws (a storage failure only leaves this one out).
+        _ = IPlatformApplication.Current?.Services.GetService<CapturedNotifications>()?.SeenAsync(posted);
     }
 
     // The app's name: from the notification itself (it carries its app's info, which needs no permission to read

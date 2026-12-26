@@ -16,7 +16,14 @@ internal abstract class DurableTextFile(string name, string failure) : IDisposab
 
     private string FilePath => Path.Combine(FileSystem.AppDataDirectory, name);
 
-    public async Task<string?> ChangeAsync(Func<string?, string?> change)
+    public Task<string?> ChangeAsync(Func<string?, string?> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return ChangeAsync((latest, _) => change(latest));
+    }
+
+    /// <summary>The same, given also when the text was last written (null: never).</summary>
+    public async Task<string?> ChangeAsync(Func<string?, DateTimeOffset?, string?> change)
     {
         ArgumentNullException.ThrowIfNull(change);
         await _change.WaitAsync();
@@ -25,7 +32,8 @@ internal abstract class DurableTextFile(string name, string failure) : IDisposab
             return await Task.Run(() =>
             {
                 var latest = File.Exists(FilePath) ? File.ReadAllText(FilePath, Encoding.UTF8) : null;
-                if (change(latest) is not { } next)
+                DateTimeOffset? written = latest is null ? null : new DateTimeOffset(File.GetLastWriteTimeUtc(FilePath), TimeSpan.Zero);
+                if (change(latest, written) is not { } next)
                 {
                     return latest;
                 }

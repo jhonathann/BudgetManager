@@ -8,7 +8,7 @@ namespace BudgetManager.Ui.Tests.Capture;
 
 /// <summary>
 /// Notificaciones de bancos (D7, #111): only in the Android app; there, access to the phone's notifications, then the
-/// apps that posted one, each with its switch; signing in records, signing out forgets. Apps are made up (D12).
+/// apps that posted one, each with its switch. Apps are made up (D12).
 /// </summary>
 public class CapturePageTests : UiTestContext
 {
@@ -149,6 +149,7 @@ public class CapturePageTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Contains("No se pudo guardar el cambio.", page.Markup, StringComparison.Ordinal));
         Assert.Equal("No se guardan", page.Find(".capture-app-kept").TextContent);
+        Assert.False(page.Find(".capture-switch input").HasAttribute("checked"));
     }
 
     [Fact]
@@ -176,56 +177,6 @@ public class CapturePageTests : UiTestContext
     }
 
     [Fact]
-    public async Task Once_the_device_is_signed_in_the_phone_records()
-    {
-        AsTheAndroidApp();
-        Open("/"); // signs in
-
-        await Captured.SeenAsync(new PostedNotification("com.example.bank", "Banco Ejemplo", null, Clock.GetUtcNow(), null, null));
-
-        Assert.Single(await Captured.AppsAsync());
-    }
-
-    [Fact]
-    public async Task A_device_the_server_refuses_forgets_what_the_phone_captured_and_records_nothing_more()
-    {
-        AsTheAndroidApp();
-        await SeenAsync("com.example.bank", "Banco Ejemplo", "Compraste $ 9.999");
-        SignIn.SetResult(new AuthResult(401, "")); // revoked
-
-        var page = Render<Routes>(); // to the pairing screen
-
-        page.WaitForAssertion(() => Assert.Equal("Vincular este dispositivo", page.Find("h1").TextContent));
-        page.WaitForAssertion(() => Assert.DoesNotContain("Banco Ejemplo", _store.Text, StringComparison.Ordinal));
-        await Captured.SeenAsync(new PostedNotification("com.example.bank", "Banco Ejemplo", null, Clock.GetUtcNow(), null, null));
-        Assert.Empty(await Captured.AppsAsync());
-    }
-
-    [Fact]
-    public async Task A_device_refused_that_cant_forget_what_it_captured_says_so()
-    {
-        AsTheAndroidApp();
-        await SeenAsync("com.example.bank", "Banco Ejemplo");
-        _store.WriteFails = true;
-        SignIn.SetResult(new AuthResult(401, ""));
-
-        var page = Render<Routes>();
-
-        page.WaitForAssertion(() => Assert.Contains("No se pudieron borrar las notificaciones guardadas en este dispositivo.", page.Markup, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void A_device_that_cant_resume_recording_still_opens()
-    {
-        AsTheAndroidApp();
-        _store.WriteFails = true;
-
-        var page = Open("/");
-
-        Assert.NotNull(page.Find(".shell-content h1"));
-    }
-
-    [Fact]
     public async Task The_web_apps_device_and_store_capture_nothing()
     {
         var device = new NoCaptureDevice();
@@ -233,10 +184,10 @@ public class CapturePageTests : UiTestContext
         device.AskForAccess();
 
         Assert.Equal((false, false), (device.Available, device.HasAccess));
-        Assert.Null(await new NoCaptureStore().ChangeAsync(_ => "x"));
+        Assert.Null(await new NoCaptureStore().ChangeAsync((_, _) => "x"));
     }
 
-    private sealed class FakeCaptureDevice : ICaptureDevice
+    internal sealed class FakeCaptureDevice : ICaptureDevice
     {
         public bool Available => true;
 

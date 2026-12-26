@@ -39,7 +39,7 @@ else
                     <span class="row-sub capture-app-kept">@(app.Recording ? Kept(app.Kept) : "No se guardan")</span>
                 </div>
                 <MudSpacer />
-                <MudSwitch T="bool" Value="app.Recording" ValueChanged="on => SwitchAsync(app.Package, on)" Color="Color.Primary"
+                <MudSwitch @key="(app.Package, unsaved)" T="bool" Value="app.Recording" ValueChanged="on => SwitchAsync(app.Package, on)" Color="Color.Primary"
                            aria-label="@($"Guardar las notificaciones de {app.Label}")" Class="capture-switch" />
             </div>
         }
@@ -50,6 +50,7 @@ else
 @code {
     private List<CaptureAppSummary> apps = [];
     private bool loaded;
+    private int unsaved; // a new switch after a change that wasn't saved: one keeps showing what it was tapped to
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,13 +82,10 @@ else
 
     private async Task SwitchAsync(string app, bool on)
     {
-        try
-        {
-            await Captured.SetRecordingAsync(app, on);
-        }
-        catch (IOException)
+        if (!await Captured.SetRecordingAsync(app, on))
         {
             Snackbar.Add("No se pudo guardar el cambio.", Severity.Error);
+            unsaved++;
             await ReloadAsync(); // the switch shows what is kept
         }
     }

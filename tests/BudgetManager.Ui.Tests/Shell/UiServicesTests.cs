@@ -91,13 +91,13 @@ public class UiServicesTests
         // D7, #111: the Android app's; the web app's device captures nothing.
         var site = new Uri("https://budget.example/");
         var app = appFirst
-            ? new ServiceCollection().AddAppCapture<FakeCaptureDevice, FakeCaptureStore>().AddBudgetUi(site)
-            : new ServiceCollection().AddBudgetUi(site).AddAppCapture<FakeCaptureDevice, FakeCaptureStore>();
+            ? new ServiceCollection().AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>().AddBudgetUi(site)
+            : new ServiceCollection().AddBudgetUi(site).AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>();
         app.AddSingleton(TimeProvider.System);
         using var provider = app.BuildServiceProvider();
 
         Assert.IsType<FakeCaptureDevice>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
-        Assert.IsType<FakeCaptureStore>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureStore>());
+        Assert.IsType<BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureStore>());
         Assert.NotNull(provider.GetRequiredService<BudgetManager.Ui.Capture.CapturedNotifications>());
         Assert.IsType<BudgetManager.Ui.Capture.NoCaptureDevice>(new ServiceCollection().AddBudgetUi(site).BuildServiceProvider()
             .GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
@@ -112,11 +112,6 @@ public class UiServicesTests
         public void AskForAccess()
         {
         }
-    }
-
-    private sealed class FakeCaptureStore : BudgetManager.Ui.Capture.ICaptureStore
-    {
-        public Task<string?> ChangeAsync(Func<string?, string?> change) => Task.FromResult(change(null));
     }
 
     [Fact]
