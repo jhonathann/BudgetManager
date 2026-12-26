@@ -1,6 +1,7 @@
 using BudgetManager.Infrastructure.Categories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
 
 namespace BudgetManager.Browser.Tests;
 
@@ -49,6 +50,20 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
             }
 
             GC.SuppressFinalize(this);
+        }
+    }
+
+    /// <summary>Whether it shows within a few seconds (for what the app does once it is listening, tried again until then).</summary>
+    protected static async Task<bool> ShowsWithinAsync(ILocator locator)
+    {
+        try
+        {
+            await Expect(locator).ToBeVisibleAsync(new() { Timeout = 3_000 });
+            return true;
+        }
+        catch (PlaywrightException)
+        {
+            return false;
         }
     }
 

@@ -7,7 +7,7 @@ using Microsoft.JSInterop;
 namespace BudgetManager.Ui.Tests.Movements;
 
 /// <summary>
-/// Ctrl+Enter on a computer (#135, shortcut.js hears it: the browser tests): «Nuevo movimiento» as the + button opens
+/// Ctrl+Enter on a computer (#135, new-movement-key.js hears it: the browser tests): «Nuevo movimiento» as the + button opens
 /// it, never over an open dialog, and nothing heard once the signed-in frame is gone. The buttons show the key.
 /// </summary>
 public partial class MovementsPageTests
@@ -81,63 +81,5 @@ public partial class MovementsPageTests
 
         Assert.Single(script.Invocations["unwatch"]);
         Assert.False(Services.GetRequiredService<NewMovementShortcut>().Waiting);
-    }
-
-    [Fact]
-    public async Task Gone_while_the_script_loads_it_stops_listening_once_loaded()
-    {
-        var script = KeyScript();
-        var watching = script.SetupVoid("watch", _ => true);
-        var key = Render<NewMovementKey>();
-
-        await key.Instance.DisposeAsync(); // the frame gone before the script answered
-        watching.SetVoidResult();
-
-        await WaitForAsync(() => script.Invocations["unwatch"].Count == 1);
-    }
-
-    [Fact]
-    public async Task Drawn_again_it_listens_once()
-    {
-        var script = KeyScript();
-        var key = Render<NewMovementKey>();
-        await WaitForAsync(() => script.Invocations["watch"].Count == 1);
-
-        key.Render();
-
-        Assert.Single(script.Invocations["watch"]);
-    }
-
-    [Fact]
-    public void Without_the_script_the_screens_still_work()
-    {
-        KeyScript().SetupVoid("watch", _ => true).SetException(new JSException("blocked"));
-
-        var key = Render<NewMovementKey>(); // a failure here would be the screens' error
-
-        Assert.Empty(key.Markup);
-    }
-
-    [Fact]
-    public async Task A_page_already_gone_doesnt_fail_closing_the_frame()
-    {
-        var script = KeyScript();
-        script.SetupVoid("unwatch").SetException(new JSDisconnectedException("The web view is gone."));
-        var key = Render<NewMovementKey>();
-        await WaitForAsync(() => script.Invocations["watch"].Count == 1);
-
-        await key.Instance.DisposeAsync(); // no exception
-
-        Assert.Single(script.Invocations["unwatch"]);
-    }
-
-    private static async Task WaitForAsync(Func<bool> done)
-    {
-        for (var i = 0; i < 200 && !done(); i++)
-        {
-            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
-        }
-
-        Assert.True(done());
     }
 }

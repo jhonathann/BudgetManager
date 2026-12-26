@@ -37,16 +37,6 @@ public class CaptureLifecycleTests : UiTestContext
         return page;
     }
 
-    private static async Task WaitForAsync(Func<bool> done)
-    {
-        for (var i = 0; i < 200 && !done(); i++)
-        {
-            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
-        }
-
-        Assert.True(done());
-    }
-
     [Fact]
     public async Task Once_the_device_is_signed_in_the_phone_records()
     {
