@@ -1237,6 +1237,11 @@ Budget transfers between categories are planned for after the MVP.
   dropped if nothing loaded), at once afterwards (it opens where the «Nuevo movimiento» button is enabled, and is dropped
   otherwise), and leaving the screen drops it. Lists load with placeholders in the shape of a list instead of
   a spinner.
+  - **On a computer, Ctrl+Enter** does what "+" does (#135, `shortcut.js` and `NewMovementKey`): on wide screens
+    only, from any signed-in screen, but not while typing in a field, nor with another key held, nor over an open
+    dialog or the budget editor (`BusyScreen`). With a modifier, as the accessibility rules ask of a shortcut (a single
+    letter would need a way to turn it off, WCAG 2.1.4). The «Nuevo movimiento» buttons on Inicio and Movimientos say
+    so: the browser's own hint («Nuevo movimiento (Ctrl+Enter)», no new layer on the page) and `aria-keyshortcuts`.
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup (since #110 part 3a, only when the device
   remembers no member: one that does opens as them, D6), and the app bar's account menu with

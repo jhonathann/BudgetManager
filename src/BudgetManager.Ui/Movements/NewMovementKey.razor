@@ -1,0 +1,85 @@
+@* Ctrl+Enter opens «Nuevo movimiento» on a computer (#135), as the + button does (NewMovementShortcut). shortcut.js
+   hears the key (wide screens only, not while typing in a field); here it is acted on unless the
+   screen is busy (an open dialog, the budget editor: BusyScreen). In the signed-in frame (MainLayout). The buttons
+   that open the form show the key (Hint, Keys). Nothing to show. *@
+@implements IAsyncDisposable
+@using BudgetManager.Ui.Shell
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@inject NewMovementShortcut Shortcut
+@inject BusyScreen Screen
+@inject NavigationManager Navigation
+
+@code {
+    public const string Module = "./_content/BudgetManager.Ui/shortcut.js";
+
+    /// <summary>The key, for the buttons' <c>aria-keyshortcuts</c>.</summary>
+    public const string Keys = "Control+Enter";
+
+    /// <summary>The buttons' hint (their <c>title</c>).</summary>
+    public const string Hint = "Nuevo movimiento (Ctrl+Enter)";
+
+    private IJSObjectReference? module;
+    private DotNetObjectReference<NewMovementKey>? self;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        self = DotNetObjectReference.Create(this);
+        try
+        {
+            var script = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+            await script.InvokeVoidAsync("watch", self);
+            module = script;
+            if (disposed)
+            {
+                await CloseAsync(); // closed while the script loaded: it hears nothing more
+            }
+        }
+        catch (JSException)
+        {
+            // Without the script the buttons still open the form.
+        }
+    }
+
+    /// <summary>Ctrl+Enter was pressed (called by shortcut.js).</summary>
+    [JSInvokable]
+    public Task OnPressed() => InvokeAsync(() =>
+    {
+        if (!disposed && !Screen.IsBusy)
+        {
+            Shortcut.Open(Navigation);
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await CloseAsync();
+    }
+
+    private async Task CloseAsync()
+    {
+        if (module is { } script)
+        {
+            module = null;
+            try
+            {
+                await script.InvokeVoidAsync("unwatch");
+                await script.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page is already gone (the Android app's WebView torn down): so is its listener.
+            }
+        }
+
+        self?.Dispose();
+        self = null;
+    }
+}

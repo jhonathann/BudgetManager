@@ -1,7 +1,8 @@
 @* The app's frame (#91): on wide screens a sidebar with the brand, every screen and who is signed in; under 860px the
    sidebar gives way to bottom tabs (TabBar). Both are always here and budget.css shows one: a hidden one is out of
    reach of the keyboard and of screen readers too. Signed in only (AuthGate), so it is where «Nuevo movimiento» asked
-   from outside the screens (#126) is taken (NewMovementFromOutside). *@
+   from outside the screens (#126) is taken (NewMovementFromOutside), and where Ctrl+Enter opens it on a computer (#135,
+   NewMovementKey). *@
 @inherits LayoutComponentBase
 @using BudgetManager.Ui.Auth
 @using BudgetManager.Ui.Movements
@@ -29,5 +30,6 @@
     </main>
     <TabBar />
     <NewMovementFromOutside />
+    <NewMovementKey />
 </div>
 
