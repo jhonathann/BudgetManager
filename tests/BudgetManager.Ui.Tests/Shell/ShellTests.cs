@@ -292,7 +292,7 @@ public class ShellTests : UiTestContext
         var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
 
-        Assert.Matches(@"#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program);
+        Assert.Matches(@"#if DEBUG\s*builder\.Services\.AddBlazorWebViewDeveloperTools\(\);\s*#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program); // and the web view's developer tools only in Debug
         Assert.Matches(@"if \(IPlatformApplication\.Current!\.Services\.GetService<IAppInstaller>\(\) is not null\)\s*\{\s*screens\.RootComponents\.Add\(new RootComponent \{ Selector = ""#update-bar"", ComponentType = typeof\(UpdateBar\) \}\);", app);
     }
 

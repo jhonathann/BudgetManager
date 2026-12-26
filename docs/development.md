@@ -175,8 +175,8 @@ To try it on a phone, by USB:
    (without the last, MIUI refuses an install with no prompt; it may ask for the Xiaomi account and a SIM).
 2. Connect it with a cable that carries data (a charging-only cable shows nothing), choose file transfer if it asks, and
    accept «Allow USB debugging?» (always, from this computer). `adb devices` (in the SDK's `platform-tools`) lists it.
-3. In the app's folder, `dotnet build -t:Run -f net10.0-android` installs a Debug build and opens it (add
-   `-c Release` for what the family gets). A Debug build is «Teddy dev» (`com.jhonathann.budget.dev`): a separate app
+3. In the app's folder, `dotnet build -t:Run -f net10.0-android` installs a Debug build and opens it (`-c Release`, what the family
+   gets, only on a phone without Teddy: below). A Debug build is «Teddy dev» (`com.jhonathann.budget.dev`): a separate app
    next to Teddy, which it doesn't touch, so a family phone can try a change without losing Teddy's sign-in. Pair it
    once with a code from Familia (it shows as another device). It gets no updates, and the icon's shortcut doesn't work
    in it (it names Teddy's, which only Teddy may open); use its widget. A debug build can be inspected over USB while
@@ -186,8 +186,8 @@ To try it on a phone, by USB:
    `adb install -r bin/Debug/net10.0-android/com.jhonathann.budget.dev-Signed.apk` (a Debug build otherwise loads its
    code over USB and won't start from the file alone). A `-c Release` build from this machine never goes on a phone
    with Teddy: it would have to replace it (below).
-4. When done, revoke and uninstall «Teddy dev», and turn «USB debugging» (and «Install via USB», and wireless debugging
-   if it was on) off again.
+4. When done, revoke and uninstall «Teddy dev», and turn «USB debugging» (and «Install via USB», «USB debugging
+   (Security settings)», and wireless debugging if it was on) off again.
 
 What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), the outbox, and
 the keyboard.
