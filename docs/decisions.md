@@ -1097,8 +1097,10 @@ Budget transfers between categories are planned for after the MVP.
   and one deploy updates both; the app and the API share one origin (D26).
 - **The phone's keyboard** (#136): the page resizes for it rather than being covered (the viewport's
   `interactive-widget=resizes-content`, which Chrome on Android follows; without it the keyboard covers the page). A form
-  (a sheet on phones) then sits above the keyboard, its fields scrolling and its buttons in view, since MudBlazor sizes
-  dialogs to the visible height; a list that opens from a field (the rubro search) opens upward when there's no room
+  (a sheet on phones) then sits above the keyboard, its fields scrolling and its buttons in view, since a dialog is
+  never taller than the visible height (on phones a sheet is capped by its container, which follows the keyboard at
+  once; MudBlazor's own cap lags behind it and hid a field low in the form, #143; a tall sheet may reach the top of the
+  screen, the user's choice); a list that opens from a field (the rubro search) opens upward when there's no room
   below. The bars fixed at the bottom (the tabs, a screen's pinned actions, the new-version bar) ride above the keyboard
   too, so the page keeps their height free when it scrolls a field into view (`scroll-padding-bottom`). The Android app:
   D32.

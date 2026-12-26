@@ -1062,6 +1062,9 @@ div.mud-input-slot.mud-input-root::placeholder {
     .mud-dialog.sheet-dialog {
         width: 100%;
         max-width: none;
+        /* Capped by its container (fixed, 100% high), which follows the keyboard at once; MudBlazor's own cap (100dvh
+           less an app bar, which phones don't have) lags behind it, and a field low in the form ended up hidden (#143). */
+        max-height: 100%;
         margin: 0;
         border-radius: var(--r-24) var(--r-24) 0 0;
         padding-bottom: env(safe-area-inset-bottom);
