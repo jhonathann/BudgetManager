@@ -37,7 +37,8 @@
     <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
     <RefreshButton OnRefresh="ReloadAsync" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               OnClick="() => Shortcut.Open(Navigation)" Class="wide-only new-movement">Nuevo movimiento</MudButton>
+               OnClick="() => Shortcut.Open(Navigation)" Class="wide-only new-movement"
+                   title="@NewMovementKey.Hint" aria-keyshortcuts="@NewMovementKey.Keys">Nuevo movimiento</MudButton>
 </div>
 
 <Loading Loaded="overview.Value is not null" Failed="overview.Failed" FailedText="No se pudo cargar el resumen del mes." OnRetry="ReloadAsync">

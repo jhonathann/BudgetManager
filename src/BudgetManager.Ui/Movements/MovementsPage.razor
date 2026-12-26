@@ -58,7 +58,8 @@
                    OnClick="ToggleSearch" Class="narrow-only movement-search-toggle" />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="deleting.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               Disabled="!CanAdd" OnClick="AddAsync" Class="wide-only add-movement">Nuevo movimiento</MudButton>
+               Disabled="!CanAdd" OnClick="AddAsync" Class="wide-only add-movement"
+                       title="@NewMovementKey.Hint" aria-keyshortcuts="@NewMovementKey.Keys">Nuevo movimiento</MudButton>
 </div>
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="@FailedText" OnRetry="ReloadAsync">

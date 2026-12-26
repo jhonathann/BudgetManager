@@ -47,19 +47,6 @@ public sealed class FocusTests(BrowserDatabase database, BrowserFixture browser)
             """,
             state);
 
-    private static async Task<bool> ShowsWithinAsync(ILocator locator)
-    {
-        try
-        {
-            await Expect(locator).ToBeVisibleAsync(new() { Timeout = 3_000 });
-            return true;
-        }
-        catch (PlaywrightException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>Adds a category, as someone does from another device.</summary>
     private async Task AddCategoryAsync(string name)
     {

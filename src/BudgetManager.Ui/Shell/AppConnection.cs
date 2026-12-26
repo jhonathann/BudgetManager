@@ -7,7 +7,7 @@ namespace BudgetManager.Ui.Shell;
 /// phone's network), so what was kept offline is sent (D6, #110). A signal for the whole app, as <see cref="AppFocus"/>
 /// is: whoever needs it listens. Nothing depends on it alone: sending also follows its waits and the app's return.
 /// </summary>
-public sealed class AppConnection(IJSRuntime js, TimeProvider time) : IAsyncDisposable
+public sealed class AppConnection : IAsyncDisposable
 {
     public const string Module = "./_content/BudgetManager.Ui/connection.js";
 
@@ -18,9 +18,15 @@ public sealed class AppConnection(IJSRuntime js, TimeProvider time) : IAsyncDisp
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
 
     private readonly Lock _settling = new();
-    private IJSObjectReference? _module;
-    private DotNetObjectReference<AppConnection>? _self;
+    private readonly WatchedScript<AppConnection> _script;
+    private readonly TimeProvider _time;
     private ITimer? _settled;
+
+    public AppConnection(IJSRuntime js, TimeProvider time)
+    {
+        _script = new(js, Module, this);
+        _time = time;
+    }
 
     /// <summary>Raised when the connection comes back (its handlers needn't be on the screens' thread).</summary>
     public event Action? Back;
@@ -35,19 +41,7 @@ public sealed class AppConnection(IJSRuntime js, TimeProvider time) : IAsyncDisp
     /// Starts watching. The app's shell calls it once, when the app starts (AuthGate). If the script can't run, nothing
     /// is told: what is kept still goes on its waits and when the app returns.
     /// </summary>
-    public async Task WatchAsync()
-    {
-        _self = DotNetObjectReference.Create(this);
-        try
-        {
-            _module = await js.InvokeAsync<IJSObjectReference>("import", Module);
-            await _module.InvokeVoidAsync("watch", _self);
-        }
-        catch (JSException)
-        {
-            // Not watched: nothing else changes.
-        }
-    }
+    public Task WatchAsync() => _script.WatchAsync();
 
     /// <summary>The connection came back (called by connection.js).</summary>
     [JSInvokable]
@@ -56,38 +50,20 @@ public sealed class AppConnection(IJSRuntime js, TimeProvider time) : IAsyncDisp
         lock (_settling)
         {
             _settled?.Dispose();
-            _settled = time.CreateTimer(_ => Settled?.Invoke(), null, Settle, Timeout.InfiniteTimeSpan);
+            _settled = _time.CreateTimer(_ => Settled?.Invoke(), null, Settle, Timeout.InfiniteTimeSpan);
         }
 
         Back?.Invoke();
     }
 
+    // The script stops first: a return it reports meanwhile starts no wait that outlives the app.
     public async ValueTask DisposeAsync()
     {
+        await _script.DisposeAsync();
         lock (_settling)
         {
             _settled?.Dispose();
             _settled = null;
         }
-
-        if (_module is not null)
-        {
-            try
-            {
-                await CloseAsync(_module);
-            }
-            catch (JSDisconnectedException)
-            {
-                // The page is already gone (the Android app's WebView torn down): so is its listener.
-            }
-        }
-
-        _self?.Dispose();
-    }
-
-    private static async Task CloseAsync(IJSObjectReference module)
-    {
-        await module.InvokeVoidAsync("unwatch");
-        await module.DisposeAsync();
     }
 }

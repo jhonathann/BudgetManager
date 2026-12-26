@@ -1,0 +1,56 @@
+@* Ctrl+Enter opens «Nuevo movimiento» on a computer (#135), as the + button does (NewMovementShortcut).
+   new-movement-key.js hears the key (wide screens only, not while typing in a field or on a focused link, whose
+   Ctrl+Enter is the browser's); here it is acted on unless the screen is busy (an open dialog, the budget editor:
+   BusyScreen). It sits in the signed-in frame (MainLayout), so it listens only while signed in; it draws nothing. The
+   buttons that open the form show the key (Hint, Keys). *@
+@implements IAsyncDisposable
+@using BudgetManager.Ui.Shell
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@inject NewMovementShortcut Shortcut
+@inject BusyScreen Screen
+@inject NavigationManager Navigation
+
+@code {
+    public const string Module = "./_content/BudgetManager.Ui/new-movement-key.js";
+
+    /// <summary>The key, for the buttons' <c>aria-keyshortcuts</c>.</summary>
+    public const string Keys = "Control+Enter";
+
+    /// <summary>The buttons' hint (their <c>title</c>).</summary>
+    public const string Hint = "Nuevo movimiento (Ctrl+Enter)";
+
+    private WatchedScript<NewMovementKey>? script;
+    private bool disposed;
+
+    // Without the script the buttons still open the form.
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return Task.CompletedTask;
+        }
+
+        script = new(JS, Module, this);
+        return script.WatchAsync();
+    }
+
+    /// <summary>Ctrl+Enter was pressed (called by new-movement-key.js).</summary>
+    [JSInvokable]
+    public Task OnPressed() => InvokeAsync(() =>
+    {
+        if (!disposed && !Screen.IsBusy)
+        {
+            Shortcut.Open(Navigation);
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (script is not null)
+        {
+            await script.DisposeAsync();
+        }
+    }
+}

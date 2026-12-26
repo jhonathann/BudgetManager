@@ -134,4 +134,15 @@ public abstract class UiTestContext : BunitContext
 
     /// <summary>An element's text as read: trimmed, each run of whitespace one space, Spanish spaces plain (<see cref="Spaces"/>).</summary>
     protected static string Clean(string text) => Spaces(System.Text.RegularExpressions.Regex.Replace(text.Trim(), @"\s+", " "));
+
+    /// <summary>Waits, a couple of seconds at most, for something done off the test's thread.</summary>
+    protected static async Task WaitForAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(done());
+    }
 }
