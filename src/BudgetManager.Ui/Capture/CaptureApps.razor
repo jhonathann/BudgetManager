@@ -1,0 +1,70 @@
+@* The Android app's side of Notificaciones de bancos (D7, #111): access to the phone's notifications (asked for until
+   given, checked again when the app comes back from the phone's settings), then every app that posted one, each with
+   a switch: on, its notifications are kept (how many shows); off, none are, and those kept go. *@
+@implements IDisposable
+@using BudgetManager.Ui.Shell
+@inject ICaptureDevice Device
+@inject CapturedNotifications Captured
+@inject AppFocus Focus
+
+@if (!Device.HasAccess)
+{
+    <div class="info-banner capture-access" role="note">
+        <MudIcon Icon="@Icons.Material.Outlined.NotificationsOff" Size="Size.Small" aria-hidden="true" />
+        <span>Teddy necesita acceso a las notificaciones de este teléfono. Solo guarda las de las apps que actives.</span>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Device.AskForAccess" Class="capture-give-access">Dar acceso</MudButton>
+    </div>
+}
+
+@if (apps is null)
+{
+    <MudProgressCircular Indeterminate="true" Color="Color.Primary" aria-label="Cargando" />
+}
+else if (apps.Count == 0)
+{
+    <MudText Typo="Typo.body2" Class="capture-none mud-text-secondary">Aún no hay apps: aparecerán aquí cuando muestren una notificación.</MudText>
+}
+else
+{
+    <div class="list-card capture-apps">
+        @foreach (var app in apps)
+        {
+            <div @key="app.Package" class="list-row capture-app">
+                <div class="row-text">
+                    <span class="row-title capture-app-name">@app.Label</span>
+                    <span class="row-sub">@(app.Recording ? Kept(app.Kept) : "No se guardan")</span>
+                </div>
+                <MudSpacer />
+                <MudSwitch T="bool" Value="app.Recording" ValueChanged="on => SwitchAsync(app.Package, on)" Color="Color.Primary"
+                           aria-label="@($"Guardar las notificaciones de {app.Label}")" Class="capture-switch" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<CaptureAppSummary>? apps;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Captured.Changed += OnChanged;
+        Focus.Returned += OnChanged; // back from the phone's settings: access may have been given
+        apps = await Captured.AppsAsync();
+    }
+
+    public void Dispose()
+    {
+        Captured.Changed -= OnChanged;
+        Focus.Returned -= OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        apps = await Captured.AppsAsync();
+        StateHasChanged();
+    });
+
+    private Task SwitchAsync(string app, bool on) => Captured.SetRecordingAsync(app, on);
+
+    private static string Kept(int count) => count == 1 ? "1 guardada" : $"{count} guardadas";
+}

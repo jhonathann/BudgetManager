@@ -208,6 +208,13 @@ pairing screen, then Teddy left and signed in later, no form opens by itself; no
 after a reboot. A movement deleted, then Teddy left with Back before «Deshacer» runs out, is still there
 when Teddy is reopened (#142).
 
+Notification capture (D7, #111), in «Teddy dev» or Teddy: «Más» → «Notificaciones» asks for access («Dar acceso»
+opens the phone's setting; once given, the banner goes when you come back). A sideloaded app may find that switch
+greyed out (Android's restricted settings): in the app's info, the ⋮ menu → «Allow restricted settings», then try
+again. On Xiaomi, also allow «Autostart» and no battery restrictions for it, or the phone stops it in the background
+and it misses notifications. Then every app that posts a notification appears, switched off; switch one on and its
+next notifications are counted («1 guardada»); switch it off and what it kept goes.
+
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
 typed, the form sits above the keyboard and «Agregar» stays in view; typing in «Comercio» or «Nota», the field stays in
 view while the keyboard opens, without the form jumping (#143); the rubro search's list opens above the field; no

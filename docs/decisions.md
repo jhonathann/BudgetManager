@@ -145,11 +145,20 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
-## D7 — Automatic capture from bank notifications · Leaning (2026-12-11)
+## D7 — Automatic capture from bank notifications · Leaning (2026-12-11; step 1 decided 2026-12-27)
 
 - Android `NotificationListenerService` reads bank-app and SMS notifications (user grants access once).
 - The family uses several Colombian banks; one is the first parser target (list kept in `docs/private/`).
-- **Step 1: record raw notifications** from bank apps to build parsers from real samples.
+- **Step 1: record raw notifications** from bank apps to build parsers from real samples (#111, decided with the
+  user before any code, as these are the most sensitive data the app holds):
+  - **Only on the phone**, in Teddy's private storage (no backup carries it, D32); nothing raw goes to the server
+    (the parsed captures will, #113).
+  - **Kept 30 days**, then deleted by themselves.
+  - **Only the apps the user switches on**: Teddy lists the apps that posted a notification since it was given access
+    (their names only, also kept 30 days) and records the switched-on ones, per phone. The Android app only.
+  - **Samples for the parsers** leave the phone masked (digits replaced: amounts, card and account numbers, dates;
+    the words kept), to a file the user copies to `docs/private/` on the PC: never in the repo, an issue or a chat in
+    the clear.
 - Extraction: one template parser per bank (amount, merchant, account/card).
 - Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
 - Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.

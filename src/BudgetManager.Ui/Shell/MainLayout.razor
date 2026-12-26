@@ -6,6 +6,7 @@
 @using BudgetManager.Ui.Auth
 @using BudgetManager.Ui.Movements
 @inject DeviceSession Session
+@inject BudgetManager.Ui.Capture.ICaptureDevice Capture
 
 <div class="shell">
     <aside class="shell-sidebar">
@@ -14,7 +15,7 @@
             <span class="shell-brand-name">@AppName.Value</span>
         </div>
         <nav class="shell-side-nav" aria-label="Principal">
-            @foreach (var link in ShellLinks.All.For(Session.IsAdmin))
+            @foreach (var link in ShellLinks.All.For(Session.IsAdmin, Capture.Available))
             {
                 <ShellNavLink @key="link.Href" Link="link" Look="side" />
             }

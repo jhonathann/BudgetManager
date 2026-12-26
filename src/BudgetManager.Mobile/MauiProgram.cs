@@ -18,6 +18,7 @@ public static class MauiProgram
         builder.Services.AddAppSession<Auth.KeystoreTokenStore>();
         builder.Services.AddAppOutbox<Outbox.FileOutboxStore>();
         builder.Services.AddAppMemory<Storage.PreferencesMemory>();
+        builder.Services.AddAppCapture<Capture.AndroidCaptureDevice, Capture.FileCaptureStore>(); // D7: only on the phone
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
 #else
