@@ -1453,6 +1453,10 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   fixed, since the shortcut and widgets placed on a home screen name them (the activity's is the one .NET gave it
   before, so the icon already on the home screen still opens it); the widget and the relay aren't exported (Android
   and the launcher reach them anyway).
+- **«Teddy dev»** (#142): a Debug build is a separate app (`com.jhonathann.budget.dev`, named «Teddy dev»), so a
+  change can be tried on a family phone, in the real web view, without replacing Teddy or its sign-in; it is paired
+  as another device and revoked when done. It has no updates (a release would replace Teddy, not it), and names what
+  must be unique on the phone after its own id (the update files' share). Releases are built in Release only (D33).
 - **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
   that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
   app is paired by typing the code (the QR opening the app: #122).
