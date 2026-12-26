@@ -83,6 +83,37 @@ public class UiServicesTests
             screens.ServiceProvider.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_app_that_captures_notifications_brings_its_device_and_store_whichever_it_registers_first(bool appFirst)
+    {
+        // D7, #111: the Android app's; the web app's device captures nothing.
+        var site = new Uri("https://budget.example/");
+        var app = appFirst
+            ? new ServiceCollection().AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>().AddBudgetUi(site)
+            : new ServiceCollection().AddBudgetUi(site).AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>();
+        app.AddSingleton(TimeProvider.System);
+        using var provider = app.BuildServiceProvider();
+
+        Assert.IsType<FakeCaptureDevice>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
+        Assert.IsType<BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureStore>());
+        Assert.NotNull(provider.GetRequiredService<BudgetManager.Ui.Capture.CapturedNotifications>());
+        Assert.IsType<BudgetManager.Ui.Capture.NoCaptureDevice>(new ServiceCollection().AddBudgetUi(site).BuildServiceProvider()
+            .GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
+    }
+
+    private sealed class FakeCaptureDevice : BudgetManager.Ui.Capture.ICaptureDevice
+    {
+        public bool Available => true;
+
+        public bool HasAccess => true;
+
+        public void AskForAccess()
+        {
+        }
+    }
+
     [Fact]
     public void The_web_app_installs_no_updates_of_its_own()
     {

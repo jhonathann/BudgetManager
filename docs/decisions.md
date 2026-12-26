@@ -95,9 +95,10 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     are lost then, without the notice above. The family uses the Android app or an installed PWA; install it on an
     iPhone.
   - **The Android app** (`FileOutboxStore`, `Mobile/Outbox`): one file in the app's private folder, which backups and
-    device transfers leave out (as the token's, D32), written durably (`Mobile/Storage/DurableFile`, shared with the
-    token's store: written, flushed, renamed over the old one, the folder flushed). One process, so one change at a
-    time is enough.
+    device transfers leave out (as the token's, D32), written durably (`Mobile/Storage/DurableTextFile`, shared with
+    what the phone captured, D7, over `DurableFile`, shared with the token's store: written, flushed, renamed over the
+    old one, the folder flushed), the whole change off the screen's thread. One process, so one change at a time is
+    enough.
   - **The connection coming back** (`AppConnection`, with `connection.js`, as `AppFocus` for the app's return, D29):
     the page's `online` event, in both apps (the Android app's WebView follows the phone's network; the phone checks
     it, `docs/development.md`). A signal for the whole app: the sender listens, and so can what comes later (#111's
@@ -145,11 +146,39 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - D17's accepted edge stays accepted (the user's choice): a movement saved whose answer was lost, deleted meanwhile
     by someone, comes back when the device sends it again.
 
-## D7 — Automatic capture from bank notifications · Leaning (2026-12-11)
+## D7 — Automatic capture from bank notifications · Leaning (2026-12-11; step 1 decided 2026-12-27)
 
 - Android `NotificationListenerService` reads bank-app and SMS notifications (user grants access once).
 - The family uses several Colombian banks; one is the first parser target (list kept in `docs/private/`).
-- **Step 1: record raw notifications** from bank apps to build parsers from real samples.
+- **Step 1: record raw notifications** from bank apps to build parsers from real samples (#111, decided with the
+  user before any code, as these are the most sensitive data the app holds):
+  - **Only on the phone**, in Teddy's private storage (no backup carries it, D32); nothing raw goes to the server
+    (the parsed captures will, #113).
+  - **Kept 30 days**, then deleted by themselves, whenever anything reads or writes them (not only when a new one
+    comes, so turning access off doesn't keep them).
+  - **Only the apps the user switches on**: Teddy lists the apps that posted a notification since it was given access
+    (their names and packages only, kept 30 days after their last notification unless switched on) and records the
+    switched-on ones, per phone. The Android app only. The screen says that an app switched on keeps all of its
+    notifications (an SMS app: every message); the rows keep their place while it is open, so a tap never lands on a
+    row that moved. Ongoing notifications and group summaries aren't noted, and a notification Android reports again
+    unchanged (its key, title and text) is kept once. That can also merge two equal purchases in a row if a bank
+    reuses one key: fine for samples, but the review inbox (#113) must tell a real repeat from an update (by Android's
+    notification time, say).
+  - **Nothing outlives the sign-in**: whenever the device ends up signed out, for any reason (signed out, revoked, a
+    token it couldn't read), it forgets what was captured and the switches, and nothing is recorded until it signs in
+    again (also on a fresh install). A forget that couldn't be saved says so and is tried again at every signed-out
+    start. A device revoked from another one stops recording the next time Teddy opens (or checks its sign-in).
+  - **Reconnected by itself**: a stopped app (force-stopped, or killed from Recents, as Xiaomi does) has its
+    listener disconnected until something reconnects it; asking Android for a rebind isn't enough there, so a few
+    seconds after Teddy starts with access given and still no connection, it turns its listener off and on, which
+    Android takes for a change of the app and reconnects. Tried on the phone.
+  - **Kept in a versioned format**: a later app reads it; one it can't read shows as nothing and is never written
+    over (as the outbox, D6), so an update can't lose the samples, unless it wasn't written for 30 days: then all it
+    held has aged too, and it goes. When the phone can't write (full), the screen still shows what hasn't aged.
+  - **Samples for the parsers** are collected in Teddy (a release), not in «Teddy dev», which can be read over USB
+    (D32): there only made-up test notifications. They leave the phone masked (digits replaced: amounts, card and
+    account numbers, dates; the words kept), to a file the user copies to `docs/private/` on the PC: never in the
+    repo, an issue or a chat in the clear, nor read from the phone by any other way.
 - Extraction: one template parser per bank (amount, merchant, account/card).
 - Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
 - Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.
@@ -937,7 +966,8 @@ Budget transfers between categories are planned for after the MVP.
   with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
   `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
   `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91); `Ui/Outbox` holds the
-  device's outbox (D6: what is kept offline and sent later, the movements' now, captured notifications' with #111).
+  device's outbox (D6: what is kept offline and sent later, the movements' now, parsed captures' with #113), and
+  `Ui/Capture` what the phone captures (D7: the apps noted and switched on, the notifications kept, only on the phone).
   Namespaces follow folders (IDE0130).
 - **Features share the database, not their rules:** any Infrastructure service may query any table through
   the shared `DbContext`. A read that spans features belongs to the feature that owns the screen (the
@@ -1438,6 +1468,10 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   server has retired.
   - **The outbox** (D6, #110 part 2): `AddAppOutbox<FileOutboxStore>()`, one file next to the token's, written the
     same durable way (`DurableFile`), not encrypted (D6 says why), and kept out of backups by the same rules.
+  - **The captured notifications** (D7, #111): `AddAppCapture<AndroidCaptureDevice, FileCaptureStore>()`, the
+    listener (`BankNotificationListener`, bound only by Android) and one file next to the outbox, written through the
+    same `DurableTextFile` and kept out of backups the same way; not encrypted, as the outbox. A debug build («Teddy
+    dev») can be read over USB, so it holds only made-up notifications (D7).
   - The store never makes a key to read with: a token it can't decrypt is reported as a failure (pairing is shown,
     the file kept, D15). Two keys take turns, and the file starts with the one that sealed it: a key Android refuses
     when saving (for good, or a passing fault) is left for the other, made anew, and deleted only once the new file is

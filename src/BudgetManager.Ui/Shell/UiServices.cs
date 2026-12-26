@@ -1,4 +1,5 @@
 using BudgetManager.Ui.Auth;
+using BudgetManager.Ui.Capture;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Outbox;
 using BudgetManager.Ui.Updates;
@@ -36,6 +37,9 @@ public static class UiServices
         services.AddScoped<BusyScreen>(); // what such a request must not take the screen away from
         services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
         services.TryAddSingleton<IDeviceMemory, BrowserMemory>(); // likewise
+        services.TryAddSingleton<ICaptureDevice, NoCaptureDevice>(); // nothing to capture, unless the app captures (D7)
+        services.TryAddSingleton<ICaptureStore, NoCaptureStore>(); // likewise: nothing kept
+        services.TryAddSingleton<CapturedNotifications>(); // signing out forgets what the phone kept (AuthGate)
         services.AddSingleton<MovementOutbox>(); // the device's queue, whatever the containers
         services.AddScoped<OutboxSender>();
         return services;
@@ -64,6 +68,20 @@ public static class UiServices
         where TStore : class, IOutboxStore
     {
         services.Replace(ServiceDescriptor.Singleton<IOutboxStore, TStore>());
+        return services;
+    }
+
+    /// <summary>
+    /// For an app that captures notifications (D7, #111: the Android app): <typeparamref name="TDevice"/> gives access
+    /// to them, and <typeparamref name="TStore"/> keeps what is captured, only on the phone. Before or after
+    /// <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppCapture<TDevice, TStore>(this IServiceCollection services)
+        where TDevice : class, ICaptureDevice
+        where TStore : class, ICaptureStore
+    {
+        services.Replace(ServiceDescriptor.Singleton<ICaptureDevice, TDevice>());
+        services.Replace(ServiceDescriptor.Singleton<ICaptureStore, TStore>());
         return services;
     }
 

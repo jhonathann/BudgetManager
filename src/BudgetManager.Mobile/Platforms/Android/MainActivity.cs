@@ -54,6 +54,7 @@ public class MainActivity : MauiAppCompatActivity
         }
 
         base.OnCreate(savedInstanceState);
+        Capture.AndroidCaptureDevice.Reconnect(); // a stopped app's listener stays disconnected until asked (D7)
     }
 
     protected override void OnNewIntent(Intent? intent)

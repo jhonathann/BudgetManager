@@ -1,0 +1,360 @@
+using BudgetManager.Ui.Capture;
+using Microsoft.Extensions.Time.Testing;
+
+namespace BudgetManager.Ui.Tests.Capture;
+
+/// <summary>
+/// What the phone keeps of its notifications (D7, #111): every app noted, only the switched-on ones' notifications kept,
+/// for 30 days, and nothing while no one is signed in. Apps and messages are made up (D12).
+/// </summary>
+public class CapturedNotificationsTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 27, 15, 0, 0, TimeSpan.Zero);
+    private readonly FakeTimeProvider _clock = new(Now);
+    private readonly MemoryCaptureStore _store;
+
+    public CapturedNotificationsTests() => _store = new MemoryCaptureStore(_clock);
+
+    private CapturedNotifications Captured() => new(_store, _clock);
+
+    private static PostedNotification Posted(string app, string label = "Banco Ejemplo", string? title = null, string? text = null, string? key = null, DateTimeOffset? at = null) =>
+        new(app, label, key, at ?? Now, title, text);
+
+    // Signed in: what a device does before anything else is noted.
+    private async Task<CapturedNotifications> SignedInAsync()
+    {
+        var captured = Captured();
+        await captured.ResumeAsync();
+        return captured;
+    }
+
+    private async Task<CapturedNotifications> RecordingAsync(string app = "com.example.bank")
+    {
+        var captured = await SignedInAsync();
+        await captured.SeenAsync(Posted(app));
+        await captured.SetRecordingAsync(app, recording: true);
+        return captured;
+    }
+
+    [Fact]
+    public async Task Before_anyone_signs_in_nothing_is_noted()
+    {
+        var captured = Captured();
+
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Empty(await captured.AppsAsync());
+        Assert.Null(_store.Text);
+    }
+
+    [Fact]
+    public async Task An_app_that_posts_is_noted_switched_off_and_keeps_nothing()
+    {
+        var captured = await SignedInAsync();
+
+        await captured.SeenAsync(Posted("com.example.bank", title: "Compra", text: "Compraste $ 9.999 en Tienda"));
+
+        Assert.Equal([new CaptureAppSummary("com.example.bank", "Banco Ejemplo", Recording: false, Kept: 0)], await captured.AppsAsync());
+        Assert.DoesNotContain("Compraste", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Switched_on_its_notifications_are_kept_as_they_came_and_off_forgets_them()
+    {
+        var captured = await RecordingAsync();
+
+        await captured.SeenAsync(Posted("com.example.bank", title: "Compra", text: "Compraste $ 9.999 en Tienda"));
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Equal(2, (await captured.AppsAsync()).Single().Kept);
+        Assert.Contains("Compraste $ 9.999 en Tienda", _store.Text, StringComparison.Ordinal);
+
+        await captured.SetRecordingAsync("com.example.bank", recording: false);
+
+        Assert.Equal(new CaptureAppSummary("com.example.bank", "Banco Ejemplo", false, 0), (await captured.AppsAsync()).Single());
+        Assert.DoesNotContain("Compraste", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ongoing_notifications_and_group_summaries_are_not_noted()
+    {
+        var captured = await SignedInAsync();
+
+        await captured.SeenAsync(Posted("com.example.music") with { Ongoing = true });
+        await captured.SeenAsync(Posted("com.example.chat") with { Summary = true });
+
+        Assert.Empty(await captured.AppsAsync());
+    }
+
+    [Fact]
+    public async Task The_same_notification_reported_again_as_it_was_is_kept_once()
+    {
+        var captured = await RecordingAsync();
+
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999", key: "k1"));
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999", key: "k1")); // an update, unchanged
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999 en Tienda", key: "k1")); // updated: kept
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999", key: "k2")); // another notification
+        await captured.SeenAsync(Posted("com.example.bank", text: "Sin clave"));
+        await captured.SeenAsync(Posted("com.example.bank", text: "Sin clave")); // no key to tell them apart: both kept
+
+        Assert.Equal(5, (await captured.AppsAsync()).Single().Kept);
+    }
+
+    [Fact]
+    public async Task Switched_on_apps_come_first_then_by_name()
+    {
+        var captured = await SignedInAsync();
+        foreach (var (app, label) in new[] { ("b", "zeta"), ("a", "Alfa"), ("c", "Mensajes") })
+        {
+            await captured.SeenAsync(Posted(app, label));
+        }
+
+        await captured.SetRecordingAsync("b", recording: true);
+
+        Assert.Equal(["zeta", "Alfa", "Mensajes"], (await captured.AppsAsync()).Select(a => a.Label));
+    }
+
+    [Fact]
+    public async Task After_30_days_notifications_go_from_the_phone_on_being_read_and_so_do_apps_not_switched_on()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+        await captured.SeenAsync(Posted("com.example.bank", title: "Compra", text: "Vieja"));
+
+        _clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1));
+        var apps = await captured.AppsAsync(); // no new notification: reading is enough
+
+        Assert.Equal([new CaptureAppSummary("com.example.bank", "Banco Ejemplo", true, 0)], apps);
+        Assert.DoesNotContain("Vieja", _store.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("com.example.chat", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task After_30_days_a_switch_doesnt_write_back_what_aged()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "Vieja"));
+        _clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1));
+
+        await captured.SetRecordingAsync("com.example.bank", recording: true);
+
+        Assert.DoesNotContain("Vieja", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task At_most_5000_are_kept_the_oldest_going_first()
+    {
+        var full = string.Join(",", Enumerable.Range(0, 5000).Select(i =>
+            $$"""{"id":"{{Guid.CreateVersion7()}}","app":"com.example.bank","key":null,"postedAt":"{{Now:O}}","title":null,"text":"n{{i}}"}"""));
+        _store.Text = $$"""{"version":1,"paused":false,"apps":[{"package":"com.example.bank","label":"Banco Ejemplo","recording":true,"lastSeen":"{{Now:O}}"}],"notifications":[{{full}}]}""";
+        var captured = Captured();
+
+        await captured.SeenAsync(Posted("com.example.bank", text: "nueva"));
+
+        Assert.Equal(5000, (await captured.AppsAsync()).Single().Kept);
+        Assert.DoesNotContain("\"n0\"", _store.Text, StringComparison.Ordinal);
+        Assert.Contains("\"nueva\"", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_long_title_or_text_is_cut()
+    {
+        var captured = await RecordingAsync();
+        var longText = new string('x', CapturedNotifications.LongestText + 10);
+
+        await captured.SeenAsync(Posted("com.example.bank", title: longText, text: longText));
+
+        Assert.DoesNotContain(new string('x', CapturedNotifications.LongestText + 1), _store.Text, StringComparison.Ordinal);
+        Assert.Contains(new string('x', CapturedNotifications.LongestText), _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_app_seen_again_the_same_day_under_the_same_name_writes_nothing()
+    {
+        var captured = await SignedInAsync();
+        var changes = 0;
+        captured.Changed += () => changes++;
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+        var writes = _store.Writes;
+
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+
+        Assert.Equal((writes, 1), (_store.Writes, changes));
+    }
+
+    [Fact]
+    public async Task An_app_seen_on_another_day_or_under_a_new_name_is_noted_again()
+    {
+        var captured = await SignedInAsync();
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+        await captured.SeenAsync(Posted("com.example.bank"));
+        var writes = _store.Writes;
+
+        await captured.SeenAsync(Posted("com.example.chat", "Chat nuevo"));
+        _clock.Advance(TimeSpan.FromDays(1));
+        await captured.SeenAsync(Posted("com.example.chat", "Chat nuevo"));
+
+        Assert.Equal(["Banco Ejemplo", "Chat nuevo"], (await captured.AppsAsync()).Select(a => a.Label)); // the other app as it was
+        Assert.Equal(writes + 2, _store.Writes);
+    }
+
+    [Fact]
+    public async Task Signing_out_forgets_everything_and_nothing_is_noted_until_signing_in_again()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999"));
+        var changes = 0;
+        captured.Changed += () => changes++;
+
+        await captured.ForgetAllAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "Otra"));
+
+        Assert.Equal(1, changes);
+        Assert.Empty(await captured.AppsAsync());
+        Assert.DoesNotContain("Compraste", _store.Text, StringComparison.Ordinal);
+
+        Assert.True(await captured.ResumeAsync());
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Equal([new CaptureAppSummary("com.example.bank", "Banco Ejemplo", false, 0)], await captured.AppsAsync()); // switched off again
+    }
+
+    [Fact]
+    public async Task Signing_in_again_when_already_recording_writes_nothing()
+    {
+        var captured = await SignedInAsync();
+        var writes = _store.Writes;
+
+        await captured.ResumeAsync();
+
+        Assert.Equal(writes, _store.Writes);
+    }
+
+    [Fact]
+    public async Task It_is_kept_in_its_own_format_which_a_later_app_still_reads()
+    {
+        // Version 1, as a phone may hold it: a later app reads it (D7, #111).
+        _store.Text = $$"""{"version":1,"paused":false,"apps":[{"package":"com.example.bank","label":"Banco Ejemplo","recording":true,"lastSeen":"{{Now:O}}"}],"notifications":[{"id":"{{Guid.CreateVersion7()}}","app":"com.example.bank","key":"k1","postedAt":"{{Now:O}}","title":"Compra","text":"Compraste $ 9.999"}]}""";
+
+        Assert.Equal([new CaptureAppSummary("com.example.bank", "Banco Ejemplo", true, 1)], await Captured().AppsAsync());
+    }
+
+    [Fact]
+    public async Task It_writes_its_version()
+    {
+        var captured = await SignedInAsync();
+
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.StartsWith("""{"version":1,"paused":false,"apps":[{"package":"com.example.bank","label":"Banco Ejemplo","recording":false,""", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"version":2,"paused":false,"apps":[],"notifications":[]}""")]
+    [InlineData("""{"version":1,"paused":false,"apps":null,"notifications":[]}""")]
+    [InlineData("""{"version":1,"paused":false,"apps":[],"notifications":null}""")]
+    [InlineData("null")]
+    public async Task What_it_cant_read_shows_as_nothing_and_is_never_written_over(string kept)
+    {
+        _store.Text = kept;
+        var captured = Captured();
+
+        await captured.ResumeAsync();
+        await captured.SeenAsync(Posted("com.example.bank"));
+        await captured.SetRecordingAsync("com.example.bank", recording: true);
+
+        Assert.Empty(await captured.AppsAsync());
+        Assert.Equal(kept, _store.Text);
+    }
+
+    [Fact]
+    public async Task Signing_out_clears_even_what_it_cant_read()
+    {
+        _store.Text = """{"version":2}""";
+
+        await Captured().ForgetAllAsync();
+
+        Assert.StartsWith("""{"version":1,"paused":true,"apps":[],"notifications":[]""", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_switch_says_it_changed()
+    {
+        var captured = await SignedInAsync();
+        var changes = 0;
+        captured.Changed += () => changes++;
+
+        await captured.SetRecordingAsync("com.example.bank", recording: true);
+
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task A_notification_with_nothing_given_is_refused()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Captured().SeenAsync(null!));
+    }
+
+    [Fact]
+    public async Task What_it_cant_read_goes_once_it_wasnt_written_for_30_days()
+    {
+        _store.Text = """{"version":2,"paused":false}""";
+        _store.WrittenAt = Now - CapturedNotifications.KeptFor - TimeSpan.FromMinutes(1); // all it held has aged too
+
+        Assert.Empty(await Captured().AppsAsync());
+
+        Assert.StartsWith("""{"version":1,"paused":true,""", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_it_cant_read_written_within_30_days_stays()
+    {
+        _store.Text = """{"version":2,"paused":false}""";
+        _store.WrittenAt = Now - CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1);
+
+        await Captured().AppsAsync();
+
+        Assert.Equal("""{"version":2,"paused":false}""", _store.Text);
+    }
+
+    [Fact]
+    public async Task Forgetting_when_there_is_nothing_to_forget_writes_nothing()
+    {
+        var captured = Captured();
+        await captured.ForgetAllAsync(); // a first sign-out start: written once
+        var writes = _store.Writes;
+
+        Assert.True(await captured.ForgetAllAsync()); // every signed-out start
+        Assert.Equal(writes, _store.Writes);
+    }
+
+    [Fact]
+    public async Task When_the_phone_s_storage_fails_changes_say_they_werent_saved_and_nothing_throws()
+    {
+        var captured = await RecordingAsync();
+        _store.WriteFails = true;
+
+        await captured.SeenAsync(Posted("com.example.bank", text: "Compraste $ 9.999")); // left out, no exception
+        Assert.False(await captured.SetRecordingAsync("com.example.bank", recording: false));
+        Assert.False(await captured.ForgetAllAsync());
+        _store.ReadFails = true;
+        Assert.False(await captured.ResumeAsync());
+        Assert.Empty(await captured.AppsAsync()); // not even read: nothing to show
+    }
+
+    [Fact]
+    public async Task What_aged_shows_as_gone_even_when_the_phone_cant_write_then()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.chat", "Chat"));
+        _clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromMinutes(1));
+        _store.WriteFails = true; // the phone is full
+
+        var apps = await captured.AppsAsync();
+
+        Assert.Equal(["Banco Ejemplo"], apps.Select(a => a.Label)); // the chat, aged, shown gone; written by the next change
+        Assert.Contains("com.example.chat", _store.Text, StringComparison.Ordinal);
+    }
+}

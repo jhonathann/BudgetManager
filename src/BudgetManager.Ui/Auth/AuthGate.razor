@@ -3,8 +3,10 @@
    of loading while it signs in. Either way it signs in for real again when the connection comes back or the app
    returns to the front. Once signed in (each time), the outbox
    sends what was kept on the device, without holding up the screens (D6); a device no longer paired (signed out,
-   or refused) loses it, and says how many it lost. *@
+   or refused) loses it, and says how many it lost. A device not signed in, for whatever reason, also loses the
+   notifications the phone captured, and records none until it signs in again (D7). *@
 @implements IDisposable
+@using BudgetManager.Ui.Capture
 @using BudgetManager.Ui.Outbox
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
@@ -12,6 +14,7 @@
 @inject AppConnection Connection
 @inject OutboxSender Sender
 @inject MovementOutbox Outbox
+@inject CapturedNotifications Captured
 @inject ISnackbar Snackbar
 
 @switch (Session.State)
@@ -51,7 +54,7 @@
         await Session.StartAsync();
         await Focus.WatchAsync(); // for the screens' refresh on return (D29)
         await Connection.WatchAsync(); // for what was kept offline (D6)
-        await StartSendingAsync();
+        OnSessionState();
     }
 
     public void Dispose()
@@ -81,20 +84,34 @@
         }
     });
 
-    private void OnChanged() => InvokeAsync(async () =>
+    private void OnChanged() => InvokeAsync(() =>
     {
         StateHasChanged();
-        await StartSendingAsync();
+        OnSessionState();
     });
 
-    // Not awaited: sending may wait on the network, and never throws (a failure is tried again later).
-    private Task StartSendingAsync()
+    // What the device's state starts. Not awaited: sending may wait on the network, and neither throws.
+    private void OnSessionState()
     {
-        if (Session.State == SessionState.SignedIn)
+        switch (Session.State)
         {
-            _ = Sender.StartAsync();
+            case SessionState.SignedIn:
+                _ = Sender.StartAsync(); // the outbox sends what was kept (D6)
+                _ = Captured.ResumeAsync(); // the phone records again what the user switched on (D7)
+                break;
+            case SessionState.SignedOut:
+                _ = ForgetCaptureAsync();
+                break;
         }
+    }
 
-        return Task.CompletedTask;
+    // No one signed in, whatever the reason (signed out, revoked, its token unreadable): nothing the phone captured
+    // outlives it, and nothing more is recorded (D7). Tried again at every signed-out start until it is saved.
+    private async Task ForgetCaptureAsync()
+    {
+        if (!await Captured.ForgetAllAsync())
+        {
+            Snackbar.Add("No se pudieron borrar las notificaciones guardadas en este dispositivo.", Severity.Warning);
+        }
     }
 }
