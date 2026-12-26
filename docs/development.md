@@ -199,7 +199,8 @@ pairing screen, then Teddy left and signed in later, no form opens by itself; no
 after a reboot.
 
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
-typed, the form sits above the keyboard and «Agregar» stays in view; the rubro search's list opens above the field; no
+typed, the form sits above the keyboard and «Agregar» stays in view; typing in «Comercio» or «Nota», the field stays in
+view while the keyboard opens, without the form jumping (#143); the rubro search's list opens above the field; no
 gap shows between the form and the keyboard; and once the keyboard closes, the form and the tabs sit as before. In the
 budget editor, a field typed in stays above the «Cancelar / Guardar» bar.
 

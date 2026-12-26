@@ -198,7 +198,7 @@ public class ShellTests : UiTestContext
     public void A_page_resizes_for_the_phones_keyboard_so_a_form_stays_above_it(string app)
     {
         // #136: by default a browser lays the keyboard over the page, hiding a sheet's lower half (its «Agregar»); the
-        // page resizing instead lets the sheet fit above the keyboard (MudBlazor sizes dialogs to the visible height).
+        // page resizing instead lets the sheet fit above the keyboard (a dialog is capped at the visible height).
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
 
         Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
@@ -221,7 +221,10 @@ public class ShellTests : UiTestContext
         // field low in the form, Comercio or Nota, ended up hidden).
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
 
-        Assert.Matches(@"\.mud-dialog\.sheet-dialog \{[^}]*max-height: 100%;", css);
+        var rule = System.Text.RegularExpressions.Regex.Match(css, @"\.mud-dialog\.sheet-dialog \{[^}]*max-height: 100%;");
+
+        Assert.True(rule.Success);
+        Assert.StartsWith("@media (max-width: 859.98px) {", css[css.LastIndexOf("@media", rule.Index, StringComparison.Ordinal)..], StringComparison.Ordinal); // phones only
     }
 
     [Fact]
