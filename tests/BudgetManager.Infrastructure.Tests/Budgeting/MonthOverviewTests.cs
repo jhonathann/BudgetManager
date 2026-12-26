@@ -249,34 +249,12 @@ public class MonthOverviewTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new MonthOverview(db).MonthAsync(new(2026, 12, 2), Ct));
     }
 
-    /// <summary>A rubro under a concept of the category, the concept made if it isn't there.</summary>
-    private static async Task<Guid> RubroAsync(BudgetDbContext db, Guid category, string concept, string name, int conceptOrder = 0, int order = 0, bool archived = false)
-    {
-        var parent = await db.Concepts.SingleOrDefaultAsync(c => c.CategoryId == category && c.Name == concept, Ct)
-            ?? db.Concepts.Add(new Concept { CategoryId = category, Name = concept, SortOrder = conceptOrder }).Entity;
-        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
-        db.Rubros.Add(rubro);
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-        return rubro.Id;
-    }
+    private static Task<Guid> RubroAsync(BudgetDbContext db, Guid category, string concept, string name, int conceptOrder = 0, int order = 0, bool archived = false) =>
+        TestData.SavedRubroAsync(db, category, concept, name, Ct, conceptOrder, order, archived);
 
-    private static async Task SharesAsync(BudgetDbContext db, DateOnly month, params (Guid Category, decimal Share)[] shares)
-    {
-        db.BudgetAllocations.AddRange(shares.Select(s => new BudgetAllocation { Month = month, CategoryId = s.Category, Share = s.Share }));
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-    }
+    private static Task SharesAsync(BudgetDbContext db, DateOnly month, params (Guid Category, decimal Share)[] shares) => TestData.SavedSharesAsync(db, month, Ct, shares);
 
-    private static async Task MovementAsync(BudgetDbContext db, Guid rubro, DateOnly occurred, decimal amount)
-    {
-        db.Movements.Add(new Movement { RubroId = rubro, OccurredOn = occurred, Amount = amount, CreatedBy = await MemberAsync(db), CreatedAt = DateTimeOffset.UtcNow });
-        await db.SaveChangesAsync(Ct);
-        db.ChangeTracker.Clear();
-    }
-
-    private static async Task<Guid> MemberAsync(BudgetDbContext db) =>
-        await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(Ct) ?? await TestData.SavedMemberAsync(db, Ct);
+    private static Task MovementAsync(BudgetDbContext db, Guid rubro, DateOnly occurred, decimal amount) => TestData.SavedMovementAsync(db, rubro, occurred, amount, Ct);
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));
 }

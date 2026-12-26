@@ -1,8 +1,6 @@
 using System.Data;
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Domain.Budgeting;
-using BudgetManager.Domain.Categories;
-using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Movements;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -48,7 +46,7 @@ public sealed class MonthOverview(BudgetDbContext db)
                 .ToListAsync(cancellationToken))
             .Select(s => (s.RubroId, Month: FirstDay(s.Year, s.Month), s.Total))
             .ToList();
-        var tree = await TreeAsync(cancellationToken);
+        var tree = await BudgetTree.ReadAsync(db, cancellationToken);
         var byCategory = spent
             .GroupBy(s => (tree.CategoryOf[s.RubroId], s.Month))
             .ToDictionary(g => g.Key, g => g.Sum(s => s.Total));
@@ -75,27 +73,11 @@ public sealed class MonthOverview(BudgetDbContext db)
 
     private static DateOnly FirstDay(int year, int month) => new(year, month, 1);
 
-    /// <summary>The whole tree, archived items too, in the family's order: three small reads.</summary>
-    private async Task<Tree> TreeAsync(CancellationToken cancellationToken)
-    {
-        var categories = await db.Categories.AsNoTracking().InFamilyOrder()
-            .Select(c => new TreeCategory(c.Id, c.Name, c.ArchivedAt != null, c.OpeningBalance, c.Color, c.Kind))
-            .ToListAsync(cancellationToken);
-        var concepts = await db.Concepts.AsNoTracking().InFamilyOrder()
-            .Select(c => new TreeItem(c.Id, c.Name, c.CategoryId))
-            .ToListAsync(cancellationToken);
-        var rubros = await db.Rubros.AsNoTracking().InFamilyOrder()
-            .Select(r => new TreeItem(r.Id, r.Name, r.ConceptId))
-            .ToListAsync(cancellationToken);
-        var categoryOfConcept = concepts.ToDictionary(c => c.Id, c => c.ParentId);
-        return new Tree(categories, concepts, rubros, rubros.ToDictionary(r => r.Id, r => categoryOfConcept[r.ParentId]));
-    }
-
     /// <summary>
     /// Where each category was spent in the month (<paramref name="byRubro"/>: each rubro with movements, and its
     /// total): its concepts and those rubros, in the family's order, by category.
     /// </summary>
-    private static Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>> WhereSpent(Tree tree, Dictionary<Guid, decimal> byRubro) =>
+    private static Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>> WhereSpent(BudgetTree tree, Dictionary<Guid, decimal> byRubro) =>
         tree.Concepts
             .Select(c => (Concept: c, Rubros: tree.Rubros.Where(r => r.ParentId == c.Id && byRubro.ContainsKey(r.Id)).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
             .Where(c => c.Rubros.Count > 0)
@@ -103,10 +85,4 @@ public sealed class MonthOverview(BudgetDbContext db)
             .ToDictionary(
                 g => g.Key,
                 g => (IReadOnlyList<ConceptSpentResponse>)[.. g.Select(c => new ConceptSpentResponse(c.Concept.Id, c.Concept.Name, c.Rubros.Sum(r => r.Spent), c.Rubros))]);
-
-    private sealed record Tree(IReadOnlyList<TreeCategory> Categories, IReadOnlyList<TreeItem> Concepts, IReadOnlyList<TreeItem> Rubros, IReadOnlyDictionary<Guid, Guid> CategoryOf);
-
-    private sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, string Color, CategoryKind Kind);
-
-    private sealed record TreeItem(Guid Id, string Name, Guid ParentId);
 }
