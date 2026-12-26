@@ -164,6 +164,10 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     unchanged (its key, title and text) is kept once.
   - **Nothing outlives the sign-in**: signing out or a revoked device forgets what was captured and the switches,
     and nothing is recorded until the device signs in again (also on a fresh install).
+  - **Reconnected by itself**: a stopped app (force-stopped, or killed from Recents, as Xiaomi does) has its
+    listener disconnected until something reconnects it; asking Android for a rebind isn't enough there, so a few
+    seconds after Teddy starts with access given and still no connection, it turns its listener off and on, which
+    Android takes for a change of the app and reconnects. Tried on the phone.
   - **Kept in a versioned format**: a later app reads it; one it can't read shows as nothing and is never written
     over (as the outbox, D6), so an update can't lose the samples.
   - **Samples for the parsers** are collected in Teddy (a release), not in «Teddy dev», which can be read over USB

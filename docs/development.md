@@ -213,7 +213,9 @@ opens the phone's setting; once given, the banner goes when you come back). A si
 greyed out (Android's restricted settings): in the app's info, the ⋮ menu → «Allow restricted settings», then try
 again; Play Protect may warn about a sideloaded app that reads notifications (it is Teddy's own build: allow it). On
 Xiaomi, also allow «Autostart» and no battery restrictions for it, or the phone stops it in the background and it
-misses notifications. In «Teddy dev» use only made-up notifications (`adb shell cmd notification post -t Title tag
+misses notifications. Force-stopped (`adb shell am force-stop`), its listener is disconnected until Teddy is opened
+again: a few seconds later it reconnects by itself (`dumpsys notification`, "Live notification listeners", lists it).
+In «Teddy dev» use only made-up notifications (`adb shell cmd notification post -t Title tag
 Text`): real bank ones are collected in Teddy (D7), and the capture file is never read from the phone. Then every app that posts a notification appears, switched off; switch one on and its
 next notifications are counted («1 guardada»); switch it off and what it kept goes.
 

@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.Service.Notification;
+using AndroidX.Core.App;
 using BudgetManager.Ui.Capture;
 
 namespace BudgetManager.Mobile.Capture;
@@ -21,6 +23,54 @@ namespace BudgetManager.Mobile.Capture;
 public sealed class BankNotificationListener : NotificationListenerService
 {
     private readonly Dictionary<string, string> _labels = [];
+
+    // Whether Android has the listener connected now (it calls OnListenerConnected and OnListenerDisconnected).
+    private static volatile bool connected;
+
+    /// <summary>
+    /// Has Android connect the listener again when Teddy starts with access given and it is still disconnected a moment
+    /// later: a stopped app (force-stopped, or killed by the phone, as Xiaomi does from Recents) stays disconnected, and
+    /// would miss every notification. Asking for a rebind isn't enough there; turning the listener off and on, for
+    /// Android a change of the app, is.
+    /// </summary>
+    public static void Reconnect(Context context)
+    {
+        if (NotificationManagerCompat.GetEnabledListenerPackages(context)?.Contains(context.PackageName!) != true)
+        {
+            return;
+        }
+
+        _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ =>
+        {
+            if (connected)
+            {
+                return;
+            }
+
+            try
+            {
+                var listener = new ComponentName(context, Java.Lang.Class.FromType(typeof(BankNotificationListener)));
+                context.PackageManager!.SetComponentEnabledSetting(listener, ComponentEnabledState.Disabled, ComponentEnableOption.DontKillApp);
+                context.PackageManager.SetComponentEnabledSetting(listener, ComponentEnabledState.Default, ComponentEnableOption.DontKillApp);
+            }
+            catch (Java.Lang.Exception)
+            {
+                // Not reconnected: the next start tries again (or the user turns access off and on).
+            }
+        }, TaskScheduler.Default);
+    }
+
+    public override void OnListenerConnected()
+    {
+        base.OnListenerConnected();
+        connected = true;
+    }
+
+    public override void OnListenerDisconnected()
+    {
+        connected = false;
+        base.OnListenerDisconnected();
+    }
 
     public override void OnNotificationPosted(StatusBarNotification? sbn)
     {
