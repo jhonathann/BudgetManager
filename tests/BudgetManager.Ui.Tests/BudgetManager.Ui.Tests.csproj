@@ -28,6 +28,7 @@
          keyboard (#136). -->
     <None Include="..\..\src\BudgetManager.Mobile\wwwroot\index.html" Link="Android\index.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\App.cs" Link="Android\App.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Mobile\MauiProgram.cs" Link="Android\MauiProgram.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- And its activity and icon shortcut, which must name each other (#126). -->
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\MainActivity.cs" Link="Android\MainActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\Resources\xml\shortcuts.xml" Link="Android\shortcuts.xml" CopyToOutputDirectory="PreserveNewest" />

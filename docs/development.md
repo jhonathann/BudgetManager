@@ -178,11 +178,16 @@ To try it on a phone, by USB:
 3. In the app's folder, `dotnet build -t:Run -f net10.0-android` installs a Debug build and opens it (add
    `-c Release` for what the family gets). A Debug build is «Teddy dev» (`com.jhonathann.budget.dev`): a separate app
    next to Teddy, which it doesn't touch, so a family phone can try a change without losing Teddy's sign-in. Pair it
-   once with a code from Familia (it shows as another device: revoke it when done). It gets no updates, and the icon's
-   shortcut names Teddy, so it opens Teddy; the widget is its own. On Xiaomi, accept the phone's install prompt within a few seconds; if the
-   install is refused (`INSTALL_FAILED_USER_RESTRICTED`), install the built APK yourself and accept the prompt:
-   `adb install -r bin/Release/net10.0-android/com.jhonathann.budget-Signed.apk`.
-4. When done, turn «USB debugging» (and «Install via USB») off again.
+   once with a code from Familia (it shows as another device). It gets no updates, and the icon's shortcut doesn't work
+   in it (it names Teddy's, which only Teddy may open); use its widget. A debug build can be inspected over USB while
+   it is installed, so after trying a change, revoke it in Familia and uninstall it (that deletes what it kept). On Xiaomi, accept the phone's install prompt within a few seconds; if the
+   install is refused (`INSTALL_FAILED_USER_RESTRICTED`), turn on «USB debugging (Security settings)», or install the
+   built APK yourself and accept the prompt: `dotnet build -f net10.0-android -p:EmbedAssembliesIntoApk=true`, then
+   `adb install -r bin/Debug/net10.0-android/com.jhonathann.budget.dev-Signed.apk` (a Debug build otherwise loads its
+   code over USB and won't start from the file alone). A `-c Release` build from this machine never goes on a phone
+   with Teddy: it would have to replace it (below).
+4. When done, revoke and uninstall «Teddy dev», and turn «USB debugging» (and «Install via USB», and wireless debugging
+   if it was on) off again.
 
 What the tests can't reach, and the phone shows: pairing (the token store), an update (the installer), the outbox, and
 the keyboard.
@@ -210,7 +215,8 @@ gap shows between the form and the keyboard; and once the keyboard closes, the f
 budget editor, a field typed in stays above the «Cancelar / Guardar» bar.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
-signed with its debug key: a phone with a release (D33) has to uninstall it first, and the other way round.
+signed with its debug key: a Debug build is «Teddy dev», next to Teddy; a `-c Release` one is Teddy itself, so a phone
+with a release (D33) would have to uninstall Teddy first (losing its sign-in and what it kept), and the other way round.
 
 ### The app's icon
 

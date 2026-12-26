@@ -285,6 +285,18 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void A_release_of_the_android_app_has_its_updates_and_shows_their_bar()
+    {
+        // D33: updates are how a fix reaches the phones; only «Teddy dev» (a debug build, #147) goes without. CI builds
+        // Release only, so a registration on the wrong side of the #if would ship a Teddy without updates unseen.
+        var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+
+        Assert.Matches(@"#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program);
+        Assert.Matches(@"if \(IPlatformApplication\.Current!\.Services\.GetService<IAppInstaller>\(\) is not null\)\s*\{\s*screens\.RootComponents\.Add\(new RootComponent \{ Selector = ""#update-bar"", ComponentType = typeof\(UpdateBar\) \}\);", app);
+    }
+
+    [Fact]
     public void The_android_app_shows_the_apps_name()
     {
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "index.html"));
