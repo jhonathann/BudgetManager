@@ -32,8 +32,7 @@ public sealed class SignOut(DeviceSession session, ApiClient api, IDialogService
             };
         }
 
-        var confirmed = await dialogs.ShowMessageBoxAsync("¿Cerrar sesión?", message, yesText: "Cerrar sesión", cancelText: "Cancelar");
-        if (confirmed != true)
+        if (!await dialogs.ConfirmAsync("¿Cerrar sesión?", message, "Cerrar sesión"))
         {
             return;
         }

@@ -202,6 +202,7 @@ public class ShellTests : UiTestContext
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
 
         Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
+        Assert.Contains("<script src=\"_content/BudgetManager.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view
     }
 
     [Fact]
@@ -260,9 +261,11 @@ public class ShellTests : UiTestContext
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
         Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*if \(_newest == this\)\s*\{\s*Launch\.Drop\(\);", activity);
-        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, before the window's screens
+        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;[^}]*\{\s*HandOver\(Intent\);\s*\}\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, both before the window's screens
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
         Assert.Contains("window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();", app, StringComparison.Ordinal); // #142: a closed window's screens go with it
+        Assert.Contains("if (IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>().Waiting)", app, StringComparison.Ordinal); // opened by the widget: on Movimientos
+        Assert.Contains("screens.StartPath = \"/\" + ShellLinks.Movements.Href;", app, StringComparison.Ordinal);
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's
@@ -294,6 +297,24 @@ public class ShellTests : UiTestContext
 
         Assert.Matches(@"#if DEBUG\s*builder\.Services\.AddBlazorWebViewDeveloperTools\(\);\s*#else\s*(//[^\n]*\s*)*builder\.Services\.AddAppUpdates<Updates\.AndroidInstaller>\(\);\s*#endif", program); // and the web view's developer tools only in Debug
         Assert.Matches(@"if \(IPlatformApplication\.Current!\.Services\.GetService<IAppInstaller>\(\) is not null\)\s*\{\s*screens\.RootComponents\.Add\(new RootComponent \{ Selector = ""#update-bar"", ComponentType = typeof\(UpdateBar\) \}\);", app);
+    }
+
+    [Fact]
+    public void The_screens_open_dialogs_only_through_the_apps_own_way()
+    {
+        // #142 (AppDialogs): a dialog opened otherwise would get MudBlazor's own rule, and be closed again on the first
+        // change of the address's query (a screen writing its month), the widget's form included.
+        var sources = Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "UiSource"), "*.*", SearchOption.AllDirectories)
+            .Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
+            .ToList();
+
+        Assert.Contains(sources, f => f.Name == "AppDialogs.cs"); // the sources, found
+        Assert.All(sources.Where(f => f.Name != "AppDialogs.cs"), f =>
+        {
+            Assert.DoesNotMatch(@"\.Show(Async|MessageBoxAsync)\b", f.Text); // through AppDialogs' AskAsync, OpenAsync, ConfirmAsync
+            Assert.DoesNotMatch(@"<MudDialog\b[^>]*\bVisible\b", f.Text); // no dialog shown inline
+        });
+        Assert.Equal(["AppDialogProvider.razor"], sources.Where(f => f.Text.Contains("<MudDialogProvider", StringComparison.Ordinal)).Select(f => f.Name));
     }
 
     [Fact]

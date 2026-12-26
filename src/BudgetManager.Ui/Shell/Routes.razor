@@ -1,9 +1,9 @@
-@* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs,
-   snackbars) whatever its layout, then, once the device is signed in (AuthGate), the screens of this library
+@* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs, closed on
+   leaving a page, snackbars) whatever its layout, then, once the device is signed in (AuthGate), the screens of this library
    as routes; unknown paths show NotFound. *@
 <MudThemeProvider Theme="BudgetTheme.Theme" IsDarkMode="true" />
 <MudPopoverProvider />
-<MudDialogProvider />
+<AppDialogProvider />
 <MudSnackbarProvider />
 
 <AuthGate>
