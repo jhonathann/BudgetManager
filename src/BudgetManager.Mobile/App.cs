@@ -23,8 +23,11 @@ public sealed class App : Microsoft.Maui.Controls.Application
     {
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
         screens.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
+#if !DEBUG
         // Outside the screens' sign-in, so a phone that can't sign in is still offered the version that fixes it (D33).
+        // «Teddy dev» (a debug build) has no updates: a release would replace Teddy, not it.
         screens.RootComponents.Add(new RootComponent { Selector = "#update-bar", ComponentType = typeof(UpdateBar) });
+#endif
         var page = new ContentPage
         {
             Content = screens,
