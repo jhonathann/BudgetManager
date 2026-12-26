@@ -398,9 +398,9 @@ public sealed class DeviceSession(ISessionTransport transport, HttpClient http, 
                 ? (await response.Content.ReadFromJsonAsync<MeResponse>(ContractJson.Options), false)
                 : (null, response.StatusCode == HttpStatusCode.Unauthorized);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException)
         {
-            return (null, false); // unreachable, or it took too long (HttpClient's own timeout)
+            return (null, false); // unreachable, it took too long (HttpClient's own timeout), or its window closed (#142)
         }
     }
 

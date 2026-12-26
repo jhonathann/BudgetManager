@@ -181,6 +181,19 @@ public sealed class AppTransportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sign_in_whose_window_closed_meanwhile_counts_as_unreachable()
+    {
+        // #142: Back disposes a closed window's services, its HttpClient too.
+        _store.Token = "device-1";
+        var http = new HttpClient(_server) { BaseAddress = new Uri("https://budget.test/") };
+        var transport = new AppTransport(http, _store, _clock, _gate);
+        http.Dispose();
+
+        Assert.Equal(0, (await transport.SignInAsync()).Status);
+        Assert.Equal("device-1", _store.Token);
+    }
+
+    [Fact]
     public async Task An_unreachable_server_or_an_answer_that_isnt_the_apis_counts_as_unreachable()
     {
         _store.Token = "device-1";

@@ -110,9 +110,11 @@ public sealed class ApiClient(HttpClient http, DeviceSession session)
         {
             return await http.SendAsync(request);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException)
         {
-            return null; // no answer: unreachable, or timed out on a slow network (the screens say to try again)
+            // No answer: unreachable, timed out on a slow network (the screens say to try again), or its window closed
+            // meanwhile (#142: what was being sent is kept, as with no connection).
+            return null;
         }
     }
 }

@@ -191,4 +191,44 @@ public partial class MovementsPageTests
         Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor a moment later
             page.WaitForState(() => page.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
     }
+
+    [Fact]
+    public void Asked_after_the_screens_are_forgotten_it_waits_for_the_next_ones()
+    {
+        var closed = Render<Routes>(); // a closed window's screens, still in memory (#142)
+        closed.WaitForAssertion(() => closed.Find(".shell-fab"));
+
+        Launch.ForgetScreens(); // the window was made again
+        Launch.Ask(); // the widget, before the new window's screens exist
+
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // the old ones don't open it, at once or later
+            closed.WaitForState(() => closed.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
+        Assert.True(Launch.Take()); // left for the new window's screens
+    }
+
+    [Fact]
+    public void After_the_screens_are_forgotten_leaving_the_app_no_longer_reaches_them()
+    {
+        var closed = Render<Routes>();
+        closed.WaitForAssertion(() => closed.Find(".shell-fab"));
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
+
+        Launch.ForgetScreens();
+        plus.Ask();
+        Launch.Drop();
+
+        Assert.True(plus.Take()); // the old screens didn't drop it
+    }
+
+    [Fact]
+    public async Task Screens_that_start_after_the_others_are_forgotten_take_what_is_asked()
+    {
+        Launch.ForgetScreens(); // the window made again, before its screens start
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".shell-fab"));
+
+        await page.InvokeAsync(Launch.Ask); // the widget, with the new window on view
+
+        FormOpens(page);
+    }
 }

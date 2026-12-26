@@ -3,6 +3,7 @@ using BudgetManager.Contracts;
 using BudgetManager.Contracts.Auth;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Auth;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 namespace BudgetManager.Ui.Tests.Auth;
@@ -79,6 +80,19 @@ public class DeviceSessionTests : UiTestContext
         await Session.AccessTokenAsync();
 
         Assert.Equal((SessionState.SignedIn, false), (Session.State, Session.IsAdmin)); // the next new token tries again
+    }
+
+    [Fact]
+    public async Task A_role_reload_whose_window_closed_meanwhile_keeps_what_was_shown()
+    {
+        // #142: Back disposes a closed window's services, its HttpClient too, while a send may be signing in.
+        await Session.StartAsync();
+        Services.GetRequiredService<HttpClient>().Dispose();
+        SignIn.SetResult(SignedIn(Jwt("""{"role":"admin"}""")));
+
+        await Session.AccessTokenAsync(); // no answer, not a crash: what was being sent is kept
+
+        Assert.Equal((SessionState.SignedIn, false), (Session.State, Session.IsAdmin));
     }
 
     [Fact]

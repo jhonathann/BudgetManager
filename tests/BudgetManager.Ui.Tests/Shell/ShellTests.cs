@@ -259,7 +259,10 @@ public class ShellTests : UiTestContext
         Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
-        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*Launch\.Drop\(\);", activity);
+        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*if \(_newest == this\)\s*\{\s*Launch\.Drop\(\);", activity);
+        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, before the window's screens
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+        Assert.Contains("window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();", app, StringComparison.Ordinal); // #142: a closed window's screens go with it
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's
