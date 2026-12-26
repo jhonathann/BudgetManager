@@ -215,6 +215,16 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void On_phones_a_sheet_is_never_taller_than_the_room_above_the_keyboard()
+    {
+        // #143: capped by its container, which follows the keyboard at once (MudBlazor's 100dvh cap lags behind it, and a
+        // field low in the form, Comercio or Nota, ended up hidden).
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
+
+        Assert.Matches(@"\.mud-dialog\.sheet-dialog \{[^}]*max-height: 100%;", css);
+    }
+
+    [Fact]
     public void On_phones_a_field_brought_into_view_stays_clear_of_the_bars_at_the_bottom()
     {
         // With the page resized for the keyboard (#136) the tabs, a screen's pinned actions and the new-version bar sit

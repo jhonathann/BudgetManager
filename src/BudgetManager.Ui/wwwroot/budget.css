@@ -1059,9 +1059,14 @@ div.mud-input-slot.mud-input-root::placeholder {
         padding: 0;
     }
 
+    /* Never taller than the room left above the keyboard (#143): MudBlazor's own cap (100dvh) catches up with the
+       keyboard a moment after the dialog's container has, so meanwhile the sheet overflowed it, pushed up off the
+       screen, then fell back with its content scrolled to the top, hiding the field being typed in. The container
+       (position: fixed, 100% high) follows the keyboard at once, so its height is the cap that holds. */
     .mud-dialog.sheet-dialog {
         width: 100%;
         max-width: none;
+        max-height: 100%;
         margin: 0;
         border-radius: var(--r-24) var(--r-24) 0 0;
         padding-bottom: env(safe-area-inset-bottom);
