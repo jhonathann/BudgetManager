@@ -37,7 +37,7 @@ public class MainActivity : MauiAppCompatActivity
 
     // The newest window (#142): Android may stop a closed one late, after the next has started. Cleared when it is
     // destroyed, so this never keeps a closed window in memory.
-    private static MainActivity? newest;
+    private static MainActivity? _newest;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -45,7 +45,7 @@ public class MainActivity : MauiAppCompatActivity
         // destroy the closed window after this one starts, and the disposal ends later still: this covers that time.
         // Before base.OnCreate, which builds the new window's screens.
         Launch.ForgetScreens();
-        newest = this;
+        _newest = this;
         base.OnCreate(savedInstanceState);
         // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
         if (savedInstanceState is null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) == false)
@@ -65,7 +65,7 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnStop()
     {
         base.OnStop();
-        if (newest == this)
+        if (_newest == this)
         {
             Launch.Drop();
         }
@@ -73,9 +73,9 @@ public class MainActivity : MauiAppCompatActivity
 
     protected override void OnDestroy()
     {
-        if (newest == this)
+        if (_newest == this)
         {
-            newest = null;
+            _newest = null;
         }
 
         base.OnDestroy();
