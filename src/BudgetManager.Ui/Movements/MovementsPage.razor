@@ -451,7 +451,7 @@
             { d => d.Reload, ReloadAsync },
             { d => d.OffersAnother, offersAnother },
         };
-        var result = await (await Dialogs.ShowAsync<MovementDialog>(null, parameters, DialogsOnLeaving.Options())).Result;
+        var result = await Dialogs.AskAsync<MovementDialog>(parameters);
         var saved = result switch
         {
             { Data: AnotherMovement another } => another.Saved,

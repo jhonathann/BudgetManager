@@ -300,25 +300,21 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
-    public void Every_dialog_the_screens_open_closes_only_on_leaving_the_page()
+    public void The_screens_open_dialogs_only_through_the_apps_own_way()
     {
-        // #142 (DialogsOnLeaving): a dialog without the app's options would be closed again by MudBlazor on the first
+        // #142 (AppDialogs): a dialog opened otherwise would get MudBlazor's own rule, and be closed again on the first
         // change of the address's query (a screen writing its month), the widget's form included.
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "BudgetManager.slnx")))
-        {
-            root = root.Parent!;
-        }
-
-        var screens = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", "BudgetManager.Ui"), "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".razor", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
-        var calls = screens
-            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"\.(ShowAsync<[^>]+>|ShowMessageBoxAsync)\([^;]*;").Select(m => (File: Path.GetFileName(f), m.Value)))
+        var sources = Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "UiSource"), "*.*", SearchOption.AllDirectories)
+            .Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
             .ToList();
 
-        Assert.True(calls.Count >= 10, $"found {calls.Count}"); // the screens' dialogs, found
-        Assert.All(calls, call => Assert.True(call.Value.Contains("DialogsOnLeaving.Options(", StringComparison.Ordinal), $"{call.File}: {call.Value}"));
+        Assert.Contains(sources, f => f.Name == "AppDialogs.cs"); // the sources, found
+        Assert.All(sources.Where(f => f.Name != "AppDialogs.cs"), f =>
+        {
+            Assert.DoesNotMatch(@"\.Show(Async|MessageBoxAsync)\b", f.Text); // through AppDialogs' AskAsync, OpenAsync, ConfirmAsync
+            Assert.DoesNotMatch(@"<MudDialog\b[^>]*\bVisible\b", f.Text); // no dialog shown inline
+        });
+        Assert.Equal(["AppDialogProvider.razor"], sources.Where(f => f.Text.Contains("<MudDialogProvider", StringComparison.Ordinal)).Select(f => f.Name));
     }
 
     [Fact]

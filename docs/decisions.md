@@ -1095,6 +1095,12 @@ Budget transfers between categories are planned for after the MVP.
 
 - **The API serves the web app's files** (the Blazor WebAssembly PWA, D5), so the image carries the web app
   and one deploy updates both; the app and the API share one origin (D26).
+- **Dialogs** (#142) close when the page's path changes (leaving a screen), cancelled, and stay open when only the
+  address's query changes (a screen writing its month, `?mes=`). MudBlazor's own rule is the same except at the start:
+  until the address first changes it takes any change for leaving, which closed a form opened just before a screen
+  wrote its month. So the screens open every dialog through `AppDialogs` (`AskAsync`, `OpenAsync`, `ConfirmAsync`),
+  which opt out of MudBlazor's rule, and `AppDialogProvider` closes them itself; a source check holds it, and a test
+  notices when MudBlazor fixes its rule (then the workaround can go).
 - **The phone's keyboard** (#136): the page resizes for it rather than being covered (the viewport's
   `interactive-widget=resizes-content`, which Chrome on Android follows; without it the keyboard covers the page). A form
   (a sheet on phones) then sits above the keyboard, its fields scrolling and its buttons in view, since a dialog is
@@ -1452,9 +1458,7 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   e.g. Teddy swiped away from Recents), the window starts on Movimientos (#142). The form was closed there: until the
   address first changes after the app starts, MudBlazor takes any change for leaving the page and closes the dialogs,
   so the screen writing its month in the address, a moment after the form opened in the web view, closed it. So the
-  app's dialogs opt out of MudBlazor's rule (`DialogsOnLeaving`) and the app closes them itself when the page's path
-  changes (`LeavingClosesDialogs`); a change of the month in the address keeps them open (recheck after a MudBlazor
-  update). Back abandons a change still being sent (a delete, an
+  app's dialogs close only when the page's path changes (D28, "Dialogs"). Back abandons a change still being sent (a delete, an
   edit), as closing a browser tab does; a new movement is kept and sent again (D6). The activity is single-top, so the widget reaches the app already open rather than a second
   one. Android opens a static shortcut by clearing its task, which would restart Teddy's screens, so the shortcut opens
   an invisible relay in a task of its own (`NewMovementRelayActivity`) that asks as the widget does. Their names are
