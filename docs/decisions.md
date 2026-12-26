@@ -1100,7 +1100,8 @@ Budget transfers between categories are planned for after the MVP.
   (a sheet on phones) then sits above the keyboard, its fields scrolling and its buttons in view, since a dialog is
   never taller than the visible height (on phones a sheet is capped by its container, which follows the keyboard at
   once; MudBlazor's own cap lags behind it and hid a field low in the form, #143; a tall sheet may reach the top of the
-  screen, the user's choice); a list that opens from a field (the rubro search) opens upward when there's no room
+  screen, the user's choice; and in the Android app, whose web view loses its own scroll to the field when the window
+  resizes, a small script brings the focused field of a form back into view after each resize, `keyboard.js`); a list that opens from a field (the rubro search) opens upward when there's no room
   below. The bars fixed at the bottom (the tabs, a screen's pinned actions, the new-version bar) ride above the keyboard
   too, so the page keeps their height free when it scrolls a field into view (`scroll-padding-bottom`). The Android app:
   D32.
@@ -1446,7 +1447,10 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   disposes its screens in the background (MAUI 10's default; its blocking disposal was the reason not to at first).
   A new window also makes the request forget earlier screens (`NewMovementLaunch.ForgetScreens`), for the time before
   a closed window's disposal ends (Android may destroy it after the new one starts), and only the newest window drops
-  a request when stopped (Android may stop a closed one late). Back abandons a change still being sent (a delete, an
+  a request when stopped (Android may stop a closed one late). Opened by the widget from scratch (its process gone,
+  e.g. Teddy swiped away from Recents), the window starts on Movimientos with this month in the address (#142): until
+  the address first changes, MudBlazor takes any change for leaving the page and closes the dialogs, so the screen
+  writing its month there, a moment after the form opened in the web view, closed it. Back abandons a change still being sent (a delete, an
   edit), as closing a browser tab does; a new movement is kept and sent again (D6). The activity is single-top, so the widget reaches the app already open rather than a second
   one. Android opens a static shortcut by clearing its task, which would restart Teddy's screens, so the shortcut opens
   an invisible relay in a task of its own (`NewMovementRelayActivity`) that asks as the widget does. Their names are

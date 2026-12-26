@@ -46,12 +46,14 @@ public class MainActivity : MauiAppCompatActivity
         // Before base.OnCreate, which builds the new window's screens.
         Launch.ForgetScreens();
         _newest = this;
-        base.OnCreate(savedInstanceState);
         // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
+        // Before base.OnCreate too: asked, the window's screens start on Movimientos (App), with nothing to navigate.
         if (savedInstanceState is null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) == false)
         {
             HandOver(Intent);
         }
+
+        base.OnCreate(savedInstanceState);
     }
 
     protected override void OnNewIntent(Intent? intent)

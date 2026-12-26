@@ -231,4 +231,20 @@ public partial class MovementsPageTests
 
         FormOpens(page);
     }
+
+    [Fact]
+    public void Asked_it_is_waiting_until_taken_and_dropped_it_is_not()
+    {
+        Assert.False(Launch.Waiting);
+
+        Launch.Ask(); // the Android app then opens on Movimientos
+        Assert.True(Launch.Waiting);
+        Assert.True(Launch.Waiting); // reading it doesn't take it
+
+        Assert.True(Launch.Take());
+        Assert.False(Launch.Waiting);
+        Launch.Ask();
+        Launch.Drop();
+        Assert.False(Launch.Waiting);
+    }
 }

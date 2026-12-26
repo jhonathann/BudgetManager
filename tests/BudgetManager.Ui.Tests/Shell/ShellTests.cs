@@ -202,6 +202,7 @@ public class ShellTests : UiTestContext
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
 
         Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
+        Assert.Contains("<script src=\"_content/BudgetManager.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view
     }
 
     [Fact]
@@ -260,9 +261,11 @@ public class ShellTests : UiTestContext
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
         Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*if \(_newest == this\)\s*\{\s*Launch\.Drop\(\);", activity);
-        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, before the window's screens
+        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;[^}]*\{\s*HandOver\(Intent\);\s*\}\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, both before the window's screens
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
         Assert.Contains("window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();", app, StringComparison.Ordinal); // #142: a closed window's screens go with it
+        Assert.Contains("if (services.GetRequiredService<NewMovementLaunch>().Waiting)", app, StringComparison.Ordinal); // opened by the widget: on Movimientos
+        Assert.Contains("screens.StartPath = $\"/{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={month}\";", app, StringComparison.Ordinal); // its month in the address already
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's

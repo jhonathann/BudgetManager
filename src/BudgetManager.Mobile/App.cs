@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using BudgetManager.Ui.Updates;
 using Microsoft.AspNetCore.Components.WebView.Maui;
@@ -22,6 +24,16 @@ public sealed class App : Microsoft.Maui.Controls.Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
+        // Opened by the widget or the icon's shortcut (#126), the screens start on Movimientos, this month in the address
+        // already (as the screen would write it, so it still follows the date): until the address first changes, MudBlazor
+        // takes any change for leaving the page and closes the dialogs, so the screen's own write closed the form (#142).
+        var services = IPlatformApplication.Current!.Services;
+        if (services.GetRequiredService<NewMovementLaunch>().Waiting)
+        {
+            var month = Months.Format(Months.Of(services.GetRequiredService<Formats>().Today()));
+            screens.StartPath = $"/{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={month}";
+        }
+
         screens.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
         // Outside the screens' sign-in, so a phone that can't sign in is still offered the version that fixes it (D33).
         // Only with updates (MauiProgram decides: «Teddy dev», a debug build, has none).
