@@ -22,6 +22,17 @@ public sealed class NewMovementLaunch
     /// <summary>Whether it was asked since it was last taken; taken either way.</summary>
     public bool Take() => Interlocked.Exchange(ref _pending, 0) == 1;
 
+    /// <summary>
+    /// The app's window was made again (#142): Android closes it on Back while the app lives on, and the closed
+    /// window's screens are never disposed, so they would still take what is asked (in a window no longer shown). From
+    /// now on only the new window's screens, which start listening after this, take it.
+    /// </summary>
+    public void NewWindow()
+    {
+        Asked = null;
+        Dropped = null;
+    }
+
     /// <summary>Raised when the app leaves the front, for an ask the screens took but haven't acted on yet.</summary>
     public event Action? Dropped;
 

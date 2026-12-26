@@ -191,4 +191,34 @@ public partial class MovementsPageTests
         Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor a moment later
             page.WaitForState(() => page.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
     }
+
+    [Fact]
+    public void A_new_window_s_screens_take_it_not_the_closed_window_s_still_in_memory()
+    {
+        var closed = Render<Routes>(); // the window closed on Back: never disposed, still listening
+        closed.WaitForAssertion(() => closed.Find(".shell-fab"));
+        var plus = Services.GetRequiredService<NewMovementShortcut>();
+
+        Launch.NewWindow(); // Android made the window again
+        Launch.Ask(); // the widget, before the new window's screens exist
+        Launch.Drop();
+        plus.Ask();
+        Launch.Drop(); // the closed window's screens don't drop this one either
+
+        Assert.Empty(closed.FindAll(".mud-dialog"));
+        Assert.True(plus.Take());
+    }
+
+    [Fact]
+    public void Asked_after_a_new_window_it_waits_for_that_window_s_screens()
+    {
+        var closed = Render<Routes>();
+        closed.WaitForAssertion(() => closed.Find(".shell-fab"));
+
+        Launch.NewWindow();
+        Launch.Ask();
+
+        Assert.Empty(closed.FindAll(".mud-dialog"));
+        Assert.True(Launch.Take()); // left for the new window's screens
+    }
 }

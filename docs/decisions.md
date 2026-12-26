@@ -1439,7 +1439,9 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   does. A request never takes a busy screen away (`BusyScreen`): an open dialog (a second form over a first could save
   a movement twice, and leaving a screen closes its dialogs) or the budget editor; what is open stays, and the request
   is dropped. Leaving Teddy drops a request not acted on yet, Movimientos still loading too, so the form never opens
-  later out of nowhere. The activity is single-top, so the widget reaches the app already open rather than a second
+  later out of nowhere. Back closes Teddy's window while the app lives on, and MAUI never disposes that window's
+  screens, so a new window makes the request forget them (`NewMovementLaunch.NewWindow`): only the new window's screens
+  take it (#142). The activity is single-top, so the widget reaches the app already open rather than a second
   one. Android opens a static shortcut by clearing its task, which would restart Teddy's screens, so the shortcut opens
   an invisible relay in a task of its own (`NewMovementRelayActivity`) that asks as the widget does. Their names are
   fixed, since the shortcut and widgets placed on a home screen name them (the activity's is the one .NET gave it

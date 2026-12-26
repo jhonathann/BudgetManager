@@ -247,6 +247,7 @@ public class ShellTests : UiTestContext
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
         Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*Launch\.Drop\(\);", activity);
+        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{\s*base\.OnCreate\(savedInstanceState\);\s*Launch\.NewWindow\(\);", activity); // #142
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's

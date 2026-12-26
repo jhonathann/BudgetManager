@@ -38,6 +38,7 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        Launch.NewWindow(); // a new window: the closed one's screens, still in memory, no longer take requests (#142)
         // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
         if (savedInstanceState is null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) == false)
         {
