@@ -25,7 +25,7 @@ public sealed class BankNotificationListener : NotificationListenerService
     private readonly Dictionary<string, string> _labels = [];
 
     // Whether Android has the listener connected now (it calls OnListenerConnected and OnListenerDisconnected).
-    private static volatile bool connected;
+    private static volatile bool _connected;
 
     /// <summary>
     /// Has Android connect the listener again when Teddy starts with access given and it is still disconnected a moment
@@ -42,7 +42,7 @@ public sealed class BankNotificationListener : NotificationListenerService
 
         _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ =>
         {
-            if (connected)
+            if (_connected)
             {
                 return;
             }
@@ -63,12 +63,12 @@ public sealed class BankNotificationListener : NotificationListenerService
     public override void OnListenerConnected()
     {
         base.OnListenerConnected();
-        connected = true;
+        _connected = true;
     }
 
     public override void OnListenerDisconnected()
     {
-        connected = false;
+        _connected = false;
         base.OnListenerDisconnected();
     }
 
