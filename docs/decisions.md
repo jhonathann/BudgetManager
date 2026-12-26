@@ -1592,6 +1592,49 @@ D11's release and D13's update for the Android app (#109).
   updates it (D28); `host.css` styles both bars.
 - Not chosen: Obtainium (one more app on each phone), the browser downloading it (one more step each time).
 
+## D34 — «Resumen»: the dashboards, starting with the year view · Decided (2026-12-26)
+
+Phase 3's first dashboard (#153), designed with the user from mock-ups that stay outside the repository (made-up data,
+D12).
+
+- **One section for every dashboard:** «Resumen», one item in the sidebar (after Presupuesto) and under «Más» on the
+  phone, whose bottom tabs are full. Dashboards are tabs inside it, so a new one adds no menu item. The first is
+  «Año»: one year at a time, with a year picker over the years from the budget's start (D14) to the current one.
+- **What «Año» shows** (design C of the mock-ups):
+  - summary cards: spent in the year, the average per month, the highest month, and saved in the year (with its share
+    of income and of its target);
+  - «Gasto por mes»: a stacked bar per month by category, with the average line;
+  - «Ingresos, gasto y ahorro»: each month's income, spending and saving, with the share of income saved;
+  - «Presupuesto frente a lo gastado»: each category's plan against what it spent, and in how many months it went
+    over (a savings category: in how many it met its target);
+  - «Los rubros que más se llevaron»: the year's top 8 rubros by what they spent, with their share of spending;
+  - «Por categoría»: a heat map, categories × months, with total, average and share of spending; a row opens onto its
+    rubros.
+- **The numbers** (rules in Domain, so mutation testing covers them):
+  - **Spent** is what the overview counts (net of refunds, by each rubro's current place in the tree, D14), month by
+    month. **Savings** (`kind = savings`, D17) is never spending: it shows as «Ahorrado» and has no share of spending
+    («—»). Funds count as spending, since their money is spent.
+  - **Closed months only for averages and plans:** the month in progress shows, marked «en curso», but the averages
+    and budget vs actual count only the months already over (in October, January to September), and only from the
+    budget's start. A year that has ended counts all its months from the start. Shares of spending are of the whole
+    year, the month in progress included.
+  - **A month's plan** is its target (that month's income × the share in force, as the overview's), without the
+    money carried from before: adding up what each month brought would count the same leftovers again. A month is
+    over its plan when it spent more than its target; a savings category meets it when it put away at least that.
+  - **The savings rate** is what was saved over what came in (income entries, D14), per month and for the year.
+- **How it reads:**
+  - The tables and charts show thousands of pesos («en miles de pesos»); hovering, or tapping on a phone, shows the
+    full figure. The cards show whole pesos.
+  - A figure or a bar segment opens Movimientos on that month with that category's filter.
+  - On a phone the sections stack, the table becomes a list of categories that open onto their rubros, and the top
+    rubros show 5 with «Ver los 8».
+- **Charts:** MudBlazor's own (no new dependency); only what they can't do (such as the full figure on hover) is drawn
+  in the app's own markup.
+- **The API:** one read for the year (`GET /api/summary/{year}`, #153 part 1), calculated on each read as the overview
+  is: per month the income and each category's target and spending, and each rubro's spending.
+- **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
+  and longer trends are later tabs.
+
 ## Open
 
 (none)
