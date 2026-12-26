@@ -12,7 +12,7 @@ namespace BudgetManager.Mobile;
 /// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
 /// of the keyboard only then. A window Android destroys takes its screens with it (#142).
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover; tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Only mounts the shared Routes and UpdateBar components, which BudgetManager.Ui.Tests cover, and disconnects a destroyed window's web view (#142, source-checked in ShellTests); tried on the phone.")]
 public sealed class App : Microsoft.Maui.Controls.Application
 {
     public App() =>

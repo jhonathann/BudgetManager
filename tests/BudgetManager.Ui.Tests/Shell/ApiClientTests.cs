@@ -74,6 +74,19 @@ public class ApiClientTests : UiTestContext
     }
 
     [Fact]
+    public async Task A_request_whose_window_closed_meanwhile_counts_as_unanswered()
+    {
+        // #142: Back disposes a closed window's services, its HttpClient too, while a send may still be starting.
+        var http = new HttpClient(Api) { BaseAddress = new Uri("https://localhost/") };
+        var client = new ApiClient(http, Services.GetRequiredService<DeviceSession>());
+        http.Dispose();
+
+        var result = await client.PostAsync("api/movements", new AddMemberRequest("Luis"));
+
+        Assert.Null(result.Status); // kept, as with no connection
+    }
+
+    [Fact]
     public async Task A_refused_token_is_forgotten_and_the_request_tried_once_more()
     {
         Api.FailOnce("api/me", HttpStatusCode.Unauthorized);

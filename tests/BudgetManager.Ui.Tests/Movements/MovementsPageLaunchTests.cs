@@ -201,9 +201,9 @@ public partial class MovementsPageTests
         Launch.ForgetScreens(); // the window was made again
         Launch.Ask(); // the widget, before the new window's screens exist
 
-        Assert.True(Launch.Take()); // left for the new window's screens
-        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // nor opened by the old ones a moment later
+        Assert.Throws<Bunit.Extensions.WaitForHelpers.WaitForFailedException>(() => // the old ones don't open it, at once or later
             closed.WaitForState(() => closed.FindAll(".mud-dialog").Count > 0, TimeSpan.FromSeconds(1)));
+        Assert.True(Launch.Take()); // left for the new window's screens
     }
 
     [Fact]

@@ -1442,8 +1442,10 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   later out of nowhere. Back closes Teddy's window while the app lives on, and MAUI doesn't dispose a closed window's
   screens by itself, so they went on acting unseen (#142): a destroyed window's web view is disconnected (`App`), which
   disposes its screens in the background (MAUI 10's default; its blocking disposal was the reason not to at first).
-  A new window also makes the request forget earlier screens (`NewMovementLaunch.ForgetScreens`), and only the window
-  on view drops a request when stopped (Android may stop a closed one late). The activity is single-top, so the widget reaches the app already open rather than a second
+  A new window also makes the request forget earlier screens (`NewMovementLaunch.ForgetScreens`), for the time before
+  a closed window's disposal ends (Android may destroy it after the new one starts), and only the newest window drops
+  a request when stopped (Android may stop a closed one late). Back abandons a change still being sent (a delete, an
+  edit), as closing a browser tab does; a new movement is kept and sent again (D6). The activity is single-top, so the widget reaches the app already open rather than a second
   one. Android opens a static shortcut by clearing its task, which would restart Teddy's screens, so the shortcut opens
   an invisible relay in a task of its own (`NewMovementRelayActivity`) that asks as the widget does. Their names are
   fixed, since the shortcut and widgets placed on a home screen name them (the activity's is the one .NET gave it

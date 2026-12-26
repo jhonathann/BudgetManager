@@ -213,9 +213,9 @@ public sealed class AppTransport(HttpClient http, IDeviceTokenStore store, TimeP
             using var response = await http.SendAsync(request, timeout.Token);
             return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(timeout.Token), response.Headers.Date);
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)
         {
-            return (0, null, null); // offline, timed out, or the server is unreachable
+            return (0, null, null); // offline, timed out, the server unreachable, or its window closed meanwhile (#142)
         }
     }
 

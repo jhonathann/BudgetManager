@@ -192,11 +192,12 @@ categories the phone keeps, once it has loaded them online); turning airplane mo
 
 From the home screen (#126): a long press on Teddy's icon offers «Nuevo movimiento» (its icon a purple circle with a +),
 and it and the round + widget (added from the launcher's widgets) open Teddy on the form, with the app closed (not running, and left with Back, #142) and with
-it open on another screen; the form opens once, what was on that screen is still there behind it (the app didn't
+it open on another screen (with logcat open: no `Unexpected exception in DisconnectHandler` after Back, #142); the form opens once, what was on that screen is still there behind it (the app didn't
 restart), and pressing back from it leaves Teddy as usual. With a dialog open in Teddy (a half-typed «Nuevo
 movimiento») or the budget being edited, either only brings Teddy back, as it was. Tapped on «Sin conexión» or the
 pairing screen, then Teddy left and signed in later, no form opens by itself; nor when Teddy is reopened from Recents
-after a reboot.
+after a reboot. A movement deleted, then Teddy left with Back before «Deshacer» runs out, is still there
+when Teddy is reopened (#142).
 
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
 typed, the form sits above the keyboard and «Agregar» stays in view; the rubro search's list opens above the field; no
