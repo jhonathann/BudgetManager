@@ -15,7 +15,7 @@ internal static class YearAddress
     public static int? Year(string? year, TimeProvider time) =>
         year is { Length: 4 } && year.All(char.IsAsciiDigit)
         && int.Parse(year, CultureInfo.InvariantCulture) is var y
-        && y >= Dates.Earliest.Year && y <= Dates.Latest(Dates.Today(time)).Year
+        && Dates.IsValidYear(y, Dates.Today(time))
             ? y
             : null;
 

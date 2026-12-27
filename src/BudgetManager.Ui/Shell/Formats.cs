@@ -30,6 +30,24 @@ public sealed class Formats(TimeProvider time)
     private static string Pesos(decimal amount) =>
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
+    /// <summary>
+    /// An amount in thousands of pesos, for tables where every figure says it is (D34: «en miles de pesos»), e.g.
+    /// "1.241" for $ 1.240.500, rounded half away from zero.
+    /// </summary>
+    public static string Thousands(decimal amount) => Math.Round(amount / 1000m, 0, MidpointRounding.AwayFromZero).ToString("N0", Spanish);
+
+    /// <summary>A share of 0 to 1 as a whole percentage, e.g. "35 %" (a table's shares, D34).</summary>
+    public static string WholePercent(decimal share) => Percent(Math.Round(share, 2, MidpointRounding.AwayFromZero));
+
+    /// <summary>A month's name alone, e.g. "Marzo" (within a known year).</summary>
+    public static string MonthName(DateOnly month) => Capitalized(month.ToString("MMMM", Spanish));
+
+    /// <summary>A month's name within a sentence, e.g. "marzo".</summary>
+    public static string MonthNameInText(DateOnly month) => month.ToString("MMMM", Spanish);
+
+    /// <summary>A month's short name, e.g. "Mar" (a table's columns).</summary>
+    public static string MonthShort(DateOnly month) => Capitalized(month.ToString("MMM", Spanish).TrimEnd('.'));
+
     /// <summary>A budget month as a title, e.g. "Diciembre de 2026".</summary>
     public static string Month(DateOnly month) => Capitalized(MonthInText(month));
 

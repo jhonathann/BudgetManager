@@ -1642,6 +1642,26 @@ D12).
   what it spent each month. Spending before the budget starts counts, with no target. One snapshot, one query per kind
   of row, shared with the monthly view (`BudgetTree`: the listing order and where a category was spent; and the
   income and spending queries by month).
+- **Implemented (#153, part 2): «Resumen» and its «Año» tab.** «Resumen» is in the sidebar after Presupuesto (under
+  «Más» on the phone), at `summary`, the year in the address (`?anio=2026`; the device's year when it is missing or
+  isn't one entries may have, `Dates.IsValidYear`, the API's rule too). The arrows go from the budget's first year to
+  this one and replace the address (Back leaves «Resumen»), and the heading names the year on screen: while another
+  loads, or when it fails to (then the address goes back to it too), as the month screens do; once «Resumen» is left,
+  what it was still loading changes nothing. The tab shows:
+  - the year in figures: spent (savings left out); the average per month over the closed months, or «—» with when the
+    budget starts (if it starts after the year's first month) or «Aún no hay meses cerrados»; the highest of them with
+    how far above the average it was (none when no closed month spent anything); and what was saved with its share of
+    what came in (when there is a savings category; its share of its target comes with budget vs actual, part 4);
+  - «Por categoría»: categories × months in thousands, the month in progress marked, each with its total, average and
+    share of spending (savings has none, «—»), and a total per month for spending. A category opens onto its concepts,
+    each followed by its rubros (archived ones marked); each level's shares add up to 100 % (`WholePercents`: «< 1 %»,
+    «> 99 %») over what each row spent net, and a row that spent nothing net (or got more back) has none, «—»
+    (`YearFigures.CountedSpending`). A figure links to that month's movements of its category (Movimientos filters by category, so a concept's
+    or rubro's hint says so) and gives the full amount as the browser's own hint. Its tint is the category's colour,
+    at most 35 %, so the text stays above 4.5:1.
+  The rules are Domain's (`YearFigures`: what is spending, the closed months, averages, the highest month, shares); the
+  screen's figures are worked out in `YearView`, the screen only formats them. The charts, budget vs actual and the top
+  rubros come in parts 3 and 4, the phone layout in part 5 (until then the table scrolls sideways).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

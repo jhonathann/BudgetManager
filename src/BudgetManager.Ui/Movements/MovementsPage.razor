@@ -168,6 +168,10 @@
     /// <summary>The address's parameter for the category whose movements show (Inicio's «Ver movimientos de …» sets it).</summary>
     public const string CategoryParameter = "categoria";
 
+    /// <summary>Movimientos on a month, showing only a category's movements (Inicio's «Ver movimientos de …», #91; Resumen's figures, #153).</summary>
+    public static string Of(DateOnly month, Guid categoryId) =>
+        $"{ShellLinks.Movements.Href}?{ShownMonth.Parameter}={Months.Format(month)}&{CategoryParameter}={categoryId}";
+
     /// <summary>The category whose movements show, from the address (?categoria=…); null for all.</summary>
     [SupplyParameterFromQuery(Name = CategoryParameter)]
     public string? CategoryInAddress { get; set; }

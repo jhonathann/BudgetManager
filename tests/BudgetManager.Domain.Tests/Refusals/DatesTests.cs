@@ -46,4 +46,12 @@ public class DatesTests
         Assert.Equal(new DateOnly(2026, 12, 20), Dates.Today(clock));
         Assert.Throws<ArgumentNullException>(() => Dates.Today(null!));
     }
+
+    [Theory]
+    [InlineData(1999, false)]
+    [InlineData(2000, true)]
+    [InlineData(2027, true)]  // a year from today
+    [InlineData(2028, false)]
+    public void A_year_entries_may_have_runs_from_2000_to_a_year_from_today(int year, bool valid) =>
+        Assert.Equal(valid, Dates.IsValidYear(year, Today));
 }
