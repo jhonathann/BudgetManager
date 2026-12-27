@@ -1845,6 +1845,144 @@ button.overview-card,
     }
 }
 
+/* ---- Resumen (D34, #153): its tabs, the year's cards and the heat map, categories × months (a category opens onto its
+   concepts, each followed by its rubros). ---- */
+.summary-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.summary-tab {
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 2px solid var(--primary-border);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+}
+
+.summary-cards {
+    margin-bottom: 20px;
+}
+
+.summary-table-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 20px 12px;
+}
+
+.summary-table-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.summary-table-notes {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.summary-table-scroll {
+    overflow-x: auto;
+}
+
+.summary-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .summary-table th,
+    .summary-table td {
+        padding: 10px 6px;
+        border-bottom: 1px solid var(--border);
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .summary-table thead th {
+        color: var(--text-muted);
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .summary-table tbody tr:last-child th,
+    .summary-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .summary-table tfoot th,
+    .summary-table tfoot td {
+        border-top: 2px solid var(--border-strong);
+        border-bottom: 0;
+        font-weight: 600;
+    }
+
+    .summary-table .summary-name {
+        text-align: left;
+    }
+
+    .summary-table .summary-total {
+        color: var(--text);
+        font-weight: 600;
+    }
+
+.summary-now {
+    color: var(--primary-text);
+}
+
+.summary-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.summary-concept .summary-name {
+    padding-left: 30px;
+    color: var(--text);
+    font-weight: 500;
+}
+
+.summary-rubro .summary-name {
+    padding-left: 52px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+/* A figure's tint: its category's colour, stronger in its busiest months (SummaryPage's Heat). */
+.summary-cell {
+    background: color-mix(in srgb, var(--swatch, transparent) var(--heat, 0%), transparent);
+}
+
+    .summary-cell a {
+        color: var(--text);
+        text-decoration: none;
+    }
+
+        .summary-cell a:hover {
+            text-decoration: underline;
+        }
+
+    .summary-cell.summary-zero {
+        color: var(--text-muted);
+    }
+
 /* ---- Categorías (#91; tree- for the category tree): the levels' legend, a card per category that opens to its
    concepts as cards with their rubros, and the item form. ---- */
 .tree-legend {
@@ -2261,136 +2399,3 @@ body:has(.update-bar:not([hidden])) {
     }
 }
 
-/* «Resumen» (D34, #153): its tabs, the year's cards and the heat map, categories × months. */
-.summary-tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-}
-
-.summary-tab {
-    padding: 10px 14px;
-    border: 0;
-    border-bottom: 2px solid var(--primary-border);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-}
-
-.summary-cards {
-    margin-bottom: 20px;
-}
-
-.summary-table-card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 20px 20px 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--r-16);
-    background: var(--bg-surface);
-}
-
-.summary-table-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 16px;
-}
-
-.summary-table-notes {
-    color: var(--text-muted);
-    font-size: 13px;
-}
-
-.summary-table-scroll {
-    overflow-x: auto;
-}
-
-.summary-table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-}
-
-    .summary-table th,
-    .summary-table td {
-        padding: 10px 6px;
-        border-bottom: 1px solid var(--border);
-        text-align: right;
-        white-space: nowrap;
-    }
-
-    .summary-table thead th {
-        color: var(--text-muted);
-        font-size: 12px;
-        font-weight: 500;
-    }
-
-    .summary-table tbody tr:last-child th,
-    .summary-table tbody tr:last-child td {
-        border-bottom: 0;
-    }
-
-    .summary-table tfoot th,
-    .summary-table tfoot td {
-        border-top: 2px solid var(--border-strong);
-        border-bottom: 0;
-        font-weight: 600;
-    }
-
-    .summary-table .summary-name {
-        text-align: left;
-    }
-
-    .summary-table .summary-total {
-        color: var(--text);
-        font-weight: 600;
-    }
-
-.summary-now {
-    color: var(--primary-text);
-}
-
-.summary-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 32px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.summary-rubro .summary-name {
-    padding-left: 52px;
-    color: var(--text-muted);
-    font-weight: 400;
-}
-
-/* A figure's tint: its category's colour, stronger in its busiest months (SummaryPage's Heat). */
-.summary-cell {
-    background: color-mix(in srgb, var(--swatch, transparent) var(--heat, 0%), transparent);
-}
-
-    .summary-cell a {
-        color: var(--text);
-        text-decoration: none;
-    }
-
-        .summary-cell a:hover {
-            text-decoration: underline;
-        }
-
-    .summary-cell.empty {
-        color: var(--text-muted);
-    }

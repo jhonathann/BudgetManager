@@ -42,6 +42,9 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A month's name alone, e.g. "Marzo" (within a known year).</summary>
     public static string MonthName(DateOnly month) => Capitalized(month.ToString("MMMM", Spanish));
 
+    /// <summary>A month's name within a sentence, e.g. "marzo".</summary>
+    public static string MonthNameInText(DateOnly month) => month.ToString("MMMM", Spanish);
+
     /// <summary>A month's short name, e.g. "Mar" (a table's columns).</summary>
     public static string MonthShort(DateOnly month) => Capitalized(month.ToString("MMM", Spanish).TrimEnd('.'));
 

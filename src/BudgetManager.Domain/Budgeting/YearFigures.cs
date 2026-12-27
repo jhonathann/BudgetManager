@@ -36,17 +36,20 @@ public static class YearFigures
         return counted.Count == 0 ? null : counted.Sum(i => months[i]) / counted.Count;
     }
 
-    /// <summary>The <paramref name="counted"/> month with the most (the first of a tie); null when none is counted.</summary>
+    /// <summary>
+    /// The <paramref name="counted"/> month with the most (the first of a tie); null when none is counted, or none of
+    /// them spent anything.
+    /// </summary>
     public static int? Highest(IReadOnlyList<decimal> months, IReadOnlyList<int> counted)
     {
         ArgumentNullException.ThrowIfNull(months);
         ArgumentNullException.ThrowIfNull(counted);
-        return counted.Count == 0 ? null : counted.MaxBy(i => months[i]);
+        return counted.Count > 0 && counted.MaxBy(i => months[i]) is var highest && months[highest] > 0 ? highest : null;
     }
 
     /// <summary>
-    /// <paramref name="part"/> as a share of <paramref name="whole"/> (0.25 for a quarter): a category's of the year's
-    /// spending, what was saved of what came in. Null when there is no whole to share.
+    /// <paramref name="part"/> as a share of <paramref name="whole"/> (0.25 for a quarter): what was saved of what came
+    /// in, how far the highest month was above the average. Null when there is no whole to share.
     /// </summary>
     public static decimal? Share(decimal part, decimal whole) => whole > 0 ? part / whole : null;
 }

@@ -88,6 +88,7 @@ public class SummaryPageTests : UiTestContext
         var trips = Cells(rows[1]);
         Assert.Equal(("—", "3.000", "16 %"), (trips[0], trips[6], trips[^1]));
         Assert.Equal("—", Cells(rows[2])[^1]); // savings has no share of spending
+        Assert.Equal("< 1 %", Cells(rows[3])[^1]); // the shares add up to 100 %: 84 + 16 + less than 1
         var foot = Cells(page.Find(".summary-table tfoot tr"));
         Assert.Equal(["1.000", "1.010", "2.000"], foot[..3]);
         Assert.Equal(["19.010", "1.365", "100 %"], foot[12..]);
@@ -139,23 +140,28 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_category_opens_onto_its_rubros_archived_ones_marked()
+    public void A_category_opens_onto_its_concepts_and_their_rubros_archived_ones_marked()
     {
         var page = Open();
-        Assert.Empty(page.FindAll(".summary-rubro"));
+        Assert.Empty(page.FindAll(".summary-concept, .summary-rubro"));
 
         page.Find(".summary-toggle").Click();
 
-        var rubros = page.FindAll(".summary-rubro");
-        Assert.Equal(["Arriendo", "Servicios Archivado"], rubros.Select(r => Spaces(r.QuerySelector("th")!.TextContent.Trim())));
+        var details = page.FindAll(".summary-concept, .summary-rubro");
+        Assert.Equal(
+            [("summary-concept", "Vivienda"), ("summary-rubro", "Arriendo"), ("summary-rubro", "Servicios Archivado")],
+            details.Select(r => (r.ClassName!, Clean(r.QuerySelector("th")!.TextContent))));
         Assert.Equal("true", page.Find(".summary-toggle").GetAttribute("aria-expanded"));
-        Assert.Equal(["—", "—", "1.251"], Cells(rubros[1])[..3]); // $ 1.250.500, in thousands
-        Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", rubros[0].QuerySelector("a")!.GetAttribute("href")); // its category's movements
-        Assert.Equal("Arriendo, enero de 2026: $ 600.000", Spaces(rubros[0].QuerySelector("a")!.GetAttribute("title")!));
+        Assert.Equal(["—", "—", "1.251"], Cells(details[2])[..3]); // $ 1.250.500, in thousands
+        Assert.Equal(["16.000", "1.091", "100 %"], Cells(details[0])[12..]); // the only concept with spending
+        Assert.Equal(["1.200", "109", "49 %"], Cells(details[1])[12..]); // the rubros' shares add up too: 1.200.000 of 2.450.500
+        var arriendo = details[1].QuerySelector("a")!;
+        Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", arriendo.GetAttribute("href")); // its category's movements
+        Assert.Equal("Arriendo, enero de 2026: $ 600.000 (abre los movimientos de Hogar)", Spaces(arriendo.GetAttribute("title")!));
 
         page.Find(".summary-toggle").Click();
 
-        Assert.Empty(page.FindAll(".summary-rubro"));
+        Assert.Empty(page.FindAll(".summary-concept, .summary-rubro"));
     }
 
     [Fact]
@@ -206,16 +212,69 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Fact]
-    public void Without_closed_months_there_is_no_average_nor_highest_month()
+    public void Without_closed_months_there_is_no_average_nor_highest_month_and_it_says_when_the_budget_starts()
     {
         Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 12, 1), new decimal[12], [Home with { Spent = Months((12, 50_000m)), Concepts = [] }]));
 
         var page = Open();
 
         var cards = page.Find(".summary-cards");
-        Assert.Equal(("—", "Aún no hay meses cerrados"), (Text(cards, ".summary-average"), Text(cards, ".summary-average-note")));
+        Assert.Equal(("—", "El presupuesto empieza en diciembre de 2026"), (Text(cards, ".summary-average"), Text(cards, ".summary-average-note")));
         Assert.Empty(cards.QuerySelectorAll(".summary-highest, .summary-saved"));
         Assert.Equal("—", Cells(page.Find(".summary-category"))[^2]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a budget started before it: nothing to say about its start
+    public void A_year_still_to_come_has_no_closed_months_yet(bool budget)
+    {
+        Api.Answer("api/summary/2027", new YearSummaryResponse(2027, budget ? new(2026, 1, 1) : null, new decimal[12],
+            [Home with { Spent = Months((1, 50_000m)), Concepts = [] }]));
+
+        var page = Open("/summary?anio=2027");
+
+        Assert.Equal("Aún no hay meses cerrados", Text(page.Find(".summary-cards"), ".summary-average-note"));
+    }
+
+    [Fact]
+    public void A_year_whose_closed_months_spent_nothing_has_no_highest_month()
+    {
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 1, 1), new decimal[12], [Savings]));
+
+        var page = Open();
+
+        Assert.Equal("$ 0", Text(page.Find(".summary-cards"), ".summary-average"));
+        Assert.Empty(page.FindAll(".summary-highest"));
+    }
+
+    [Fact]
+    public void While_another_year_loads_the_heading_names_the_one_on_screen()
+    {
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2025, 6, 1), new decimal[12], [Home]));
+        var held = Api.Hold("api/summary/2025");
+        var page = Open();
+
+        Button(page, "Año anterior").Click();
+
+        Assert.Equal("2026", page.Find(".year").TextContent); // 2026's figures still show
+        held.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("2025", page.Find(".year").TextContent));
+    }
+
+    [Fact]
+    public void A_year_that_fails_to_load_leaves_the_one_shown_in_the_heading_and_the_address()
+    {
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2025, 6, 1), new decimal[12], [Home]));
+        Api.FailOnce("api/summary/2025", HttpStatusCode.InternalServerError);
+        var page = Open();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        Button(page, "Año anterior").Click();
+
+        page.WaitForAssertion(() => Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal));
+        Assert.Equal("2026", page.Find(".year").TextContent);
+        Assert.Equal("$ 16.000.000", Text(page.Find(".summary-cards"), ".summary-spent")); // 2026's, under 2026
     }
 
     [Fact]

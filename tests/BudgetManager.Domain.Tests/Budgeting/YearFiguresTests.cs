@@ -49,6 +49,13 @@ public class YearFiguresTests
     }
 
     [Fact]
+    public void No_month_is_the_highest_when_none_spent_anything()
+    {
+        Assert.Null(YearFigures.Highest([0m, 0m, -5m, .. new decimal[9]], [0, 1, 2]));
+        Assert.Equal(1, YearFigures.Highest([0m, 1m, .. new decimal[10]], [0, 1, 2]));
+    }
+
+    [Fact]
     public void A_share_is_of_a_whole_there_is()
     {
         Assert.Equal(0.25m, YearFigures.Share(250m, 1_000m));
