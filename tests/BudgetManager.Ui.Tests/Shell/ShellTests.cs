@@ -30,7 +30,7 @@ public class ShellTests : UiTestContext
         Assert.Equal("Teddy", layout.Find(".shell-brand").TextContent.Trim());
         var logo = layout.Find(".shell-brand .shell-logo img");
         Assert.Equal(("_content/BudgetManager.Ui/teddy-96.png", ""), (logo.GetAttribute("src"), logo.GetAttribute("alt"))); // decorative: the name is beside it
-        Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Categorías", "Mis dispositivos"], Texts(layout, ".shell-sidebar nav a"));
+        Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Resumen", "Categorías", "Mis dispositivos"], Texts(layout, ".shell-sidebar nav a"));
         Assert.Equal("Ana", layout.Find(".shell-sidebar .shell-user-name").TextContent);
         Assert.NotNull(layout.Find(".shell-sidebar .shell-user button[aria-label='Cerrar sesión']"));
         Assert.Equal("Contenido", layout.Find("main .shell-content").TextContent.Trim());
@@ -95,7 +95,7 @@ public class ShellTests : UiTestContext
 
         OpenMore(app);
 
-        Assert.Equal(["Ingresos", "Categorías", "Mis dispositivos"], Texts(app, ".bottom-sheet nav a")); // Familia: admins only
+        Assert.Equal(["Ingresos", "Resumen", "Categorías", "Mis dispositivos"], Texts(app, ".bottom-sheet nav a")); // Familia: admins only
         Assert.Equal("Ana", app.Find(".bottom-sheet .shell-user-name").TextContent);
         Assert.Contains("Cerrar sesión", app.Find(".bottom-sheet .sheet-account button").TextContent, StringComparison.Ordinal);
     }
@@ -108,7 +108,7 @@ public class ShellTests : UiTestContext
 
         OpenMore(app);
 
-        Assert.Equal(["Ingresos", "Categorías", "Mis dispositivos", "Familia"], Texts(app, ".bottom-sheet nav a"));
+        Assert.Equal(["Ingresos", "Resumen", "Categorías", "Mis dispositivos", "Familia"], Texts(app, ".bottom-sheet nav a"));
     }
 
     [Fact]

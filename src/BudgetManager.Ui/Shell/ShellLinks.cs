@@ -29,13 +29,14 @@ public static class ShellLinks
     public static readonly ShellLink Movements = new("movements", "Movimientos", Icons.Material.Outlined.SwapVert);
     public static readonly ShellLink Income = new("income", "Ingresos", Icons.Material.Outlined.Download);
     public static readonly ShellLink Budget = new("budget", "Presupuesto", Icons.Material.Outlined.PieChart);
+    public static readonly ShellLink Summary = new("summary", "Resumen", Icons.Material.Outlined.Insights);
     public static readonly ShellLink Categories = new("categories", "Categorías", Icons.Material.Outlined.GridView);
     public static readonly ShellLink Devices = new("devices", "Mis dispositivos", Icons.Material.Outlined.Devices);
     public static readonly ShellLink Family = new("members", "Familia", Icons.Material.Outlined.People, AdminOnly: true);
     public static readonly ShellLink Capture = new("capture", "Notificaciones", Icons.Material.Outlined.NotificationsActive, CaptureOnly: true);
 
     /// <summary>Every screen, for the sidebar.</summary>
-    public static IReadOnlyList<ShellLink> All { get; } = [Home, Movements, Income, Budget, Categories, Devices, Capture, Family];
+    public static IReadOnlyList<ShellLink> All { get; } = [Home, Movements, Income, Budget, Summary, Categories, Devices, Capture, Family];
 
     /// <summary>The screens in the bottom tabs on a phone, in order ("+" goes after the second).</summary>
     public static IReadOnlyList<ShellLink> Tabs { get; } = [Home, Movements, Budget];

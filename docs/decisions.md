@@ -1642,6 +1642,19 @@ D12).
   what it spent each month. Spending before the budget starts counts, with no target. One snapshot, one query per kind
   of row, shared with the monthly view (`BudgetTree`: the listing order and where a category was spent; and the
   income and spending queries by month).
+- **Implemented (#153, part 2): «Resumen» and its «Año» tab.** «Resumen» is in the sidebar after Presupuesto (under
+  «Más» on the phone), at `summary`, the year in the address (`?anio=2026`; the device's year when it is missing or
+  isn't one entries may have). The arrows go from the budget's first year to this one. The tab shows:
+  - the year in figures: spent (savings left out), the average per month over the closed months (or «—» while there is
+    none), the highest of them with how far above the average it was, and what was saved with its share of what came in
+    (when there is a savings category);
+  - «Por categoría»: categories × months in thousands, the month in progress marked, each with its total, average and
+    share of spending (savings has none, «—»), and a total per month for spending. A category opens onto its rubros
+    (archived ones marked). A figure links to that month's movements of its category and gives the full amount as the
+    browser's own hint. Its tint is the category's colour, at most 35 %, so the text stays above 4.5:1.
+  The rules are Domain's (`YearFigures`: what is spending, the closed months, averages, the highest month, shares). The
+  charts, budget vs actual and the top rubros come in parts 3 and 4, the phone layout in part 5 (until then the table
+  scrolls sideways).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 
