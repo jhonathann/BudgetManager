@@ -1255,6 +1255,15 @@ div.mud-input-slot.mud-input-root::placeholder {
         }
 }
 
+/* The narrowest phones (under 360px): the pill with «Este mes» fits by letting the month's name shrink and wrap,
+   rather than pushing the page sideways (#160). */
+@media (max-width: 359.98px) {
+    .month-switcher .month {
+        min-width: 0;
+        flex: 1;
+    }
+}
+
 /* ---- Inicio (#91): its cards and panel (wide screens) or accordion (phones), and where a category went. ---- */
 
 .overview-wide {

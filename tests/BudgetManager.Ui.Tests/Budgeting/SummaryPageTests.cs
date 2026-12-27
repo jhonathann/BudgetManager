@@ -283,6 +283,22 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Fact]
+    public void Este_anio_moves_nothing_once_the_screen_was_left()
+    {
+        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home]));
+        var page = Open("/summary?anio=2024");
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".month-switcher .month").TextContent));
+        var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true); // the focus call, held
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        page.Find(".month-today").Click();
+        navigation.NavigateTo("/movements"); // another tab, before the focus call ends
+        focus.SetVoidResult();
+
+        page.WaitForAssertion(() => Assert.Contains("/movements", navigation.Uri, StringComparison.Ordinal)); // not back to Resumen
+    }
+
+    [Fact]
     public void Este_anio_comes_back_from_a_year_ahead_too()
     {
         Api.Answer("api/summary/2027", new YearSummaryResponse(2027, new(2026, 1, 1), new decimal[12], [Home]));
