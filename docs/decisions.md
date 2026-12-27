@@ -274,8 +274,8 @@ Test fixtures use made-up amounts and merchants.
   month's income, when the budget starts, and per top-level category its share in force, target (income × share, to
   the cent: `CarryOver` now rounds with `AllocationShares.Target`, so what is carried is what the screens show), what
   it brought from the month before, what was available, spent (net of refunds) and is left, plus where it was spent
-  that month (its concepts and rubros with movements, in the family's order). A category with no share has a target
-  of 0 and spends from its balance. Active categories come first in the family's order, then archived ones that
+  that month (its concepts and rubros with movements, in the family's order, each saying whether it is archived:
+  #155). A category with no share has a target of 0 and spends from its balance. Active categories come first in the family's order, then archived ones that
   still have a balance or had movements in the month. An active category is listed from the first month it holds
   anything on: from the start when it has an opening balance (by definition, what it had then), else from its first
   month with a share or movements; a new, empty one appears once it gets one, and none vanishes and comes back. No
@@ -322,7 +322,8 @@ Test fixtures use made-up amounts and merchants.
     as an accordion, one open at a time.
   - **Where a category went:** its concepts and rubros from most to least spent, each concept with its share of what
     was spent (the concepts with spending: a refund concept lists its amount with no share), so the shares add up to
-    100 % before rounding and match the bar split by concept.
+    100 % before rounding and match the bar split by concept. An archived concept or rubro carries the «Archivado»
+    tag, as in Categorías, Presupuesto and «Resumen» (#155), so look-alike names can be told apart.
   - **What was brought:** in the month the budget starts it is the opening balances, so the card reads "Saldo
     inicial"; after it, "Traías $X de {mes anterior}".
 
@@ -816,8 +817,8 @@ Budget transfers between categories are planned for after the MVP.
     the whole row (the design's 60%), which took their grey text and tags to about 3.3:1, below the 4.5:1 text contrast
     the app keeps (D28, the design's own checklist). Their tile, dot or avatar fades and their name turns grey; every text stays at full strength
     (the user's choice).
-  - **«Archivado»** (Categorías, Presupuesto) is the same grey tag, no longer MudBlazor's outlined chip (the user's
-    choice: one look for such labels).
+  - **«Archivado»** (Categorías, Presupuesto; later «Resumen» and Inicio's «¿En qué se fue?») is the same grey tag, no
+    longer MudBlazor's outlined chip (the user's choice: one look for such labels).
   - **Every ⋮ menu** now closes as soon as an item is picked (`SheetMenuItem`): MudBlazor closes it only once the
     item's work is done, so an item that opens a dialog (Editar, Archivar, a question first) left the menu open behind
     it, on every screen with one.

@@ -230,12 +230,15 @@ public class MonthOverviewTests(PostgresFixture postgres)
         await MovementAsync(db, lunch, new(2026, 11, 30), 99_000m);  // November's
         await MovementAsync(db, rent, new(2026, 12, 1), 1_000_000m);
         await MovementAsync(db, bakery, new(2026, 12, 6), 5_000m);
+        await db.Concepts.Where(c => c.Name == "Restaurantes").ExecuteUpdateAsync(c => c.SetProperty(x => x.ArchivedAt, DateTimeOffset.UtcNow), Ct); // archived since (#155)
 
         var month = await new MonthOverview(db).MonthAsync(December, Ct);
 
         var (comida, hogar) = (month.Categories[0], month.Categories[1]);
-        Assert.Equal([("Restaurantes", 23_000m), ("Mercado", 62_000m)], comida.Concepts.Select(c => (c.Name, c.Spent)));
-        Assert.Equal([("Almuerzos", 23_000m), ("Supermercado", 57_000m), ("Plaza", 0m), ("Pastelería", 5_000m)], comida.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Spent)));
+        Assert.Equal([("Restaurantes", true, 23_000m), ("Mercado", false, 62_000m)], comida.Concepts.Select(c => (c.Name, c.Archived, c.Spent)));
+        Assert.Equal(
+            [("Almuerzos", false, 23_000m), ("Supermercado", false, 57_000m), ("Plaza", false, 0m), ("Pastelería", true, 5_000m)],
+            comida.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Archived, r.Spent)));
         Assert.Equal(85_000m, comida.Spent);
         Assert.Equal([("Vivienda", "Arriendo", 1_000_000m)], hogar.Concepts.SelectMany(c => c.Rubros.Select(r => (c.Name, r.Name, r.Spent))));
         Assert.Equal((plaza, market), (comida.Concepts[1].Rubros[1].RubroId, comida.Concepts[1].Rubros[0].RubroId));
