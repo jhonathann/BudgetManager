@@ -67,17 +67,20 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
         }
     }
 
+    /// <summary>
+    /// An amount field once money.js watches it (#157): MoneyField loads the script after its first render, and until
+    /// then the field works with the caret left at the end (its documented fallback), so a test typing mid-number, or
+    /// tapping «−», must not start sooner. Its <c>track</c> gives the field a <c>value</c> property of its own.
+    /// </summary>
+    protected static async Task<ILocator> WatchedAsync(ILocator input)
+    {
+        await input.Page.WaitForFunctionAsync("i => Object.hasOwn(i, 'value')", await input.ElementHandleAsync());
+        return input;
+    }
+
     // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
     // the caret, as for the text.
-    protected static async Task CaretAtAsync(ILocator input, int at)
-    {
-        for (var tries = 0; tries < 50 && await input.EvaluateAsync<int>("i => i.selectionStart") != at; tries++)
-        {
-            await Task.Delay(100, Ct);
-        }
-
-        Assert.Equal(at, await input.EvaluateAsync<int>("i => i.selectionStart"));
-    }
+    protected static Task CaretAtAsync(ILocator input, int at) => Expect(input).ToHaveJSPropertyAsync("selectionStart", at);
 
     /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
     protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");

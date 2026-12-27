@@ -44,7 +44,8 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
         await Expect(tab).ToHaveTitleAsync($"Página no encontrada · {AppName.Value}");
         await tab.GotoAsync(PairingLink.Route + "#ABCD-EFGH"); // a pairing link opened when already paired
         await Expect(tab).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
-        Assert.True(await tab.Locator(".shell-logo img").EvaluateAsync<bool>("i => i.complete && i.naturalWidth === 96")); // the sidebar's icon, loaded
+        await Expect(tab.Locator(".shell-logo img")).ToHaveJSPropertyAsync("naturalWidth", 96); // the sidebar's icon, loaded (waited for, #157)
+        await Expect(tab.Locator(".shell-logo img")).ToHaveJSPropertyAsync("complete", true);
     }
 
     [BrowserFact]

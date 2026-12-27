@@ -104,7 +104,7 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/movements");
         await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
-        var amount = tab.Locator(".movement-dialog .movement-amount input");
+        var amount = await WatchedAsync(tab.Locator(".movement-dialog .movement-amount input"));
         await amount.ClickAsync();
         await Expect(amount).ToBeFocusedAsync();
         return amount;

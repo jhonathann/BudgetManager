@@ -65,7 +65,7 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/categories");
         await tab.Locator(".tree-add-category").ClickAsync();
-        var balance = tab.Locator(".mud-dialog .tree-item-balance input");
+        var balance = await WatchedAsync(tab.Locator(".mud-dialog .tree-item-balance input"));
         var preview = tab.Locator(".mud-dialog .tree-item-balance .mud-input-helper-text");
         await balance.FillAsync("");
         await balance.PressSequentiallyAsync("5");
@@ -93,7 +93,7 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/categories");
         await tab.Locator(".tree-add-category").ClickAsync();
-        var balance = tab.Locator(".mud-dialog .tree-item-balance input");
+        var balance = await WatchedAsync(tab.Locator(".mud-dialog .tree-item-balance input"));
         var sign = tab.Locator(".mud-dialog .money-sign");
         await balance.FillAsync("");
         await balance.PressSequentiallyAsync("123456");
@@ -117,7 +117,7 @@ public sealed class CategoriesLayoutTests(BrowserDatabase database, BrowserFixtu
         var tab = await PairAnaAsync();
         await tab.GotoAsync("/categories");
         await tab.Locator(".tree-add-category").ClickAsync();
-        var balance = tab.Locator(".mud-dialog .tree-item-balance input");
+        var balance = await WatchedAsync(tab.Locator(".mud-dialog .tree-item-balance input"));
         var sign = tab.Locator(".mud-dialog .money-sign");
         var preview = tab.Locator(".mud-dialog .tree-item-balance .mud-input-helper-text");
         await balance.FillAsync("");
