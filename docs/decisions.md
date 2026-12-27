@@ -1623,8 +1623,9 @@ D12).
     over its plan when it spent more than its target; a savings category meets it when it put away at least that.
   - **The savings rate** is what was saved over what came in (income entries, D14), per month and for the year.
 - **How it reads:**
-  - The tables and charts show thousands of pesos («en miles de pesos»); hovering, or tapping on a phone, shows the
-    full figure. The cards show whole pesos.
+  - The tables and charts show short amounts (amended 2026-12-26, #153 part 4: thousands such as «8.412» read
+    oddly): from a million up in millones with two decimals («8,41 M»), from a thousand in mil («412 mil»), less in
+    pesos (`Formats.Compact`); hovering, or tapping on a phone, shows the full figure. The cards show whole pesos.
   - A figure or a bar segment opens Movimientos on that month with that category's filter.
   - On a phone the sections stack, the table becomes a list of categories that open onto their rubros, and the top
     rubros show 5 with «Ver los 8».
@@ -1655,7 +1656,7 @@ D12).
     budget starts (if it starts after the year's first month) or «Aún no hay meses cerrados»; the highest of them with
     how far above the average it was (none when no closed month spent anything); and what was saved with its share of
     what came in (when there is a savings category; its share of its target comes with budget vs actual, part 4);
-  - «Por categoría»: categories × months in thousands, the month in progress marked, each with its total, average and
+  - «Por categoría»: categories × months in millones or mil, the month in progress marked, each with its total, average and
     share of spending (savings has none, «—»), and a total per month for spending. A category opens onto its concepts,
     each followed by its rubros (archived ones marked); each level's shares add up to 100 % (`WholePercents`: «< 1 %»,
     «> 99 %») over what each row spent net, and a row that spent nothing net (or got more back) has none, «—»
@@ -1677,6 +1678,19 @@ D12).
     year's largest, each bar's full amount in its hint, and under each month the share of what came in that was saved
     («—» without income); above it, the year's share saved. For screen readers its sentence says each month's figures,
     which the table hasn't got (income, saving). Shown when there is a bar to draw.
+- **Implemented (#153, part 4): budget vs actual and the top rubros.** Side by side, after the charts:
+  - «Presupuesto frente a lo gastado» (`YearPlans`), over the closed months: each category with a plan or spending then,
+    in the table's order, its plan (its targets, no carry-over) against what it spent. A «Del mes» or fund category
+    reads «Excedido» when it spent more by half a peso or more (`CategoryStatuses.Overspent`, as Inicio's), else
+    «Dentro», with in how many months it went over (`YearFigures.MonthsOver`); a savings one, how much of its target it
+    put away and in how many months it met it (`MonthsMet`: a month with a target that put away at least that). One
+    without a plan reads «Sin presupuesto» or «Sin meta», with what it spent or saved and no bar. The bar shows what was
+    spent of the plan, up to a quarter over, the mark at the plan. Shown once a month has closed.
+  - «Los rubros que más se llevaron» (`YearTopRubros`): the year's 8 spending rubros that spent the most
+    (`YearFigures.Top`, ties in the table's order), each with its concept, what it spent, its share of spending (the
+    table's) and a bar against the first.
+  - The «Ahorrado» card adds its share of the savings target, over the closed months (what every savings category put
+    away, of their targets).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

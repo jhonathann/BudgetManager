@@ -1,5 +1,5 @@
 @* «Gasto por mes» (D34, #153): a stacked bar per month, one segment per spending category that spent (YearView.Bars),
-   the month's total above it in thousands, the month in progress fainter, and the average over the closed months as a
+   the month's total above it (Formats.Compact), the month in progress fainter, and the average over the closed months as a
    dashed line. Drawn in the app's own markup (not MudBlazor's charts: a segment opens that month's movements of its
    category, and its hint says its full amount and share of the bar). The bar shows what the categories that spent
    spent; its label and the line count refunds too (D34: a category getting back more than it spent in a month is rare). The same figures and links are in the table
@@ -35,7 +35,7 @@
                     var month = Figures.Month(bar.Month);
                     <div class="@($"summary-chart-column{(bar.Month == Figures.InProgress ? " in-progress" : "")}")">
                         <div class="summary-chart-bar" style="@($"height: {CompositionBar.Percent(bar.Height)}")">
-                            <span class="summary-chart-total">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Thousands(bar.Total))</span>
+                            <span class="summary-chart-total">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Compact(bar.Total))</span>
                             @foreach (var segment in bar.Segments)
                             {
                                 <a class="summary-chart-segment" tabindex="-1" href="@MovementsPage.Of(month, segment.Category.CategoryId)"
@@ -52,7 +52,7 @@
                 }
             </div>
         </div>
-        <span class="summary-chart-note">En miles de pesos, sin el ahorro@(Figures.AverageHeight is null ? "" : $" · la línea es el promedio de los meses cerrados, {Formats.Thousands(Figures.Average!.Value)}") · clic en una parte: sus movimientos</span>
+        <span class="summary-chart-note">Sin el ahorro@(Figures.AverageHeight is null ? "" : $" · la línea es el promedio de los meses cerrados, {Formats.Compact(Figures.Average!.Value)}") · clic en una parte: sus movimientos</span>
     </section>
 }
 

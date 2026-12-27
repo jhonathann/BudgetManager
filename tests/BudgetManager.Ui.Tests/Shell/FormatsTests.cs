@@ -46,4 +46,20 @@ public class FormatsTests
 
         Assert.Equal(new DateOnly(2026, 12, 13), new Formats(clock).Today());
     }
+
+    [Theory]
+    [InlineData(8_412_000, "8,41 M")]
+    [InlineData(1_000_000, "1,00 M")]
+    [InlineData(999_600, "1,00 M")]   // rounds to a thousand thousands: a million
+    [InlineData(999_499, "999 mil")]
+    [InlineData(412_300, "412 mil")]
+    [InlineData(1_500, "2 mil")]      // half away from zero
+    [InlineData(999.6, "1 mil")]
+    [InlineData(500, "500")]          // under a thousand, in pesos
+    [InlineData(0.4, "0")]
+    [InlineData(-1_250_500, "-1,25 M")]
+    [InlineData(-50_000, "-50 mil")]
+    [InlineData(-0.4, "0")]           // nothing to sign
+    public void A_compact_amount_reads_in_millones_or_mil(double amount, string compact) =>
+        Assert.Equal(compact, Formats.Compact((decimal)amount).Replace('\u00A0', ' '));
 }

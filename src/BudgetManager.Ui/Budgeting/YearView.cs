@@ -9,17 +9,22 @@ namespace BudgetManager.Ui.Budgeting;
 /// rules (<see cref="YearFigures"/>), for the device's <c>today</c>: the closed months the averages count, the month in
 /// progress (when the year is this one), what was spent each month and in the year (savings left out), what was saved,
 /// what came in, the average and highest month of spending, when the budget starts if no month closed before it
-/// (<see cref="StartsLater"/>), each category's rows (<see cref="YearCategory"/>), and the charts' bars
-/// (<see cref="Bars"/>, <see cref="Flows"/>). Lists are worked out once, here; cheap figures from them are properties.
+/// (<see cref="StartsLater"/>), each category's rows (<see cref="YearCategory"/>), the charts' bars
+/// (<see cref="Bars"/>, <see cref="Flows"/>), budget vs actual (<see cref="Plans"/>, <see cref="SavingsTargetShare"/>)
+/// and the top rubros (<see cref="TopRubros"/>). Lists are worked out once, here; cheap figures from them are properties.
 /// The screen only formats them.
 /// </summary>
 public sealed record YearView(
     YearSummaryResponse Summary, IReadOnlyList<int> Closed, int? InProgress, IReadOnlyList<decimal> MonthSpent, decimal Spent,
     decimal Saved, decimal Income, bool HasSavings, decimal? Average, int? Highest, DateOnly? StartsLater, bool HasShares,
-    IReadOnlyList<YearCategory> Categories, IReadOnlyList<YearBar> Bars, IReadOnlyList<YearFlow> Flows)
+    IReadOnlyList<YearCategory> Categories, IReadOnlyList<YearBar> Bars, IReadOnlyList<YearFlow> Flows,
+    IReadOnlyList<YearPlan> Plans, decimal? SavingsTargetShare, IReadOnlyList<YearTopRubro> TopRubros)
 {
     /// <summary>How a row with no share of spending reads (savings, or one that spent nothing net).</summary>
     public const string NoShare = "—";
+
+    /// <summary>How many rubros «Los rubros que más se llevaron» lists (D34).</summary>
+    public const int TopCount = 8;
 
     /// <summary>A month of the year (0 for January), by its first day.</summary>
     public DateOnly Month(int index) => new(Summary.Year, index + 1, 1);
@@ -58,6 +63,15 @@ public sealed record YearView(
         var conceptShares = Shares([.. summary.Categories.SelectMany(c => c.Concepts.Select(k => (k.ConceptId, c.Kind, k.Spent.Sum())))]);
         var rubroShares = Shares([.. summary.Categories.SelectMany(c => c.Concepts.SelectMany(k => k.Rubros.Select(r => (r.RubroId, c.Kind, r.Spent.Sum()))))]);
 
+        var categories = summary.Categories.Select(c => new YearCategory(
+            c,
+            Row(c.CategoryId, c.Name, c.Archived, YearRowLevel.Category, c.Spent, categoryShares[c.CategoryId]),
+            [.. c.Concepts.SelectMany(k => (IEnumerable<YearRow>)[
+                Row(k.ConceptId, k.Name, k.Archived, YearRowLevel.Concept, k.Spent, conceptShares[k.ConceptId]),
+                .. k.Rubros.Select(r => Row(r.RubroId, r.Name, r.Archived, YearRowLevel.Rubro, r.Spent, rubroShares[r.RubroId])),
+            ])])).ToList();
+        decimal savingsPlan = savings.Sum(c => YearFigures.Sum(c.Targets, closed));
+
         return new YearView(
             Summary: summary,
             Closed: closed,
@@ -71,15 +85,12 @@ public sealed record YearView(
             Highest: YearFigures.Highest(monthSpent, closed),
             StartsLater: closed.Count == 0 && summary.BudgetStartsOn is { } start && start > new DateOnly(summary.Year, 1, 1) ? start : null,
             HasShares: categoryShares.Values.Any(s => s != NoShare),
-            Categories: [.. summary.Categories.Select(c => new YearCategory(
-                c,
-                Row(c.CategoryId, c.Name, c.Archived, YearRowLevel.Category, c.Spent, categoryShares[c.CategoryId]),
-                [.. c.Concepts.SelectMany(k => (IEnumerable<YearRow>)[
-                    Row(k.ConceptId, k.Name, k.Archived, YearRowLevel.Concept, k.Spent, conceptShares[k.ConceptId]),
-                    .. k.Rubros.Select(r => Row(r.RubroId, r.Name, r.Archived, YearRowLevel.Rubro, r.Spent, rubroShares[r.RubroId])),
-                ])]))],
+            Categories: categories,
             Bars: StackBars(summary.Categories, monthSpent),
-            Flows: FlowBars(summary.Income, monthSpent, monthSaved));
+            Flows: FlowBars(summary.Income, monthSpent, monthSaved),
+            Plans: PlansOf(summary.Categories, closed),
+            SavingsTargetShare: YearFigures.Share(savings.Sum(c => YearFigures.Sum(c.Spent, closed)), savingsPlan),
+            TopRubros: TopOf(categories));
 
         YearRow Row(Guid key, string name, bool archived, YearRowLevel level, IReadOnlyList<decimal> months, string share) =>
             new(key, name, archived, level, months, months.Sum(), YearFigures.Average(months, closed), months.Max(), share);
@@ -93,6 +104,28 @@ public sealed record YearView(
         var whole = counted.Sum();
         return rows.Select((r, i) => (r.Id, Share: counted[i] > 0 ? WholePercents.Text(percents[i], counted[i], whole) : NoShare))
             .ToDictionary(r => r.Id, r => r.Share);
+    }
+
+    /// <summary>
+    /// «Presupuesto frente a lo gastado»: over the closed months, each category's plan (its targets, no carry-over) and
+    /// what it spent, in how many months it went over (a savings category: met its target), in the table's order; those
+    /// with neither a plan nor spending then are left out.
+    /// </summary>
+    private static YearPlan[] PlansOf(IReadOnlyList<CategoryYearResponse> categories, IReadOnlyList<int> closed) =>
+        [.. categories
+            .Select(c => (Category: c, Plan: YearFigures.Sum(c.Targets, closed), Spent: YearFigures.Sum(c.Spent, closed)))
+            .Where(c => c.Plan > 0 || c.Spent != 0)
+            .Select(c => YearFigures.IsSpending(c.Category.Kind)
+                ? new YearPlan(c.Category, c.Plan, c.Spent, YearFigures.MonthsOver(c.Category.Spent, c.Category.Targets, closed), CategoryStatuses.Overspent(c.Plan, c.Spent), YearFigures.Share(c.Spent, c.Plan))
+                : new YearPlan(c.Category, c.Plan, c.Spent, YearFigures.MonthsMet(c.Category.Spent, c.Category.Targets, closed), false, YearFigures.Share(c.Spent, c.Plan)))];
+
+    /// <summary>«Los rubros que más se llevaron»: the spending rubros that spent the most in the year (YearFigures.Top), ties in the table's order.</summary>
+    private static YearTopRubro[] TopOf(IReadOnlyList<YearCategory> categories)
+    {
+        var rubros = categories.Where(c => YearFigures.IsSpending(c.Category.Kind))
+            .SelectMany(c => c.Category.Concepts.SelectMany(k => k.Rubros.Select(r => (c.Category, Concept: k.Name, Row: c.Details.First(d => d.Key == r.RubroId)))))
+            .ToList();
+        return [.. YearFigures.Top([.. rubros.Select(r => r.Row.Total)], TopCount).Select(i => new YearTopRubro(rubros[i].Category, rubros[i].Concept, rubros[i].Row))];
     }
 
     /// <summary>
@@ -155,3 +188,13 @@ public sealed record YearSegment(CategoryYearResponse Category, decimal Amount, 
 
 /// <summary>A month in «Ingresos, gasto y ahorro»: what came in, was spent and saved, their heights (0 to 1), and the share saved.</summary>
 public sealed record YearFlow(int Month, decimal Income, decimal Spent, decimal Saved, decimal IncomeHeight, decimal SpentHeight, decimal SavedHeight, decimal? SavedShare);
+
+/// <summary>
+/// A category in «Presupuesto frente a lo gastado», over the closed months: its plan and what it spent, its months over
+/// the plan (spending) or with the target met (savings), whether it is over the plan as a whole (spending only), and
+/// what it spent of the plan (null without one).
+/// </summary>
+public sealed record YearPlan(CategoryYearResponse Category, decimal Plan, decimal Spent, int Months, bool Over, decimal? Used);
+
+/// <summary>One of «Los rubros que más se llevaron»: its category, its concept and its row (its total and share of spending).</summary>
+public sealed record YearTopRubro(CategoryYearResponse Category, string Concept, YearRow Row);

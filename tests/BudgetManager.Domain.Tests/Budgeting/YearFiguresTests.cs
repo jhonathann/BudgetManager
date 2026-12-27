@@ -65,6 +65,37 @@ public class YearFiguresTests
     }
 
     [Fact]
+    public void Budget_vs_actual_counts_the_closed_months_and_a_half_peso_over_is_over()
+    {
+        decimal[] targets = [100m, 100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        decimal[] spent = [100.49m, 100.5m, 90m, 300m, 10m, 0m, 0m, 0m, 0m, 0m, 0m, 900m];
+        int[] counted = [0, 1, 2, 3, 4, 5];
+
+        Assert.Equal((400m, 600.99m), (YearFigures.Sum(targets, counted), YearFigures.Sum(spent, counted)));
+        Assert.Equal(3, YearFigures.MonthsOver(spent, targets, counted)); // February, April, and May without a target; not January (49 cents); not December (in progress)
+        Assert.Equal(0, YearFigures.MonthsOver(spent, targets, []));
+    }
+
+    [Fact]
+    public void A_savings_month_met_its_target_when_it_had_one_and_put_away_at_least_that()
+    {
+        decimal[] targets = [100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        decimal[] saved = [100m, 99.99m, 150m, 0m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+
+        Assert.Equal(2, YearFigures.MonthsMet(saved, targets, [0, 1, 2, 3, 4])); // January and March; no target in April or May
+    }
+
+    [Fact]
+    public void The_top_are_the_largest_above_0_ties_in_their_order()
+    {
+        decimal[] totals = [50m, 200m, 0m, 200m, -10m, 100m];
+
+        Assert.Equal([1, 3, 5], YearFigures.Top(totals, 3));
+        Assert.Equal([1, 3, 5, 0], YearFigures.Top(totals, 8)); // none at 0 or less
+        Assert.Empty(YearFigures.Top(totals, 0));
+    }
+
+    [Fact]
     public void A_share_is_of_a_whole_there_is()
     {
         Assert.Equal(0.25m, YearFigures.Share(250m, 1_000m));
@@ -80,5 +111,14 @@ public class YearFiguresTests
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Average([], null!)).ParamName);
         Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => YearFigures.Highest(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Highest([], null!)).ParamName);
+        Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum([], null!)).ParamName);
+        Assert.Equal("spent", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver(null!, [], [])).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver([], null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver([], [], null!)).ParamName);
+        Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet(null!, [], [])).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], [], null!)).ParamName);
+        Assert.Equal("totals", Assert.Throws<ArgumentNullException>(() => YearFigures.Top(null!, 1)).ParamName);
     }
 }

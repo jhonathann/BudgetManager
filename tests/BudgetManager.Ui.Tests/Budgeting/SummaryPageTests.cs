@@ -61,7 +61,7 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Fact]
-    public void Each_category_reads_month_by_month_in_thousands_with_its_total_average_and_share()
+    public void Each_category_reads_month_by_month_in_millones_or_mil_with_its_total_average_and_share()
     {
         var page = Open();
 
@@ -72,15 +72,15 @@ public class SummaryPageTests : UiTestContext
         var rows = page.FindAll(".summary-category");
         Assert.Equal(["Hogar", "Viajes", "Ahorro", "Viejo Archivado"], rows.Select(r => Clean(r.QuerySelector(".summary-toggle")!.TextContent)));
         var home = Cells(rows[0]);
-        Assert.Equal(["1.000", "1.000", "2.000"], home[..3]);
-        Assert.Equal(["4.000", "16.000", "1.091", "84 %"], home[11..]); // the average over the closed months
+        Assert.Equal(["1,00 M", "1,00 M", "2,00 M"], home[..3]);
+        Assert.Equal(["4,00 M", "16,00 M", "1,09 M", "84 %"], home[11..]); // the average over the closed months
         var trips = Cells(rows[1]);
-        Assert.Equal(("—", "3.000", "16 %"), (trips[0], trips[6], trips[^1]));
+        Assert.Equal(("—", "3,00 M", "16 %"), (trips[0], trips[6], trips[^1]));
         Assert.Equal("—", Cells(rows[2])[^1]); // savings has no share of spending
         Assert.Equal("< 1 %", Cells(rows[3])[^1]); // the shares add up to 100 %: 84 + 16 + less than 1
         var foot = Cells(page.Find(".summary-table tfoot tr"));
-        Assert.Equal(["1.000", "1.010", "2.000"], foot[..3]);
-        Assert.Equal(["19.010", "1.365", "100 %"], foot[12..]);
+        Assert.Equal(["1,00 M", "1,01 M", "2,00 M"], foot[..3]);
+        Assert.Equal(["19,01 M", "1,36 M", "100 %"], foot[12..]);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class SummaryPageTests : UiTestContext
 
         var rows = page.FindAll(".summary-category");
         var refund = rows[0].QuerySelectorAll("td")[0];
-        Assert.Equal(("-50", (string?)null), (refund.TextContent.Trim(), refund.GetAttribute("style"))); // its movements still link
+        Assert.Equal(("-50 mil", (string?)null), (Spaces(refund.TextContent.Trim()), refund.GetAttribute("style"))); // its movements still link
         Assert.NotNull(refund.QuerySelector("a"));
         Assert.Null(rows[1].QuerySelectorAll("td")[6].GetAttribute("style"));
     }
@@ -141,9 +141,9 @@ public class SummaryPageTests : UiTestContext
             [("summary-concept", "Vivienda"), ("summary-rubro", "Arriendo"), ("summary-rubro", "Servicios Archivado")],
             details.Select(r => (r.ClassName!, Clean(r.QuerySelector("th")!.TextContent))));
         Assert.Equal("true", page.Find(".summary-toggle").GetAttribute("aria-expanded"));
-        Assert.Equal(["—", "—", "1.251"], Cells(details[2])[..3]); // $ 1.250.500, in thousands
-        Assert.Equal(["16.000", "1.091", "100 %"], Cells(details[0])[12..]); // the only concept with spending
-        Assert.Equal(["1.200", "109", "49 %"], Cells(details[1])[12..]); // the rubros' shares add up too: 1.200.000 of 2.450.500
+        Assert.Equal(["—", "—", "1,25 M"], Cells(details[2])[..3]); // $ 1.250.500
+        Assert.Equal(["16,00 M", "1,09 M", "100 %"], Cells(details[0])[12..]); // the only concept with spending
+        Assert.Equal(["1,20 M", "109 mil", "49 %"], Cells(details[1])[12..]); // the rubros' shares add up too: 1.200.000 of 2.450.500
         var arriendo = details[1].QuerySelector("a")!;
         Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", arriendo.GetAttribute("href")); // its category's movements
         Assert.Equal("Arriendo, enero de 2026: $ 600.000 (abre los movimientos de Hogar)", Spaces(arriendo.GetAttribute("title")!));

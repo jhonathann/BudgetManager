@@ -31,10 +31,20 @@ public sealed class Formats(TimeProvider time)
         $"{(amount < 0 ? "-" : "")}$\u00A0{Math.Abs(amount).ToString(decimal.Truncate(amount) == amount ? "N0" : "N2", Spanish)}";
 
     /// <summary>
-    /// An amount in thousands of pesos, for tables where every figure says it is (D34: «en miles de pesos»), e.g.
-    /// "1.241" for $ 1.240.500, rounded half away from zero.
+    /// An amount in a few characters, for tables and charts where every figure is short (D34): from a million up in
+    /// millones with two decimals ("8,41 M"), from a thousand in whole thousands ("412 mil"), below it in pesos ("500"),
+    /// each rounded half away from zero (so $ 999.600 reads "1,00 M", not "1.000 mil").
     /// </summary>
-    public static string Thousands(decimal amount) => Math.Round(amount / 1000m, 0, MidpointRounding.AwayFromZero).ToString("N0", Spanish);
+    public static string Compact(decimal amount)
+    {
+        var size = Math.Abs(amount);
+        var pesos = Math.Round(size, 0, MidpointRounding.AwayFromZero);
+        var thousands = Math.Round(size / 1000m, 0, MidpointRounding.AwayFromZero);
+        var text = pesos < 1000 ? pesos.ToString("N0", Spanish)
+            : thousands < 1000 ? $"{thousands.ToString("N0", Spanish)}\u00A0mil"
+            : $"{Math.Round(size / 1_000_000m, 2, MidpointRounding.AwayFromZero).ToString("N2", Spanish)}\u00A0M";
+        return amount < 0 && text != "0" ? "-" + text : text;
+    }
 
     /// <summary>A share of 0 to 1 as a whole percentage, e.g. "35 %" (a table's shares, D34).</summary>
     public static string WholePercent(decimal share) => Percent(Math.Round(share, 2, MidpointRounding.AwayFromZero));

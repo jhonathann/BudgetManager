@@ -31,7 +31,7 @@ public class YearChartsTests : UiTestContext
         Assert.Equal("Gasto por mes", chart.Find("h2").TextContent);
         var january = chart.FindAll(".summary-chart-column")[0];
         Assert.Equal("height: 88.89%", january.QuerySelector(".summary-chart-bar")!.GetAttribute("style")); // 800.000 of December's 900.000
-        Assert.Equal("800", january.QuerySelector(".summary-chart-total")!.TextContent);
+        Assert.Equal("800 mil", Spaces(january.QuerySelector(".summary-chart-total")!.TextContent));
         var segments = january.QuerySelectorAll(".summary-chart-segment");
         Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", segments[0].GetAttribute("href"));
         Assert.Equal("Hogar, enero de 2026: $ 600.000 · 75 % del mes", Spaces(segments[0].GetAttribute("title")!));
@@ -50,7 +50,7 @@ public class YearChartsTests : UiTestContext
         Assert.Contains("in-progress", chart.FindAll(".summary-chart-column")[11].ClassList);
         Assert.DoesNotContain("in-progress", chart.FindAll(".summary-chart-column")[10].ClassList);
         Assert.Equal("bottom: 11.11%", chart.Find(".summary-chart-average").GetAttribute("style")); // 1.100.000 / 11 of 900.000
-        Assert.Equal("En miles de pesos, sin el ahorro · la línea es el promedio de los meses cerrados, 100 · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
+        Assert.Equal("Sin el ahorro · la línea es el promedio de los meses cerrados, 100 mil · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
         Assert.Equal("true", chart.Find(".summary-chart").GetAttribute("aria-hidden"));
         Assert.StartsWith("Gasto de 2026 por mes: enero $ 800.000, febrero $ 300.000,", Spaces(chart.Find("p.visually-hidden").TextContent));
         Assert.EndsWith("El mes más alto de los cerrados, enero.", chart.Find("p.visually-hidden").TextContent);
@@ -65,7 +65,7 @@ public class YearChartsTests : UiTestContext
         var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
 
         Assert.Empty(chart.FindAll(".summary-chart-average"));
-        Assert.Equal("En miles de pesos, sin el ahorro · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
+        Assert.Equal("Sin el ahorro · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
         Assert.EndsWith("diciembre $ 50.000.", Spaces(chart.Find("p.visually-hidden").TextContent));
     }
 
@@ -79,7 +79,7 @@ public class YearChartsTests : UiTestContext
         var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
 
         Assert.Equal("Hogar, enero de 2026: $ 100.000 · 100 % del mes", Spaces(chart.Find(".summary-chart-segment").GetAttribute("title")!)); // all of its bar
-        Assert.Equal("-100", chart.Find(".summary-chart-total").TextContent); // the month's net
+        Assert.Equal("-100 mil", Spaces(chart.Find(".summary-chart-total").TextContent)); // the month's net
     }
 
     [Fact]
