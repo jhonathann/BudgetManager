@@ -390,7 +390,7 @@ public class OverviewPageTests : UiTestContext
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
         [
             Category("Hogar", target: 500_000m, carryIn: 0m, spent: 130_000m,
-                Concept("Aseo", 100_000m) with { Rubros = [Rubro("Jabón", 30_000m), Rubro("Escobas", 70_000m, archived: true)] },
+                Concept("Aseo", 100_000m) with { Rubros = [Rubro("Jabón", 30_000m), Rubro("Escobas", 70_000m) with { Archived = true }] },
                 Concept("Velas", 30_000m, ("Velas", 30_000m)) with { Archived = true }),
         ]));
 
@@ -566,7 +566,7 @@ public class OverviewPageTests : UiTestContext
     private static ConceptSpentResponse Concept(string name, decimal spent, params (string Name, decimal Spent)[] rubros) =>
         new(Guid.CreateVersion7(), name, Archived: false, spent, [.. rubros.Select(r => Rubro(r.Name, r.Spent))]);
 
-    private static RubroSpentResponse Rubro(string name, decimal spent, bool archived = false) => new(Guid.CreateVersion7(), name, archived, spent);
+    private static RubroSpentResponse Rubro(string name, decimal spent) => new(Guid.CreateVersion7(), name, Archived: false, spent);
 
 
     [Fact]
