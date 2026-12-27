@@ -1,4 +1,5 @@
 @page "/summary"
+@implements IDisposable
 @* «Resumen» (D34, #153): the dashboards, one tab each; the first is «Año», one year at a time (in the address,
    ?anio=2026; the device's year by default), from the budget's first year to this one. Its figures come month by month
    from the API (GET /api/summary/{year}); what they add up to is Domain's (YearFigures): savings is never spending,
@@ -10,8 +11,9 @@
      average and share of spending; a category opens onto its concepts, each followed by its rubros, and each level's
      shares add up to 100 % (WholePercents). Each figure links to that month's movements of the category, and says the
      full amount on hover (the browser's own hint, its title).
-   The heading names the year on screen: a year that fails to load leaves the one shown, in the address too (as the
-   month screens do). Read only; kept fresh as D29 says (Loads, RefreshButton). Phones get their own layout later (#153, part 5): until
+   The heading names the year on screen: a year that fails to load leaves the one shown, in the address too, and the
+   arrows replace the address rather than add to the history, as the month screens do; once the screen is left, what it
+   was still loading changes nothing. Read only; kept fresh as D29 says (Loads, RefreshButton). Phones get their own layout later (#153, part 5): until
    then the table scrolls sideways. *@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Domain.Budgeting
@@ -71,6 +73,7 @@
 
     private Loads<YearSummaryResponse> summary = null!;
     private int shownYear; // the year asked for: the arrows move from it, so two quick taps go two years
+    private bool left; // once left, a load that ends changes neither the year nor the address
     private readonly HashSet<Guid> opened = []; // the categories showing their concepts and rubros
 
     protected override void OnInitialized() => summary = new Loads<YearSummaryResponse>(Snackbar);
@@ -88,12 +91,14 @@
         }
     }
 
+    public void Dispose() => left = true;
+
     // A year that fails to load, the newest asked for, gives way to the one on screen: in the heading and the address.
     private async Task ReloadAsync()
     {
         var asked = shownYear;
         var newest = await summary.LoadAsync(() => Api.GetAsync<YearSummaryResponse>($"api/summary/{asked}"));
-        if (!newest && summary.Value is { } shown && shown.Year != shownYear)
+        if (!left && !newest && summary.Value is { } shown && shown.Year != shownYear)
         {
             shownYear = shown.Year;
             Navigation.NavigateTo(Address(shown.Year), replace: true);
@@ -110,7 +115,7 @@
         return to >= Math.Min(first, shownYear) && to <= Formats.Today().Year;
     }
 
-    private void Go(int years) => Navigation.NavigateTo(Address(shownYear + years));
+    private void Go(int years) => Navigation.NavigateTo(Address(shownYear + years), replace: true);
 
     private void Toggle(Guid category)
     {
@@ -154,7 +159,7 @@
                 <div class="stat-card">
                     <span class="stat-label">Ahorrado en el año</span>
                     <strong class="stat-amount summary-saved success">@Formats.Money(figures.Saved)</strong>
-                    @if (YearFigures.Share(figures.Saved, figures.Income) is { } rate)
+                    @if (figures.SavedShare is { } rate)
                     {
                         <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró</span>
                     }
@@ -212,7 +217,7 @@
                             {
                                 @foreach (var detail in category.Details)
                                 {
-                                    <tr @key="detail.Key" class="@(detail.Level == 1 ? "summary-concept" : "summary-rubro")">
+                                    <tr @key="detail.Key" class="@(detail.Level == YearRowLevel.Concept ? "summary-concept" : "summary-rubro")">
                                         <th scope="row" class="summary-name"><span>@detail.Name</span> <ArchivedChip Archived="detail.Archived" /></th>
                                         @Row(figures, c, detail)
                                     </tr>
@@ -229,7 +234,7 @@
                             }
                             <td class="summary-total">@Formats.Thousands(figures.Spent)</td>
                             <td>@(figures.Average is { } average ? Formats.Thousands(average) : "—")</td>
-                            <td>@(figures.Spent > 0 ? "100 %" : "—")</td>
+                            <td>@(figures.HasShares ? "100 %" : YearView.NoShare)</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -242,7 +247,7 @@
     /// </summary>
     private RenderFragment Row(YearView figures, CategoryYearResponse category, YearRow row)
     {
-        var opens = row.Level == 0 ? "" : $" (abre los movimientos de {category.Name})";
+        var opens = row.Level == YearRowLevel.Category ? "" : $" (abre los movimientos de {category.Name})";
         return @<text>
             @for (var i = 0; i < 12; i++)
             {

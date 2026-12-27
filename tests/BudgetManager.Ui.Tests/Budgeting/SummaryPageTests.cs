@@ -225,11 +225,12 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // a budget started before it: nothing to say about its start
-    public void A_year_still_to_come_has_no_closed_months_yet(bool budget)
+    [InlineData(null)]
+    [InlineData("2026-01-01")] // a budget started before it: nothing to say about its start
+    [InlineData("2027-01-01")] // one starting with it, in January: nothing either
+    public void A_year_still_to_come_has_no_closed_months_yet(string? start)
     {
-        Api.Answer("api/summary/2027", new YearSummaryResponse(2027, budget ? new(2026, 1, 1) : null, new decimal[12],
+        Api.Answer("api/summary/2027", new YearSummaryResponse(2027, start is null ? null : DateOnly.Parse(start, System.Globalization.CultureInfo.InvariantCulture), new decimal[12],
             [Home with { Spent = Months((1, 50_000m)), Concepts = [] }]));
 
         var page = Open("/summary?anio=2027");
@@ -275,6 +276,46 @@ public class SummaryPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal));
         Assert.Equal("2026", page.Find(".year").TextContent);
         Assert.Equal("$ 16.000.000", Text(page.Find(".summary-cards"), ".summary-spent")); // 2026's, under 2026
+        Assert.Single(Api.To("api/summary/2026")); // back to the year shown, without loading it again
+    }
+
+    [Fact]
+    public async Task A_year_that_fails_once_the_screen_was_left_changes_nothing()
+    {
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2025, 6, 1), new decimal[12], [Home]));
+        var held = Api.Hold("api/summary/2025");
+        Api.FailOnce("api/summary/2025", HttpStatusCode.InternalServerError);
+        var page = Open();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        Button(page, "Año anterior").Click();
+
+        await DisposeComponentsAsync(); // left while 2025 loads
+        held.SetResult();
+        for (var i = 0; i < 50 && !navigation.Uri.EndsWith("anio=2026", StringComparison.Ordinal); i++)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken); // time for the failed load to come back
+        }
+
+        Assert.EndsWith("/summary?anio=2025", navigation.Uri, StringComparison.Ordinal); // not put back to 2026
+    }
+
+    [Fact]
+    public void Two_quick_taps_go_two_years_and_replace_the_address()
+    {
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2024, 1, 1), new decimal[12], [Home]));
+        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home with { Spent = Months((3, 70_000m)), Concepts = [] }]));
+        var held = Api.Hold("api/summary/2025");
+        var page = Open();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        Button(page, "Año anterior").Click();
+        Button(page, "Año anterior").Click(); // while 2025 still loads
+
+        Assert.EndsWith("/summary?anio=2024", navigation.Uri, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".year").TextContent));
+        held.SetResult(); // 2025's late answer is overtaken: ignored
+        Assert.Equal("2024", page.Find(".year").TextContent);
+        Assert.Equal(NavigationState.Replace, LastNavigation(navigation));
     }
 
     [Fact]
@@ -320,6 +361,15 @@ public class SummaryPageTests : UiTestContext
         var link = page.FindAll(".shell-sidebar nav a").Single(a => a.TextContent.Contains("Resumen", StringComparison.Ordinal));
         Assert.Equal("summary", link.GetAttribute("href"));
         Assert.Equal("page", link.GetAttribute("aria-current"));
+    }
+
+    private static NavigationState LastNavigation(NavigationManager navigation) =>
+        ((Bunit.TestDoubles.BunitNavigationManager)navigation).History.First().Options.ReplaceHistoryEntry ? NavigationState.Replace : NavigationState.Push;
+
+    private enum NavigationState
+    {
+        Push,
+        Replace,
     }
 
     private static List<string> Cells(AngleSharp.Dom.IElement row) => [.. row.QuerySelectorAll("td").Select(td => Spaces(td.TextContent.Trim()))];

@@ -9,13 +9,20 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>Savings is never spending (<see cref="IsSpending"/>): it is what was put away.</item>
 /// <item>Averages and the highest month count only the closed months (<see cref="ClosedMonths"/>): the ones already
 /// over, from the budget's start. The month in progress shows, but a half-finished month would pull them down.</item>
-/// <item>Shares are of the whole year, the month in progress included (<see cref="Share"/>).</item>
+/// <item>Shares of spending are of the whole year, the month in progress included, and count what each row spent net
+/// (<see cref="CountedSpending"/>): savings and a row that got back more than it spent count none, and have no share.</item>
 /// </list>
 /// </summary>
 public static class YearFigures
 {
     /// <summary>Whether a category's money is spending: «Del mes» and funds are; savings is put away.</summary>
     public static bool IsSpending(CategoryKind kind) => kind != CategoryKind.Savings;
+
+    /// <summary>
+    /// What a row (a category, concept or rubro, of a category of <paramref name="kind"/>) counts toward the year's
+    /// shares of spending: what it spent net, when that is spending and above 0; else nothing (it has no share).
+    /// </summary>
+    public static decimal CountedSpending(CategoryKind kind, decimal total) => IsSpending(kind) ? Math.Max(total, 0) : 0;
 
     /// <summary>
     /// The months of <paramref name="year"/> (0 for January) that averages count: from the budget's start (January when

@@ -14,6 +14,15 @@ public class YearFiguresTests
     [InlineData(CategoryKind.Savings, false)]
     public void Savings_is_not_spending(CategoryKind kind, bool spending) => Assert.Equal(spending, YearFigures.IsSpending(kind));
 
+    [Theory]
+    [InlineData(CategoryKind.Spending, 150, 150)]
+    [InlineData(CategoryKind.Fund, 150, 150)]
+    [InlineData(CategoryKind.Savings, 150, 0)]   // put away, not spent
+    [InlineData(CategoryKind.Spending, -20, 0)]  // got more back than it spent
+    [InlineData(CategoryKind.Spending, 0, 0)]
+    public void A_share_of_spending_counts_what_was_spent_net(CategoryKind kind, int total, int counted) =>
+        Assert.Equal(counted, YearFigures.CountedSpending(kind, total));
+
     [Fact]
     public void In_october_the_closed_months_are_january_to_september() =>
         Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8], YearFigures.ClosedMonths(2026, new(2026, 1, 1), MidOctober));
