@@ -223,7 +223,9 @@ shows a download button: it says how many went to Descargas and the file's name 
 «Teddy dev» its made-up lines show their numbers as # and the signed-in member's name as [nombre] (quote the whole
 command, `adb shell 'cmd notification post -t "Compra aprobada" tag "Hola …, compra por \$12.000"'`, or the phone's
 shell splits it at its spaces). Exporting an app again replaces its file (one per app), and signing out deletes them;
-delete it afterwards anyway. The samples for a parser come from Teddy's export, copied to `docs/private/`.
+delete it afterwards anyway. To see the 30-day delete work (tried 2026-12-27), export a file, then run a Debug build
+whose cutoff in `CapturedNotifications.ForgetAgedSamplesAsync` is a day ahead (`+ TimeSpan.FromDays(1)`) for this try
+only: once it opens signed in, the file is gone from `adb shell ls /sdcard/Download/`; put the cutoff back. The samples for a parser come from Teddy's export, copied to `docs/private/`.
 
 For the keyboard (#136), in the app and in the site in Chrome on the phone: in «Nuevo movimiento», with the amount being
 typed, the form sits above the keyboard and «Agregar» stays in view; typing in «Comercio» or «Nota», the field stays in

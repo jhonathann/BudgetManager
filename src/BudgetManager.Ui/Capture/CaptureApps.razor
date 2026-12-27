@@ -113,7 +113,7 @@ else
         exporting = true;
         try
         {
-            var samples = await Captured.SamplesAsync(app.Package, Session.Me?.DisplayName);
+            var (samples, file) = await Captured.ExportAsync(app.Package, Session.Me?.DisplayName);
             if (samples is null)
             {
                 Snackbar.Add("No se pudieron leer las notificaciones.", Severity.Error);
@@ -123,7 +123,7 @@ else
                 Snackbar.Add("No hay notificaciones guardadas.", Severity.Info);
                 await ReloadAsync(); // they aged meanwhile: the row says so
             }
-            else if (await Device.SaveSamplesAsync(samples) is { } file)
+            else if (file is not null)
             {
                 Snackbar.Add($"{(samples.Count == 1 ? "1 notificación" : $"{samples.Count} notificaciones")} en Descargas: {file}", Severity.Success);
             }

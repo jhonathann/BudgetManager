@@ -408,4 +408,61 @@ public class CapturedNotificationsTests
 
         Assert.Equal([Now - CapturedNotifications.KeptFor], _device.Forgot);
     }
+
+    [Fact]
+    public async Task A_sign_out_right_behind_a_sign_in_keeps_recording_paused()
+    {
+        var captured = Captured();
+        _device.ForgetHold = new TaskCompletionSource();
+        var resuming = captured.ResumeAsync(); // held deleting the aged exports, after it resumed
+
+        var forgetting = captured.ForgetAllAsync();
+        _device.ForgetHold.SetResult();
+        await Task.WhenAll(resuming, forgetting);
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Empty(await captured.AppsAsync()); // signed out: nothing noted
+    }
+
+    [Fact]
+    public async Task An_export_finished_after_a_sign_out_is_deleted_again()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
+        _device.Hold = new TaskCompletionSource();
+        var exporting = captured.ExportAsync("com.example.bank", null);
+
+        await captured.ForgetAllAsync(); // while it saves
+        _device.Hold.SetResult();
+        var (samples, file) = await exporting;
+
+        Assert.Equal((1, (string?)null), (samples!.Count, file));
+        Assert.Equal([null, null], _device.Forgot.TakeLast(2)); // the sign-out's, then again once saved
+    }
+
+    [Fact]
+    public async Task An_export_saves_one_apps_samples_and_says_its_name()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
+
+        var (samples, file) = await captured.ExportAsync("com.example.bank", null);
+
+        Assert.Equal(samples!.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal), file); // as the phone named it
+        Assert.Equal((0, (string?)null), ((await captured.ExportAsync("com.example.other", null)).Samples!.Count, (await captured.ExportAsync("com.example.other", null)).File)); // none kept: nothing saved
+        Assert.Single(_device.Saved);
+    }
+
+    [Fact]
+    public async Task The_aged_exports_go_once_a_day_as_notifications_come()
+    {
+        var captured = Captured();
+
+        await captured.SeenAsync(Posted("com.example.bank"));
+        await captured.SeenAsync(Posted("com.example.bank"));
+        _clock.Advance(TimeSpan.FromDays(1));
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Equal([Now - CapturedNotifications.KeptFor, Now.AddDays(1) - CapturedNotifications.KeptFor], _device.Forgot);
+    }
 }

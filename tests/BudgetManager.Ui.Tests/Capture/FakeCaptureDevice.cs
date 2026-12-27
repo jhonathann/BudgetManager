@@ -27,6 +27,9 @@ internal sealed class FakeCaptureDevice : ICaptureDevice
 
     public bool ForgetFails { get; set; }
 
+    /// <summary>Holds a delete until completed (to see what happens meanwhile).</summary>
+    public TaskCompletionSource? ForgetHold { get; set; }
+
     public void AskForAccess() => Asked++;
 
     public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
@@ -45,9 +48,14 @@ internal sealed class FakeCaptureDevice : ICaptureDevice
         return samples.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal); // as the phone named it
     }
 
-    public Task<bool> ForgetSamplesAsync(DateTimeOffset? olderThan)
+    public async Task<bool> ForgetSamplesAsync(DateTimeOffset? olderThan)
     {
         Forgot.Add(olderThan);
-        return Task.FromResult(!ForgetFails);
+        if (ForgetHold is { } hold)
+        {
+            await hold.Task;
+        }
+
+        return !ForgetFails;
     }
 }

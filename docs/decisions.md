@@ -192,7 +192,8 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     in it («Del») is hidden everywhere. The file holds the text in that plain form, so a bank's parser (#112) reads
     notifications through the same step. Only masked samples can be saved (`MaskedSamples`, whose only maker is its
     own `Of`). Teddy replaces an app's earlier export with its new one, deletes its exports more than 30 days old when
-    it opens signed in, and all of them on a sign-out (after what it captured, with the same warning when they couldn't
+    it opens signed in and once a day as notifications come (it can run for weeks without starting again), and all of
+    them on a sign-out (an export that finishes after one goes too) (after what it captured, with the same warning when they couldn't
     be: tried again at every signed-out start), trashed or half-written ones too; the screen asks to delete the file
     once copied (an uninstall leaves it). The file is copied to `docs/private/` by hand or pulled
     over USB (`adb pull` of that file only, agreed with the user 2026-12-27; the capture store itself is never read).

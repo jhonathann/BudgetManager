@@ -80,7 +80,7 @@ internal sealed class AndroidCaptureDevice : ICaptureDevice
     /// Saves an app's masked samples to the phone's Downloads folder through the media store (no permission needed since
     /// Android 10), that app's earlier ones deleted first: the user copies the file to the PC from there. It shows only
     /// once written whole (pending until then); the name it got (the media store may change it), or null. A save and a
-    /// delete never run at once (a sign-out mid-save can't miss the file being written).
+    /// delete never run at once; a sign-out before the save's turn is caught after it (CapturedNotifications.ExportAsync).
     /// </summary>
     public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
     {
