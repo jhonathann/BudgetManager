@@ -50,7 +50,7 @@ public sealed class ResumenLayoutTests(BrowserDatabase database, BrowserFixture 
 
         await Expect(tab.Locator(".summary-top-item:visible")).ToHaveCountAsync(8);
         await Expect(tab.Locator(".summary-list-rubro .summary-list-name")).ToHaveTextAsync(["Hogar A", "Hogar B"]);
-        var march = tab.GetByRole(AriaRole.Link, new() { Name = $"Movimientos de Hogar, marzo de {Year}: $ 200.000" });
+        var march = tab.GetByRole(AriaRole.Link, new() { Name = $"Mar $ 200.000: movimientos de Hogar, marzo de {Year}" });
         Assert.True((await march.BoundingBoxAsync())!.Height >= 44); // a month to tap, as the table's figure
         await march.ClickAsync();
         await Expect(tab).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"movements\\?mes={Year}-03&categoria="));

@@ -1631,8 +1631,8 @@ D12).
     pesos (`Formats.Compact`); hovering shows the full figure. The cards, and the phone's list (a phone has no hover,
     #153 part 5), show whole pesos.
   - A figure or a bar segment opens Movimientos on that month with that category's filter.
-  - On a phone the sections stack, the table becomes a list of categories that open onto their rubros, and the top
-    rubros show 5 with «Ver los 8».
+  - On a phone the sections stack, the table becomes a list of categories that open onto their months (each opening its
+    movements) and their rubros, and the top rubros show 5 with «Ver los 8».
 - **Charts:** drawn in the app's own markup (amended 2026-12-26, #153 part 3: MudBlazor's charts report which series
   a click is on but not which month, so a bar segment couldn't open its month's movements). The same figures and links
   are in the table (on a phone, in the list's opened categories, #153 part 5), which is what the keyboard and screen

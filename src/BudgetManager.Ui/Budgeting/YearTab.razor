@@ -201,7 +201,7 @@ else
                                     else
                                     {
                                         <a class="summary-list-month" href="@MovementsPage.Of(month, c.CategoryId)"
-                                           aria-label="@($"Movimientos de {c.Name}, {Formats.MonthInText(month)}{(now ? " (en curso)" : "")}: {Formats.Money(amount)}")">@MonthName(month, now)<span>@Formats.Money(amount)</span></a>
+                                           aria-label="@($"{Formats.MonthShort(month)} {Formats.Money(amount)}{(now ? " (en curso)" : "")}: movimientos de {c.Name}, {Formats.MonthInText(month)}")">@MonthName(month, now)<span>@Formats.Money(amount)</span></a>
                                     }
                                 </li>
                             }
@@ -239,11 +239,11 @@ else
                 <span class="summary-list-share">@row.Share del gasto</span>
             }</span>;
 
-    // A month in an opened category on a phone: its short name, marked when it is in progress.
+    // A month in an opened category on a phone: its short name, marked when it is in progress (said as the table's header says it).
     private static RenderFragment MonthName(DateOnly month, bool now) =>
         @<span class="summary-list-month-name">@Formats.MonthShort(month)@if (now)
             {
-                <span class="summary-now"> ·</span>
+                <span class="summary-now" aria-hidden="true"> ·</span><span class="visually-hidden"> (en curso)</span>
             }</span>;
 
     /// <summary>

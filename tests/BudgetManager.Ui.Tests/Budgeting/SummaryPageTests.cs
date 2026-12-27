@@ -185,9 +185,9 @@ public class SummaryPageTests : UiTestContext
 
         var months = page.FindAll(".summary-list-months a");
         Assert.Equal(12, months.Count); // Hogar spent every month
-        Assert.Equal(($"movements?mes=2026-01&categoria={HomeId}", "Movimientos de Hogar, enero de 2026: $ 1.000.000", "Ene$ 1.000.000"),
+        Assert.Equal(($"movements?mes=2026-01&categoria={HomeId}", "Ene $ 1.000.000: movimientos de Hogar, enero de 2026", "Ene$ 1.000.000"), // its name starts with what it shows
             (months[0].GetAttribute("href"), Spaces(months[0].GetAttribute("aria-label")!), Spaces(months[0].TextContent)));
-        Assert.Equal(("Movimientos de Hogar, diciembre de 2026 (en curso): $ 4.000.000", "Dic ·$ 4.000.000"), (Spaces(months[11].GetAttribute("aria-label")!), Spaces(months[11].TextContent)));
+        Assert.Equal(("Dic $ 4.000.000 (en curso): movimientos de Hogar, diciembre de 2026", "Dic · (en curso)$ 4.000.000"), (Spaces(months[11].GetAttribute("aria-label")!), Spaces(months[11].TextContent)));
         var details = page.FindAll(".summary-list-concept, .summary-list-rubro");
         Assert.Equal(
             [("summary-list-concept", "Vivienda", ("$ 16.000.000", (string?)"100 % del gasto")), ("summary-list-rubro", "Arriendo", ("$ 1.200.000", "49 % del gasto")), ("summary-list-rubro", "Servicios Archivado", ("$ 1.250.500", "51 % del gasto"))],
@@ -209,6 +209,8 @@ public class SummaryPageTests : UiTestContext
         var months = page.FindAll(".summary-list-months li");
         Assert.Equal(("Jul$ 3.000.000", "Ene—"), (Spaces(Assert.Single(page.FindAll(".summary-list-months a")).TextContent), Spaces(months[0].TextContent)));
         Assert.Equal("span", months[0].FirstElementChild!.LocalName);
+        Assert.Equal("Dic · (en curso)—", Spaces(months[11].TextContent)); // in progress, though it spent nothing
+        Assert.Equal("true", months[11].QuerySelector(".summary-now")!.GetAttribute("aria-hidden"));
     }
 
     [Fact]
