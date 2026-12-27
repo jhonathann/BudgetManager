@@ -45,6 +45,7 @@ public sealed class ShellLayoutTests(BrowserDatabase database, BrowserFixture br
         await tab.GotoAsync(PairingLink.Route + "#ABCD-EFGH"); // a pairing link opened when already paired
         await Expect(tab).ToHaveTitleAsync($"Vincular dispositivo · {AppName.Value}");
         await Expect(tab.Locator(".shell-logo img")).ToHaveJSPropertyAsync("naturalWidth", 96); // the sidebar's icon, loaded (waited for, #157)
+        await Expect(tab.Locator(".shell-logo img")).ToHaveJSPropertyAsync("complete", true);
     }
 
     [BrowserFact]

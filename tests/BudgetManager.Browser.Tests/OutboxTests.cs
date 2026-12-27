@@ -172,8 +172,7 @@ public sealed class OutboxTests(BrowserDatabase database, BrowserFixture browser
     {
         await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
         var dialog = tab.Locator(".movement-dialog");
-        await dialog.Locator(".movement-amount input").FillAsync("1");
-        await Expect(dialog.Locator(".movement-amount input")).ToHaveValueAsync("1");
+        await WatchedAsync(dialog.Locator(".movement-amount input")); // money.js in (#157)
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
     }

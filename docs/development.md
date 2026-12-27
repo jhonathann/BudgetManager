@@ -90,7 +90,8 @@ A new browser test of the app derives from `BrowserTest` (the app on its own dat
 test there is marked `[BrowserFact]`, and one without it fails (`ConventionTests`). The tests run in parallel, so what the
 app loads or draws a moment later is waited for, never assumed (#157): an amount field's caret only once `money.js`
 watches it (`WatchedAsync`: until it loads, the field works with the caret left at the end), the caret itself
-(`CaretAtAsync`), and an image by its `naturalWidth` (`ToHaveJSPropertyAsync`).
+(`CaretAtAsync`), and an image by its `naturalWidth` and `complete`: Playwright's own waits (`WaitForFunctionAsync`,
+`ToHaveJSPropertyAsync`), not loops of our own.
 
 Chromium must be installed once per machine, and again when the Playwright package is updated, after a build:
 

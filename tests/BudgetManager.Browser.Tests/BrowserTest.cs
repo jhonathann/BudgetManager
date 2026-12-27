@@ -74,28 +74,13 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
     /// </summary>
     protected static async Task<ILocator> WatchedAsync(ILocator input)
     {
-        for (var tries = 0; tries < 100 && !await WatchesAsync(input); tries++)
-        {
-            await Task.Delay(100, Ct);
-        }
-
-        Assert.True(await WatchesAsync(input), "money.js never watched the field");
+        await input.Page.WaitForFunctionAsync("i => Object.hasOwn(i, 'value')", await input.ElementHandleAsync());
         return input;
-
-        static Task<bool> WatchesAsync(ILocator input) => input.EvaluateAsync<bool>("i => Object.prototype.hasOwnProperty.call(i, 'value')");
     }
 
     // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
     // the caret, as for the text.
-    protected static async Task CaretAtAsync(ILocator input, int at)
-    {
-        for (var tries = 0; tries < 50 && await input.EvaluateAsync<int>("i => i.selectionStart") != at; tries++)
-        {
-            await Task.Delay(100, Ct);
-        }
-
-        Assert.Equal(at, await input.EvaluateAsync<int>("i => i.selectionStart"));
-    }
+    protected static Task CaretAtAsync(ILocator input, int at) => Expect(input).ToHaveJSPropertyAsync("selectionStart", at);
 
     /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
     protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
