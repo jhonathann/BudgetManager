@@ -1,0 +1,63 @@
+@* ‹ period › as a pill (#91): the month or year on screen, arrows to the one before and after, and «Este mes» or «Este año»
+   straight back to now (#160), as that many taps of the arrows would. The button keeps its place on now too (invisible,
+   disabled and hidden from screen readers then), so the arrows never move between taps; after the jump the focus goes
+   to the heading, as the button it was on may hide. The month screens (MonthArrows) and «Resumen» use it. *@
+
+<div class="month-switcher">
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="@PreviousLabel" Disabled="!CanGoBack" OnClick="() => OnGo.InvokeAsync(-1)" />
+    <h2 @ref="heading" tabindex="-1" class="@($"mud-typography mud-typography-body1 {HeadingClass}")">@Text</h2>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="@NextLabel" Disabled="!CanGoForward" OnClick="() => OnGo.InvokeAsync(+1)" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="@($"month-today{(AwayFromNow ? "" : " idle")}")"
+               Disabled="!AwayFromNow" aria-hidden="@(AwayFromNow ? null : "true")" OnClick="GoToNowAsync">@NowLabel</MudButton>
+</div>
+
+@code {
+    private ElementReference heading;
+
+    /// <summary>What the heading names: the month or year on screen.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    /// <summary>The heading's classes («month», and «year» for a year).</summary>
+    [Parameter]
+    public string HeadingClass { get; set; } = "month";
+
+    [Parameter, EditorRequired]
+    public string PreviousLabel { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string NextLabel { get; set; } = "";
+
+    /// <summary>The button back to now («Este mes», «Este año»).</summary>
+    [Parameter, EditorRequired]
+    public string NowLabel { get; set; } = "";
+
+    [Parameter]
+    public bool CanGoBack { get; set; }
+
+    [Parameter]
+    public bool CanGoForward { get; set; }
+
+    /// <summary>How many periods from the one the arrows move from to now (0 there).</summary>
+    [Parameter]
+    public int ToNow { get; set; }
+
+    /// <summary>Whether the period on screen isn't now: the button shows.</summary>
+    [Parameter]
+    public bool AwayFromNow { get; set; }
+
+    /// <summary>Moves that many periods (-1 or +1 for the arrows; to now, <see cref="ToNow"/>).</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<int> OnGo { get; set; }
+
+    // Already asked for now (it is loading): nothing to move, only the focus.
+    private async Task GoToNowAsync()
+    {
+        if (ToNow != 0)
+        {
+            await OnGo.InvokeAsync(ToNow);
+        }
+
+        await heading.FocusAsync();
+    }
+}

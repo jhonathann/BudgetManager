@@ -260,7 +260,19 @@ public class SummaryPageTests : UiTestContext
 
         Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal);
         page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".year").TextContent));
-        Assert.Empty(page.FindAll(".month-today")); // this year
+        Assert.Contains("idle", page.Find(".month-today").ClassList); // this year: its place kept, unseen
+    }
+
+    [Fact]
+    public void Este_anio_comes_back_from_a_year_ahead_too()
+    {
+        Api.Answer("api/summary/2027", new YearSummaryResponse(2027, new(2026, 1, 1), new decimal[12], [Home]));
+        var page = Open("/summary?anio=2027");
+        page.WaitForAssertion(() => Assert.Equal("2027", page.Find(".year").TextContent));
+
+        page.Find(".month-today").Click();
+
+        Assert.EndsWith("/summary?anio=2026", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
     }
 
     [Theory]

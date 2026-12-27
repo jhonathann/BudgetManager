@@ -346,7 +346,9 @@ Test fixtures use made-up amounts and merchants.
     target is met. Rounded parts can differ from their rounded total by a peso.
   - **Layout:** the month switcher sits in the header on wide screens (its own row on phones; away from this month,
     «Este mes» at its end goes straight back, as that many taps of the arrows would, and the screen follows the date
-    again: #160; «Resumen»'s year switcher has «Este año»), and Inicio is up to
+    again: #160; «Resumen»'s year switcher has «Este año», the same pill, `PeriodSwitcher`. The button shows by the
+    month or year on screen and keeps its place, unseen, on now, so the arrows never move between taps; after it the
+    focus goes to the heading; while the month asked for loads, the arrows move from it), and Inicio is up to
     1440px wide (the other screens stay at 960px until their redesign). Each segment of «¿En qué se fue?» names its
     concept, amount and share on hover. The logo's dot shows only when a new version waits, with the «Actualizar»
     bar.

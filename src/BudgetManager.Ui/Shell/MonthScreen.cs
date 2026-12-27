@@ -26,6 +26,7 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     private bool _opened;
     private bool _left;
     private DateOnly? _shown;
+    private DateOnly? _loading; // the month the newest load asked for, while it loads
     private string? _written;
 
     [Inject]
@@ -47,8 +48,11 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// <summary>No month was picked: the screen follows the device's date (today's month).</summary>
     protected bool FollowingTheDate => Month.Following;
 
-    /// <summary>Following the date, the screen shows a month that is no longer the current one: it should load again.</summary>
-    protected bool Behind => Month.Following && _shown is { } shown && shown != Month.Wanted;
+    /// <summary>
+    /// Following the date, the screen shows a month that is no longer the current one, and isn't loading it yet: it
+    /// should load again (while it loads, the arrows move from the month asked for, #160).
+    /// </summary>
+    protected bool Behind => Month.Following && _shown is { } shown && shown != Month.Wanted && _loading != Month.Wanted;
 
     /// <summary>The month the arrows move from: the one asked for last, or, while <see cref="Behind"/>, the one shown.</summary>
     protected DateOnly ArrowsFrom => Behind ? _shown!.Value : Month.Wanted;
@@ -81,7 +85,10 @@ public abstract class MonthScreen : ComponentBase, IDisposable
         ShowInAddress();
     }
 
-    /// <summary>The arrows: that many months (-1 or +1) from <see cref="ArrowsFrom"/>. Nothing once the screen was left.</summary>
+    /// <summary>
+    /// The arrows (-1 or +1), or «Este mes» (as many as it takes): that many months from <see cref="ArrowsFrom"/>.
+    /// Nothing once the screen was left.
+    /// </summary>
     protected Task GoAsync(int months) => GoToAsync(ArrowsFrom.AddMonths(months));
 
     /// <summary>The month of <paramref name="date"/> (a saved entry's). Nothing once the screen was left.</summary>
@@ -126,7 +133,20 @@ public abstract class MonthScreen : ComponentBase, IDisposable
         ArgumentNullException.ThrowIfNull(monthOf);
         var asked = Month.Wanted;
         var picked = !Month.Following;
-        var newest = await loads.LoadAsync(() => load(asked));
+        _loading = asked;
+        bool newest;
+        try
+        {
+            newest = await loads.LoadAsync(() => load(asked));
+        }
+        finally
+        {
+            if (_loading == asked)
+            {
+                _loading = null;
+            }
+        }
+
         if (loads.Value is not { } current)
         {
             return;
