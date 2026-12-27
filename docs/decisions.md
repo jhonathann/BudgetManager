@@ -1622,8 +1622,11 @@ D12).
     money carried from before: adding up what each month brought would count the same leftovers again. Whether a
     category went over follows what it had left, carried on, as Inicio's cards do (amended 2026-12-26, #153 part 4: a
     fund is spent from what it built up, so judging each month alone would call that «Excedido»): a month is over when
-    it ended short, and a category when its last closed month did. A savings month with a target meets it as Inicio's
-    «Meta cumplida» says (less than half a peso missing).
+    it ended short, and a category when its last closed month did. So that the bar says the same (amended 2026-12-27,
+    #164: a fund spending its savings showed a long bar reading «Dentro»), a «Del mes» or fund category's bar measures
+    what it spent against what it had over the closed months: what it brought into the first of them plus its targets
+    since (what was left at the last plus what it spent: no leftover counted twice), as Inicio's «Disponible». A
+    savings month with a target meets it as Inicio's «Meta cumplida» says (less than half a peso missing).
   - **The savings rate** is what was saved over what came in (income entries, D14), per month and for the year.
 - **How it reads:**
   - The tables and charts show short amounts (amended 2026-12-26, #153 part 4: thousands such as «8.412» read
@@ -1690,12 +1693,15 @@ D12).
     mes» or fund category reads «Excedido» when its last closed month ended short by half a peso or more, what it had
     left carried on (`YearFigures.PlanStatus`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance,
     worked out as Inicio's, `CarriedBalances`), else «Dentro»,
-    with in how many months it ended short (`MonthsShort`); so the amounts (spent against the plan) and the verdict
-    (with what was carried) can differ. A savings one says how much of its target it put away, rounded as Inicio's
+    with in how many months it ended short (`MonthsShort`). Its bar and amounts are what it spent against what it had,
+    carried in included (`YearFigures.Available`; amended by #164, before which they were against the plan alone and
+    could disagree with the verdict): «$ X de $ Y disponibles», the bar past the mark exactly when it reads «Excedido».
+    A savings one says how much of its target it put away, rounded as Inicio's
     cards (100 % only when met; none when it took out more than it put away), and in how many of its months with a
-    target it met it (`MonthsMet`, `MonthsWithTarget`, `CategoryStatuses.GoalMet`). One without a plan reads «Sin
-    presupuesto» (unless it ended short: «Excedido») or «Sin meta», with what it spent or saved and no bar. The bar
-    shows what was spent of the plan, up to a quarter over, the mark at the plan. Archived ones are marked. Shown once a
+    target it met it (`MonthsMet`, `MonthsWithTarget`, `CategoryStatuses.GoalMet`). A «Del mes» or fund one with no plan
+    reads «Dentro» when it carried money in, «Excedido» when it ended short (its bar full when it had nothing to spend),
+    else «Sin presupuesto», with what it spent and no bar; a savings one without a target reads «Sin meta». The bar goes
+    up to a quarter over, the mark at what it had (a savings one's, its target). Archived ones are marked. Shown once a
     month has closed.
   - «Los rubros que más se llevaron» (`YearTopRubros`): the year's 8 spending rubros that spent the most
     (`YearFigures.Top`, ties in the table's order), each with its concept (archived ones marked), what it spent, its

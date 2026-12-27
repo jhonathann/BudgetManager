@@ -84,14 +84,28 @@ public static class YearFigures
     }
 
     /// <summary>
-    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
-    /// them short (<see cref="EndsShort"/>), with a plan or not, else within its plan or without one; a savings one has
-    /// a target or not.
+    /// What a «Del mes» or fund category had to spend over the <paramref name="counted"/> months (#164): what it brought
+    /// into the first of them plus its targets since, so what was left at the last plus what it spent (the carry-over's
+    /// «Disponible», D14, over the months). Spending more than this by half a peso is ending them short; 0 without counted
+    /// months.
     /// </summary>
-    public static YearPlanStatus PlanStatus(CategoryKind kind, decimal plan, IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted) =>
+    public static decimal Available(IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(remaining);
+        ArgumentNullException.ThrowIfNull(spent);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count == 0 ? 0 : remaining[counted[^1]] + Sum(spent, counted);
+    }
+
+    /// <summary>
+    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
+    /// them short (<see cref="EndsShort"/>), else within what it had (a plan, or money carried in: <paramref name="available"/>)
+    /// or without either; a savings one has a target or not.
+    /// </summary>
+    public static YearPlanStatus PlanStatus(CategoryKind kind, decimal plan, decimal available, IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted) =>
         !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
         : EndsShort(remaining, counted) ? YearPlanStatus.Over
-        : plan > 0 ? YearPlanStatus.Within
+        : plan > 0 || available > 0 ? YearPlanStatus.Within
         : YearPlanStatus.NoBudget;
 
     /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>

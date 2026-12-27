@@ -188,12 +188,12 @@ public class YearViewTests
 
         Assert.Equal(
             [
-                ("Hogar", 1_100_000m, 350_000.4m, YearPlanStatus.Over, 3, 11, (decimal?)0.31m), // November ended half a peso short
-                ("Viajes", 0m, 30_000m, YearPlanStatus.Over, 2, 11, null),
-                ("Salidas", 1_100_000m, 100_100m, YearPlanStatus.Within, 1, 11, 0.09m),
-                ("Ahorro", 200_000m, 150_000m, YearPlanStatus.Target, 1, 2, 0.75m), // two months had a target
+                ("Hogar", 1_100_000m, 349_999.9m, 350_000.4m, YearPlanStatus.Over, 3, 11, (decimal?)1.01m), // November ended half a peso short: past what it had
+                ("Viajes", 0m, 0m, 30_000m, YearPlanStatus.Over, 2, 11, null), // nothing to spend
+                ("Salidas", 1_100_000m, 100_100m, 100_100m, YearPlanStatus.Within, 1, 11, 1m), // November ended with 0 left
+                ("Ahorro", 200_000m, 200_000m, 150_000m, YearPlanStatus.Target, 1, 2, 0.75m), // its target; two months had one
             ],
-            view.Plans.Select(p => (p.Category.Name, p.Plan, p.Spent, p.Status, p.Months, p.OutOf, p.Used)));
+            view.Plans.Select(p => (p.Category.Name, p.Plan, p.Available, p.Spent, p.Status, p.Months, p.OutOf, p.Used))); // what it had: what was left in November plus what it spent
         Assert.Equal(0.75m, view.SavingsTargetShare); // 150.000 of 200.000, January to November (not December's 70.000)
     }
 
@@ -205,8 +205,10 @@ public class YearViewTests
 
         Assert.Equal((YearPlanStatus.Over, 1), (Plan(-0.5m).Status, Plan(-0.5m).Months));
         Assert.Equal((YearPlanStatus.Within, 0), (Plan(-0.49m).Status, Plan(-0.49m).Months));
-        var none = View(new(2026, 1, 1), new decimal[12], Carried("Hogar", new decimal[12], YearData.Months((12, -50m)), Concept("V", Rubro("A", (1, 50m))))).Plans[0];
-        Assert.Equal((YearPlanStatus.NoBudget, 0, (decimal?)null), (none.Status, none.Months, none.Used)); // had what it spent, carried from before; December is in progress
+        var carried = View(new(2026, 1, 1), new decimal[12], Carried("Hogar", new decimal[12], YearData.Months((12, -50m)), Concept("V", Rubro("A", (1, 50m))))).Plans[0];
+        Assert.Equal((YearPlanStatus.Within, 50m, 0, (decimal?)1m), (carried.Status, carried.Available, carried.Months, carried.Used)); // no plan, but it had what it spent, carried from before; December is in progress
+        var none = View(new(2026, 1, 1), new decimal[12], Carried("Hogar", new decimal[12], new decimal[12], Concept("V", Rubro("A", (1, -50m))))).Plans[0];
+        Assert.Equal((YearPlanStatus.NoBudget, -50m, (decimal?)null), (none.Status, none.Available, none.Used)); // money back, nothing to spend
     }
 
     [Fact]
@@ -215,7 +217,7 @@ public class YearViewTests
         var fund = View(new(2026, 1, 1), new decimal[12],
             Carried("Viajes", YearData.Months((1, 100m)), YearData.Months((1, 0m)), Concept("V", Rubro("Bus", (1, 150m)))) with { Kind = CategoryKind.Fund }).Plans[0]; // 50 brought from last year
 
-        Assert.Equal((YearPlanStatus.Within, 0, (decimal?)1.5m), (fund.Status, fund.Months, fund.Used));
+        Assert.Equal((YearPlanStatus.Within, 150m, 0, (decimal?)1m), (fund.Status, fund.Available, fund.Months, fund.Used)); // its 100 plus the 50 it brought: all of it, not 150 % of the plan
     }
 
     [Fact]
