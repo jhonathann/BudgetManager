@@ -7,7 +7,8 @@ namespace BudgetManager.Browser.Tests;
 /// Ctrl+Enter opens «Nuevo movimiento» on a computer (#135, new-movement-key.js), in a real browser: from any screen,
 /// but not over an open form, nor where the key is someone else's (a field being typed in, a focused link), nor with
 /// another key held, a key held down, an input method composing, or the key already taken, nor on a phone's narrow
-/// screen. A focused switch or checkbox isn't typed in: there it opens the form.
+/// screen. A focused switch or checkbox isn't typed in: there it opens the form. Within the open form, Ctrl+Enter saves it
+/// (#162), from the amount (money.js has its own keys) as from a text field.
 /// </summary>
 public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
 {
@@ -78,6 +79,31 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
     }
 
     /// <summary>The press opened nothing: a form it opened would show within a second (the first one did).</summary>
+    [BrowserFact]
+    public async Task Ctrl_Enter_in_the_form_saves_it_from_the_amount_or_a_text_field()
+    {
+        await AddRubroAsync();
+        var tab = await PairAnaAsync();
+        await tab.SetViewportSizeAsync(1280, 800);
+        await tab.GotoAsync("/movements");
+        var form = tab.Locator(".movement-dialog");
+
+        foreach (var (amount, field) in new[] { ("12.000", ".movement-amount input"), ("34.000", ".movement-note input") })
+        {
+            await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
+            await form.Locator(".movement-rubro input").FillAsync("Bus");
+            await tab.Locator(".movement-rubro-options").GetByText("Bus").First.ClickAsync();
+            await form.Locator(".movement-amount input").FillAsync(amount.Replace(".", "", StringComparison.Ordinal));
+            await form.Locator(".movement-note input").FillAsync("Ida y vuelta");
+            await form.Locator(field).FocusAsync();
+            await tab.Keyboard.PressAsync("Control+Enter");
+
+            await Expect(form).ToHaveCountAsync(0); // saved, as «Agregar» does
+            await Expect(tab.Locator(".list-row.movement").Filter(new() { HasText = amount })).ToContainTextAsync("Ida y vuelta");
+            await tab.WaitForTimeoutAsync(1_000); // the dialog's closing ends before the next opens
+        }
+    }
+
     private static async Task LeftAloneAsync(IPage tab, ILocator form)
     {
         await tab.WaitForTimeoutAsync(1_000);

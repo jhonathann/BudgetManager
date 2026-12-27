@@ -9,6 +9,7 @@ using BudgetManager.Domain.Movements;
 using BudgetManager.Ui.Movements;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Movements;
@@ -301,8 +302,8 @@ public partial class MovementsPageTests : UiTestContext
         PickRubro(page, "almu", "Almuerzos");
         Amount(page, "23000");
         page.WaitForAssertion(() => Assert.Contains("Se guardará: $ 23.000.", Spaces(page.Find(".mud-dialog .movement-amount").TextContent), StringComparison.Ordinal));
-        page.Find(".mud-dialog .movement-merchant input").Change("Corrientazo");
-        page.Find(".mud-dialog .movement-note input").Change("Con Luis");
+        page.Find(".mud-dialog .movement-merchant input").Input("Corrientazo");
+        page.Find(".mud-dialog .movement-note input").Input("Con Luis");
         DialogButton(page, "Agregar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To("api/movements", "POST")));
@@ -312,6 +313,69 @@ public partial class MovementsPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal(2, MonthsAsked().Count)); // reloaded
         Assert.Empty(page.FindAll(".mud-dialog"));
         Assert.Contains("Movimiento agregado.", page.Markup, StringComparison.Ordinal);
+    }
+
+    // Ctrl+Enter, pressed in a field of the form (#162).
+    private static void SaveKey(IRenderedComponent<Routes> page, string field, bool ctrl = true, bool shift = false, bool repeat = false) =>
+        page.Find($".mud-dialog .{field} input").KeyDown(new KeyboardEventArgs { Key = "Enter", CtrlKey = ctrl, ShiftKey = shift, Repeat = repeat });
+
+    [Fact]
+    public void Ctrl_enter_in_any_field_saves_the_new_movement_with_what_was_just_typed()
+    {
+        Api.Answer("api/movements", Lunch, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+        page.Find(".mud-dialog .movement-note input").Input("Con Luis"); // typed, the field not left yet
+
+        SaveKey(page, "movement-note");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/movements", "POST")));
+        var sent = Api.Body<MovementRequest>(Api.To("api/movements", "POST").Single());
+        Assert.Equal(new MovementRequest(sent.Id, Almuerzos.Id, new(2026, 12, 13), 23_000m, null, "Con Luis"), sent);
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog"))); // as «Agregar»: closed, not «Agregar otro»
+        Assert.Contains("Movimiento agregado.", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ctrl_enter_saves_nothing_until_the_form_can_be_saved_nor_with_another_key_or_held()
+    {
+        Api.Answer("api/movements", Lunch, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-movement").Click();
+        Amount(page, "23000");
+
+        SaveKey(page, "movement-amount"); // no rubro yet
+
+        PickRubro(page, "almu", "Almuerzos");
+        SaveKey(page, "movement-amount", ctrl: false); // Enter alone
+        SaveKey(page, "movement-amount", shift: true);
+        SaveKey(page, "movement-amount", repeat: true);
+        Assert.Empty(Api.To("api/movements", "POST"));
+        Assert.Single(page.FindAll(".mud-dialog"));
+        var save = DialogButtonElement(page, "Agregar");
+        Assert.Equal(("Agregar (Ctrl+Enter)", "Control+Enter"), (save.GetAttribute("title"), save.GetAttribute("aria-keyshortcuts")));
+    }
+
+    [Fact]
+    public void A_second_ctrl_enter_while_saving_sends_nothing_more()
+    {
+        Api.Answer("api/movements", Lunch, "POST", HttpStatusCode.Created);
+        var answer = Api.Hold("api/movements", "POST");
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+
+        SaveKey(page, "movement-amount");
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/movements", "POST")));
+        SaveKey(page, "movement-amount");
+
+        Assert.Single(Api.To("api/movements", "POST"));
+        answer.SetResult();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog")));
+        Assert.Single(Api.To("api/movements", "POST"));
     }
 
     [Fact]
@@ -498,7 +562,7 @@ public partial class MovementsPageTests : UiTestContext
         PickRubro(page, "super", "Supermercado");
         Amount(page, "45000");
         Radio(page, "Devolución").Click();
-        page.Find(".mud-dialog .movement-merchant input").Change("Éxito");
+        page.Find(".mud-dialog .movement-merchant input").Input("Éxito");
 
         DialogButton(page, "Agregar otro");
 
@@ -776,7 +840,7 @@ public partial class MovementsPageTests : UiTestContext
                 Date(page, "12/12/2026");
                 break;
             default:
-                page.Find($".mud-dialog .{css} input").Change("Otro texto");
+                page.Find($".mud-dialog .{css} input").Input("Otro texto");
                 break;
         }
 
@@ -828,8 +892,9 @@ public partial class MovementsPageTests : UiTestContext
         Assert.DoesNotContain(page.FindAll(".mud-dialog button"), b => b.TextContent.Trim() == "Agregar otro");
         PickRubro(page, "plaza", "Plaza");
         Radio(page, "Compra").Click();
-        page.Find(".mud-dialog .movement-note input").Change("Corregido");
-        DialogButton(page, "Guardar");
+        page.Find(".mud-dialog .movement-note input").Input("Corregido");
+        Assert.Equal("Guardar (Ctrl+Enter)", DialogButtonElement(page, "Guardar").GetAttribute("title"));
+        SaveKey(page, "movement-note"); // as «Guardar» (#162)
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/movements/{Refund.Id}", "PUT")));
         Assert.Equal(new MovementRequest(null, Plaza.Id, new(2026, 12, 13), 5_000.5m, "Éxito", "Corregido"), Api.Body<MovementRequest>(Api.To($"api/movements/{Refund.Id}", "PUT").Single()));
