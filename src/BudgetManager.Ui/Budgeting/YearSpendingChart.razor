@@ -1,0 +1,78 @@
+@* «Gasto por mes» (D34, #153): a stacked bar per month, one segment per spending category that spent (YearView.Bars),
+   the month's total above it in thousands, the month in progress fainter, and the average over the closed months as a
+   dashed line. Drawn in the app's own markup (not MudBlazor's charts: a segment opens that month's movements of its
+   category, and its hint says its full amount and share of the month). The same figures and links are in the table
+   below, which is what the keyboard and screen readers get: here a sentence says what the bars show, and the bars
+   themselves are hidden from them and out of the tab order. *@
+@using System.Globalization
+@using BudgetManager.Ui.Categories
+@using BudgetManager.Ui.Movements
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+@if (Figures.ChartTop > 0)
+{
+    var bars = Figures.Bars;
+    <section class="list-card summary-chart-card" aria-labelledby="spending-chart-title">
+        <div class="summary-chart-head">
+            <MudText Typo="Typo.h6" HtmlTag="h2" id="spending-chart-title">Gasto por mes</MudText>
+            <div class="summary-legend" aria-hidden="true">
+                @foreach (var category in bars.SelectMany(b => b.Segments).Select(s => s.Category).DistinctBy(c => c.CategoryId))
+                {
+                    <span class="summary-legend-item"><CategoryDot Color="@category.Color" />@category.Name</span>
+                }
+            </div>
+        </div>
+        <p class="visually-hidden">@Spoken(bars)</p>
+        <div class="summary-chart" aria-hidden="true">
+            <div class="summary-chart-plot">
+                @if (Figures.AverageHeight is { } line)
+                {
+                    <div class="summary-chart-average" style="@($"bottom: {Percent(line)}")"></div>
+                }
+                @foreach (var bar in bars)
+                {
+                    var month = Figures.Month(bar.Month);
+                    <div class="@($"summary-chart-column{(bar.Month == Figures.InProgress ? " in-progress" : "")}")">
+                        <div class="summary-chart-bar" style="@($"height: {Percent(bar.Height)}")">
+                            <span class="summary-chart-total">@(bar.Total == 0 ? "" : Formats.Thousands(bar.Total))</span>
+                            @foreach (var segment in bar.Segments)
+                            {
+                                <a class="summary-chart-segment" tabindex="-1" href="@MovementsPage.Of(month, segment.Category.CategoryId)"
+                                   style="@Segment(segment)" title="@Hint(segment, month)"></a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="summary-chart-months">
+                @foreach (var bar in bars)
+                {
+                    <span>@Formats.MonthShort(Figures.Month(bar.Month))</span>
+                }
+            </div>
+        </div>
+        <span class="summary-chart-note">En miles de pesos, sin el ahorro@(Figures.AverageHeight is null ? "" : $" · la línea es el promedio de los meses cerrados, {Formats.Thousands(Figures.Average!.Value)}") · clic en una parte: sus movimientos</span>
+    </section>
+}
+
+@code {
+    /// <summary>The year, worked out.</summary>
+    [Parameter, EditorRequired]
+    public YearView Figures { get; set; } = null!;
+
+    // A share of the chart as CSS reads it (a dot, whatever the screens' culture).
+    private static string Percent(decimal share) => (share * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    // Its colour (the palette's only, CategoryDot.Swatch) and its part of the bar.
+    private static string Segment(YearSegment segment) =>
+        $"{CategoryDot.Swatch(segment.Category.Color)}; flex-grow: {segment.Part.ToString("0.####", CultureInfo.InvariantCulture)}".TrimStart(';', ' ');
+
+    private string Hint(YearSegment segment, DateOnly month) =>
+        $"{segment.Category.Name}, {Formats.MonthInText(month)}: {Formats.Money(segment.Amount)}{(segment.ShareOfMonth is { } share ? $" · {Formats.WholePercent(share)} del mes" : "")}";
+
+    // What the bars show, in a sentence: each month's spending, and the highest.
+    private string Spoken(IReadOnlyList<YearBar> bars) =>
+        $"Gasto de {Figures.Summary.Year} por mes: {string.Join(", ", bars.Select(b => $"{Formats.MonthNameInText(Figures.Month(b.Month))} {Formats.Money(b.Total)}"))}."
+        + (Figures.Highest is { } highest ? $" El mes más alto de los cerrados, {Formats.MonthNameInText(Figures.Month(highest))}." : "");
+}

@@ -14,7 +14,7 @@ namespace BudgetManager.Ui.Budgeting;
 public sealed record YearView(
     YearSummaryResponse Summary, IReadOnlyList<int> Closed, int? InProgress, IReadOnlyList<decimal> MonthSpent, decimal Spent,
     decimal Saved, decimal Income, bool HasSavings, decimal? Average, int? Highest, DateOnly? StartsLater, bool HasShares,
-    IReadOnlyList<YearCategory> Categories)
+    IReadOnlyList<YearCategory> Categories, IReadOnlyList<decimal> MonthSaved)
 {
     /// <summary>A month of the year (0 for January), by its first day.</summary>
     public DateOnly Month(int index) => new(Summary.Year, index + 1, 1);
@@ -25,6 +25,46 @@ public sealed record YearView(
 
     /// <summary>What was saved of what came in; null without income.</summary>
     public decimal? SavedShare => YearFigures.Share(Saved, Income);
+
+    /// <summary>
+    /// «Gasto por mes»: each month's bar, its spending categories that spent stacked (in the table's order), as tall as
+    /// what they spent of the busiest bar's (<see cref="ChartTop"/>), so the tallest fills the chart; each segment its
+    /// part of the bar. A category that got money back that month has no segment (the bar's total still nets it).
+    /// </summary>
+    public IReadOnlyList<YearBar> Bars =>
+        [.. Enumerable.Range(0, 12).Select(i =>
+        {
+            var spent = Categories.Where(c => YearFigures.IsSpending(c.Category.Kind) && c.Category.Spent[i] > 0).Select(c => c.Category).ToList();
+            var stacked = spent.Sum(c => c.Spent[i]);
+            return new YearBar(i, MonthSpent[i], Height(stacked, ChartTop),
+                [.. spent.Select(c => new YearSegment(c, c.Spent[i], c.Spent[i] / stacked, YearFigures.Share(c.Spent[i], MonthSpent[i])))]);
+        })];
+
+    /// <summary>The busiest bar's spending (what its categories that spent add up to): the chart's height; 0 when none spent.</summary>
+    public decimal ChartTop =>
+        Enumerable.Range(0, 12).Max(i => Categories.Where(c => YearFigures.IsSpending(c.Category.Kind) && c.Category.Spent[i] > 0).Sum(c => c.Category.Spent[i]));
+
+    /// <summary>Where the average line sits, as a share of the chart's height; null without an average or a chart.</summary>
+    public decimal? AverageHeight => Average is { } average && ChartTop > 0 && average > 0 ? Height(average, ChartTop) : null;
+
+    /// <summary>
+    /// «Ingresos, gasto y ahorro»: each month's income, spending and saving, as shares of the largest of them in the
+    /// year, and the share saved of what came in.
+    /// </summary>
+    public IReadOnlyList<YearFlow> Flows
+    {
+        get
+        {
+            var top = Enumerable.Range(0, 12).Max(i => Math.Max(Summary.Income[i], Math.Max(MonthSpent[i], MonthSaved[i])));
+            return [.. Enumerable.Range(0, 12).Select(i => new YearFlow(
+                i, Summary.Income[i], MonthSpent[i], MonthSaved[i],
+                Height(Summary.Income[i], top), Height(MonthSpent[i], top), Height(MonthSaved[i], top),
+                YearFigures.Share(MonthSaved[i], Summary.Income[i])))];
+        }
+    }
+
+    // A bar's height as a share of the chart's (0 to 1: the chart's top is the largest bar): none for nothing or less.
+    private static decimal Height(decimal amount, decimal top) => amount > 0 ? amount / top : 0;
 
     public static YearView Of(YearSummaryResponse summary, DateOnly today)
     {
@@ -52,6 +92,7 @@ public sealed record YearView(
             Highest: YearFigures.Highest(monthSpent, closed),
             StartsLater: closed.Count == 0 && summary.BudgetStartsOn is { } start && start > new DateOnly(summary.Year, 1, 1) ? start : null,
             HasShares: categoryShares.Values.Any(s => s != NoShare),
+            MonthSaved: [.. Enumerable.Range(0, 12).Select(i => savings.Sum(c => c.Spent[i]))],
             Categories: [.. summary.Categories.Select(c => new YearCategory(
                 c,
                 Row(c.CategoryId, c.Name, c.Archived, YearRowLevel.Category, c.Spent, categoryShares[c.CategoryId]),
@@ -94,3 +135,12 @@ public enum YearRowLevel
 /// amount, and share of the year's spending as it reads.
 /// </summary>
 public sealed record YearRow(Guid Key, string Name, bool Archived, YearRowLevel Level, IReadOnlyList<decimal> Months, decimal Total, decimal? Average, decimal Busiest, string Share);
+
+/// <summary>A month's bar in «Gasto por mes»: its spending (net), its height (0 to 1 of the chart), and a segment per category that spent.</summary>
+public sealed record YearBar(int Month, decimal Total, decimal Height, IReadOnlyList<YearSegment> Segments);
+
+/// <summary>A category's part of a month's bar: what it spent, its part of the bar (0 to 1) and its share of the month's spending.</summary>
+public sealed record YearSegment(CategoryYearResponse Category, decimal Amount, decimal Part, decimal? ShareOfMonth);
+
+/// <summary>A month in «Ingresos, gasto y ahorro»: what came in, was spent and saved, their heights (0 to 1), and the share saved.</summary>
+public sealed record YearFlow(int Month, decimal Income, decimal Spent, decimal Saved, decimal IncomeHeight, decimal SpentHeight, decimal SavedHeight, decimal? SavedShare);
