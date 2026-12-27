@@ -16,8 +16,9 @@ namespace BudgetManager.Infrastructure.Budgeting;
 /// have none.</item>
 /// <item>Spending counts every month of the year, the ones before the budget starts too, net of refunds, by each
 /// rubro's current place in the tree (<see cref="BudgetTree.SpentUnder"/>).</item>
-/// <item>What each category had left at each month's end is the monthly view's carry-over (<see cref="CarryOver"/>,
-/// D14), run from the budget's start, so it reads the months before the year too; 0 before the start.</item>
+/// <item>What each category had left at each month's end is the monthly view's carry-over, worked out the same way
+/// (<see cref="CarriedBalances"/>, D14) from the budget's start, so it reads the months before the year too; 0 before
+/// the start.</item>
 /// <item>The year lists the categories with a share or movements in it (<see cref="BudgetYears.Listed"/>), and
 /// under each the concepts and rubros with movements in it, in the family's order, archived ones too.</item>
 /// </list>
@@ -39,7 +40,7 @@ public sealed class YearSummary(BudgetDbContext db)
             .GroupBy(s => s.RubroId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(s => s.Month, s => s.Total));
         var tree = await BudgetTree.ReadAsync(db, cancellationToken);
-        var byCategory = rows.GroupBy(s => (tree.CategoryOf[s.RubroId], s.Month)).ToDictionary(g => g.Key, g => g.Sum(s => s.Total));
+        var carried = new CarriedBalances(series, received, tree, rows);
 
         List<CategoryYearResponse> listed = [];
         foreach (var c in tree.ListedOrder)
@@ -51,9 +52,7 @@ public sealed class YearSummary(BudgetDbContext db)
             var categoryShares = months.Select(m => shares.TryGetValue(m, out var inForce) ? inForce.GetValueOrDefault(c.Id) : 0m).ToList();
             if (BudgetYears.Listed(categoryShares, hadMovements: concepts.Count > 0))
             {
-                var balances = CarryOver.Project(c.OpeningBalance,
-                    series.Select(m => new CategoryMonthInput(received.GetValueOrDefault(m.Month), m.Shares.GetValueOrDefault(c.Id), byCategory.GetValueOrDefault((c.Id, m.Month)))));
-                var remaining = series.Zip(balances).ToDictionary(m => m.First.Month, m => m.Second.Remaining);
+                var remaining = series.Zip(carried.Of(c)).ToDictionary(m => m.First.Month, m => m.Second.Remaining);
                 listed.Add(new CategoryYearResponse(
                     c.Id, c.Name, c.Archived, c.Color, c.Kind,
                     [.. months.Select((_, i) => AllocationShares.Target(income[i], categoryShares[i]))],

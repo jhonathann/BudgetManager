@@ -25,7 +25,7 @@ else
     @Cards(Figures)
     <YearSpendingChart Figures="Figures" />
     <YearFlowChart Figures="Figures" />
-    @if ((Figures.Closed.Count > 0 && Figures.Plans.Count > 0) || Figures.TopRubros.Count > 0)
+    @if (Figures.ShowsPlans || Figures.ShowsTopRubros)
     {
         <div class="summary-pair">
             <YearPlans Figures="Figures" />

@@ -1684,9 +1684,10 @@ D12).
     which the table hasn't got (income, saving). Shown when there is a bar to draw.
 - **Implemented (#153, part 4): budget vs actual and the top rubros.** Side by side, after the charts:
   - «Presupuesto frente a lo gastado» (`YearPlans`), over the closed months: each category with a plan or spending then,
-    in the table's order, its plan (its targets, no carry-over) against what it spent. A «Del mes» or fund category
-    reads «Excedido» when its last closed month ended short by half a peso or more, what it had left carried on
-    (`YearFigures.EndsShort`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance), else «Dentro»,
+    or that ended them short, in the table's order, its plan (its targets, no carry-over) against what it spent. A «Del
+    mes» or fund category reads «Excedido» when its last closed month ended short by half a peso or more, what it had
+    left carried on (`YearFigures.PlanStatus`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance,
+    worked out as Inicio's, `CarriedBalances`), else «Dentro»,
     with in how many months it ended short (`MonthsShort`); so the amounts (spent against the plan) and the verdict
     (with what was carried) can differ. A savings one says how much of its target it put away, rounded as Inicio's
     cards (100 % only when met; none when it took out more than it put away), and in how many of its months with a

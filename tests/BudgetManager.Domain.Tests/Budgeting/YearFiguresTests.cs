@@ -79,6 +79,20 @@ public class YearFiguresTests
         Assert.Equal(0, YearFigures.MonthsShort(remaining, []));
     }
 
+    [Theory]
+    [InlineData(CategoryKind.Spending, 100, -0.5, YearPlanStatus.Over)]
+    [InlineData(CategoryKind.Fund, 0, -0.5, YearPlanStatus.Over)]       // short without a plan: still over
+    [InlineData(CategoryKind.Spending, 100, -0.49, YearPlanStatus.Within)]
+    [InlineData(CategoryKind.Fund, 0, 0, YearPlanStatus.NoBudget)]
+    [InlineData(CategoryKind.Savings, 100, -900, YearPlanStatus.Target)] // savings isn't judged by what was left
+    [InlineData(CategoryKind.Savings, 0, 0, YearPlanStatus.NoTarget)]
+    public void A_plan_reads_over_when_its_last_closed_month_ended_short(CategoryKind kind, double plan, double november, YearPlanStatus status)
+    {
+        decimal[] remaining = [-900m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, (decimal)november, -900m];
+
+        Assert.Equal(status, YearFigures.PlanStatus(kind, (decimal)plan, remaining, [.. Enumerable.Range(0, 11)]));
+    }
+
     [Fact]
     public void A_savings_month_with_a_target_met_it_as_inicio_says_within_half_a_peso()
     {
@@ -123,6 +137,7 @@ public class YearFiguresTests
         Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort([], null!)).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget(null!, [])).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.PlanStatus(CategoryKind.Spending, 0m, null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget([], null!)).ParamName);
         Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet(null!, [], [])).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], null!, [])).ParamName);

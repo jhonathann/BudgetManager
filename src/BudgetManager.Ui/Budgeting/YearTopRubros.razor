@@ -5,7 +5,7 @@
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
-@if (Figures.TopRubros.Count > 0)
+@if (Figures.ShowsTopRubros)
 {
     var first = Figures.TopRubros[0].Row.Total;
     <section class="list-card summary-top" aria-labelledby="top-title">

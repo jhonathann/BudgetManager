@@ -4,11 +4,12 @@
    many months it ended short; a savings category, how much of its target it put away and in how many of its months with
    a target it met it. The bar shows what was spent of the plan, up to a quarter over; the mark is the plan. Shown once
    a month has closed. *@
+@using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
-@if (Figures.Closed.Count > 0 && Figures.Plans.Count > 0)
+@if (Figures.ShowsPlans)
 {
     <section class="list-card summary-plans" aria-labelledby="plans-title">
         <div class="summary-chart-titles">

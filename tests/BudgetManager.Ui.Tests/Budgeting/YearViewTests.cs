@@ -1,4 +1,5 @@
 using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Ui.Budgeting;
 
@@ -209,6 +210,26 @@ public class YearViewTests
     }
 
     [Fact]
+    public void Spending_more_than_the_plan_with_what_was_carried_is_within()
+    {
+        var fund = View(new(2026, 1, 1), new decimal[12],
+            Carried("Viajes", YearData.Months((1, 100m)), YearData.Months((1, 0m)), Concept("V", Rubro("Bus", (1, 150m)))) with { Kind = CategoryKind.Fund }).Plans[0]; // 50 brought from last year
+
+        Assert.Equal((YearPlanStatus.Within, 0, (decimal?)1.5m), (fund.Status, fund.Months, fund.Used));
+    }
+
+    [Fact]
+    public void A_category_that_ended_short_shows_without_a_plan_or_spending()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Carried("Viajes", new decimal[12], [.. Enumerable.Repeat(-200_000m, 12)], Concept("V", Rubro("Bus", (12, 10_000m)))), // short since last year; only December spent
+            Carried("Quieto", new decimal[12], new decimal[12], Concept("Q", Rubro("Nada", (12, 10_000m))))); // nothing to say
+
+        var plan = Assert.Single(view.Plans);
+        Assert.Equal(("Viajes", YearPlanStatus.Over, 0m, 11), (plan.Category.Name, plan.Status, plan.Spent, plan.Months));
+    }
+
+    [Fact]
     public void A_savings_month_met_its_target_as_inicio_says_and_its_share_reads_100_only_when_met()
     {
         static YearView Saving(decimal january) => View(new(2026, 1, 1), new decimal[12],
@@ -216,7 +237,7 @@ public class YearViewTests
 
         Assert.Equal((1, 1m, (decimal?)1m), (Saving(99.6m).Plans[0].Months, Saving(99.6m).Plans[0].Used, Saving(99.6m).SavingsTargetShare)); // 40 cents short shows as $ 0
         Assert.Equal((0, 0.99m, (decimal?)0.99m), (Saving(99.5m).Plans[0].Months, Saving(99.5m).Plans[0].Used!.Value, Saving(99.5m).SavingsTargetShare));
-        Assert.Equal((YearPlanStatus.Target, 0m), (Saving(-20m).Plans[0].Status, Saving(-20m).Plans[0].Used!.Value)); // took out more than it put away: none of its target
+        Assert.Equal((YearPlanStatus.Target, 0m, (decimal?)0m), (Saving(-20m).Plans[0].Status, Saving(-20m).Plans[0].Used!.Value, Saving(-20m).SavingsTargetShare)); // took out more than it put away: none of its target
     }
 
     [Fact]

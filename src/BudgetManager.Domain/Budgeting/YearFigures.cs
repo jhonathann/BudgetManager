@@ -83,6 +83,17 @@ public static class YearFigures
         return counted.Count > 0 && CategoryStatuses.IsShort(remaining[counted[^1]]);
     }
 
+    /// <summary>
+    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
+    /// them short (<see cref="EndsShort"/>), with a plan or not, else within its plan or without one; a savings one has
+    /// a target or not.
+    /// </summary>
+    public static YearPlanStatus PlanStatus(CategoryKind kind, decimal plan, IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted) =>
+        !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
+        : EndsShort(remaining, counted) ? YearPlanStatus.Over
+        : plan > 0 ? YearPlanStatus.Within
+        : YearPlanStatus.NoBudget;
+
     /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>
     public static int MonthsMet(IReadOnlyList<decimal> saved, IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
     {
