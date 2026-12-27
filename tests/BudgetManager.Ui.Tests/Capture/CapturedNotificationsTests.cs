@@ -15,7 +15,9 @@ public class CapturedNotificationsTests
 
     public CapturedNotificationsTests() => _store = new MemoryCaptureStore(_clock);
 
-    private CapturedNotifications Captured() => new(_store, _clock);
+    private readonly CapturePageTests.FakeCaptureDevice _device = new();
+
+    private CapturedNotifications Captured() => new(_store, _clock, _device);
 
     private static PostedNotification Posted(string app, string label = "Banco Ejemplo", string? title = null, string? text = null, string? key = null, DateTimeOffset? at = null) =>
         new(app, label, key, at ?? Now, title, text);
@@ -359,30 +361,35 @@ public class CapturedNotificationsTests
     }
 
     [Fact]
-    public async Task The_samples_are_every_notification_kept_masked_named_for_the_phones_time()
+    public async Task An_apps_samples_are_its_notifications_kept_masked_and_named_for_the_phones_time()
     {
         _clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("America/Bogota"));
         var captured = await RecordingAsync();
         await captured.SeenAsync(Posted("com.example.bank", text: "Ana pagó $5.000"));
-        await captured.SeenAsync(Posted("com.example.other", text: "not switched on"));
+        await captured.SeenAsync(Posted("com.example.other", "Otro Banco"));
+        await captured.SetRecordingAsync("com.example.other", recording: true);
+        await captured.SeenAsync(Posted("com.example.other", "Otro Banco", text: "not this app's"));
 
-        var (count, file, content) = await captured.SamplesAsync("Ana");
+        var samples = await captured.SamplesAsync("com.example.bank", "Ana");
 
-        Assert.Equal((1, "teddy-muestras-20261227-1000.jsonl"), (count, file)); // 15:00 UTC is 10:00 in Bogotá
-        Assert.Equal("{\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\",\"title\":null,\"text\":\"[nombre] pagó $#.###\"}\n", content);
+        Assert.Equal((1, "teddy-muestras-20261227-100000.jsonl"), (samples!.Count, samples.FileName)); // 15:00 UTC is 10:00 in Bogotá
+        Assert.Contains("\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\"", samples.Content, StringComparison.Ordinal);
+        Assert.Contains(CaptureSamples.Name, samples.Content, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Without_anything_kept_or_readable_there_are_no_samples()
+    public async Task Without_anything_kept_there_are_no_samples_and_unreadable_ones_are_none_to_read()
     {
-        Assert.Equal((0, ""), await CountAndContentAsync(await RecordingAsync()));
+        Assert.Equal(0, (await (await RecordingAsync()).SamplesAsync("com.example.bank", null))!.Count);
         _store.Text = "{}"; // a format this app can't read
-        Assert.Equal((0, ""), await CountAndContentAsync(Captured()));
+        Assert.Null(await Captured().SamplesAsync("com.example.bank", null));
+    }
 
-        static async Task<(int, string)> CountAndContentAsync(CapturedNotifications captured)
-        {
-            var (count, _, content) = await captured.SamplesAsync(null);
-            return (count, content);
-        }
+    [Fact]
+    public async Task Forgetting_everything_deletes_the_samples_exported_too()
+    {
+        await Captured().ForgetAllAsync();
+
+        Assert.Equal(1, _device.Forgot);
     }
 }

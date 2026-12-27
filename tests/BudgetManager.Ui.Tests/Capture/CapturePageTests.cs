@@ -183,6 +183,7 @@ public class CapturePageTests : UiTestContext
         await SeenAsync("com.example.bank", "Banco Ejemplo");
         await Captured.SetRecordingAsync("com.example.bank", recording: true);
         await SeenAsync("com.example.bank", "Banco Ejemplo", "Hola Ana, pagaste $25.000");
+        await SeenAsync("com.example.other", "Otro Banco"); // noted, not switched on
         var page = Open();
         page.WaitForAssertion(() => page.Find(".capture-export-button"));
         return page;
@@ -198,22 +199,26 @@ public class CapturePageTests : UiTestContext
         var page = Open();
 
         page.WaitForAssertion(() => page.Find(".capture-app"));
-        Assert.Empty(page.FindAll(".capture-export-button"));
+        Assert.Empty(page.FindAll(".capture-export-button, .capture-export-note"));
     }
 
     [Fact]
-    public async Task Exportar_muestras_saves_them_masked_to_downloads_and_says_where()
+    public async Task Each_app_with_some_kept_exports_its_own_masked_to_downloads_and_says_where()
     {
         var page = await OpenWithOneKeptAsync();
-        Assert.Equal("Las guarda en Descargas, enmascaradas: los números como # y tu nombre como [nombre].", page.Find(".capture-export-note").TextContent);
+        var export = Assert.Single(page.FindAll(".capture-export-button")); // only the switched-on app with some kept
+        Assert.Equal("Exportar las muestras de Banco Ejemplo", export.GetAttribute("aria-label"));
+        Assert.Equal(
+            $"Exportar guarda en Descargas las de esa app, enmascaradas: los números como # y tu nombre de Teddy como {CaptureSamples.Name}; los demás nombres quedan como vienen. Borra el archivo cuando lo copies.",
+            page.Find(".capture-export-note").TextContent);
 
-        page.Find(".capture-export-button").Click();
+        export.Click();
 
         page.WaitForAssertion(() => Assert.Single(_device.Saved));
-        var (file, content) = _device.Saved[0];
-        Assert.Equal($"teddy-muestras-{Clock.GetLocalNow():yyyyMMdd-HHmm}.jsonl", file);
-        Assert.Equal("{\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\",\"title\":null,\"text\":\"Hola [nombre], pagaste $##.###\"}\n", content); // the signed-in member, Ana
-        page.WaitForAssertion(() => Assert.Contains($"1 notificación en Descargas: {file}", page.Markup, StringComparison.Ordinal));
+        var samples = _device.Saved[0];
+        Assert.Equal((1, $"teddy-muestras-{Clock.GetLocalNow():yyyyMMdd-HHmmss}.jsonl"), (samples.Count, samples.FileName));
+        Assert.Contains($"Hola {CaptureSamples.Name}", samples.Content, StringComparison.Ordinal); // the signed-in member, Ana
+        page.WaitForAssertion(() => Assert.Contains($"1 notificación en Descargas: {samples.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal)}", page.Markup, StringComparison.Ordinal)); // the name the phone gave it
     }
 
     [Fact]
@@ -231,7 +236,7 @@ public class CapturePageTests : UiTestContext
         list.Find(".capture-export-button").Click();
 
         list.WaitForAssertion(() => Assert.Single(_device.Saved));
-        Assert.Contains("\"text\":\"Hola Ana\"", _device.Saved[0].Content, StringComparison.Ordinal);
+        Assert.Contains("Hola Ana", _device.Saved[0].Content, StringComparison.Ordinal);
         Assert.Contains("2 notificaciones en Descargas", Services.GetRequiredService<MudBlazor.ISnackbar>().ShownSnackbars.Single().Message, StringComparison.Ordinal);
     }
 
@@ -247,7 +252,19 @@ public class CapturePageTests : UiTestContext
     }
 
     [Fact]
-    public async Task An_export_once_everything_aged_says_nothing_is_kept()
+    public async Task An_export_that_cant_read_whats_kept_says_so()
+    {
+        var page = await OpenWithOneKeptAsync();
+        _store.ReadFails = true;
+
+        page.Find(".capture-export-button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudieron leer las notificaciones.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(_device.Saved);
+    }
+
+    [Fact]
+    public async Task An_export_once_everything_aged_says_nothing_is_kept_and_the_row_says_so()
     {
         var page = await OpenWithOneKeptAsync();
         Clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromDays(1)); // the screen left open meanwhile
@@ -255,6 +272,7 @@ public class CapturePageTests : UiTestContext
         page.Find(".capture-export-button").Click();
 
         page.WaitForAssertion(() => Assert.Contains("No hay notificaciones guardadas.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".capture-export-button")));
         Assert.Empty(_device.Saved);
     }
 
@@ -280,7 +298,8 @@ public class CapturePageTests : UiTestContext
         device.AskForAccess();
 
         Assert.Equal((false, false), (device.Available, device.HasAccess));
-        Assert.False(await device.SaveToDownloadsAsync("teddy-muestras.jsonl", "x"));
+        Assert.Null(await device.SaveSamplesAsync(CaptureSamples.File([], null, Clock.GetUtcNow())));
+        await device.ForgetSamplesAsync();
         Assert.Null(await new NoCaptureStore().ChangeAsync((_, _) => "x"));
     }
 
@@ -294,27 +313,37 @@ public class CapturePageTests : UiTestContext
 
         public void AskForAccess() => Asked++;
 
-        /// <summary>The files saved to Downloads.</summary>
-        public List<(string File, string Content)> Saved { get; } = [];
+        /// <summary>The samples saved to Downloads.</summary>
+        public List<MaskedSamples> Saved { get; } = [];
 
         public bool SaveFails { get; set; }
+
+        /// <summary>How many times the samples saved were deleted.</summary>
+        public int Forgot { get; private set; }
 
         /// <summary>Holds a save until completed (to see the screen while it saves).</summary>
         public TaskCompletionSource? Hold { get; set; }
 
-        public async Task<bool> SaveToDownloadsAsync(string fileName, string content)
+        public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
         {
             if (Hold is { } hold)
             {
                 await hold.Task;
             }
 
-            if (!SaveFails)
+            if (SaveFails)
             {
-                Saved.Add((fileName, content));
+                return null;
             }
 
-            return !SaveFails;
+            Saved.Add(samples);
+            return samples.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal); // as the phone named it
+        }
+
+        public Task ForgetSamplesAsync()
+        {
+            Forgot++;
+            return Task.CompletedTask;
         }
     }
 }

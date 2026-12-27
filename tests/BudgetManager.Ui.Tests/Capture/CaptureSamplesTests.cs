@@ -1,20 +1,28 @@
+using System.Globalization;
 using BudgetManager.Ui.Capture;
 
 namespace BudgetManager.Ui.Tests.Capture;
 
-/// <summary>The masked samples (D7, #111 part 2): digits as #, the member's name hidden, every other word kept. Made up (D12).</summary>
+/// <summary>The masked samples (D7, #111 part 2): numbers as #, the member's name hidden, every other word kept. Made up (D12).</summary>
 public class CaptureSamplesTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 27, 15, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(2026, 12, 27, 9, 30, 15, TimeSpan.Zero);
     private static readonly IReadOnlySet<string> Ana = CaptureSamples.Words("Ana María de la Peña");
 
     [Theory]
     [InlineData("Compra por $1.234.567,89 en ÉXITO con tarjeta **4321 el 26/12 a las 14:05", "Compra por $#.###.###,## en ÉXITO con tarjeta **#### el ##/## a las ##:##")]
     [InlineData("Hola ANA, tu código es 123456", "Hola [nombre], tu código es ######")]
     [InlineData("Transferencia de maria pena", "Transferencia de [nombre] [nombre]")] // any case, without the accents
+    [InlineData("Hola Pen\u0303a", "Hola [nombre]")] // an accent written apart
+    [InlineData("Hola Ａｎａ y A\u200BNA", "Hola [nombre] y [nombre]")] // fullwidth, and split by an invisible character
+    [InlineData("Saldo ² ① 𝟏𝟐 ½ ١٢ １２", "Saldo # # ## # ## ##")] // every kind of number
     [InlineData("Anabel compró en La Ganga", "Anabel compró en La Ganga")] // whole words only, and «de», «la» are no name
-    public void Digits_and_the_members_name_are_masked_the_rest_stays(string text, string masked) =>
+    public void Numbers_and_the_members_name_are_masked_the_rest_stays(string text, string masked) =>
         Assert.Equal(masked, CaptureSamples.Mask(text, Ana));
+
+    [Fact]
+    public void A_name_written_apart_is_hidden_too() =>
+        Assert.Equal("Hola [nombre]", CaptureSamples.Mask("Hola JOSE", CaptureSamples.Words("Jose\u0301")));
 
     [Fact]
     public void Nothing_to_mask_stays_nothing()
@@ -23,7 +31,7 @@ public class CaptureSamplesTests
         Assert.Empty(CaptureSamples.Words(null));
         Assert.Equal("Hola Ana", CaptureSamples.Mask("Hola Ana", CaptureSamples.Words(null)));
         Assert.Throws<ArgumentNullException>(() => CaptureSamples.Mask("x", null!));
-        Assert.Throws<ArgumentNullException>(() => CaptureSamples.File(null!, null));
+        Assert.Throws<ArgumentNullException>(() => CaptureSamples.File(null!, null, Now));
     }
 
     [Fact]
@@ -35,12 +43,30 @@ public class CaptureSamplesTests
             ("Banco Ñandú", new(Guid.CreateVersion7(), "com.example.bank", null, Now, null, "Hola Ana")),
         ];
 
+        var samples = CaptureSamples.File(kept, "Ana", Now);
+
+        Assert.Equal(("teddy-muestras-20261227-093015.jsonl", 2), (samples.FileName, samples.Count));
         Assert.Equal(
             """
             {"app":"Banco Ñandú","package":"com.example.bank","title":null,"text":"Hola [nombre]"}
             {"app":"Banco Ñandú","package":"com.example.bank","title":"Compra aprobada","text":"Pagaste $##.### en Panadería"}
 
             """.ReplaceLineEndings("\n"),
-            CaptureSamples.File(kept, "Ana"));
+            samples.Content);
+    }
+
+    [Fact]
+    public void The_files_name_is_in_the_gregorian_calendar_whatever_the_phones_language()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("th-TH"); // a Buddhist calendar
+            Assert.Equal("teddy-muestras-20261227-093015.jsonl", CaptureSamples.File([], null, Now).FileName);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 }

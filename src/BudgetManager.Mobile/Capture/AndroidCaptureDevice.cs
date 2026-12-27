@@ -9,9 +9,9 @@ namespace BudgetManager.Mobile.Capture;
 
 /// <summary>
 /// Notification access on the phone (D7, #111): given by the user in the phone's settings, for
-/// <see cref="BankNotificationListener"/>.
+/// <see cref="BankNotificationListener"/>; and a bank's masked samples saved to the phone's Downloads (#111 part 2).
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Android's settings: tried on the phone (docs/development.md); what the screen does with it is tested in BudgetManager.Ui.Tests.")]
+[ExcludeFromCodeCoverage(Justification = "Android's settings and media store: tried on the phone (docs/development.md); what the screen does with them is tested in BudgetManager.Ui.Tests.")]
 internal sealed class AndroidCaptureDevice : ICaptureDevice
 {
     private static int _reconnecting;
@@ -77,44 +77,84 @@ internal sealed class AndroidCaptureDevice : ICaptureDevice
     }
 
     /// <summary>
-    /// Writes the file to the phone's Downloads folder through the media store (no permission needed since Android 10):
-    /// the user copies it to the PC from there. It shows only once written whole (pending until then).
+    /// Saves the masked samples to the phone's Downloads folder through the media store (no permission needed since
+    /// Android 10), the ones saved before deleted first: the user copies the file to the PC from there. It shows only
+    /// once written whole (pending until then); the name it got (the media store may change it), or null.
     /// </summary>
-    public async Task<bool> SaveToDownloadsAsync(string fileName, string content)
+    public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
     {
+        await ForgetSamplesAsync();
         var resolver = Context.ContentResolver!;
         Android.Net.Uri? saved = null;
         try
         {
             var values = new ContentValues();
-            values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, fileName);
+            values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, samples.FileName);
             values.Put(Android.Provider.MediaStore.IMediaColumns.MimeType, "application/octet-stream"); // its name kept as given (.jsonl)
             values.Put(Android.Provider.MediaStore.IMediaColumns.RelativePath, Android.OS.Environment.DirectoryDownloads);
             values.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 1);
             saved = resolver.Insert(Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
             if (saved is null)
             {
-                return false;
+                return null;
             }
 
             await using (var stream = resolver.OpenOutputStream(saved) ?? throw new IOException("No stream to write the file to."))
             {
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(content));
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(samples.Content));
             }
 
             var done = new ContentValues();
             done.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 0);
-            resolver.Update(saved, done, null, null);
-            return true;
+            if (resolver.Update(saved, done, null, null) != 1)
+            {
+                throw new IOException("The file couldn't be made visible.");
+            }
+
+            return NameOf(resolver, saved) ?? samples.FileName;
         }
         catch (Exception exception) when (exception is IOException or Java.Lang.Exception)
         {
             if (saved is not null)
             {
-                resolver.Delete(saved, null, null); // no half-written file left behind
+                Delete(resolver, saved); // no half-written file left behind
             }
 
-            return false;
+            return null;
+        }
+    }
+
+    /// <summary>Deletes the samples Teddy saved to Downloads (only its own: the media store shows an app no other's).</summary>
+    public Task ForgetSamplesAsync()
+    {
+        try
+        {
+            Context.ContentResolver!.Delete(Android.Provider.MediaStore.Downloads.ExternalContentUri,
+                $"{Android.Provider.MediaStore.IMediaColumns.DisplayName} LIKE ?", ["teddy-muestras-%"]);
+        }
+        catch (Java.Lang.Exception)
+        {
+            // Left: the next export or sign-out tries again.
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static string? NameOf(ContentResolver resolver, Android.Net.Uri file)
+    {
+        using var row = resolver.Query(file, [Android.Provider.MediaStore.IMediaColumns.DisplayName], null, null, null);
+        return row is not null && row.MoveToFirst() ? row.GetString(0) : null;
+    }
+
+    private static void Delete(ContentResolver resolver, Android.Net.Uri file)
+    {
+        try
+        {
+            resolver.Delete(file, null, null);
+        }
+        catch (Java.Lang.Exception)
+        {
+            // Pending, it isn't shown, and Android removes it in a few days.
         }
     }
 }

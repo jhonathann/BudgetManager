@@ -1,8 +1,9 @@
 namespace BudgetManager.Ui.Capture;
 
 /// <summary>
-/// What the phone lets Teddy capture (D7, #111): the Android app reads notifications once the user gives it access;
-/// the web app captures nothing (<see cref="Available"/> false).
+/// What the phone lets Teddy capture (D7, #111): the Android app reads notifications once the user gives it access,
+/// and saves a bank's masked samples to the phone's Downloads (#111 part 2); the web app captures nothing
+/// (<see cref="Available"/> false).
 /// </summary>
 public interface ICaptureDevice
 {
@@ -16,10 +17,13 @@ public interface ICaptureDevice
     void AskForAccess();
 
     /// <summary>
-    /// Writes a file to the phone's Downloads folder (#111 part 2: the masked samples, for the user to copy to the PC);
-    /// false when it couldn't.
+    /// Saves masked samples to the phone's Downloads folder (#111 part 2), for the user to copy to the PC, the ones it
+    /// saved before deleted first (one file at a time there); the file's name as saved, or null when it couldn't.
     /// </summary>
-    Task<bool> SaveToDownloadsAsync(string fileName, string content);
+    Task<string?> SaveSamplesAsync(MaskedSamples samples);
+
+    /// <summary>Deletes the samples it saved to Downloads (on a sign-out: nothing outlives it, D7).</summary>
+    Task ForgetSamplesAsync();
 }
 
 /// <summary>The web app's: it captures nothing.</summary>
@@ -34,5 +38,7 @@ public sealed class NoCaptureDevice : ICaptureDevice
         // Nothing to give: the screen says capture is in the Android app.
     }
 
-    public Task<bool> SaveToDownloadsAsync(string fileName, string content) => Task.FromResult(false); // nothing kept to save
+    public Task<string?> SaveSamplesAsync(MaskedSamples samples) => Task.FromResult<string?>(null); // nothing kept to save
+
+    public Task ForgetSamplesAsync() => Task.CompletedTask; // none saved
 }

@@ -9,9 +9,10 @@ namespace BudgetManager.Ui.Capture;
 /// phone (<see cref="ICaptureStore"/>) for <see cref="KeptFor"/>, then goes by itself (whenever anything reads or
 /// writes it); an app switched on stays listed. Nothing is recorded while no one is signed in on the device: being
 /// signed out forgets it all (<see cref="ForgetAllAsync"/>), and signing in starts again (<see cref="ResumeAsync"/>).
-/// A failure of the phone's storage is handled here, as the outbox does: a change says whether it was saved.
+/// A failure of the phone's storage is handled here, as the outbox does: a change says whether it was saved. A bank's
+/// samples leave the phone masked, one app at a time (<see cref="SamplesAsync"/>), and a sign-out deletes them too.
 /// </summary>
-public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time)
+public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time, ICaptureDevice device)
 {
     /// <summary>How long a notification, or an app not switched on, is kept after its last notification.</summary>
     public static readonly TimeSpan KeptFor = TimeSpan.FromDays(30);
@@ -62,11 +63,13 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
 
     /// <summary>
     /// No one is signed in on the device (signed out, revoked, or its token unreadable): everything goes (even what an
-    /// older or newer app kept), and nothing is recorded until <see cref="ResumeAsync"/>. Nothing written when there is
-    /// nothing to forget. False when it couldn't be saved (tried again the next time).
+    /// older or newer app kept, and the samples it exported to Downloads), and nothing is recorded until
+    /// <see cref="ResumeAsync"/>. Nothing written when there is nothing to forget. False when it couldn't be saved (tried
+    /// again the next time).
     /// </summary>
     public async Task<bool> ForgetAllAsync()
     {
+        await device.ForgetSamplesAsync();
         try
         {
             var forgot = false;
@@ -98,9 +101,7 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     /// </summary>
     public async Task<IReadOnlyList<CaptureAppSummary>> AppsAsync()
     {
-        Stored? state = null;
-        await ChangeAsync(current => state = current); // seen pruned even when writing that then fails
-
+        var state = await CurrentAsync();
         var counts = (state?.Notifications ?? []).GroupBy(n => n.App).ToDictionary(g => g.Key, g => g.Count());
         return [.. (state?.Apps ?? [])
             .OrderByDescending(a => a.Recording).ThenBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
@@ -108,17 +109,28 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     }
 
     /// <summary>
-    /// The samples to export (#111 part 2, <see cref="CaptureSamples"/>): every notification kept, masked, with the
-    /// signed-in member's <paramref name="name"/> hidden; how many, and the file named for when it was made
-    /// («teddy-muestras-20261227-0930.jsonl», the phone's time). None when nothing is kept, or it can't be read.
+    /// One app's samples to export (#111 part 2, <see cref="CaptureSamples"/>): its notifications kept, masked, with the
+    /// signed-in member's <paramref name="name"/> hidden, named for now in the phone's time; what has aged is left out.
+    /// Null when what is kept can't be read (the phone's storage failed, or another version of Teddy kept it).
     /// </summary>
-    public async Task<(int Count, string FileName, string Content)> SamplesAsync(string? name)
+    public async Task<MaskedSamples?> SamplesAsync(string app, string? name)
+    {
+        if (await CurrentAsync() is not { } state)
+        {
+            return null;
+        }
+
+        var kept = state.Apps.Where(a => a.Package == app)
+            .SelectMany(a => state.Notifications.Where(n => n.App == app).Select(n => (a.Label, n))); // an app kept has its notifications listed under it
+        return CaptureSamples.File(kept, name, time.GetLocalNow());
+    }
+
+    // What is kept now, what has aged gone (written if it can be, and gone either way); null when it can't be read.
+    private async Task<Stored?> CurrentAsync()
     {
         Stored? state = null;
-        await ChangeAsync(current => state = current); // what has aged doesn't leave
-        var labels = (state?.Apps ?? []).ToDictionary(a => a.Package, a => a.Label);
-        var kept = (state?.Notifications ?? []).Select(n => (labels.GetValueOrDefault(n.App, n.App), n)).ToList();
-        return (kept.Count, $"teddy-muestras-{time.GetLocalNow():yyyyMMdd-HHmm}.jsonl", CaptureSamples.File(kept, name));
+        await ChangeAsync(current => state = current);
+        return state;
     }
 
     // One change: what has aged goes first (written even when the change itself is none). A text this app can't read is

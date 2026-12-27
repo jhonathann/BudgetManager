@@ -113,7 +113,9 @@ public class UiServicesTests
         {
         }
 
-        public Task<bool> SaveToDownloadsAsync(string fileName, string content) => Task.FromResult(true);
+        public Task<string?> SaveSamplesAsync(BudgetManager.Ui.Capture.MaskedSamples samples) => Task.FromResult<string?>(samples.FileName);
+
+        public Task ForgetSamplesAsync() => Task.CompletedTask;
     }
 
     [Fact]
