@@ -179,6 +179,25 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     (D32): there only made-up test notifications. They leave the phone masked (digits replaced: amounts, card and
     account numbers, dates; the words kept), to a file the user copies to `docs/private/` on the PC: never in the
     repo, an issue or a chat in the clear, nor read from the phone by any other way.
+  - **Implemented (#111, part 2): the masked export.** A switched-on app with some kept has its own «Exportar» in
+    «Notificaciones»: one app at a time, so only a bank's notifications leave (not, say, an SMS app's messages). It
+    writes them to the phone's Downloads folder (through the media store: no permission, no other app or service), as
+    `teddy-muestras-<package>-<date>-<time>.jsonl`, one file per app (the Gregorian calendar whatever the phone's
+    language; the snackbar gives the name the phone gave it): one notification a line as JSON (the app's name and package, the title and the text,
+    oldest first, without when). Masked (`CaptureSamples`): the text read plain (fullwidth forms as plain ones,
+    invisible characters gone), every number character as «#» (any kind: dots, commas and signs kept, so a parser
+    sees the format: «$#.###.###,##», «**####») and the signed-in member's Teddy name, word by word, as «[nombre]» (any
+    case or accent; words of three letters or more). Every other word stays as it comes, other people's names
+    included (the screen says so); accepted: a name of only short words hides nothing, and a three-letter particle
+    in it («Del») is hidden everywhere. The file holds the text in that plain form, so a bank's parser (#112) reads
+    notifications through the same step. Only masked samples can be saved (`MaskedSamples`, whose only maker is its
+    own `Of`). Teddy replaces an app's earlier export with its new one, deletes its exports more than 30 days old when
+    it opens signed in and once a day as notifications come (it can run for weeks without starting again), and all of
+    them on a sign-out (an export that finishes after one goes too) (after what it captured, with the same warning when they couldn't
+    be: tried again at every signed-out start), trashed or half-written ones too; the screen asks to delete the file
+    once copied (an uninstall leaves it). The file is copied to `docs/private/` by hand or pulled
+    over USB (`adb pull` of that file only, agreed with the user 2026-12-27; the capture store itself is never read).
+    Code under a `Capture/` folder is security-relevant (CLAUDE.md).
 - Extraction: one template parser per bank (amount, merchant, account/card).
 - Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
 - Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.

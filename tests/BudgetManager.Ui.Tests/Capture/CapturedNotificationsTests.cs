@@ -15,7 +15,9 @@ public class CapturedNotificationsTests
 
     public CapturedNotificationsTests() => _store = new MemoryCaptureStore(_clock);
 
-    private CapturedNotifications Captured() => new(_store, _clock);
+    private readonly FakeCaptureDevice _device = new();
+
+    private CapturedNotifications Captured() => new(_store, _clock, _device);
 
     private static PostedNotification Posted(string app, string label = "Banco Ejemplo", string? title = null, string? text = null, string? key = null, DateTimeOffset? at = null) =>
         new(app, label, key, at ?? Now, title, text);
@@ -356,5 +358,111 @@ public class CapturedNotificationsTests
 
         Assert.Equal(["Banco Ejemplo"], apps.Select(a => a.Label)); // the chat, aged, shown gone; written by the next change
         Assert.Contains("com.example.chat", _store.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_apps_samples_are_its_notifications_kept_masked_and_named_for_the_phones_time()
+    {
+        _clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("America/Bogota"));
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "Ana pagó $5.000"));
+        await captured.SeenAsync(Posted("com.example.other", "Otro Banco"));
+        await captured.SetRecordingAsync("com.example.other", recording: true);
+        await captured.SeenAsync(Posted("com.example.other", "Otro Banco", text: "not this app's"));
+
+        var samples = await captured.SamplesAsync("com.example.bank", "Ana");
+
+        Assert.Equal((1, "teddy-muestras-com.example.bank-20261227-100000.jsonl"), (samples!.Count, samples.FileName)); // 15:00 UTC is 10:00 in Bogotá
+        Assert.Contains("\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\"", samples.Content, StringComparison.Ordinal);
+        Assert.Contains(CaptureSamples.Name, samples.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_anything_kept_there_are_no_samples_and_unreadable_ones_are_none_to_read()
+    {
+        Assert.Equal(0, (await (await RecordingAsync()).SamplesAsync("com.example.bank", null))!.Count);
+        _store.Text = "{}"; // a format this app can't read
+        Assert.Null(await Captured().SamplesAsync("com.example.bank", null));
+    }
+
+    [Fact]
+    public async Task Forgetting_everything_deletes_the_samples_exported_too_and_says_when_they_couldnt_be()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
+
+        Assert.True(await captured.ForgetAllAsync());
+        Assert.Null(_device.Forgot[^1]); // all of them (signing in asked for the aged ones first)
+
+        await captured.ResumeAsync();
+        await captured.SeenAsync(Posted("com.example.bank"));
+        _device.ForgetFails = true;
+        Assert.False(await captured.ForgetAllAsync()); // the sign-out says so
+        Assert.Empty(await Captured().AppsAsync()); // what was captured went all the same
+    }
+
+    [Fact]
+    public async Task Signing_in_deletes_the_samples_exported_more_than_30_days_ago()
+    {
+        await Captured().ResumeAsync();
+
+        Assert.Equal([Now - CapturedNotifications.KeptFor], _device.Forgot);
+    }
+
+    [Fact]
+    public async Task A_sign_out_right_behind_a_sign_in_keeps_recording_paused()
+    {
+        var captured = Captured();
+        _device.ForgetHold = new TaskCompletionSource();
+        var resuming = captured.ResumeAsync(); // held deleting the aged exports, after it resumed
+
+        var forgetting = captured.ForgetAllAsync();
+        _device.ForgetHold.SetResult();
+        await Task.WhenAll(resuming, forgetting);
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Empty(await captured.AppsAsync()); // signed out: nothing noted
+    }
+
+    [Fact]
+    public async Task An_export_finished_after_a_sign_out_is_deleted_again()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
+        _device.Hold = new TaskCompletionSource();
+        var exporting = captured.ExportAsync("com.example.bank", null);
+
+        await captured.ForgetAllAsync(); // while it saves
+        _device.Hold.SetResult();
+        var (samples, file) = await exporting;
+
+        Assert.Equal((1, (string?)null), (samples!.Count, file));
+        Assert.Equal([null, null], _device.Forgot.TakeLast(2)); // the sign-out's, then again once saved
+    }
+
+    [Fact]
+    public async Task An_export_saves_one_apps_samples_and_says_its_name()
+    {
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
+
+        var (samples, file) = await captured.ExportAsync("com.example.bank", null);
+
+        Assert.Equal(samples!.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal), file); // as the phone named it
+        Assert.Equal((0, (string?)null), ((await captured.ExportAsync("com.example.other", null)).Samples!.Count, (await captured.ExportAsync("com.example.other", null)).File)); // none kept: nothing saved
+        Assert.Single(_device.Saved);
+    }
+
+    [Fact]
+    public async Task The_aged_exports_go_once_a_day_as_notifications_come()
+    {
+        var captured = Captured();
+
+        await captured.SeenAsync(Posted("com.example.bank"));
+        await captured.SeenAsync(Posted("com.example.bank"));
+        _clock.Advance(TimeSpan.FromDays(1));
+        await captured.SeenAsync(Posted("com.example.bank"));
+
+        Assert.Equal([Now - CapturedNotifications.KeptFor, Now.AddDays(1) - CapturedNotifications.KeptFor], _device.Forgot);
     }
 }

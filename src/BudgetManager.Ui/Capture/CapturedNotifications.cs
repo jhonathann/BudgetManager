@@ -9,9 +9,10 @@ namespace BudgetManager.Ui.Capture;
 /// phone (<see cref="ICaptureStore"/>) for <see cref="KeptFor"/>, then goes by itself (whenever anything reads or
 /// writes it); an app switched on stays listed. Nothing is recorded while no one is signed in on the device: being
 /// signed out forgets it all (<see cref="ForgetAllAsync"/>), and signing in starts again (<see cref="ResumeAsync"/>).
-/// A failure of the phone's storage is handled here, as the outbox does: a change says whether it was saved.
+/// A failure of the phone's storage is handled here, as the outbox does: a change says whether it was saved. A bank's
+/// samples leave the phone masked, one app at a time (<see cref="SamplesAsync"/>), and a sign-out deletes them too.
 /// </summary>
-public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time)
+public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time, ICaptureDevice device)
 {
     /// <summary>How long a notification, or an app not switched on, is kept after its last notification.</summary>
     public static readonly TimeSpan KeptFor = TimeSpan.FromDays(30);
@@ -27,6 +28,8 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
 
     private static readonly Stored Nothing = new(Version, Paused: true, [], []);
 
+    private DateOnly? _agedSamplesSwept; // the day the exports that aged were last deleted
+
     /// <summary>Raised after a change (a notification, an app seen, a switch), on the thread that made it.</summary>
     public event Action? Changed;
 
@@ -34,10 +37,13 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     /// A notification the phone showed: unless it is ongoing (a call, a download) or a group's summary, its app is noted
     /// (once a day is enough), and the notification kept when that app is switched on and it isn't the one last kept
     /// again (Android reports a notification's updates too). Not kept when the phone's storage fails: the next one tries.
+    /// The first one of a day also deletes the samples exported more than <see cref="KeptFor"/> ago (Teddy can run for
+    /// weeks without starting again).
     /// </summary>
     public async Task SeenAsync(PostedNotification posted)
     {
         ArgumentNullException.ThrowIfNull(posted);
+        await ForgetAgedSamplesAsync(daily: true);
         if (!posted.Ongoing && !posted.Summary && await ChangeAsync(state => Seen(state, posted)) == true)
         {
             Changed?.Invoke();
@@ -62,10 +68,17 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
 
     /// <summary>
     /// No one is signed in on the device (signed out, revoked, or its token unreadable): everything goes (even what an
-    /// older or newer app kept), and nothing is recorded until <see cref="ResumeAsync"/>. Nothing written when there is
-    /// nothing to forget. False when it couldn't be saved (tried again the next time).
+    /// older or newer app kept, and the samples it exported to Downloads), and nothing is recorded until
+    /// <see cref="ResumeAsync"/>. Nothing written when there is nothing to forget. False when it couldn't be saved (tried
+    /// again the next time).
     /// </summary>
     public async Task<bool> ForgetAllAsync()
+    {
+        var forgotten = await ForgetKeptAsync(); // first: nothing the exports do can keep what was captured
+        return await device.ForgetSamplesAsync(olderThan: null) && forgotten;
+    }
+
+    private async Task<bool> ForgetKeptAsync()
     {
         try
         {
@@ -88,8 +101,52 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
         }
     }
 
-    /// <summary>The device is signed in: recording goes on (apps noted again, switched off, after a sign-out).</summary>
-    public async Task<bool> ResumeAsync() => await ChangeAsync(state => state.Paused ? state with { Paused = false } : state) is not null;
+    /// <summary>
+    /// The device is signed in: recording goes on (apps noted again, switched off, after a sign-out), then the samples
+    /// exported more than <see cref="KeptFor"/> ago go (after: a sign-out right behind it pauses what this resumed).
+    /// </summary>
+    public async Task<bool> ResumeAsync()
+    {
+        var resumed = await ChangeAsync(state => state.Paused ? state with { Paused = false } : state) is not null;
+        await ForgetAgedSamplesAsync(daily: false);
+        return resumed;
+    }
+
+    /// <summary>
+    /// Saves one app's samples to the phone's Downloads (<see cref="SamplesAsync"/>, then the device): the samples (null
+    /// when what is kept can't be read; none kept: a count of 0, nothing saved) and the file's name as saved (null when
+    /// it couldn't be, or the device signed out meanwhile: then the file goes again, as on a sign-out).
+    /// </summary>
+    public async Task<(MaskedSamples? Samples, string? File)> ExportAsync(string app, string? name)
+    {
+        var samples = await SamplesAsync(app, name);
+        if (samples is not { Count: > 0 })
+        {
+            return (samples, null);
+        }
+
+        var file = await device.SaveSamplesAsync(samples);
+        if (await CurrentAsync() is not { Paused: false })
+        {
+            await device.ForgetSamplesAsync(olderThan: null); // signed out while it saved: nothing outlives it
+            return (samples, null);
+        }
+
+        return (samples, file);
+    }
+
+    // The samples exported more than KeptFor ago go: at a sign-in, and once a day as notifications come (daily).
+    private async Task ForgetAgedSamplesAsync(bool daily)
+    {
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        if (daily && _agedSamplesSwept == today)
+        {
+            return;
+        }
+
+        _agedSamplesSwept = today;
+        await device.ForgetSamplesAsync(olderThan: time.GetUtcNow() - KeptFor);
+    }
 
     /// <summary>
     /// The apps noted, with how many notifications each kept: switched-on ones first, then by name. Empty while what is
@@ -98,13 +155,35 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     /// </summary>
     public async Task<IReadOnlyList<CaptureAppSummary>> AppsAsync()
     {
-        Stored? state = null;
-        await ChangeAsync(current => state = current); // seen pruned even when writing that then fails
-
+        var state = await CurrentAsync();
         var counts = (state?.Notifications ?? []).GroupBy(n => n.App).ToDictionary(g => g.Key, g => g.Count());
         return [.. (state?.Apps ?? [])
             .OrderByDescending(a => a.Recording).ThenBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
             .Select(a => new CaptureAppSummary(a.Package, a.Label, a.Recording, counts.GetValueOrDefault(a.Package)))];
+    }
+
+    /// <summary>
+    /// One app's samples to export (#111 part 2, <see cref="CaptureSamples"/>): its notifications kept, masked, with the
+    /// signed-in member's <paramref name="name"/> hidden, named for now in the phone's time; what has aged is left out.
+    /// Null when what is kept can't be read (the phone's storage failed, or another version of Teddy kept it).
+    /// </summary>
+    public async Task<MaskedSamples?> SamplesAsync(string app, string? name)
+    {
+        if (await CurrentAsync() is not { } state)
+        {
+            return null;
+        }
+
+        var label = state.Apps.Where(a => a.Package == app).Select(a => a.Label).DefaultIfEmpty(app).First();
+        return MaskedSamples.Of(label, app, state.Notifications.Where(n => n.App == app), name, time.GetLocalNow());
+    }
+
+    // What is kept now, what has aged gone (written if it can be, and gone either way); null when it can't be read.
+    private async Task<Stored?> CurrentAsync()
+    {
+        Stored? state = null;
+        await ChangeAsync(current => state = current);
+        return state;
     }
 
     // One change: what has aged goes first (written even when the change itself is none). A text this app can't read is

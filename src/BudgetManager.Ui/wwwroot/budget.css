@@ -2808,3 +2808,9 @@ body:has(.update-bar:not([hidden])) {
         scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
     }
 }
+
+/* ---- Notificaciones de bancos (#111 part 2): a switched-on app's «Exportar», a finger's size. ---- */
+.capture-app .capture-export-button {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+}

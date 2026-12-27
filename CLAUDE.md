@@ -39,7 +39,7 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      `@code`, nor any `@` expression, event handler, binding, condition, loop or `@key` in its markup: only elements,
      classes, styles and look parameters such as `Variant`, `Size`, `Class` or `Typo`), `Shell/BudgetTheme.cs` with
      only theme values changed (colours, sizes, weights, and the names of fonts the app already bundles), their
-     tests, or docs; nothing under an `Auth/` or `Updates/` folder, nor `host.css`, nor anything that could hide,
+     tests, or docs; nothing under an `Auth/`, `Updates/` or `Capture/` folder, nor `host.css`, nor anything that could hide,
      cover or move the update or error bars; no file added from outside (a font, an image, an icon set, a package);
      no address but a relative one inside the app, nor an SVG or HTML string given to a component (the three are
      defined in the security-relevant areas, below); nothing else in a security-relevant area; and nothing a screen
@@ -49,20 +49,21 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      agents" in the PR's Review section.
    - **Screen PRs** (what a screen does, not what the app trusts). Its two lists say what may be in one; anything not
      on them makes it a full-tier PR:
-     - **Files:** `.razor` and `.cs` files under `src/BudgetManager.Ui`, but none under an `Auth/` or `Updates/` folder
+     - **Files:** `.razor` and `.cs` files under `src/BudgetManager.Ui`, but none under an `Auth/`, `Updates/` or `Capture/` folder
        and not `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `Shell/SiteAddress.cs` or
        `_Imports.razor`; `budget.css`; the `Branding/` SVGs and the PNGs rendered from them (`docs/development.md`, "The
-       app's icon"); the `.cs` and `.razor` files of `tests/BudgetManager.Ui.Tests` outside its `Auth/` and `Updates/`
-       folders; cosmetic files; and docs. So no
+       app's icon"); the `.cs` and `.razor` files of `tests/BudgetManager.Ui.Tests` outside its `Auth/`, `Updates/` and
+       `Capture/` folders; cosmetic files; and docs. So no
        project, build, package, analyzer or SDK file (`.csproj`, `.props`, `.targets`, `NuGet.config`, `.editorconfig`,
        `global.json`), no script, and no other file in a `wwwroot`. Nor, in an allowed file, a part (`partial`) of a type
-       declared in an excluded file or folder, or code in the `BudgetManager.Ui.Auth` or `BudgetManager.Ui.Updates`
-       namespaces.
+       declared in an excluded file or folder, or code in the `BudgetManager.Ui.Auth`, `BudgetManager.Ui.Updates` or
+       `BudgetManager.Ui.Capture` namespaces.
      - **What the screens' code uses** (their tests aside): `System` basics (collections, LINQ, text, dates,
        globalization), ASP.NET Core's `Microsoft.AspNetCore.Components` namespaces (components, forms, routing, web),
        MudBlazor's components with `ISnackbar` and `IDialogService`, `BudgetManager.Contracts`, `BudgetManager.Domain`,
        and the Ui's own code (not the types of the excluded files). From `Auth/` and `Updates/`, only `DeviceSession`'s
-       `Me`, `IsAdmin`, `State` (with `SessionState`) and `Changed` (the rest reads or changes the device's sign-in).
+       `Me`, `IsAdmin`, `State` (with `SessionState`) and `Changed` (the rest reads or changes the device's sign-in); from
+       `Capture/`, only `ICaptureDevice.Available` (the rest reads the captured notifications or saves files).
        Uses already in the code that the change doesn't touch may stay (the JavaScript calls in `MoneyField` and
        `AppFocus`, `MoreSheet`'s sign-out). In the Android app the screens' code runs natively,
        outside the page's content security policy (D32), so the list leaves out on purpose every network, file,
@@ -123,7 +124,9 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
        which carry a code, point), and any query that filters by role, member or device;
      - the Android app (D32, D33): every file under `src/BudgetManager.Mobile` (its manifest and platform files, its
        page and that page's content security policy, `MauiProgram.cs`, `App.cs`, its SDK pin, its token store and its
-       installer), any file under an `Updates/` folder (what the app downloads and hands to the installer), and the
+       installer), any file under an `Updates/` folder (what the app downloads and hands to the installer), any file
+       under a `Capture/` folder (D7: the bank notifications the phone keeps, how they are masked, and what is saved to
+       the phone's Downloads), and the
        update and error bars (`.update-bar`, `#update-bar`, `#blazor-error-ui`): `host.css`, and anything else that
        could hide, cover or move them (a rule naming or matching them, by element, attribute or universal selector; a
        z-index above 1101, a `--mud-zindex-*` variable other than the drawer's, or the theme's `ZIndex`; a MudBlazor
