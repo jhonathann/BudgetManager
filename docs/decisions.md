@@ -1628,8 +1628,11 @@ D12).
   - A figure or a bar segment opens Movimientos on that month with that category's filter.
   - On a phone the sections stack, the table becomes a list of categories that open onto their rubros, and the top
     rubros show 5 with «Ver los 8».
-- **Charts:** MudBlazor's own (no new dependency); only what they can't do (such as the full figure on hover) is drawn
-  in the app's own markup.
+- **Charts:** drawn in the app's own markup (amended 2026-12-26, #153 part 3: MudBlazor's charts report which series
+  a click is on but not which month, so a bar segment couldn't open its month's movements). The same figures and links
+  are in the table, which is what the keyboard and screen readers use: a chart says what it shows in a sentence (the
+  income chart, each month's figures, as the table has no income), and its bars are hidden from them and out of the
+  tab order.
 - **The API:** one read for the year (`GET /api/summary/{year}`, #153 part 1), calculated on each read as the overview
   is: per month the income, each category's target and spending, and each concept's and rubro's spending. It sends the figures
   month by month; the screens work out the totals, averages and plans from them, with Domain code (so mutation testing
@@ -1660,8 +1663,20 @@ D12).
     or rubro's hint says so) and gives the full amount as the browser's own hint. Its tint is the category's colour,
     at most 35 %, so the text stays above 4.5:1.
   The rules are Domain's (`YearFigures`: what is spending, the closed months, averages, the highest month, shares); the
-  screen's figures are worked out in `YearView`, the screen only formats them. The charts, budget vs actual and the top
-  rubros come in parts 3 and 4, the phone layout in part 5 (until then the table scrolls sideways).
+  screen's figures are worked out in `YearView`, the screen only formats them. Budget vs actual and the top rubros come in
+  part 4, the phone layout in part 5 (until then the table scrolls sideways).
+- **Implemented (#153, part 3): the charts.** The tab (`YearTab`) shows, between the cards and the table:
+  - «Gasto por mes» (`YearSpendingChart`): a stacked bar per month, one segment per spending category that spent
+    (`YearFigures.CountedSpending`: a category that got money back that month has none), as tall as what they add up to
+    against the busiest month's; the month's total above it, net of refunds as everywhere; the month in progress
+    fainter (its bars only, so the label keeps its contrast); the average over the closed months a dashed line, its
+    value in the note. A segment opens that month's movements of its category; its hint says the full amount and its
+    share of the bar (a month's segments add up to 100 %). Accepted: when a category gets back more than it spent in a
+    month (rare), that bar is taller than its net label and the average line.
+  - «Ingresos, gasto y ahorro» (`YearFlowChart`): each month's income, spending and saving side by side, against the
+    year's largest, each bar's full amount in its hint, and under each month the share of what came in that was saved
+    («—» without income); above it, the year's share saved. For screen readers its sentence says each month's figures,
+    which the table hasn't got (income, saving). Shown when there is a bar to draw.
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

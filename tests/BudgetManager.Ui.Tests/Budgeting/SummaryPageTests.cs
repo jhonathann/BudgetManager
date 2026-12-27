@@ -13,44 +13,33 @@ public class SummaryPageTests : UiTestContext
     private static readonly Guid HomeId = Guid.CreateVersion7();
     private static readonly Guid Rent = Guid.CreateVersion7();
 
-    private static decimal[] Months(params (int Month, decimal Amount)[] amounts)
-    {
-        var months = new decimal[12];
-        foreach (var (month, amount) in amounts)
-        {
-            months[month - 1] = amount;
-        }
-
-        return months;
-    }
-
     // Hogar spends 1.000.000 a month from January to November and 2.000.000 in March; December is in progress.
     private static readonly decimal[] HomeSpent = [1_000_000m, 1_000_000m, 2_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 1_000_000m, 4_000_000m];
 
     private static readonly CategoryYearResponse Home = new(
-        HomeId, "Hogar", false, "#7FB2FF", CategoryKind.Spending, Months((1, 1_200_000m)), HomeSpent,
+        HomeId, "Hogar", false, "#7FB2FF", CategoryKind.Spending, YearData.Months((1, 1_200_000m)), HomeSpent,
         [
             new ConceptYearResponse(Guid.CreateVersion7(), "Vivienda", false, HomeSpent,
             [
-                new RubroYearResponse(Rent, "Arriendo", false, Months((1, 600_000m), (2, 600_000m))),
-                new RubroYearResponse(Guid.CreateVersion7(), "Servicios", true, Months((3, 1_250_500m))),
+                new RubroYearResponse(Rent, "Arriendo", false, YearData.Months((1, 600_000m), (2, 600_000m))),
+                new RubroYearResponse(Guid.CreateVersion7(), "Servicios", true, YearData.Months((3, 1_250_500m))),
             ]),
         ]);
 
     private static readonly CategoryYearResponse Trips = new(
-        Guid.CreateVersion7(), "Viajes", false, "#F5C451", CategoryKind.Fund, new decimal[12], Months((7, 3_000_000m)), []);
+        Guid.CreateVersion7(), "Viajes", false, "#F5C451", CategoryKind.Fund, new decimal[12], YearData.Months((7, 3_000_000m)), []);
 
     private static readonly CategoryYearResponse Savings = new(
-        Guid.CreateVersion7(), "Ahorro", false, "#5BD46A", CategoryKind.Savings, new decimal[12], Months((1, 500_000m), (2, 700_000m)), []);
+        Guid.CreateVersion7(), "Ahorro", false, "#5BD46A", CategoryKind.Savings, new decimal[12], YearData.Months((1, 500_000m), (2, 700_000m)), []);
 
     private static readonly CategoryYearResponse Old = new(
-        Guid.CreateVersion7(), "Viejo", true, "#8FA3B8", CategoryKind.Spending, new decimal[12], Months((2, 10_000m)), []);
+        Guid.CreateVersion7(), "Viejo", true, "#8FA3B8", CategoryKind.Spending, new decimal[12], YearData.Months((2, 10_000m)), []);
 
     public SummaryPageTests()
     {
-        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 1, 1), Months((1, 6_000_000m), (2, 6_000_000m)), [Home, Trips, Savings, Old]));
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 1, 1), YearData.Months((1, 6_000_000m), (2, 6_000_000m)), [Home, Trips, Savings, Old]));
         Api.Answer("api/summary/2025", new YearSummaryResponse(2025, new(2025, 6, 1), new decimal[12],
-            [Home with { Spent = Months((6, 300_000m), (7, 600_000m)), Concepts = [] }]));
+            [Home with { Spent = YearData.Months((6, 300_000m), (7, 600_000m)), Concepts = [] }]));
     }
 
     [Fact]
@@ -114,7 +103,7 @@ public class SummaryPageTests : UiTestContext
     {
         Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 1, 1), new decimal[12],
         [
-            Home with { Spent = Months((1, -50_000m), (2, 100_000m)), Concepts = [] },
+            Home with { Spent = YearData.Months((1, -50_000m), (2, 100_000m)), Concepts = [] },
             Trips with { Color = "#123456" },
         ]));
 
@@ -130,8 +119,8 @@ public class SummaryPageTests : UiTestContext
     [Fact]
     public void A_year_with_a_plan_and_no_spending_yet_has_no_shares()
     {
-        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 12, 1), Months((12, 1_000_000m)),
-            [Home with { Targets = Months((12, 500_000m)), Spent = new decimal[12], Concepts = [] }]));
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 12, 1), YearData.Months((12, 1_000_000m)),
+            [Home with { Targets = YearData.Months((12, 500_000m)), Spent = new decimal[12], Concepts = [] }]));
 
         var page = Open();
 
@@ -214,7 +203,7 @@ public class SummaryPageTests : UiTestContext
     [Fact]
     public void Without_closed_months_there_is_no_average_nor_highest_month_and_it_says_when_the_budget_starts()
     {
-        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 12, 1), new decimal[12], [Home with { Spent = Months((12, 50_000m)), Concepts = [] }]));
+        Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 12, 1), new decimal[12], [Home with { Spent = YearData.Months((12, 50_000m)), Concepts = [] }]));
 
         var page = Open();
 
@@ -231,7 +220,7 @@ public class SummaryPageTests : UiTestContext
     public void A_year_still_to_come_has_no_closed_months_yet(string? start)
     {
         Api.Answer("api/summary/2027", new YearSummaryResponse(2027, start is null ? null : DateOnly.Parse(start, System.Globalization.CultureInfo.InvariantCulture), new decimal[12],
-            [Home with { Spent = Months((1, 50_000m)), Concepts = [] }]));
+            [Home with { Spent = YearData.Months((1, 50_000m)), Concepts = [] }]));
 
         var page = Open("/summary?anio=2027");
 
@@ -303,7 +292,7 @@ public class SummaryPageTests : UiTestContext
     public void Two_quick_taps_go_two_years_and_replace_the_address()
     {
         Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2024, 1, 1), new decimal[12], [Home]));
-        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home with { Spent = Months((3, 70_000m)), Concepts = [] }]));
+        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home with { Spent = YearData.Months((3, 70_000m)), Concepts = [] }]));
         var held = Api.Hold("api/summary/2025");
         var page = Open();
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -322,7 +311,7 @@ public class SummaryPageTests : UiTestContext
     public void With_one_closed_month_it_says_so_and_saving_without_income_has_no_share()
     {
         Api.Answer("api/summary/2026", new YearSummaryResponse(2026, new(2026, 11, 1), new decimal[12],
-            [Home with { Spent = Months((11, 50_000m)), Concepts = [] }, Savings]));
+            [Home with { Spent = YearData.Months((11, 50_000m)), Concepts = [] }, Savings]));
 
         var page = Open();
 

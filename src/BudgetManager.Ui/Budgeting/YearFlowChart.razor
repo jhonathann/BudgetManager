@@ -1,0 +1,69 @@
+@* «Ingresos, gasto y ahorro» (D34, #153): each month's income, spending and saving side by side (YearView.Flows), as
+   tall as they were against the year's largest, each bar's hint its full amount, and under each month the share of
+   what came in that was saved. Drawn in the app's own markup; for screen readers a sentence says each month's figures
+   (the table has no income), and the bars are hidden from them. Shown when there is a bar to draw. *@
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+@if (Figures.FlowTop > 0)
+{
+    <section class="list-card summary-chart-card" aria-labelledby="flow-chart-title">
+        <div class="summary-chart-head">
+            <div class="summary-chart-titles">
+                <MudText Typo="Typo.h6" HtmlTag="h2" id="flow-chart-title">Ingresos, gasto y ahorro</MudText>
+                @if (Figures.SavedShare is { } saved)
+                {
+                    <span class="summary-chart-note summary-flow-saved">Ahorraste @Formats.WholePercent(saved) de lo que entró en el año</span>
+                }
+            </div>
+            <div class="summary-legend" aria-hidden="true">
+                <span class="summary-legend-item"><span class="summary-key income"></span>Ingresos</span>
+                <span class="summary-legend-item"><span class="summary-key spent"></span>Gasto</span>
+                <span class="summary-legend-item"><span class="summary-key saved"></span>Ahorro</span>
+            </div>
+        </div>
+        <p class="visually-hidden">@Spoken()</p>
+        <div class="summary-chart" aria-hidden="true">
+            <div class="summary-chart-plot summary-flow-plot">
+                @foreach (var flow in Figures.Flows)
+                {
+                    var month = Figures.Month(flow.Month);
+                    <div class="@($"summary-chart-column summary-flow-month{(flow.Month == Figures.InProgress ? " in-progress" : "")}")">
+                        <span class="summary-flow-bar income" style="@Height(flow.IncomeHeight)" title="@($"Ingresos, {Formats.MonthInText(month)}: {Formats.Money(flow.Income)}")"></span>
+                        <span class="summary-flow-bar spent" style="@Height(flow.SpentHeight)" title="@($"Gasto, {Formats.MonthInText(month)}: {Formats.Money(flow.Spent)}")"></span>
+                        <span class="summary-flow-bar saved" style="@Height(flow.SavedHeight)" title="@($"Ahorro, {Formats.MonthInText(month)}: {Formats.Money(flow.Saved)}")"></span>
+                    </div>
+                }
+            </div>
+            <div class="summary-chart-months summary-flow-rates">
+                @foreach (var flow in Figures.Flows)
+                {
+                    <span>@(flow.SavedShare is { } share ? Formats.WholePercent(share) : "—")</span>
+                }
+            </div>
+            <div class="summary-chart-months">
+                @foreach (var flow in Figures.Flows)
+                {
+                    <span>@Formats.MonthShort(Figures.Month(flow.Month))</span>
+                }
+            </div>
+        </div>
+        <span class="summary-chart-note">Bajo cada mes, la parte de lo que entró que se ahorró</span>
+    </section>
+}
+
+@code {
+    /// <summary>The year, worked out.</summary>
+    [Parameter, EditorRequired]
+    public YearView Figures { get; set; } = null!;
+
+    private static string Height(decimal share) => $"height: {CompositionBar.Percent(share)}";
+
+    // What the bars show, in a sentence: the year's income, spending and saving, then each month's.
+    private string Spoken() =>
+        $"En {Figures.Summary.Year} entraron {Formats.Money(Figures.Income)}, se gastaron {Formats.Money(Figures.Spent)} y se ahorraron {Formats.Money(Figures.Saved)}"
+        + (Figures.SavedShare is { } share ? $" ({Formats.WholePercent(share)} de lo que entró)." : ".")
+        + " Por mes: " + string.Join("; ", Figures.Flows.Select(f =>
+            $"{Formats.MonthNameInText(Figures.Month(f.Month))}, entraron {Formats.Money(f.Income)}, se gastaron {Formats.Money(f.Spent)} y se ahorraron {Formats.Money(f.Saved)}"
+            + (f.SavedShare is { } rate ? $" ({Formats.WholePercent(rate)})" : ""))) + ".";
+}

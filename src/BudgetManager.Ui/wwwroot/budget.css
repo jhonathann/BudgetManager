@@ -106,6 +106,7 @@
     --series-3: #2F9A3D;
     --series-4: #7C55E6;
     --series-5: #A6EBAE;
+    --series-income: #8FA3B8; /* «Resumen»'s income bars: 3:1 or more on the cards */
     --series-6: #5B3FB8;
     --series-7: var(--text-faint);
 
@@ -1845,8 +1846,8 @@ button.overview-card,
     }
 }
 
-/* ---- Resumen (D34, #153): its tabs, the year's cards and the heat map, categories × months (a category opens onto its
-   concepts, each followed by its rubros). ---- */
+/* ---- Resumen (D34, #153): its tabs, the year's cards, its charts and the heat map, categories × months (a category
+   opens onto its concepts, each followed by its rubros). ---- */
 .summary-tabs {
     display: flex;
     gap: 4px;
@@ -1982,6 +1983,174 @@ button.overview-card,
     .summary-cell.summary-zero {
         color: var(--text-muted);
     }
+
+/* «Resumen»'s charts (YearSpendingChart, YearFlowChart): bars in the app's own markup, as tall as their share of the
+   chart's height (inline), each month a column; the month in progress fainter; the average a dashed line. */
+.summary-chart-card {
+    --chart-gap: 10px; /* between the months: the bars and their labels line up */
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 20px;
+}
+
+.summary-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.summary-chart-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.summary-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.summary-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.summary-chart-note {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.summary-chart-plot {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: var(--chart-gap);
+    height: 220px;
+    margin-top: 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.summary-chart-column {
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+}
+
+    .summary-chart-column.in-progress .summary-chart-segment,
+    .summary-flow-month.in-progress {
+        opacity: .55; /* the bars only: a label keeps its contrast */
+    }
+
+.summary-chart-bar {
+    position: relative;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 1px;
+    width: 100%;
+    max-width: 48px;
+    border-radius: 6px 6px 2px 2px;
+    overflow: visible;
+}
+
+.summary-chart-total {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.summary-chart-segment {
+    display: block;
+    flex: 0 1 0;
+    min-height: 2px;
+    background: var(--swatch, var(--text-muted));
+}
+
+    .summary-chart-segment:last-child {
+        border-radius: 6px 6px 0 0;
+    }
+
+    .summary-chart-segment:hover {
+        filter: brightness(1.15);
+    }
+
+.summary-chart-average {
+    position: absolute;
+    right: 0;
+    left: 0;
+    border-top: 1px dashed var(--text-muted);
+    pointer-events: none;
+}
+
+.summary-chart-months {
+    display: flex;
+    gap: var(--chart-gap);
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+    .summary-chart-months span {
+        flex: 1 1 0;
+        min-width: 0;
+        text-align: center;
+    }
+
+.summary-flow-plot {
+    height: 140px;
+    margin-top: 8px;
+}
+
+.summary-flow-month {
+    gap: 3px;
+}
+
+.summary-flow-bar {
+    flex: 1 1 0;
+    max-width: 14px;
+    border-radius: 3px 3px 1px 1px;
+}
+
+.summary-flow-rates span {
+    color: var(--success-text);
+    font-weight: 600;
+}
+
+/* The three series: what came in, was spent, was saved (each 3:1 or more on the card). */
+.summary-key {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.summary-flow-bar.income,
+.summary-key.income {
+    background: var(--series-income);
+}
+
+.summary-flow-bar.spent,
+.summary-key.spent {
+    background: var(--primary-border);
+}
+
+.summary-flow-bar.saved,
+.summary-key.saved {
+    background: var(--success);
+}
 
 /* ---- Categorías (#91; tree- for the category tree): the levels' legend, a card per category that opens to its
    concepts as cards with their rubros, and the item form. ---- */

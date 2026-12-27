@@ -13,19 +13,8 @@ public class YearViewTests
 {
     private static readonly DateOnly Today = new(2026, 12, 13);
 
-    private static decimal[] Months(params (int Month, decimal Amount)[] amounts)
-    {
-        var months = new decimal[12];
-        foreach (var (month, amount) in amounts)
-        {
-            months[month - 1] = amount;
-        }
-
-        return months;
-    }
-
     private static RubroYearResponse Rubro(string name, params (int Month, decimal Amount)[] amounts) =>
-        new(Guid.CreateVersion7(), name, false, Months(amounts));
+        new(Guid.CreateVersion7(), name, false, YearData.Months(amounts));
 
     private static ConceptYearResponse Concept(string name, params RubroYearResponse[] rubros) =>
         new(Guid.CreateVersion7(), name, false, Sum(rubros.Select(r => r.Spent)), rubros);
@@ -72,7 +61,7 @@ public class YearViewTests
     [Fact]
     public void The_cards_figures_spent_saved_and_how_far_the_highest_month_was_above_the_average()
     {
-        var view = View(new(2026, 1, 1), Months((1, 2_000_000m), (2, 2_000_000m)),
+        var view = View(new(2026, 1, 1), YearData.Months((1, 2_000_000m), (2, 2_000_000m)),
             Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 100_000m), (2, 300_000m), (12, 900_000m)))),
             Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 400_000m)))));
 
@@ -104,5 +93,77 @@ public class YearViewTests
         var view = YearView.Of(new YearSummaryResponse(2026, start, new decimal[12], []), new(2026, startMonth == 12 ? 12 : 1, 13));
 
         Assert.Equal(startsLater ? start : null, view.StartsLater);
+    }
+
+    [Fact]
+    public void Each_months_bar_stacks_the_categories_that_spent_as_tall_as_its_share_of_the_busiest()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 600_000m), (2, 300_000m)), Rubro("Devueltos", (2, -100_000m)))),
+            Category("Viajes", CategoryKind.Fund, Concept("Transporte", Rubro("Bus", (1, 200_000m), (2, -50_000m)))),
+            Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 999_000m)))));
+
+        Assert.Equal(800_000m, view.SpendingTop); // January's spending; savings isn't part of it
+        var (january, february) = (view.Bars[0], view.Bars[1]);
+        Assert.Equal((800_000m, 800_000m, 1m), (january.Total, january.Stacked, january.Height));
+        Assert.Equal([("Hogar", "75 %"), ("Viajes", "25 %")], january.Segments.Select(g => (g.Category.Name, g.ShareOfBar.Replace('\u00A0', ' '))));
+        Assert.Equal((150_000m, 200_000m, 0.25m), (february.Total, february.Stacked, february.Height)); // Viajes got money back: it nets the total, not the bar
+        Assert.Equal([("Hogar", 200_000m, "100 %")], february.Segments.Select(g => (g.Category.Name, g.Amount, g.ShareOfBar.Replace('\u00A0', ' ')))); // all of its bar
+        Assert.Equal(["Hogar", "Viajes"], view.SpendingCategories.Select(c => c.Name)); // the legend, in the table's order
+        Assert.Equal(0, view.Bars[2].Height);
+        Assert.Empty(view.Bars[2].Segments);
+    }
+
+    [Fact]
+    public void The_average_line_sits_at_its_share_of_the_busiest_bar()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12], Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 1_100_000m)))));
+
+        Assert.Equal(0.0909m, decimal.Round(view.AverageHeight!.Value, 4)); // 100.000 a month (January to November) of 1.100.000
+        Assert.Null(View(new(2026, 12, 1), new decimal[12], Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (12, 1m))))).AverageHeight); // no closed month
+        Assert.Null(View(new(2026, 1, 1), new decimal[12]).AverageHeight); // no chart
+        Assert.Null(View(new(2026, 1, 1), new decimal[12], Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 100_000m), (2, -300_000m))))).AverageHeight); // more came back than went
+    }
+
+    [Fact]
+    public void Each_month_flows_as_income_spending_and_saving_against_the_years_largest()
+    {
+        var view = View(new(2026, 1, 1), YearData.Months((1, 2_000_000m), (2, 1_000_000m)),
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 500_000m), (3, 250_000m)))),
+            Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 400_000m), (3, -1m)))));
+
+        var (january, march) = (view.Flows[0], view.Flows[2]);
+        Assert.Equal((2_000_000m, 500_000m, 400_000m), (january.Income, january.Spent, january.Saved));
+        Assert.Equal((1m, 0.25m, 0.2m, 0.2m), (january.IncomeHeight, january.SpentHeight, january.SavedHeight, january.SavedShare!.Value));
+        Assert.Equal(0.5m, view.Flows[1].IncomeHeight);
+        Assert.Equal((0m, 0.125m, 0m), (march.IncomeHeight, march.SpentHeight, march.SavedHeight)); // money taken out of savings: no bar
+        Assert.Null(march.SavedShare); // nothing came in
+        Assert.Equal(-1m, march.Saved);
+        Assert.Equal(2_000_000m, view.FlowTop);
+    }
+
+    [Fact]
+    public void A_year_with_nothing_has_flat_flows()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12]);
+
+        Assert.All(view.Flows, f => Assert.Equal((0m, 0m, 0m), (f.IncomeHeight, f.SpentHeight, f.SavedHeight)));
+        Assert.Equal((0m, 0m), (view.SpendingTop, view.FlowTop));
+        Assert.Empty(view.SpendingCategories);
+    }
+
+    [Fact]
+    public void A_bars_shares_add_up_to_100_as_the_tables_do()
+    {
+        var even = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 100_000m)))),
+            Category("Viajes", CategoryKind.Spending, Concept("Bus", Rubro("Bus", (1, 100_000m)))),
+            Category("Salidas", CategoryKind.Spending, Concept("Comidas", Rubro("Restaurantes", (1, 100_000m)))));
+        var sliver = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 999_000m)))),
+            Category("Viajes", CategoryKind.Spending, Concept("Bus", Rubro("Bus", (1, 4_000m)))));
+
+        Assert.Equal(["34 %", "33 %", "33 %"], even.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
+        Assert.Equal(["> 99 %", "< 1 %"], sliver.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
     }
 }
