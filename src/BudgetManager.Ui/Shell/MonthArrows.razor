@@ -1,26 +1,30 @@
-@* ‹ month › on the month screens (Inicio, Ingresos, Presupuesto, Movimientos), as a pill (#91): the month shown, and arrows to the one
+@* ‹ month › on the month screens (Inicio, Ingresos, Presupuesto, Movimientos), as a pill (#91, PeriodSwitcher): the month shown, and arrows to the one
    before and after, as far as entries may go (2000 to a year ahead, Dates). They move from the month asked for last,
-   so two quick taps go two months. *@
+   so two quick taps go two months. Away from this month on screen, «Este mes» goes straight back (#160), as that many
+   taps of the arrows would: the screen then follows the date again (ShownMonth). *@
+@using BudgetManager.Contracts.Budgeting
 @inject Formats Formats
 
-<div class="month-switcher">
-    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Mes anterior" Disabled="!CanGo(-1)" OnClick="() => OnGo.InvokeAsync(-1)" />
-    <MudText Typo="Typo.body1" HtmlTag="h2" Class="month">@Formats.Month(Shown)</MudText>
-    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Mes siguiente" Disabled="!CanGo(+1)" OnClick="() => OnGo.InvokeAsync(+1)" />
-</div>
+<PeriodSwitcher Text="@Formats.Month(Shown)" PreviousLabel="Mes anterior" NextLabel="Mes siguiente" NowLabel="Este mes"
+                CanGoBack="CanGo(-1)" CanGoForward="CanGo(+1)" ToNow="ToThisMonth" AwayFromNow="Shown != ThisMonth" OnGo="OnGo" />
 
 @code {
     /// <summary>The month on screen (its first day).</summary>
     [Parameter, EditorRequired]
     public DateOnly Shown { get; set; }
 
-    /// <summary>The month the arrows move from (its first day): the one asked for last (MonthScreen.ArrowsFrom).</summary>
+    /// <summary>The month the arrows and «Este mes» count from (its first day): bind MonthScreen.ArrowsFrom.</summary>
     [Parameter, EditorRequired]
-    public DateOnly Wanted { get; set; }
+    public DateOnly From { get; set; }
 
-    /// <summary>Moves that many months (-1 or +1).</summary>
+    /// <summary>Moves that many months (-1 or +1 for the arrows; to this month, as many as it takes).</summary>
     [Parameter, EditorRequired]
     public EventCallback<int> OnGo { get; set; }
 
-    private bool CanGo(int months) => Dates.IsValid(Wanted.AddMonths(months), Formats.Today());
+    private DateOnly ThisMonth => Months.Of(Formats.Today());
+
+    private bool CanGo(int months) => Dates.IsValid(From.AddMonths(months), Formats.Today());
+
+    // How many months from the one the arrows count from to this one (0 there).
+    private int ToThisMonth => ((ThisMonth.Year - From.Year) * 12) + ThisMonth.Month - From.Month;
 }

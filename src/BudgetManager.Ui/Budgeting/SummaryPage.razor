@@ -23,11 +23,9 @@
         <MudText Typo="Typo.body2" Class="screen-subtitle">Cómo va el año: el gasto mes a mes, por categoría.</MudText>
     </div>
     <MudSpacer />
-    <div class="month-switcher">
-        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="Año anterior" Disabled="!CanGo(-1)" OnClick="() => Go(-1)" />
-        <MudText Typo="Typo.body1" HtmlTag="h2" Class="month year">@(summary.Value?.Year ?? shownYear)</MudText>
-        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="Año siguiente" Disabled="!CanGo(+1)" OnClick="() => Go(+1)" />
-    </div>
+    <PeriodSwitcher Text="@OnScreen.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                    PreviousLabel="Año anterior" NextLabel="Año siguiente" NowLabel="Este año" CanGoBack="CanGo(-1)" CanGoForward="CanGo(+1)"
+                    ToNow="Formats.Today().Year - shownYear" AwayFromNow="OnScreen != Formats.Today().Year" OnGo="Go" />
     <RefreshButton OnRefresh="ReloadAsync" />
 </div>
 
@@ -93,5 +91,15 @@
         return to >= Math.Min(first, shownYear) && to <= Formats.Today().Year;
     }
 
-    private void Go(int years) => Navigation.NavigateTo(Address(shownYear + years), replace: true);
+    // Nothing once the screen was left («Este año» moves the focus first, and a tap elsewhere can come in between).
+    private void Go(int years)
+    {
+        if (!left)
+        {
+            Navigation.NavigateTo(Address(shownYear + years), replace: true);
+        }
+    }
+
+    // The year the heading names: the one on screen, or, before anything loaded, the one asked for.
+    private int OnScreen => summary.Value?.Year ?? shownYear;
 }

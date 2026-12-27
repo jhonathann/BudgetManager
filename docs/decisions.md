@@ -344,7 +344,12 @@ Test fixtures use made-up amounts and merchants.
     difference under half a peso either way counts as none (`ShowsAsNone`): a card whose remaining shows «$ 0» reads
     exactly «100 %», a «Del mes» or fund card not overspent never more, and a savings goal within half a peso of its
     target is met. Rounded parts can differ from their rounded total by a peso.
-  - **Layout:** the month switcher sits in the header on wide screens (its own row on phones), and Inicio is up to
+  - **Layout:** the month switcher sits in the header on wide screens (its own row on phones; away from this month,
+    «Este mes» at its end goes straight back, as that many taps of the arrows would, and the screen follows the date
+    again: #160; «Resumen»'s year switcher has «Este año», the same pill, `PeriodSwitcher`. The button shows by the
+    month or year on screen and keeps its place, unseen, on now, so the arrows never move between taps; on its tap the
+    focus goes to the heading, before the period loads (never late); while the month asked for loads, the arrows move
+    from it), and Inicio is up to
     1440px wide (the other screens stay at 960px until their redesign). Each segment of «¿En qué se fue?» names its
     concept, amount and share on hover. The logo's dot shows only when a new version waits, with the «Actualizar»
     bar.

@@ -34,7 +34,7 @@
     </div>
     <MudSpacer />
     @* In the header on wide screens, as the design has it; on phones its own row under the greeting (budget.css). *@
-    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
+    <MonthArrows Shown="ArrowsShown" From="ArrowsFrom" OnGo="GoAsync" />
     <RefreshButton OnRefresh="ReloadAsync" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                OnClick="() => Shortcut.Open(Navigation)" Class="wide-only new-movement"

@@ -147,6 +147,45 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void Este_mes_goes_straight_back_to_this_month_and_the_screen_follows_the_date_again()
+    {
+        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, [], []));
+        Api.Answer(MonthPath("2026-10"), new MovementMonthResponse(new(2026, 10, 1), 0m, [], []));
+        var page = Open();
+        Assert.Contains("idle", page.Find(".month-today").ClassList); // on this month
+
+        Arrow(page, "Mes anterior");
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Octubre de 2026", page.Find(".month").TextContent));
+        page.Find(".month-today").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        var navigation = (Bunit.TestDoubles.BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+        Assert.EndsWith("mes=2026-12", navigation.Uri, StringComparison.Ordinal);
+        Assert.True(navigation.History.First().Options.ReplaceHistoryEntry); // as the arrows do
+        Assert.True(Services.GetRequiredService<BudgetManager.Ui.Shell.ShownMonth>().Following);
+        Assert.Contains("idle", page.Find(".month-today").ClassList);
+    }
+
+    [Fact]
+    public void While_this_month_loads_the_arrows_move_from_it()
+    {
+        Api.Answer(MonthPath("2026-10"), new MovementMonthResponse(new(2026, 10, 1), 0m, [], []));
+        Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, [], []));
+        var page = Open();
+        Arrow(page, "Mes anterior");
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Octubre de 2026", page.Find(".month").TextContent));
+        var held = Api.Hold(MonthPath("2026-12"));
+
+        page.Find(".month-today").Click(); // December on its way, October still shown
+        Arrow(page, "Mes anterior");
+
+        held.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Noviembre de 2026", page.Find(".month").TextContent)); // one before December, not September
+    }
+
+    [Fact]
     public void A_month_that_cannot_be_loaded_shows_without_its_data_and_the_arrows_move_from_it()
     {
         var page = Open();
