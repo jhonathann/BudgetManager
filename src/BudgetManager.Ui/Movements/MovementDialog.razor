@@ -6,7 +6,11 @@
    a server error) above the buttons, with what was typed kept (a new movement keeps its id, so a retry saves it once);
    when the data changed meanwhile it closes and the page says why (D29). A new movement can also be saved with
    "Agregar otro": the dialog closes with AnotherMovement, and the page opens a new one for the next movement. The rubro
-   is the one picked from the list: while the text typed doesn't match it, nothing can be saved. *@
+   is the one picked from the list: while the text typed doesn't match it, nothing can be saved. On a computer Ctrl+Enter,
+   from any field, saves as the filled-in button does (#162: «Agregar», or «Guardar» when editing), when it can be saved,
+   and not while the rubro list is open (its own Enter picks from it); so the merchant, the note and a typed date keep
+   what is typed as it is typed, for the key to save it. *@
+@using Microsoft.AspNetCore.Components.Web
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Movements
 @using BudgetManager.Domain.Movements
@@ -18,6 +22,7 @@
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
+        <div class="movement-form" @onkeydown="SaveOnKeyAsync">
         @* Real radios, drawn as a segmented choice (budget.css's .segmented): the keyboard moves between them as ever. *@
         <MudRadioGroup T="bool" @bind-Value="refund" @bind-Value:after="() => amountRefused = null" Class="segmented movement-kind" aria-label="Tipo de movimiento">
             <MudRadio T="bool" Value="false" Class="purchase">Compra</MudRadio>
@@ -25,7 +30,7 @@
         </MudRadioGroup>
         <MoneyField @bind-Value="amount" @bind-Value:after="() => amountRefused = null" Label="Valor" Class="movement-amount"
                     AutoFocus="Start.RubroId is null" Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
-        <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
+        <MudAutocomplete @ref="rubroField" T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
                          Label="Rubro" Placeholder="Busca un rubro o concepto" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null"
                          ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="movement-rubro-options"
                          Error="RubroError is not null" ErrorText="@RubroError" HelperText="@(PickedRubro?.Path ?? "")">
@@ -54,9 +59,9 @@
         <DayChoice @bind-Value="occurredOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" Refused="@dateRefused"
                    Class="movement-day" PickerClass="movement-date" />
         <div class="movement-extras">
-            <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
+            <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Immediate="true" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
                           Class="movement-merchant" Error="merchantRefused is not null" ErrorText="@merchantRefused" />
-            <MudTextField @bind-Value="note" @bind-Value:after="() => noteRefused = null" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
+            <MudTextField @bind-Value="note" @bind-Value:after="() => noteRefused = null" Immediate="true" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
                           Class="movement-note" Error="noteRefused is not null" ErrorText="@noteRefused" />
         </div>
         @if (RecordedBy is not null)
@@ -67,6 +72,7 @@
         {
             <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
         }
+        </div>
     </DialogContent>
     <DialogActions>
         <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
@@ -74,7 +80,8 @@
         {
             <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
         }
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="() => SaveAsync(another: false)">@SaveText</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="() => SaveAsync(another: false)"
+                   title="@($"{SaveText} ({CtrlEnter.Shown})")" aria-keyshortcuts="@CtrlEnter.Keys">@SaveText</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -86,6 +93,7 @@
     private static readonly string NoteField = ContractJson.FieldName(nameof(MovementRequest.Note));
     private static readonly Func<RubroChoice?, string> Label = choice => choice?.Label ?? "";
 
+    private MudAutocomplete<RubroChoice> rubroField = null!;
     private RubroChoice? rubro; // the one picked from the list
     private string? rubroText;
     private decimal? amount; // as typed, without a sign; null: empty
@@ -176,6 +184,13 @@
     /// <summary>Whether a rubro is still offered (one archived meanwhile drops out when the page reloads).</summary>
     private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
 
+    /// <summary>
+    /// Ctrl+Enter, from any field: saves as the filled-in button does, when it can be, and not while the rubro list is
+    /// open (the list acts on the same press, picking another rubro while this one is sent).
+    /// </summary>
+    private Task SaveOnKeyAsync(KeyboardEventArgs key) =>
+        CtrlEnter.Pressed(key) && CanSave && !rubroField.Open ? SaveAsync(another: false) : Task.CompletedTask;
+
     private bool CanSave =>
         !sending && PickedRubro is { } picked && Offered(picked) && occurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
 
@@ -209,6 +224,11 @@
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (!result.Succeeded)
             {
+                if (rubroField.Open)
+                {
+                    await rubroField.CloseMenuAsync(); // opened by the key-up of a Ctrl+Enter pressed in it
+                }
+
                 await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
             }
             else

@@ -809,6 +809,6 @@ public class IncomePageTests : UiTestContext
         }
 
         page.WaitForAssertion(() => page.Find(".mud-dialog .income-date input"));
-        page.Find(".mud-dialog .income-date input").Change(typed);
+        page.Find(".mud-dialog .income-date input").Input(typed); // read as it is typed (#162)
     }
 }
