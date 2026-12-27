@@ -23,7 +23,7 @@
         <MudText Typo="Typo.body2" Class="screen-subtitle">Cómo va el año: el gasto mes a mes, por categoría.</MudText>
     </div>
     <MudSpacer />
-    <PeriodSwitcher Text="@OnScreen.ToString(System.Globalization.CultureInfo.InvariantCulture)" HeadingClass="month year"
+    <PeriodSwitcher Text="@OnScreen.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                     PreviousLabel="Año anterior" NextLabel="Año siguiente" NowLabel="Este año" CanGoBack="CanGo(-1)" CanGoForward="CanGo(+1)"
                     ToNow="Formats.Today().Year - shownYear" AwayFromNow="OnScreen != Formats.Today().Year" OnGo="Go" />
     <RefreshButton OnRefresh="ReloadAsync" />

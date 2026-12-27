@@ -49,7 +49,7 @@ public class SummaryPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("Resumen", page.Find("h1").TextContent);
-        Assert.Equal("2026", page.Find(".year").TextContent);
+        Assert.Equal("2026", page.Find(".month-switcher .month").TextContent);
         var cards = page.Find(".summary-cards");
         Assert.Equal("$ 19.010.000", Text(cards, ".summary-spent")); // Hogar, Viajes, Viejo: not Ahorro
         Assert.Equal("Sin contar el ahorro · diciembre va en curso", Text(cards, ".summary-spent-note"));
@@ -218,7 +218,7 @@ public class SummaryPageTests : UiTestContext
     {
         var page = Open("/summary?anio=2025");
 
-        Assert.Equal("2025", page.Find(".year").TextContent);
+        Assert.Equal("2025", page.Find(".month-switcher .month").TextContent);
         var cards = page.Find(".summary-cards");
         Assert.Equal("Sin contar el ahorro", Text(cards, ".summary-spent-note"));
         Assert.Equal("$ 128.571", Text(cards, ".summary-average")); // June to December: 900.000 / 7
@@ -241,11 +241,11 @@ public class SummaryPageTests : UiTestContext
         Button(page, "Año anterior").Click();
 
         Assert.EndsWith("/summary?anio=2025", navigation.Uri, StringComparison.Ordinal);
-        page.WaitForAssertion(() => Assert.Equal("2025", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2025", page.Find(".month-switcher .month").TextContent));
         Button(page, "Año siguiente").Click();
 
         Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal);
-        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".month-switcher .month").TextContent));
     }
 
     [Fact]
@@ -253,14 +253,33 @@ public class SummaryPageTests : UiTestContext
     {
         Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home]));
         var page = Open("/summary?anio=2024"); // two years back
-        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".month-switcher .month").TextContent));
         var navigation = Services.GetRequiredService<NavigationManager>();
 
         page.Find(".month-today").Click();
 
         Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal);
-        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".month-switcher .month").TextContent));
         Assert.Contains("idle", page.Find(".month-today").ClassList); // this year: its place kept, unseen
+    }
+
+    [Fact]
+    public void Este_anio_shows_by_the_year_on_screen_and_a_second_tap_while_it_loads_moves_nothing()
+    {
+        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home]));
+        var page = Open("/summary?anio=2024");
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".month-switcher .month").TextContent));
+        var held = Api.Hold("api/summary/2026");
+        var navigation = (Bunit.TestDoubles.BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+
+        page.Find(".month-today").Click(); // 2026 on its way, 2024 still on screen
+        var moves = navigation.History.Count;
+
+        Assert.DoesNotContain("idle", page.Find(".month-today").ClassList);
+        page.Find(".month-today").Click();
+        Assert.Equal(moves, navigation.History.Count); // already asked for: only the focus
+        held.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".month-switcher .month").TextContent));
     }
 
     [Fact]
@@ -268,7 +287,7 @@ public class SummaryPageTests : UiTestContext
     {
         Api.Answer("api/summary/2027", new YearSummaryResponse(2027, new(2026, 1, 1), new decimal[12], [Home]));
         var page = Open("/summary?anio=2027");
-        page.WaitForAssertion(() => Assert.Equal("2027", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2027", page.Find(".month-switcher .month").TextContent));
 
         page.Find(".month-today").Click();
 
@@ -284,7 +303,7 @@ public class SummaryPageTests : UiTestContext
     {
         var page = Open(address);
 
-        Assert.Equal("2026", page.Find(".year").TextContent);
+        Assert.Equal("2026", page.Find(".month-switcher .month").TextContent);
     }
 
     [Fact]
@@ -334,9 +353,9 @@ public class SummaryPageTests : UiTestContext
 
         Button(page, "Año anterior").Click();
 
-        Assert.Equal("2026", page.Find(".year").TextContent); // 2026's figures still show
+        Assert.Equal("2026", page.Find(".month-switcher .month").TextContent); // 2026's figures still show
         held.SetResult();
-        page.WaitForAssertion(() => Assert.Equal("2025", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2025", page.Find(".month-switcher .month").TextContent));
     }
 
     [Fact]
@@ -350,7 +369,7 @@ public class SummaryPageTests : UiTestContext
         Button(page, "Año anterior").Click();
 
         page.WaitForAssertion(() => Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal));
-        Assert.Equal("2026", page.Find(".year").TextContent);
+        Assert.Equal("2026", page.Find(".month-switcher .month").TextContent);
         Assert.Equal("$ 16.000.000", Text(page.Find(".summary-cards"), ".summary-spent")); // 2026's, under 2026
         Assert.Single(Api.To("api/summary/2026")); // back to the year shown, without loading it again
     }
@@ -388,9 +407,9 @@ public class SummaryPageTests : UiTestContext
         Button(page, "Año anterior").Click(); // while 2025 still loads
 
         Assert.EndsWith("/summary?anio=2024", navigation.Uri, StringComparison.Ordinal);
-        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".year").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".month-switcher .month").TextContent));
         held.SetResult(); // 2025's late answer is overtaken: ignored
-        Assert.Equal("2024", page.Find(".year").TextContent);
+        Assert.Equal("2024", page.Find(".month-switcher .month").TextContent);
         Assert.Equal(NavigationState.Replace, LastNavigation(navigation));
     }
 

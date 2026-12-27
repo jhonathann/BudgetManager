@@ -27,6 +27,7 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     private bool _left;
     private DateOnly? _shown;
     private DateOnly? _loading; // the month the newest load asked for, while it loads
+    private int _loads; // counts the loads, so only the newest clears _loading
     private string? _written;
 
     [Inject]
@@ -48,11 +49,14 @@ public abstract class MonthScreen : ComponentBase, IDisposable
     /// <summary>No month was picked: the screen follows the device's date (today's month).</summary>
     protected bool FollowingTheDate => Month.Following;
 
+    /// <summary>Following the date, the screen shows a month that is no longer the current one (loading it or not).</summary>
+    protected bool ShowsAnOldMonth => Month.Following && _shown is { } shown && shown != Month.Wanted;
+
     /// <summary>
-    /// Following the date, the screen shows a month that is no longer the current one, and isn't loading it yet: it
-    /// should load again (while it loads, the arrows move from the month asked for, #160).
+    /// <see cref="ShowsAnOldMonth"/>, and not loading the current one yet: it should load again (while it loads, the
+    /// arrows move from the month asked for, #160).
     /// </summary>
-    protected bool Behind => Month.Following && _shown is { } shown && shown != Month.Wanted && _loading != Month.Wanted;
+    protected bool Behind => ShowsAnOldMonth && _loading != Month.Wanted;
 
     /// <summary>The month the arrows move from: the one asked for last, or, while <see cref="Behind"/>, the one shown.</summary>
     protected DateOnly ArrowsFrom => Behind ? _shown!.Value : Month.Wanted;
@@ -134,6 +138,7 @@ public abstract class MonthScreen : ComponentBase, IDisposable
         var asked = Month.Wanted;
         var picked = !Month.Following;
         _loading = asked;
+        var mine = ++_loads;
         bool newest;
         try
         {
@@ -141,9 +146,9 @@ public abstract class MonthScreen : ComponentBase, IDisposable
         }
         finally
         {
-            if (_loading == asked)
+            if (mine == _loads)
             {
-                _loading = null;
+                _loading = null; // only the newest load: an older one of the same month ending first leaves it
             }
         }
 

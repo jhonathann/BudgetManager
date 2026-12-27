@@ -52,7 +52,7 @@
         }
     </div>
     <MudSpacer />
-    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
+    <MonthArrows Shown="ArrowsShown" From="ArrowsFrom" OnGo="GoAsync" />
     @* Phones keep the search behind an icon (the design): it opens the field. *@
     <MudIconButton Icon="@Icons.Material.Outlined.Search" aria-label="Buscar" aria-expanded="@(SearchShown ? "true" : "false")"
                    OnClick="ToggleSearch" Class="narrow-only movement-search-toggle" />
@@ -327,9 +327,9 @@
         opening = true;
         try
         {
-            if (Behind)
+            if (ShowsAnOldMonth)
             {
-                await ReloadAsync();
+                await ReloadAsync(); // even while that catch-up loads: the form opens once the list shows today's month
             }
 
             if (Shortcut.Take() && CanAdd)

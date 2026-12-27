@@ -216,6 +216,36 @@ public class MonthScreenTests : UiTestContext
         Assert.Equal([Months("2026-12")], screen.Asked);
     }
 
+    [Fact]
+    public async Task An_older_load_of_the_month_ending_first_leaves_the_arrows_counting_from_the_newest()
+    {
+        Navigation.NavigateTo("/mes");
+        TaskCompletionSource<ApiResult<TestMonthScreen.Shown>> opening = new(), older = new(), newest = new();
+        var screen = Render<TestMonthScreen>(p => p.Add(s => s.HeldEach, (Months("2026-12"), new Queue<TaskCompletionSource<ApiResult<TestMonthScreen.Shown>>>([opening, older, newest]))));
+        await screen.InvokeAsync(() => opening.SetResult(new(HttpStatusCode.OK, new(Months("2026-12")))));
+        await screen.InvokeAsync(() => screen.Instance.GoAsync(-2)); // October, shown
+        _ = screen.InvokeAsync(() => screen.Instance.GoToAsync(Months("2026-12"))); // December again: held
+        await screen.InvokeAsync(() => screen.Instance.GoAsync(-1)); // November, shown, while it waits
+        _ = screen.InvokeAsync(() => screen.Instance.GoToAsync(Months("2026-12"))); // December once more: held
+
+        await screen.InvokeAsync(() => older.SetResult(new(HttpStatusCode.OK, new(Months("2026-12"))))); // the older one ends first
+
+        Assert.Equal(Months("2026-12"), screen.Instance.ArrowsFrom); // the newest still loading: the arrows count from December
+        await screen.InvokeAsync(() => newest.SetResult(new(HttpStatusCode.OK, new(Months("2026-12")))));
+    }
+
+    [Fact]
+    public async Task A_catch_up_that_fails_counts_the_arrows_from_the_month_shown_again()
+    {
+        Navigation.NavigateTo("/mes");
+        var screen = Render<TestMonthScreen>(p => p.Add(s => s.Failing, Months("2027-01")));
+        Clock.SetUtcNow(new DateTimeOffset(2027, 1, 2, 15, 0, 0, TimeSpan.Zero)); // left open into January
+
+        await screen.InvokeAsync(() => screen.Instance.ReloadAsync()); // the catch-up fails: December still shown
+
+        Assert.Equal(Months("2026-12"), screen.Instance.ArrowsFrom);
+    }
+
     private static DateOnly Months(string month) => BudgetManager.Contracts.Budgeting.Months.Parse(month)!.Value;
 
     /// <summary>A bare month screen: it loads a made-up answer for each month asked for, and says which month it shows.</summary>
@@ -237,6 +267,12 @@ public class MonthScreenTests : UiTestContext
         public (DateOnly Month, Task<ApiResult<Shown>> Answer)? Held { get; set; }
 
         public List<DateOnly> Asked { get; } = [];
+
+        /// <summary>A month whose loads each wait for the next of these answers.</summary>
+        [Parameter]
+        public (DateOnly Month, Queue<TaskCompletionSource<ApiResult<Shown>>> Answers)? HeldEach { get; set; }
+
+        public new DateOnly ArrowsFrom => base.ArrowsFrom;
 
         public new Task GoAsync(int months) => base.GoAsync(months);
 
@@ -263,6 +299,11 @@ public class MonthScreenTests : UiTestContext
             if (Held is { } held && held.Month == month)
             {
                 return held.Answer;
+            }
+
+            if (HeldEach is { } each && each.Month == month)
+            {
+                return each.Answers.Dequeue().Task;
             }
 
             return Task.FromResult(month == Failing

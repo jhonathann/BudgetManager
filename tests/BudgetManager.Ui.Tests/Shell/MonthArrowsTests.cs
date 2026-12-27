@@ -19,7 +19,7 @@ public class MonthArrowsTests : UiTestContext
     {
         List<int> moved = [];
 
-        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month(shown)).Add(a => a.Wanted, Month(wanted)).Add(a => a.OnGo, moved.Add));
+        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month(shown)).Add(a => a.From, Month(wanted)).Add(a => a.OnGo, moved.Add));
 
         var now = arrows.Find(".month-today");
         Assert.Equal(("Este mes", false, false), (now.TextContent.Trim(), now.ClassList.Contains("idle"), now.HasAttribute("aria-hidden")));
@@ -31,17 +31,29 @@ public class MonthArrowsTests : UiTestContext
     [Fact]
     public void On_this_month_it_keeps_its_place_unseen_so_the_arrows_dont_move()
     {
-        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-12")).Add(a => a.Wanted, Month("2026-12")).Add(a => a.OnGo, _ => { }));
+        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-12")).Add(a => a.From, Month("2026-12")).Add(a => a.OnGo, _ => { }));
 
         var now = arrows.Find(".month-today");
         Assert.Equal((true, true, "true"), (now.ClassList.Contains("idle"), now.HasAttribute("disabled"), now.GetAttribute("aria-hidden")));
     }
 
     [Fact]
+    public void The_focus_moves_on_the_tap_before_the_month_loads()
+    {
+        var loading = new TaskCompletionSource();
+        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-10")).Add(a => a.From, Month("2026-10")).Add(a => a.OnGo, async _ => await loading.Task));
+
+        arrows.Find(".month-today").Click(); // the month still loading
+
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier.EndsWith("focus", StringComparison.Ordinal)); // never late, on a screen left meanwhile
+        loading.SetResult();
+    }
+
+    [Fact]
     public void This_month_asked_for_and_still_loading_moves_nothing_more()
     {
         List<int> moved = [];
-        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-10")).Add(a => a.Wanted, Month("2026-12")).Add(a => a.OnGo, moved.Add));
+        var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-10")).Add(a => a.From, Month("2026-12")).Add(a => a.OnGo, moved.Add));
 
         Assert.DoesNotContain("idle", arrows.Find(".month-today").ClassList); // shown by the month on screen
         arrows.Find(".month-today").Click(); // October still shown, this month on its way

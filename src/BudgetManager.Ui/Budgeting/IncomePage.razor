@@ -28,7 +28,7 @@
 <div class="screen-header">
     <MudText Typo="Typo.h4" HtmlTag="h1">Ingresos</MudText>
     <MudSpacer />
-    <MonthArrows Shown="ArrowsShown" Wanted="ArrowsFrom" OnGo="GoAsync" />
+    <MonthArrows Shown="ArrowsShown" From="ArrowsFrom" OnGo="GoAsync" />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="deleting.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="deleting.Busy || income.Value is null"
                OnClick="AddAsync" Class="add-income">Nuevo ingreso</MudButton>

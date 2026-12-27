@@ -2,6 +2,7 @@
    before and after, as far as entries may go (2000 to a year ahead, Dates). They move from the month asked for last,
    so two quick taps go two months. Away from this month on screen, «Este mes» goes straight back (#160), as that many
    taps of the arrows would: the screen then follows the date again (ShownMonth). *@
+@using BudgetManager.Contracts.Budgeting
 @inject Formats Formats
 
 <PeriodSwitcher Text="@Formats.Month(Shown)" PreviousLabel="Mes anterior" NextLabel="Mes siguiente" NowLabel="Este mes"
@@ -12,18 +13,18 @@
     [Parameter, EditorRequired]
     public DateOnly Shown { get; set; }
 
-    /// <summary>The month the arrows move from (its first day): the one asked for last (MonthScreen.ArrowsFrom).</summary>
+    /// <summary>The month the arrows and «Este mes» count from (its first day): bind MonthScreen.ArrowsFrom.</summary>
     [Parameter, EditorRequired]
-    public DateOnly Wanted { get; set; }
+    public DateOnly From { get; set; }
 
     /// <summary>Moves that many months (-1 or +1 for the arrows; to this month, as many as it takes).</summary>
     [Parameter, EditorRequired]
     public EventCallback<int> OnGo { get; set; }
 
-    private DateOnly ThisMonth => new(Formats.Today().Year, Formats.Today().Month, 1);
+    private DateOnly ThisMonth => Months.Of(Formats.Today());
 
-    private bool CanGo(int months) => Dates.IsValid(Wanted.AddMonths(months), Formats.Today());
+    private bool CanGo(int months) => Dates.IsValid(From.AddMonths(months), Formats.Today());
 
-    // How many months from the one the arrows move from to this one (0 there).
-    private int ToThisMonth => ((ThisMonth.Year - Wanted.Year) * 12) + ThisMonth.Month - Wanted.Month;
+    // How many months from the one the arrows count from to this one (0 there).
+    private int ToThisMonth => ((ThisMonth.Year - From.Year) * 12) + ThisMonth.Month - From.Month;
 }
