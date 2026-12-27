@@ -154,6 +154,65 @@ public class SummaryPageTests : UiTestContext
         Assert.Empty(page.FindAll(".summary-concept, .summary-rubro"));
     }
 
+    // A phone list row's figures: its amount in full, and its share of spending when it has one.
+    private static (string Amount, string? Share) Figures(AngleSharp.Dom.IElement row)
+    {
+        var figures = row.QuerySelector(".summary-list-figures")!;
+        return (Spaces(figures.ChildNodes[0].TextContent), figures.QuerySelector(".summary-list-share") is { } share ? Spaces(share.TextContent) : null);
+    }
+
+    [Fact]
+    public void On_a_phone_each_category_reads_its_total_in_full_its_share_and_average_as_the_table_does()
+    {
+        var page = Open();
+
+        var rows = page.FindAll(".summary-list-category");
+        var table = page.FindAll("tbody .summary-category");
+        Assert.Equal(["Hogar", "Viajes", "Ahorro", "Viejo Archivado"], rows.Select(r => Clean(r.QuerySelector(".summary-toggle-name")!.TextContent)));
+        Assert.Equal([("$ 16.000.000", "84 % del gasto"), ("$ 3.000.000", "16 % del gasto"), ("$ 1.200.000", null), ("$ 10.000", "< 1 % del gasto")], rows.Select(Figures)); // Ahorro: no share of spending
+        Assert.Equal(table.Select(r => Cells(r)[14]).Where(s => s != "—").Select(s => $"{s} del gasto"), rows.Select(Figures).Where(f => f.Share is not null).Select(f => f.Share)); // the table's
+        Assert.Equal("Promedio por mes: $ 1.090.909", Spaces(rows[0].QuerySelector(".summary-list-note")!.TextContent)); // 12.000.000 over the 11 closed months
+        Assert.Equal("Total gastos $ 19.010.000", Clean(page.Find(".summary-list-total").TextContent));
+    }
+
+    [Fact]
+    public void On_a_phone_an_opened_category_shows_its_months_each_opening_its_movements_then_its_concepts_and_rubros()
+    {
+        var page = Open();
+        Assert.Empty(page.FindAll(".summary-list-months, .summary-list-concept, .summary-list-rubro"));
+
+        page.Find(".summary-list-toggle").Click();
+
+        var months = page.FindAll(".summary-list-months a");
+        Assert.Equal(12, months.Count); // Hogar spent every month
+        Assert.Equal(($"movements?mes=2026-01&categoria={HomeId}", "Ene $ 1.000.000: movimientos de Hogar, enero de 2026", "Ene$ 1.000.000"), // its name starts with what it shows
+            (months[0].GetAttribute("href"), Spaces(months[0].GetAttribute("aria-label")!), Spaces(months[0].TextContent)));
+        Assert.Equal(("Dic $ 4.000.000 (en curso): movimientos de Hogar, diciembre de 2026", "Dic · (en curso)$ 4.000.000"), (Spaces(months[11].GetAttribute("aria-label")!), Spaces(months[11].TextContent)));
+        var details = page.FindAll(".summary-list-concept, .summary-list-rubro");
+        Assert.Equal(
+            [("summary-list-concept", "Vivienda", ("$ 16.000.000", (string?)"100 % del gasto")), ("summary-list-rubro", "Arriendo", ("$ 1.200.000", "49 % del gasto")), ("summary-list-rubro", "Servicios Archivado", ("$ 1.250.500", "51 % del gasto"))],
+            details.Select(d => (d.ClassName!, Clean(d.QuerySelector(".summary-list-name")!.TextContent), Figures(d))));
+        Assert.Equal(("true", "true"), (page.Find(".summary-list-toggle").GetAttribute("aria-expanded"), page.Find(".summary-toggle").GetAttribute("aria-expanded"))); // the same category is open in both
+
+        page.Find(".summary-list-toggle").Click();
+
+        Assert.Empty(page.FindAll(".summary-list-months, .summary-list-concept, .summary-list-rubro, .summary-concept"));
+    }
+
+    [Fact]
+    public void On_a_phone_a_month_that_spent_nothing_opens_nothing()
+    {
+        var page = Open();
+
+        page.FindAll(".summary-list-toggle")[1].Click(); // Viajes: July only
+
+        var months = page.FindAll(".summary-list-months li");
+        Assert.Equal(("Jul$ 3.000.000", "Ene—"), (Spaces(Assert.Single(page.FindAll(".summary-list-months a")).TextContent), Spaces(months[0].TextContent)));
+        Assert.Equal("span", months[0].FirstElementChild!.LocalName);
+        Assert.Equal("Dic · (en curso)—", Spaces(months[11].TextContent)); // in progress, though it spent nothing
+        Assert.Equal("true", months[11].QuerySelector(".summary-now")!.GetAttribute("aria-hidden"));
+    }
+
     [Fact]
     public void A_past_year_counts_its_months_from_the_budgets_start_and_has_none_in_progress()
     {

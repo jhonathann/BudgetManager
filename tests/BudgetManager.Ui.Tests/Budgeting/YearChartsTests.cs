@@ -52,7 +52,7 @@ public class YearChartsTests : UiTestContext
         Assert.Contains("in-progress", chart.FindAll(".summary-chart-column")[11].ClassList);
         Assert.DoesNotContain("in-progress", chart.FindAll(".summary-chart-column")[10].ClassList);
         Assert.Equal("bottom: 11.11%", chart.Find(".summary-chart-average").GetAttribute("style")); // 1.100.000 / 11 of 900.000
-        Assert.Equal("Sin el ahorro · la línea es el promedio de los meses cerrados, 100 mil · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
+        Assert.Equal("Sin el ahorro · la línea es el promedio de los meses cerrados, 100 mil · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent.Replace(chart.Find(".summary-chart-note .narrow-only").TextContent, ""))); // what a computer reads
         Assert.Equal("true", chart.Find(".summary-chart").GetAttribute("aria-hidden"));
         Assert.StartsWith("Gasto de 2026 por mes: enero $ 800.000, febrero $ 300.000,", Spaces(chart.Find("p.visually-hidden").TextContent));
         Assert.EndsWith("El mes más alto de los cerrados, enero.", chart.Find("p.visually-hidden").TextContent);
@@ -67,7 +67,10 @@ public class YearChartsTests : UiTestContext
         var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
 
         Assert.Empty(chart.FindAll(".summary-chart-average"));
-        Assert.Equal("Sin el ahorro · clic en una parte: sus movimientos", Spaces(chart.Find(".summary-chart-note").TextContent));
+        Assert.Equal(
+            ("clic en una parte: sus movimientos", "los movimientos de cada mes, en «Por categoría»"), // a computer's, a phone's (CSS shows one)
+            (chart.Find(".summary-chart-note .wide-only").TextContent, chart.Find(".summary-chart-note .narrow-only").TextContent));
+        Assert.StartsWith("Sin el ahorro · ", Spaces(chart.Find(".summary-chart-note").TextContent));
         Assert.EndsWith("diciembre $ 50.000.", Spaces(chart.Find("p.visually-hidden").TextContent));
     }
 

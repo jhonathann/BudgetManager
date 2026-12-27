@@ -3,7 +3,8 @@
    dashed line. Drawn in the app's own markup (not MudBlazor's charts: a segment opens that month's movements of its
    category, and its hint says its full amount and share of the bar). The bar shows what the categories that spent
    spent; its label and the line count refunds too (D34: a category getting back more than it spent in a month is rare). The same figures and links are in the table
-   below, which is what the keyboard and screen readers get: here a sentence says what the bars show, and the bars
+   below (on a phone, in the list's opened categories: there the month's totals are left out, twelve can't fit side by
+   side), which is what the keyboard and screen readers get: here a sentence says what the bars show, and the bars
    themselves are hidden from them and out of the tab order. *@
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Movements
@@ -35,7 +36,7 @@
                     var month = Figures.Month(bar.Month);
                     <div class="@($"summary-chart-column{(bar.Month == Figures.InProgress ? " in-progress" : "")}")">
                         <div class="summary-chart-bar" style="@($"height: {CompositionBar.Percent(bar.Height)}")">
-                            <span class="summary-chart-total" title="@(bar.Stacked == 0 && bar.Total == 0 ? null : Formats.Money(bar.Total))">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Compact(bar.Total))</span>
+                            <span class="summary-chart-total wide-only" title="@(bar.Stacked == 0 && bar.Total == 0 ? null : Formats.Money(bar.Total))">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Compact(bar.Total))</span>
                             @foreach (var segment in bar.Segments)
                             {
                                 <a class="summary-chart-segment" tabindex="-1" href="@MovementsPage.Of(month, segment.Category.CategoryId)"
@@ -52,7 +53,7 @@
                 }
             </div>
         </div>
-        <span class="summary-chart-note">Sin el ahorro@(Figures.AverageHeight is null ? "" : $" · la línea es el promedio de los meses cerrados, {Formats.Compact(Figures.Average!.Value)}") · clic en una parte: sus movimientos</span>
+        <span class="summary-chart-note">Sin el ahorro@(Figures.AverageHeight is null ? "" : $" · la línea es el promedio de los meses cerrados, {Formats.Compact(Figures.Average!.Value)}") · <span class="wide-only">clic en una parte: sus movimientos</span><span class="narrow-only">los movimientos de cada mes, en «Por categoría»</span></span>
     </section>
 }
 
