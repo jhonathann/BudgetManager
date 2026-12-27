@@ -155,6 +155,41 @@ public class SummaryPageTests : UiTestContext
     }
 
     [Fact]
+    public void On_a_phone_each_category_reads_its_total_share_and_average_as_the_table_does()
+    {
+        var page = Open();
+
+        var rows = page.FindAll(".summary-list-category");
+        var table = page.FindAll("tbody .summary-category");
+        Assert.Equal(["Hogar", "Viajes", "Ahorro", "Viejo Archivado"], rows.Select(r => Clean(r.QuerySelector(".summary-list-name")!.TextContent)));
+        Assert.Equal(
+            table.Select(r => $"{Cells(r)[12]} · {Cells(r)[14]}"), // the table's total and share
+            rows.Select(r => Spaces(r.QuerySelector(".summary-list-figures")!.TextContent)));
+        Assert.Equal("Hogar en 2026: $ 16.000.000", Spaces(rows[0].QuerySelector(".summary-list-figures")!.GetAttribute("title")!));
+        Assert.Equal("Promedio por mes: $ 1.090.909", Spaces(rows[0].QuerySelector(".summary-list-note")!.TextContent)); // 12.000.000 over the 11 closed months
+        Assert.Equal("Total gastos 19,01 M · 100 %", Clean(page.Find(".summary-list-total").TextContent));
+    }
+
+    [Fact]
+    public void On_a_phone_a_category_opens_onto_its_concepts_and_rubros_and_the_table_follows()
+    {
+        var page = Open();
+        Assert.Empty(page.FindAll(".summary-list-concept, .summary-list-rubro"));
+
+        page.Find(".summary-list-toggle").Click();
+
+        var details = page.FindAll(".summary-list-concept, .summary-list-rubro");
+        Assert.Equal(
+            [("summary-list-concept", "Vivienda", "16,00 M · 100 %"), ("summary-list-rubro", "Arriendo", "1,20 M · 49 %"), ("summary-list-rubro", "Servicios Archivado", "1,25 M · 51 %")],
+            details.Select(d => (d.ClassName!, Clean(d.QuerySelector(".summary-list-name")!.TextContent), Spaces(d.QuerySelector(".summary-list-figures")!.TextContent))));
+        Assert.Equal(("true", "true"), (page.Find(".summary-list-toggle").GetAttribute("aria-expanded"), page.Find(".summary-toggle").GetAttribute("aria-expanded"))); // the same category is open in both
+
+        page.Find(".summary-list-toggle").Click();
+
+        Assert.Empty(page.FindAll(".summary-list-concept, .summary-list-rubro, .summary-concept"));
+    }
+
+    [Fact]
     public void A_past_year_counts_its_months_from_the_budgets_start_and_has_none_in_progress()
     {
         var page = Open("/summary?anio=2025");

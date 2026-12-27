@@ -8,8 +8,9 @@
    - «Por categoría»: categories × months in millones or mil (Formats.Compact), tinted by each category's busiest months, with total,
      average and share of spending; a category opens onto its concepts, each followed by its rubros, and each level's
      shares add up to 100 % (WholePercents). Each figure links to that month's movements of the category, and says the
-     full amount on hover (the browser's own hint, its title).
-   Phones get their own layout later (#153, part 5): until then the table scrolls sideways. *@
+     full amount on hover (the browser's own hint, its title). On a phone (#153, part 5) the table gives way to a list:
+     each category with its total, share and average, opening onto its concepts and rubros with theirs (the same
+     categories open in both). *@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Movements
@@ -101,9 +102,10 @@ else
         @<section class="list-card summary-table-card" aria-labelledby="summary-table-title">
             <div class="summary-table-head">
                 <MudText Typo="Typo.h6" HtmlTag="h2" id="summary-table-title">Por categoría</MudText>
-                <span class="summary-table-notes">Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
+                <span class="summary-table-notes wide-only">Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
+                <span class="summary-table-notes narrow-only">Toca una categoría para ver sus conceptos y rubros</span>
             </div>
-            <div class="summary-table-scroll">
+            <div class="summary-table-scroll wide-only">
                 <table class="summary-table">
                     <thead>
                         <tr>
@@ -162,7 +164,50 @@ else
                     </tfoot>
                 </table>
             </div>
+            @List(figures)
         </section>;
+
+    /// <summary>«Por categoría» on a phone: each category's total, share and average, opening onto its concepts and rubros.</summary>
+    private RenderFragment List(YearView figures) =>
+        @<ul class="summary-list narrow-only">
+            @foreach (var category in figures.Categories)
+            {
+                var c = category.Category;
+                var open = opened.Contains(c.CategoryId);
+                <li @key="c.CategoryId" class="summary-list-category">
+                    <button type="button" class="summary-list-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(c.CategoryId)">
+                        <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)" Size="Size.Small" aria-hidden="true" />
+                        <CategoryDot Color="@c.Color" />
+                        <span class="summary-list-name">@c.Name <ArchivedChip Archived="c.Archived" /></span>
+                        @Amounts(figures, category.Row)
+                    </button>
+                    @if (category.Row.Average is { } average)
+                    {
+                        <span class="summary-list-note">Promedio por mes: @Formats.Money(average)</span>
+                    }
+                    @if (open)
+                    {
+                        <ul class="summary-list-details">
+                            @foreach (var detail in category.Details)
+                            {
+                                <li @key="detail.Key" class="@(detail.Level == YearRowLevel.Concept ? "summary-list-concept" : "summary-list-rubro")">
+                                    <span class="summary-list-name">@detail.Name <ArchivedChip Archived="detail.Archived" /></span>
+                                    @Amounts(figures, detail)
+                                </li>
+                            }
+                        </ul>
+                    }
+                </li>
+            }
+            <li class="summary-list-total">
+                <span class="summary-list-name">Total gastos</span>
+                <span class="summary-list-figures" title="@($"Gastos en {figures.Summary.Year}: {Formats.Money(figures.Spent)}")">@Formats.Compact(figures.Spent) <span class="summary-list-share">· @(figures.HasShares ? "100 %" : YearView.NoShare)</span></span>
+            </li>
+        </ul>;
+
+    // A row's year on a phone: its total (the full amount in its hint) and share of spending.
+    private RenderFragment Amounts(YearView figures, YearRow row) =>
+        @<span class="summary-list-figures" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Compact(row.Total) <span class="summary-list-share">· @row.Share</span></span>;
 
     /// <summary>
     /// A row's twelve months (each linking to its category's movements that month: Movimientos filters by category), its

@@ -1669,7 +1669,7 @@ D12).
     at most 35 %, so the text stays above 4.5:1.
   The rules are Domain's (`YearFigures`: what is spending, the closed months, averages, the highest month, shares); the
   screen's figures are worked out in `YearView`, the screen only formats them. Budget vs actual and the top rubros come in
-  part 4, the phone layout in part 5 (until then the table scrolls sideways).
+  part 4, the phone layout in part 5.
 - **Implemented (#153, part 3): the charts.** The tab (`YearTab`) shows, between the cards and the table:
   - «Gasto por mes» (`YearSpendingChart`): a stacked bar per month, one segment per spending category that spent
     (`YearFigures.CountedSpending`: a category that got money back that month has none), as tall as what they add up to
@@ -1700,6 +1700,14 @@ D12).
     share of spending (the table's) and a bar against the first.
   - The «Ahorrado» card adds its share of the savings target, over the closed months, «… de su meta hasta noviembre»:
     what the savings categories with a target put away, of their targets, rounded as Inicio's.
+- **Implemented (#153, part 5): «Resumen» on a phone.** Under 860px (the shell's breakpoint) the sections stack, and:
+  - «Por categoría» is a list instead of the table: each category with its year's total, share and average per month,
+    opening onto its concepts and rubros with their totals and shares. The same categories are open in both, and the
+    full amount is each figure's hint, as in the table.
+  - «Los rubros que más se llevaron» shows the first 5, and «Ver los 8» (the count it has) the rest, «Ver menos» back.
+  - The charts leave out the figures over and under each month: twelve can't fit side by side on a phone. The list
+    has each category's figures, the year's share saved stays in the income chart's subtitle, and a bar segment still
+    opens its movements («toca una parte», where a computer says «clic»).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

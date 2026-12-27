@@ -2675,3 +2675,97 @@ body:has(.update-bar:not([hidden])) {
     }
 }
 
+
+/* ---- «Resumen» on a phone (D34, #153 part 5): «Por categoría» is a list that opens onto each category's concepts and
+   rubros (the table is wide-only), the top rubros show 5 until «Ver los 8», and the charts leave out the figures over
+   and under each month, which twelve can't fit side by side (the list and each bar's own link carry them). ---- */
+.summary-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-list-category,
+.summary-list-total {
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.summary-list-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.summary-list-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.summary-list-figures {
+    flex: none;
+    white-space: nowrap;
+}
+
+.summary-list-share,
+.summary-list-note {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.summary-list-note {
+    display: block;
+    padding-left: 54px; /* under the name: the chevron, the dot and their gaps */
+    font-size: 13px;
+}
+
+.summary-list-details {
+    margin: 6px 0 0;
+    padding: 0 0 0 54px;
+    list-style: none;
+    font-size: 14px;
+}
+
+    .summary-list-details li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 6px 0;
+    }
+
+    .summary-list-details .summary-list-concept {
+        font-weight: 600;
+    }
+
+    .summary-list-details .summary-list-rubro {
+        padding-left: 12px;
+    }
+
+.summary-list-total {
+    display: flex;
+    gap: 8px;
+    border-top: 2px solid var(--border-strong);
+    font-weight: 600;
+}
+
+@media (max-width: 859.98px) {
+    .summary-top-list:not(.all) .summary-top-more {
+        display: none;
+    }
+
+    .summary-chart-total,
+    .summary-flow-rates {
+        display: none;
+    }
+}

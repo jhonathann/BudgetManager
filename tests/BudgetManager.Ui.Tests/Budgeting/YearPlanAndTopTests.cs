@@ -138,4 +138,28 @@ public class YearPlanAndTopTests : UiTestContext
 
         Assert.Empty(Render<YearTab>(p => p.Add(c => c.Figures, saving)).FindAll(".summary-pair"));
     }
+
+    [Fact]
+    public void A_phone_shows_five_top_rubros_until_it_asks_for_them_all()
+    {
+        var year = Year(new(2026, 1, 1), [.. Enumerable.Range(1, 7).Select(i => Category($"C{i}", CategoryKind.Spending, new decimal[12], YearData.Months((1, i * 10_000m)), $"R{i}"))]);
+
+        var top = Render<YearTopRubros>(p => p.Add(c => c.Figures, year));
+
+        Assert.Equal(["R2", "R1"], top.FindAll(".summary-top-more .summary-top-name").Select(n => Clean(n.TextContent).Split(' ')[0])); // the 6th and 7th, the smallest
+        var all = top.Find("button.summary-top-all");
+        Assert.Equal(("Ver los 7", "false", "top-list"), (all.TextContent.Trim(), all.GetAttribute("aria-expanded"), all.GetAttribute("aria-controls")));
+        Assert.DoesNotContain("all", top.Find("#top-list").ClassList);
+
+        all.Click();
+
+        Assert.Equal(("Ver menos", "true"), (top.Find("button.summary-top-all").TextContent.Trim(), top.Find("button.summary-top-all").GetAttribute("aria-expanded")));
+        Assert.Contains("all", top.Find("#top-list").ClassList);
+    }
+
+    [Fact]
+    public void Five_top_rubros_or_fewer_need_no_button()
+    {
+        Assert.Empty(Render<YearTopRubros>(p => p.Add(c => c.Figures, Planned)).FindAll("button"));
+    }
 }
