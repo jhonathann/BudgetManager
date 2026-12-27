@@ -1,6 +1,7 @@
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
+using BudgetManager.Domain.Movements;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,6 +55,36 @@ internal static class TestData
     {
         var member = await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(cancellationToken) ?? await SavedMemberAsync(db, cancellationToken);
         db.IncomeEntries.Add(new IncomeEntry { Id = Guid.CreateVersion7(), CreatedBy = member, Kind = IncomeKind.Salary, ReceivedOn = received, Amount = amount });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+    }
+
+    /// <summary>Saves a rubro under a concept of the category (the concept made if it isn't there) and returns its id.</summary>
+    public static async Task<Guid> SavedRubroAsync(
+        BudgetDbContext db, Guid category, string concept, string name, CancellationToken cancellationToken, int conceptOrder = 0, int order = 0, bool archived = false)
+    {
+        var parent = await db.Concepts.SingleOrDefaultAsync(c => c.CategoryId == category && c.Name == concept, cancellationToken)
+            ?? db.Concepts.Add(new Concept { CategoryId = category, Name = concept, SortOrder = conceptOrder }).Entity;
+        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        db.Rubros.Add(rubro);
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return rubro.Id;
+    }
+
+    /// <summary>Saves a month's shares.</summary>
+    public static async Task SavedSharesAsync(BudgetDbContext db, DateOnly month, CancellationToken cancellationToken, params (Guid Category, decimal Share)[] shares)
+    {
+        db.BudgetAllocations.AddRange(shares.Select(s => new BudgetAllocation { Month = month, CategoryId = s.Category, Share = s.Share }));
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+    }
+
+    /// <summary>Saves a movement, recorded by the first member, made if there is none.</summary>
+    public static async Task SavedMovementAsync(BudgetDbContext db, Guid rubro, DateOnly occurred, decimal amount, CancellationToken cancellationToken)
+    {
+        var member = await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(cancellationToken) ?? await SavedMemberAsync(db, cancellationToken);
+        db.Movements.Add(new Movement { RubroId = rubro, OccurredOn = occurred, Amount = amount, CreatedBy = member, CreatedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
     }

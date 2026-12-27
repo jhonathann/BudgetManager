@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Budgeting;
+using Microsoft.EntityFrameworkCore;
 
 namespace BudgetManager.Infrastructure.Budgeting;
 
@@ -15,4 +16,12 @@ internal static class IncomeQueries
         var next = last.AddMonths(1);
         return entries.Where(i => i.ReceivedOn >= first && i.ReceivedOn < next);
     }
+
+    /// <summary>What was received in each month from <paramref name="first"/> to <paramref name="last"/>, by the month's first day (months with none left out).</summary>
+    public static async Task<Dictionary<DateOnly, decimal>> ReceivedByMonthAsync(this IQueryable<IncomeEntry> entries, DateOnly first, DateOnly last, CancellationToken cancellationToken) =>
+        (await entries.ReceivedFrom(first, last)
+            .GroupBy(i => new { i.ReceivedOn.Year, i.ReceivedOn.Month })
+            .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(i => i.Amount) })
+            .ToListAsync(cancellationToken))
+        .ToDictionary(i => new DateOnly(i.Year, i.Month, 1), i => i.Total);
 }

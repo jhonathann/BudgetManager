@@ -57,6 +57,7 @@ api.MapCategoryEndpoints();
 api.MapIncomeEndpoints();
 api.MapAllocationEndpoints();
 api.MapOverviewEndpoints();
+api.MapSummaryEndpoints();
 api.MapMovementEndpoints();
 api.MapApiNotFound();
 
