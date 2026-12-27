@@ -3,7 +3,7 @@
    its bar passes the mark exactly when it reads «Excedido» (it ended the months short by half a peso or more), with in
    how many months it ended short; a savings category against its target, how much of it it put away and in how many of
    its months with a target it met it. The bar goes up to a quarter over (full when one with nothing to spend went
-   over); the mark is what it had. Shown once a month has closed. *@
+   over, empty when one within had nothing left to spend); the mark is what it had. Shown once a month has closed. *@
 @using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
@@ -44,13 +44,18 @@
     [Parameter, EditorRequired]
     public YearView Figures { get; set; } = null!;
 
-    // How far the bar goes: a quarter over the plan (more shows full, CompositionBar.Meter); the mark is the plan.
+    // How far the bar goes: a quarter over what it had (more shows full, CompositionBar.Meter); the mark is what it had.
     private static readonly decimal Over = 1.25m;
     private static readonly string Mark = CompositionBar.Percent(1 / Over);
 
-    // How full the bar is: what was used of what it had, of the quarter over it holds; full for one with nothing to spend that went over.
-    private static decimal? Fill(YearPlan plan) =>
-        plan.Used is { } used ? used / Over : plan.Status == YearPlanStatus.Over ? 1m : null;
+    // How full the bar is: what was used of what it had, of the quarter over it holds; with nothing to spend, full when
+    // it went over and empty when within (its targets covered what it came in short, as Inicio's empty bar).
+    private static decimal? Fill(YearPlan plan) => plan.Used is { } used ? used / Over : plan.Status switch
+    {
+        YearPlanStatus.Over => 1m,
+        YearPlanStatus.Within => 0m,
+        _ => null,
+    };
 
     private static (string Text, string Tone) Status(YearPlan plan) => plan.Status switch
     {
@@ -64,9 +69,11 @@
     private string Note(YearPlan plan)
     {
         var saving = plan.Status is YearPlanStatus.Target or YearPlanStatus.NoTarget;
-        var amounts = plan.Available > 0
-            ? $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Available)}{(saving ? "" : " disponibles")}"
-            : $"{(saving ? "Ahorrado" : "Gastado")} {Formats.Money(plan.Spent)}";
+        var amounts = saving
+            ? (plan.Of > 0 ? $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Of)}" : $"Ahorrado {Formats.Money(plan.Spent)}")
+            : plan.Of > 0 || plan.Status == YearPlanStatus.Within
+                ? $"{Formats.Money(plan.Spent)} de {Formats.Money(Math.Max(plan.Of, 0))} disponibles"
+                : $"Gastado {Formats.Money(plan.Spent)}";
         return plan.Status switch
         {
             YearPlanStatus.Target => $"{amounts} · {plan.Months} de {Formats.Count(plan.OutOf, "mes", "meses")} con la meta cumplida",

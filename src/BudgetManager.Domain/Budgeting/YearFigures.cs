@@ -9,9 +9,10 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>Savings is never spending (<see cref="IsSpending"/>): it is what was put away.</item>
 /// <item>Averages and the highest month count only the closed months (<see cref="ClosedMonths"/>): the ones already
 /// over, from the budget's start. The month in progress shows, but a half-finished month would pull them down.</item>
-/// <item>Budget vs actual counts the closed months too: a plan is the targets (no carry-over, D34), but whether a
-/// category went over follows what it had left, carried on, as Inicio's «Excedido» does: a month is over when it ended
-/// short by half a peso or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>); a savings month with a target
+/// <item>Budget vs actual counts the closed months too, a category against what it had then (<see cref="MeasuredAgainst"/>:
+/// a «Del mes» or fund one, what it carried in plus its targets, #164; a savings one, its targets). Whether it went over
+/// follows what it had left, carried on, as Inicio's «Excedido» does: a month is over when it ended short by half a peso
+/// or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>, <see cref="PlanStatus"/>); a savings month with a target
 /// met it as Inicio's «Meta cumplida» (<see cref="MonthsMet"/>, <see cref="CategoryStatuses.GoalMet"/>).</item>
 /// <item>The year's top rubros are those that spent the most, ties in the family's order (<see cref="Top"/>).</item>
 /// <item>Shares of spending are of the whole year, the month in progress included, and count what each row spent net
@@ -98,15 +99,28 @@ public static class YearFigures
     }
 
     /// <summary>
-    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
-    /// them short (<see cref="EndsShort"/>), else within what it had (a plan, or money carried in: <paramref name="available"/>)
-    /// or without either; a savings one has a target or not.
+    /// What a category is measured against over the <paramref name="counted"/> months: a «Del mes» or fund one, what it
+    /// had (<see cref="Available"/>; nothing while no budget was ever saved, <paramref name="budgeted"/> false, since then
+    /// nothing was carried); a savings one, its targets.
     /// </summary>
-    public static YearPlanStatus PlanStatus(CategoryKind kind, decimal plan, decimal available, IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted) =>
-        !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
-        : EndsShort(remaining, counted) ? YearPlanStatus.Over
-        : plan > 0 || available > 0 ? YearPlanStatus.Within
-        : YearPlanStatus.NoBudget;
+    public static decimal MeasuredAgainst(
+        CategoryKind kind, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted, bool budgeted) =>
+        !IsSpending(kind) ? Sum(targets, counted) : budgeted ? Available(remaining, spent, counted) : 0;
+
+    /// <summary>
+    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
+    /// them short (<see cref="EndsShort"/>), else within what it had (a plan, or money carried in) or without either; a
+    /// savings one has a target or not.
+    /// </summary>
+    public static YearPlanStatus PlanStatus(
+        CategoryKind kind, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted, bool budgeted)
+    {
+        var plan = Sum(targets, counted);
+        return !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
+            : EndsShort(remaining, counted) ? YearPlanStatus.Over
+            : plan > 0 || MeasuredAgainst(kind, targets, remaining, spent, counted, budgeted) > 0 ? YearPlanStatus.Within
+            : YearPlanStatus.NoBudget;
+    }
 
     /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>
     public static int MonthsMet(IReadOnlyList<decimal> saved, IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)

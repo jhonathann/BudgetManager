@@ -80,18 +80,34 @@ public class YearFiguresTests
     }
 
     [Theory]
-    [InlineData(CategoryKind.Spending, 100, 0, -0.5, YearPlanStatus.Over)]
-    [InlineData(CategoryKind.Fund, 0, 0, -0.5, YearPlanStatus.Over)]          // short without a plan: still over
-    [InlineData(CategoryKind.Spending, 100, 0, -0.49, YearPlanStatus.Within)]
-    [InlineData(CategoryKind.Fund, 0, 50, 0, YearPlanStatus.Within)]          // no plan, but money carried in
-    [InlineData(CategoryKind.Fund, 0, 0, 0, YearPlanStatus.NoBudget)]
-    [InlineData(CategoryKind.Savings, 100, 0, -900, YearPlanStatus.Target)]   // savings isn't judged by what was left
-    [InlineData(CategoryKind.Savings, 0, 50, 0, YearPlanStatus.NoTarget)]
-    public void A_plan_reads_over_when_its_last_closed_month_ended_short(CategoryKind kind, double plan, double available, double november, YearPlanStatus status)
+    [InlineData(CategoryKind.Spending, 100, 0, -0.5, true, YearPlanStatus.Over)]
+    [InlineData(CategoryKind.Fund, 0, 0, -0.5, true, YearPlanStatus.Over)]          // short without a plan: still over
+    [InlineData(CategoryKind.Spending, 100, 0, -0.49, true, YearPlanStatus.Within)]
+    [InlineData(CategoryKind.Fund, 0, 50, 0, true, YearPlanStatus.Within)]          // no plan, but money carried in
+    [InlineData(CategoryKind.Fund, 0, 50, 0, false, YearPlanStatus.NoBudget)]       // no budget saved: nothing was carried
+    [InlineData(CategoryKind.Fund, 0, 0, 0, true, YearPlanStatus.NoBudget)]
+    [InlineData(CategoryKind.Savings, 100, 0, -900, true, YearPlanStatus.Target)]   // savings isn't judged by what was left
+    [InlineData(CategoryKind.Savings, 0, 50, 0, true, YearPlanStatus.NoTarget)]
+    public void A_plan_reads_over_when_its_last_closed_month_ended_short(CategoryKind kind, double plan, double spentInJanuary, double november, bool budgeted, YearPlanStatus status)
     {
+        decimal[] targets = [(decimal)plan, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        decimal[] spent = [(decimal)spentInJanuary, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
         decimal[] remaining = [-900m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, (decimal)november, -900m];
 
-        Assert.Equal(status, YearFigures.PlanStatus(kind, (decimal)plan, (decimal)available, remaining, [.. Enumerable.Range(0, 11)]));
+        Assert.Equal(status, YearFigures.PlanStatus(kind, targets, remaining, spent, [.. Enumerable.Range(0, 11)], budgeted));
+    }
+
+    [Fact]
+    public void A_category_is_measured_against_what_it_had_or_a_savings_one_against_its_target()
+    {
+        decimal[] targets = [100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        decimal[] remaining = [30m, 80m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        decimal[] spent = [100m, 50m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        int[] counted = [0, 1];
+
+        Assert.Equal(230m, YearFigures.MeasuredAgainst(CategoryKind.Fund, targets, remaining, spent, counted, budgeted: true)); // 80 left + 150 spent: it brought 30
+        Assert.Equal(0m, YearFigures.MeasuredAgainst(CategoryKind.Spending, targets, remaining, spent, counted, budgeted: false));
+        Assert.Equal(200m, YearFigures.MeasuredAgainst(CategoryKind.Savings, targets, remaining, spent, counted, budgeted: true));
     }
 
     [Fact]
@@ -149,7 +165,7 @@ public class YearFiguresTests
         Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort([], null!)).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget(null!, [])).ParamName);
-        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.PlanStatus(CategoryKind.Spending, 0m, 0m, null!, [])).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.PlanStatus(CategoryKind.Spending, [], null!, [], [], budgeted: true)).ParamName);
         Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.Available(null!, [], [])).ParamName);
         Assert.Equal("spent", Assert.Throws<ArgumentNullException>(() => YearFigures.Available([], null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Available([], [], null!)).ParamName);

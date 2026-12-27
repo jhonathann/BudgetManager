@@ -1689,13 +1689,17 @@ D12).
     which the table hasn't got (income, saving). Shown when there is a bar to draw.
 - **Implemented (#153, part 4): budget vs actual and the top rubros.** Side by side, after the charts:
   - «Presupuesto frente a lo gastado» (`YearPlans`), over the closed months: each category with a plan or spending then,
-    or that ended them short, in the table's order, its plan (its targets, no carry-over) against what it spent. A «Del
+    or that ended them short, in the table's order, what it spent against what it had (a savings one: its target). A «Del
     mes» or fund category reads «Excedido» when its last closed month ended short by half a peso or more, what it had
     left carried on (`YearFigures.PlanStatus`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance,
     worked out as Inicio's, `CarriedBalances`), else «Dentro»,
     with in how many months it ended short (`MonthsShort`). Its bar and amounts are what it spent against what it had,
-    carried in included (`YearFigures.Available`; amended by #164, before which they were against the plan alone and
+    carried in included (`YearFigures.MeasuredAgainst`; amended by #164, before which they were against the plan alone and
     could disagree with the verdict): «$ X de $ Y disponibles», the bar past the mark exactly when it reads «Excedido».
+    With no budget ever saved nothing was carried, so nothing was available («Sin presupuesto»). One within whose
+    targets only covered what it came in short has an empty bar, «$ 0 de $ 0 disponibles», as Inicio's. Accepted: at
+    the half-peso edge an «Excedido» row can read «$ 100.000 de $ 100.000 disponibles», Inicio's rounding of each
+    amount (its bar is past the mark).
     A savings one says how much of its target it put away, rounded as Inicio's
     cards (100 % only when met; none when it took out more than it put away), and in how many of its months with a
     target it met it (`MonthsMet`, `MonthsWithTarget`, `CategoryStatuses.GoalMet`). A «Del mes» or fund one with no plan
