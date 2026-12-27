@@ -91,31 +91,16 @@ public class UiServicesTests
         // D7, #111: the Android app's; the web app's device captures nothing.
         var site = new Uri("https://budget.example/");
         var app = appFirst
-            ? new ServiceCollection().AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>().AddBudgetUi(site)
-            : new ServiceCollection().AddBudgetUi(site).AddAppCapture<FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>();
+            ? new ServiceCollection().AddAppCapture<BudgetManager.Ui.Tests.Capture.FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>().AddBudgetUi(site)
+            : new ServiceCollection().AddBudgetUi(site).AddAppCapture<BudgetManager.Ui.Tests.Capture.FakeCaptureDevice, BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>();
         app.AddSingleton(TimeProvider.System);
         using var provider = app.BuildServiceProvider();
 
-        Assert.IsType<FakeCaptureDevice>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
+        Assert.IsType<BudgetManager.Ui.Tests.Capture.FakeCaptureDevice>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
         Assert.IsType<BudgetManager.Ui.Tests.Capture.MemoryCaptureStore>(provider.GetRequiredService<BudgetManager.Ui.Capture.ICaptureStore>());
         Assert.NotNull(provider.GetRequiredService<BudgetManager.Ui.Capture.CapturedNotifications>());
         Assert.IsType<BudgetManager.Ui.Capture.NoCaptureDevice>(new ServiceCollection().AddBudgetUi(site).BuildServiceProvider()
             .GetRequiredService<BudgetManager.Ui.Capture.ICaptureDevice>());
-    }
-
-    private sealed class FakeCaptureDevice : BudgetManager.Ui.Capture.ICaptureDevice
-    {
-        public bool Available => true;
-
-        public bool HasAccess => true;
-
-        public void AskForAccess()
-        {
-        }
-
-        public Task<string?> SaveSamplesAsync(BudgetManager.Ui.Capture.MaskedSamples samples) => Task.FromResult<string?>(samples.FileName);
-
-        public Task ForgetSamplesAsync() => Task.CompletedTask;
     }
 
     [Fact]

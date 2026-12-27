@@ -209,14 +209,14 @@ public class CapturePageTests : UiTestContext
         var export = Assert.Single(page.FindAll(".capture-export-button")); // only the switched-on app with some kept
         Assert.Equal("Exportar las muestras de Banco Ejemplo", export.GetAttribute("aria-label"));
         Assert.Equal(
-            $"Exportar guarda en Descargas las de esa app, enmascaradas: los números como # y tu nombre de Teddy como {CaptureSamples.Name}; los demás nombres quedan como vienen. Borra el archivo cuando lo copies.",
+            $"Exportar guarda en Descargas las de esa app, enmascaradas: los números como # y tu nombre de Teddy como {CaptureSamples.Name}; los demás nombres quedan como vienen. Borra el archivo cuando lo copies: Teddy lo borra a los 30 días o al cerrar sesión.",
             page.Find(".capture-export-note").TextContent);
 
         export.Click();
 
         page.WaitForAssertion(() => Assert.Single(_device.Saved));
         var samples = _device.Saved[0];
-        Assert.Equal((1, $"teddy-muestras-{Clock.GetLocalNow():yyyyMMdd-HHmmss}.jsonl"), (samples.Count, samples.FileName));
+        Assert.Equal((1, "com.example.bank"), (samples.Count, samples.Package)); // its name: CaptureSamplesTests
         Assert.Contains($"Hola {CaptureSamples.Name}", samples.Content, StringComparison.Ordinal); // the signed-in member, Ana
         page.WaitForAssertion(() => Assert.Contains($"1 notificación en Descargas: {samples.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal)}", page.Markup, StringComparison.Ordinal)); // the name the phone gave it
     }
@@ -298,52 +298,8 @@ public class CapturePageTests : UiTestContext
         device.AskForAccess();
 
         Assert.Equal((false, false), (device.Available, device.HasAccess));
-        Assert.Null(await device.SaveSamplesAsync(CaptureSamples.File([], null, Clock.GetUtcNow())));
-        await device.ForgetSamplesAsync();
+        Assert.Null(await device.SaveSamplesAsync(MaskedSamples.Of("Banco Ejemplo", "com.example.bank", [], null, Clock.GetUtcNow())));
+        Assert.True(await device.ForgetSamplesAsync(olderThan: null));
         Assert.Null(await new NoCaptureStore().ChangeAsync((_, _) => "x"));
-    }
-
-    internal sealed class FakeCaptureDevice : ICaptureDevice
-    {
-        public bool Available => true;
-
-        public bool HasAccess { get; set; }
-
-        public int Asked { get; private set; }
-
-        public void AskForAccess() => Asked++;
-
-        /// <summary>The samples saved to Downloads.</summary>
-        public List<MaskedSamples> Saved { get; } = [];
-
-        public bool SaveFails { get; set; }
-
-        /// <summary>How many times the samples saved were deleted.</summary>
-        public int Forgot { get; private set; }
-
-        /// <summary>Holds a save until completed (to see the screen while it saves).</summary>
-        public TaskCompletionSource? Hold { get; set; }
-
-        public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
-        {
-            if (Hold is { } hold)
-            {
-                await hold.Task;
-            }
-
-            if (SaveFails)
-            {
-                return null;
-            }
-
-            Saved.Add(samples);
-            return samples.FileName.Replace(".jsonl", " (1).jsonl", StringComparison.Ordinal); // as the phone named it
-        }
-
-        public Task ForgetSamplesAsync()
-        {
-            Forgot++;
-            return Task.CompletedTask;
-        }
     }
 }

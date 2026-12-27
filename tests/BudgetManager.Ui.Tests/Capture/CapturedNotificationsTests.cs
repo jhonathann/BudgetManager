@@ -15,7 +15,7 @@ public class CapturedNotificationsTests
 
     public CapturedNotificationsTests() => _store = new MemoryCaptureStore(_clock);
 
-    private readonly CapturePageTests.FakeCaptureDevice _device = new();
+    private readonly FakeCaptureDevice _device = new();
 
     private CapturedNotifications Captured() => new(_store, _clock, _device);
 
@@ -372,7 +372,7 @@ public class CapturedNotificationsTests
 
         var samples = await captured.SamplesAsync("com.example.bank", "Ana");
 
-        Assert.Equal((1, "teddy-muestras-20261227-100000.jsonl"), (samples!.Count, samples.FileName)); // 15:00 UTC is 10:00 in Bogotá
+        Assert.Equal((1, "teddy-muestras-com.example.bank-20261227-100000.jsonl"), (samples!.Count, samples.FileName)); // 15:00 UTC is 10:00 in Bogotá
         Assert.Contains("\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\"", samples.Content, StringComparison.Ordinal);
         Assert.Contains(CaptureSamples.Name, samples.Content, StringComparison.Ordinal);
     }
@@ -386,10 +386,26 @@ public class CapturedNotificationsTests
     }
 
     [Fact]
-    public async Task Forgetting_everything_deletes_the_samples_exported_too()
+    public async Task Forgetting_everything_deletes_the_samples_exported_too_and_says_when_they_couldnt_be()
     {
-        await Captured().ForgetAllAsync();
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "kept"));
 
-        Assert.Equal(1, _device.Forgot);
+        Assert.True(await captured.ForgetAllAsync());
+        Assert.Null(_device.Forgot[^1]); // all of them (signing in asked for the aged ones first)
+
+        await captured.ResumeAsync();
+        await captured.SeenAsync(Posted("com.example.bank"));
+        _device.ForgetFails = true;
+        Assert.False(await captured.ForgetAllAsync()); // the sign-out says so
+        Assert.Empty(await Captured().AppsAsync()); // what was captured went all the same
+    }
+
+    [Fact]
+    public async Task Signing_in_deletes_the_samples_exported_more_than_30_days_ago()
+    {
+        await Captured().ResumeAsync();
+
+        Assert.Equal([Now - CapturedNotifications.KeptFor], _device.Forgot);
     }
 }

@@ -12,7 +12,7 @@ namespace BudgetManager.Ui.Tests.Capture;
 /// </summary>
 public class CaptureLifecycleTests : UiTestContext
 {
-    private readonly CapturePageTests.FakeCaptureDevice _device = new() { HasAccess = true };
+    private readonly FakeCaptureDevice _device = new() { HasAccess = true };
     private readonly MemoryCaptureStore _store = new();
 
     private CapturedNotifications Captured => Services.GetRequiredService<CapturedNotifications>();

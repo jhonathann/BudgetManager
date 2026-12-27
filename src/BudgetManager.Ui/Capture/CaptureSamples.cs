@@ -14,6 +14,7 @@ namespace BudgetManager.Ui.Capture;
 /// number character is «#» (any kind: «²», «①», «𝟏») (amounts, card and account numbers, dates, codes: their dots, commas and signs stay, so a
 /// parser sees the format), and the signed-in member's name, word by word (three letters or more), «[nombre]»; every
 /// other word stays (other people's names too). Only this masked file leaves the phone (<see cref="MaskedSamples"/>).
+/// The file holds the text in that plain form: a bank's parser (#112) reads notifications through the same step.
 /// </summary>
 public static partial class CaptureSamples
 {
@@ -27,24 +28,9 @@ public static partial class CaptureSamples
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    /// <summary>
-    /// The file: one masked notification per line, oldest first, named for when it was made («teddy-muestras-20261227-093015.jsonl», in
-    /// the phone's time, always in the Gregorian calendar).
-    /// </summary>
-    public static MaskedSamples File(IEnumerable<(string Label, CapturedNotification Notification)> kept, string? name, DateTimeOffset madeAt)
-    {
-        ArgumentNullException.ThrowIfNull(kept);
-        var names = Words(name);
-        var file = new StringBuilder();
-        var count = 0;
-        foreach (var (label, notification) in kept.OrderBy(k => k.Notification.PostedAt))
-        {
-            file.Append(JsonSerializer.Serialize(new Sample(label, notification.App, Mask(notification.Title, names), Mask(notification.Text, names)), Lines)).Append('\n');
-            count++;
-        }
-
-        return new(string.Create(CultureInfo.InvariantCulture, $"teddy-muestras-{madeAt:yyyyMMdd-HHmmss}.jsonl"), count, file.ToString());
-    }
+    /// <summary>One notification as a line of the file (its app, title and text masked), for <see cref="MaskedSamples.Of"/>.</summary>
+    internal static string Line(string label, string package, CapturedNotification notification, IReadOnlySet<string> names) =>
+        JsonSerializer.Serialize(new Sample(label, package, Mask(notification.Title, names), Mask(notification.Text, names)), Lines);
 
     /// <summary>A text masked: read plain, its number characters as «#», the name's words (any case or accent) as «[nombre]».</summary>
     public static string? Mask(string? text, IReadOnlySet<string> names)
@@ -88,16 +74,37 @@ public static partial class CaptureSamples
 }
 
 /// <summary>
-/// One app's samples, masked (<see cref="CaptureSamples.File"/>, the only maker): the file's name, how many notifications,
-/// and its text. The only thing the phone saves to its Downloads (<see cref="ICaptureDevice.SaveSamplesAsync"/>).
+/// One app's samples, masked (<see cref="Of"/>, the only way to make them): the file's name, the app, how many
+/// notifications, and its text. The only thing the phone saves to its Downloads (<see cref="ICaptureDevice.SaveSamplesAsync"/>).
 /// </summary>
 public sealed class MaskedSamples
 {
-    internal MaskedSamples(string fileName, int count, string content) => (FileName, Count, Content) = (fileName, count, content);
+    /// <summary>How every export's name starts (the phone deletes its own by it).</summary>
+    public const string FilePrefix = "teddy-muestras-";
 
+    private MaskedSamples(string fileName, string package, int count, string content) =>
+        (FileName, Package, Count, Content) = (fileName, package, count, content);
+
+    /// <summary>The file's name: the app and when it was made («teddy-muestras-com.example.bank-20261227-093015.jsonl»).</summary>
     public string FileName { get; }
+
+    /// <summary>The app whose notifications these are.</summary>
+    public string Package { get; }
 
     public int Count { get; }
 
     public string Content { get; }
+
+    /// <summary>
+    /// One app's notifications kept, masked (<see cref="CaptureSamples"/>, the signed-in member's <paramref name="name"/>
+    /// hidden), one per line, oldest first, named for <paramref name="madeAt"/> (the phone's time, always in the Gregorian
+    /// calendar).
+    /// </summary>
+    public static MaskedSamples Of(string label, string package, IEnumerable<CapturedNotification> kept, string? name, DateTimeOffset madeAt)
+    {
+        ArgumentNullException.ThrowIfNull(kept);
+        var names = CaptureSamples.Words(name);
+        var lines = kept.OrderBy(n => n.PostedAt).Select(n => CaptureSamples.Line(label, package, n, names) + "\n").ToList();
+        return new(string.Create(CultureInfo.InvariantCulture, $"{FilePrefix}{package}-{madeAt:yyyyMMdd-HHmmss}.jsonl"), package, lines.Count, string.Concat(lines));
+    }
 }

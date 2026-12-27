@@ -5,7 +5,7 @@
    so a tap never lands on a row that moved; switched-on ones come first the next time it opens. A switched-on app
    with some kept has its own «Exportar»: its notifications, masked, to the phone's Downloads (#111 part 2: numbers as
    #, the member's Teddy name hidden, other words as they come: CaptureSamples), one app at a time so only a bank's
-   leave, the file exported before deleted. *@
+   leave, that app's earlier file replaced; Teddy deletes them after 30 days and on a sign-out. *@
 @implements IDisposable
 @using BudgetManager.Ui.Auth
 @using BudgetManager.Ui.Shell
@@ -57,7 +57,7 @@ else
     <MudText Typo="Typo.caption" Class="d-block mt-3 mud-text-secondary capture-whole-app">Se guardan todas las notificaciones de la app que actives: si un banco te escribe por SMS, también tus otros mensajes.</MudText>
     @if (apps.Any(a => a.Recording && a.Kept > 0))
     {
-        <MudText Typo="Typo.caption" Class="d-block mt-2 mud-text-secondary capture-export-note">@($"Exportar guarda en Descargas las de esa app, enmascaradas: los números como # y tu nombre de Teddy como {CaptureSamples.Name}; los demás nombres quedan como vienen. Borra el archivo cuando lo copies.")</MudText>
+        <MudText Typo="Typo.caption" Class="d-block mt-2 mud-text-secondary capture-export-note">@($"Exportar guarda en Descargas las de esa app, enmascaradas: los números como # y tu nombre de Teddy como {CaptureSamples.Name}; los demás nombres quedan como vienen. Borra el archivo cuando lo copies: Teddy lo borra a los 30 días o al cerrar sesión.")</MudText>
     }
 }
 

@@ -17,13 +17,18 @@ public interface ICaptureDevice
     void AskForAccess();
 
     /// <summary>
-    /// Saves masked samples to the phone's Downloads folder (#111 part 2), for the user to copy to the PC, the ones it
-    /// saved before deleted first (one file at a time there); the file's name as saved, or null when it couldn't.
+    /// Saves an app's masked samples to the phone's Downloads folder (#111 part 2), for the user to copy to the PC, the
+    /// ones it saved before for that app deleted first (one file per app there); the file's name as saved, or null when
+    /// it couldn't.
     /// </summary>
     Task<string?> SaveSamplesAsync(MaskedSamples samples);
 
-    /// <summary>Deletes the samples it saved to Downloads (on a sign-out: nothing outlives it, D7).</summary>
-    Task ForgetSamplesAsync();
+    /// <summary>
+    /// Deletes the samples it saved to Downloads: all of them (null: on a sign-out, nothing outlives it, D7), or those
+    /// saved before <paramref name="olderThan"/> (aged, as what they came from). False when they couldn't be; it never
+    /// throws.
+    /// </summary>
+    Task<bool> ForgetSamplesAsync(DateTimeOffset? olderThan);
 }
 
 /// <summary>The web app's: it captures nothing.</summary>
@@ -40,5 +45,5 @@ public sealed class NoCaptureDevice : ICaptureDevice
 
     public Task<string?> SaveSamplesAsync(MaskedSamples samples) => Task.FromResult<string?>(null); // nothing kept to save
 
-    public Task ForgetSamplesAsync() => Task.CompletedTask; // none saved
+    public Task<bool> ForgetSamplesAsync(DateTimeOffset? olderThan) => Task.FromResult(true); // none saved
 }

@@ -69,7 +69,12 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     /// </summary>
     public async Task<bool> ForgetAllAsync()
     {
-        await device.ForgetSamplesAsync();
+        var forgotten = await ForgetKeptAsync(); // first: nothing the exports do can keep what was captured
+        return await device.ForgetSamplesAsync(olderThan: null) && forgotten;
+    }
+
+    private async Task<bool> ForgetKeptAsync()
+    {
         try
         {
             var forgot = false;
@@ -91,8 +96,15 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
         }
     }
 
-    /// <summary>The device is signed in: recording goes on (apps noted again, switched off, after a sign-out).</summary>
-    public async Task<bool> ResumeAsync() => await ChangeAsync(state => state.Paused ? state with { Paused = false } : state) is not null;
+    /// <summary>
+    /// The device is signed in: recording goes on (apps noted again, switched off, after a sign-out), and the samples
+    /// exported more than <see cref="KeptFor"/> ago go, as what they came from has.
+    /// </summary>
+    public async Task<bool> ResumeAsync()
+    {
+        await device.ForgetSamplesAsync(olderThan: time.GetUtcNow() - KeptFor);
+        return await ChangeAsync(state => state.Paused ? state with { Paused = false } : state) is not null;
+    }
 
     /// <summary>
     /// The apps noted, with how many notifications each kept: switched-on ones first, then by name. Empty while what is
@@ -120,9 +132,8 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
             return null;
         }
 
-        var kept = state.Apps.Where(a => a.Package == app)
-            .SelectMany(a => state.Notifications.Where(n => n.App == app).Select(n => (a.Label, n))); // an app kept has its notifications listed under it
-        return CaptureSamples.File(kept, name, time.GetLocalNow());
+        var label = state.Apps.Where(a => a.Package == app).Select(a => a.Label).DefaultIfEmpty(app).First();
+        return MaskedSamples.Of(label, app, state.Notifications.Where(n => n.App == app), name, time.GetLocalNow());
     }
 
     // What is kept now, what has aged gone (written if it can be, and gone either way); null when it can't be read.

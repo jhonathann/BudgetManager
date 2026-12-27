@@ -77,13 +77,46 @@ internal sealed class AndroidCaptureDevice : ICaptureDevice
     }
 
     /// <summary>
-    /// Saves the masked samples to the phone's Downloads folder through the media store (no permission needed since
-    /// Android 10), the ones saved before deleted first: the user copies the file to the PC from there. It shows only
-    /// once written whole (pending until then); the name it got (the media store may change it), or null.
+    /// Saves an app's masked samples to the phone's Downloads folder through the media store (no permission needed since
+    /// Android 10), that app's earlier ones deleted first: the user copies the file to the PC from there. It shows only
+    /// once written whole (pending until then); the name it got (the media store may change it), or null. A save and a
+    /// delete never run at once (a sign-out mid-save can't miss the file being written).
     /// </summary>
     public async Task<string?> SaveSamplesAsync(MaskedSamples samples)
     {
-        await ForgetSamplesAsync();
+        await Files.WaitAsync();
+        try
+        {
+            Forget($"{MaskedSamples.FilePrefix}{samples.Package}-%", olderThan: null);
+            return await WriteAsync(samples);
+        }
+        finally
+        {
+            Files.Release();
+        }
+    }
+
+    /// <summary>
+    /// Deletes the samples Teddy saved to Downloads, all or those saved before <paramref name="olderThan"/> (only its
+    /// own: the media store shows an app no other's), trashed or half-written ones too. False when it couldn't.
+    /// </summary>
+    public async Task<bool> ForgetSamplesAsync(DateTimeOffset? olderThan)
+    {
+        await Files.WaitAsync();
+        try
+        {
+            return Forget($"{MaskedSamples.FilePrefix}%", olderThan);
+        }
+        finally
+        {
+            Files.Release();
+        }
+    }
+
+    private static readonly SemaphoreSlim Files = new(1, 1);
+
+    private static async Task<string?> WriteAsync(MaskedSamples samples)
+    {
         var resolver = Context.ContentResolver!;
         Android.Net.Uri? saved = null;
         try
@@ -124,20 +157,31 @@ internal sealed class AndroidCaptureDevice : ICaptureDevice
         }
     }
 
-    /// <summary>Deletes the samples Teddy saved to Downloads (only its own: the media store shows an app no other's).</summary>
-    public Task ForgetSamplesAsync()
+    // Teddy's own exports named so (a LIKE pattern), saved before a time or all, pending and trashed ones included.
+    private static bool Forget(string named, DateTimeOffset? olderThan)
     {
         try
         {
-            Context.ContentResolver!.Delete(Android.Provider.MediaStore.Downloads.ExternalContentUri,
-                $"{Android.Provider.MediaStore.IMediaColumns.DisplayName} LIKE ?", ["teddy-muestras-%"]);
+            var selection = $"{Android.Provider.MediaStore.IMediaColumns.DisplayName} LIKE ?";
+            List<string> arguments = [named];
+            if (olderThan is { } before)
+            {
+                selection += $" AND {Android.Provider.MediaStore.IMediaColumns.DateAdded} < ?";
+                arguments.Add(before.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            var query = new Android.OS.Bundle();
+            query.PutString(ContentResolver.QueryArgSqlSelection, selection);
+            query.PutStringArray(ContentResolver.QueryArgSqlSelectionArgs, [.. arguments]);
+            query.PutInt(Android.Provider.MediaStore.QueryArgMatchPending, (int)Android.Provider.MediaStoreMatchBehavior.Include);
+            query.PutInt(Android.Provider.MediaStore.QueryArgMatchTrashed, (int)Android.Provider.MediaStoreMatchBehavior.Include);
+            Context.ContentResolver!.Delete(Android.Provider.MediaStore.Downloads.ExternalContentUri, query);
+            return true;
         }
         catch (Java.Lang.Exception)
         {
-            // Left: the next export or sign-out tries again.
+            return false; // left: the next export, sign-in or sign-out tries again
         }
-
-        return Task.CompletedTask;
     }
 
     private static string? NameOf(ContentResolver resolver, Android.Net.Uri file)
