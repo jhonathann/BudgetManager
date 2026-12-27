@@ -109,7 +109,9 @@ public sealed record YearView(
         return [.. months.Select((spent, i) =>
         {
             var stacked = spent.Sum(c => c.Counted);
-            return new YearBar(i, monthSpent[i], stacked, Height(stacked, top), [.. spent.Select(c => new YearSegment(c.Category, c.Counted, c.Counted / stacked))]);
+            var percents = WholePercents.Of([.. spent.Select(c => c.Counted)]); // a bar's shares add up to 100 %, as the table's
+            return new YearBar(i, monthSpent[i], stacked, Height(stacked, top),
+                [.. spent.Select((c, at) => new YearSegment(c.Category, c.Counted, WholePercents.Text(percents[at], c.Counted, stacked)))]);
         })];
     }
 
@@ -148,8 +150,8 @@ public sealed record YearRow(Guid Key, string Name, bool Archived, YearRowLevel 
 /// </summary>
 public sealed record YearBar(int Month, decimal Total, decimal Stacked, decimal Height, IReadOnlyList<YearSegment> Segments);
 
-/// <summary>A category's part of a month's bar: what it spent, and its share of the bar (the month's segments add up to 1).</summary>
-public sealed record YearSegment(CategoryYearResponse Category, decimal Amount, decimal ShareOfBar);
+/// <summary>A category's part of a month's bar: what it spent, and its share of the bar as it reads (a month's add up to 100 %, WholePercents).</summary>
+public sealed record YearSegment(CategoryYearResponse Category, decimal Amount, string ShareOfBar);
 
 /// <summary>A month in «Ingresos, gasto y ahorro»: what came in, was spent and saved, their heights (0 to 1), and the share saved.</summary>
 public sealed record YearFlow(int Month, decimal Income, decimal Spent, decimal Saved, decimal IncomeHeight, decimal SpentHeight, decimal SavedHeight, decimal? SavedShare);

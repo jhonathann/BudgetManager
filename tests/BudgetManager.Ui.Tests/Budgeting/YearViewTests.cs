@@ -106,9 +106,9 @@ public class YearViewTests
         Assert.Equal(800_000m, view.SpendingTop); // January's spending; savings isn't part of it
         var (january, february) = (view.Bars[0], view.Bars[1]);
         Assert.Equal((800_000m, 800_000m, 1m), (january.Total, january.Stacked, january.Height));
-        Assert.Equal([("Hogar", 0.75m), ("Viajes", 0.25m)], january.Segments.Select(g => (g.Category.Name, g.ShareOfBar)));
+        Assert.Equal([("Hogar", "75 %"), ("Viajes", "25 %")], january.Segments.Select(g => (g.Category.Name, g.ShareOfBar.Replace('\u00A0', ' '))));
         Assert.Equal((150_000m, 200_000m, 0.25m), (february.Total, february.Stacked, february.Height)); // Viajes got money back: it nets the total, not the bar
-        Assert.Equal([("Hogar", 200_000m, 1m)], february.Segments.Select(g => (g.Category.Name, g.Amount, g.ShareOfBar))); // all of its bar
+        Assert.Equal([("Hogar", 200_000m, "100 %")], february.Segments.Select(g => (g.Category.Name, g.Amount, g.ShareOfBar.Replace('\u00A0', ' ')))); // all of its bar
         Assert.Equal(["Hogar", "Viajes"], view.SpendingCategories.Select(c => c.Name)); // the legend, in the table's order
         Assert.Equal(0, view.Bars[2].Height);
         Assert.Empty(view.Bars[2].Segments);
@@ -150,5 +150,20 @@ public class YearViewTests
         Assert.All(view.Flows, f => Assert.Equal((0m, 0m, 0m), (f.IncomeHeight, f.SpentHeight, f.SavedHeight)));
         Assert.Equal((0m, 0m), (view.SpendingTop, view.FlowTop));
         Assert.Empty(view.SpendingCategories);
+    }
+
+    [Fact]
+    public void A_bars_shares_add_up_to_100_as_the_tables_do()
+    {
+        var even = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 100_000m)))),
+            Category("Viajes", CategoryKind.Spending, Concept("Bus", Rubro("Bus", (1, 100_000m)))),
+            Category("Salidas", CategoryKind.Spending, Concept("Comidas", Rubro("Restaurantes", (1, 100_000m)))));
+        var sliver = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 999_000m)))),
+            Category("Viajes", CategoryKind.Spending, Concept("Bus", Rubro("Bus", (1, 4_000m)))));
+
+        Assert.Equal(["34 %", "33 %", "33 %"], even.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
+        Assert.Equal(["> 99 %", "< 1 %"], sliver.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
     }
 }

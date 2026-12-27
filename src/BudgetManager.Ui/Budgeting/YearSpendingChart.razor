@@ -63,7 +63,7 @@
 
     // Its full amount, and its share of the month's bar.
     private string Hint(YearSegment segment, DateOnly month) =>
-        $"{segment.Category.Name}, {Formats.MonthInText(month)}: {Formats.Money(segment.Amount)} · {Formats.WholePercent(segment.ShareOfBar)} del mes";
+        $"{segment.Category.Name}, {Formats.MonthInText(month)}: {Formats.Money(segment.Amount)} · {segment.ShareOfBar} del mes";
 
     // What the bars show, in a sentence: each month's spending, and the highest.
     private string Spoken(IReadOnlyList<YearBar> bars) =>
