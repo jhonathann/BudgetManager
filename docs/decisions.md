@@ -179,6 +179,13 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
     (D32): there only made-up test notifications. They leave the phone masked (digits replaced: amounts, card and
     account numbers, dates; the words kept), to a file the user copies to `docs/private/` on the PC: never in the
     repo, an issue or a chat in the clear, nor read from the phone by any other way.
+  - **Implemented (#111, part 2): the masked export.** Once some are kept, «Exportar muestras» in «Notificaciones»
+    writes them to the phone's Downloads folder (through the media store: no permission, no other app or service),
+    as `teddy-muestras-<date>-<time>.jsonl`: one notification a line as JSON (the app's name and package, the title and
+    the text, oldest first, without when), every digit as «#» (dots, commas and signs kept, so a parser sees the
+    format: «$#.###.###,##», «**####») and the signed-in member's name, word by word, as «[nombre]» (any case or
+    accent; words of three letters or more). The file is copied to `docs/private/` by hand or pulled over USB
+    (`adb pull` of that file only, agreed with the user 2026-12-27; the capture store itself is never read).
 - Extraction: one template parser per bank (amount, merchant, account/card).
 - Categorization pipeline: merchant → rubro memory → (later) fast classifier → (later) LLM fallback.
 - Captured movements land in a **review inbox**; known merchants can auto-confirm once trusted.

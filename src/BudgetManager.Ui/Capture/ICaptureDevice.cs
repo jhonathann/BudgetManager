@@ -14,6 +14,12 @@ public interface ICaptureDevice
 
     /// <summary>Opens the phone's setting where that access is given.</summary>
     void AskForAccess();
+
+    /// <summary>
+    /// Writes a file to the phone's Downloads folder (#111 part 2: the masked samples, for the user to copy to the PC);
+    /// false when it couldn't.
+    /// </summary>
+    Task<bool> SaveToDownloadsAsync(string fileName, string content);
 }
 
 /// <summary>The web app's: it captures nothing.</summary>
@@ -27,4 +33,6 @@ public sealed class NoCaptureDevice : ICaptureDevice
     {
         // Nothing to give: the screen says capture is in the Android app.
     }
+
+    public Task<bool> SaveToDownloadsAsync(string fileName, string content) => Task.FromResult(false); // nothing kept to save
 }

@@ -2808,3 +2808,16 @@ body:has(.update-bar:not([hidden])) {
         scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
     }
 }
+
+/* «Exportar muestras» in Notificaciones de bancos (#111 part 2): the button and what it does, under the list. */
+.capture-export {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-top: 16px;
+}
+
+    .capture-export .capture-export-button {
+        min-height: var(--touch-min);
+    }

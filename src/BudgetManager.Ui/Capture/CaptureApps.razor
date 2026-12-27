@@ -2,13 +2,17 @@
    given, checked again when the app comes back from the phone's settings), then every app that posted one, each with
    its package name (an app can name itself like a bank) and a switch: on, its notifications are kept (how many
    shows); off, none are, and those kept go. The rows keep their place while the screen is open (new apps at the end),
-   so a tap never lands on a row that moved; switched-on ones come first the next time it opens. *@
+   so a tap never lands on a row that moved; switched-on ones come first the next time it opens. Once some are kept,
+   «Exportar muestras» writes them masked to the phone's Downloads (#111 part 2: digits as #, the member's name hidden,
+   CaptureSamples), for the user to copy to the PC. *@
 @implements IDisposable
+@using BudgetManager.Ui.Auth
 @using BudgetManager.Ui.Shell
 @inject ICaptureDevice Device
 @inject CapturedNotifications Captured
 @inject AppFocus Focus
 @inject ISnackbar Snackbar
+@inject DeviceSession Session
 
 @if (!Device.HasAccess)
 {
@@ -45,12 +49,21 @@ else
         }
     </div>
     <MudText Typo="Typo.caption" Class="d-block mt-3 mud-text-secondary capture-whole-app">Se guardan todas las notificaciones de la app que actives: si un banco te escribe por SMS, también tus otros mensajes.</MudText>
+    @if (apps.Sum(a => a.Kept) > 0)
+    {
+        <div class="capture-export">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Download" Disabled="exporting"
+                       OnClick="ExportAsync" Class="capture-export-button">Exportar muestras</MudButton>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary capture-export-note">Las guarda en Descargas, enmascaradas: los números como # y tu nombre como [nombre].</MudText>
+        </div>
+    }
 }
 
 @code {
     private List<CaptureAppSummary> apps = [];
     private bool loaded;
     private int unsaved; // a new switch after a change that wasn't saved: one keeps showing what it was tapped to
+    private bool exporting;
 
     protected override async Task OnInitializedAsync()
     {
@@ -91,4 +104,30 @@ else
     }
 
     private static string Kept(int count) => count == 1 ? "1 guardada" : $"{count} guardadas";
+
+    // The samples, masked, to Downloads; the snackbar says where (or that nothing was, or that it failed).
+    private async Task ExportAsync()
+    {
+        exporting = true;
+        try
+        {
+            var (count, file, content) = await Captured.SamplesAsync(Session.Me?.DisplayName);
+            if (count == 0)
+            {
+                Snackbar.Add("No hay notificaciones guardadas.", Severity.Info);
+            }
+            else if (await Device.SaveToDownloadsAsync(file, content))
+            {
+                Snackbar.Add($"{(count == 1 ? "1 notificación" : $"{count} notificaciones")} en Descargas: {file}", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("No se pudieron guardar las muestras.", Severity.Error);
+            }
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
 }

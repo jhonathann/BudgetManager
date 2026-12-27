@@ -107,6 +107,20 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
             .Select(a => new CaptureAppSummary(a.Package, a.Label, a.Recording, counts.GetValueOrDefault(a.Package)))];
     }
 
+    /// <summary>
+    /// The samples to export (#111 part 2, <see cref="CaptureSamples"/>): every notification kept, masked, with the
+    /// signed-in member's <paramref name="name"/> hidden; how many, and the file named for when it was made
+    /// («teddy-muestras-20261227-0930.jsonl», the phone's time). None when nothing is kept, or it can't be read.
+    /// </summary>
+    public async Task<(int Count, string FileName, string Content)> SamplesAsync(string? name)
+    {
+        Stored? state = null;
+        await ChangeAsync(current => state = current); // what has aged doesn't leave
+        var labels = (state?.Apps ?? []).ToDictionary(a => a.Package, a => a.Label);
+        var kept = (state?.Notifications ?? []).Select(n => (labels.GetValueOrDefault(n.App, n.App), n)).ToList();
+        return (kept.Count, $"teddy-muestras-{time.GetLocalNow():yyyyMMdd-HHmm}.jsonl", CaptureSamples.File(kept, name));
+    }
+
     // One change: what has aged goes first (written even when the change itself is none). A text this app can't read is
     // never written over, unless it wasn't written for KeptFor: then all it held has aged too, and it goes (paused, as
     // nothing is known of who signed in). True when written, false when nothing was, null when the phone's storage failed.

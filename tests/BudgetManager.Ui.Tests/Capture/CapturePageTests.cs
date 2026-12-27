@@ -176,6 +176,102 @@ public class CapturePageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal("Aún no hay apps: aparecerán aquí cuando muestren una notificación.", page.Find(".capture-none").TextContent));
     }
 
+    private async Task<IRenderedComponent<Routes>> OpenWithOneKeptAsync()
+    {
+        AsTheAndroidApp();
+        _device.HasAccess = true;
+        await SeenAsync("com.example.bank", "Banco Ejemplo");
+        await Captured.SetRecordingAsync("com.example.bank", recording: true);
+        await SeenAsync("com.example.bank", "Banco Ejemplo", "Hola Ana, pagaste $25.000");
+        var page = Open();
+        page.WaitForAssertion(() => page.Find(".capture-export-button"));
+        return page;
+    }
+
+    [Fact]
+    public async Task Nothing_kept_offers_no_export()
+    {
+        AsTheAndroidApp();
+        _device.HasAccess = true;
+        await SeenAsync("com.example.bank", "Banco Ejemplo"); // noted, not switched on
+
+        var page = Open();
+
+        page.WaitForAssertion(() => page.Find(".capture-app"));
+        Assert.Empty(page.FindAll(".capture-export-button"));
+    }
+
+    [Fact]
+    public async Task Exportar_muestras_saves_them_masked_to_downloads_and_says_where()
+    {
+        var page = await OpenWithOneKeptAsync();
+        Assert.Equal("Las guarda en Descargas, enmascaradas: los números como # y tu nombre como [nombre].", page.Find(".capture-export-note").TextContent);
+
+        page.Find(".capture-export-button").Click();
+
+        page.WaitForAssertion(() => Assert.Single(_device.Saved));
+        var (file, content) = _device.Saved[0];
+        Assert.Equal($"teddy-muestras-{Clock.GetLocalNow():yyyyMMdd-HHmm}.jsonl", file);
+        Assert.Equal("{\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\",\"title\":null,\"text\":\"Hola [nombre], pagaste $##.###\"}\n", content); // the signed-in member, Ana
+        page.WaitForAssertion(() => Assert.Contains($"1 notificación en Descargas: {file}", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Several_kept_are_counted_and_with_no_one_signed_in_no_name_is_hidden()
+    {
+        AsTheAndroidApp();
+        _device.HasAccess = true;
+        await SeenAsync("com.example.bank", "Banco Ejemplo");
+        await Captured.SetRecordingAsync("com.example.bank", recording: true);
+        await SeenAsync("com.example.bank", "Banco Ejemplo", "Hola Ana");
+        await SeenAsync("com.example.bank", "Banco Ejemplo", "Pagaste $1.000");
+
+        var list = Render<CaptureApps>(); // on its own: the screen is always signed in, this checks the list without a member
+        list.WaitForAssertion(() => list.Find(".capture-export-button"));
+        list.Find(".capture-export-button").Click();
+
+        list.WaitForAssertion(() => Assert.Single(_device.Saved));
+        Assert.Contains("\"text\":\"Hola Ana\"", _device.Saved[0].Content, StringComparison.Ordinal);
+        Assert.Contains("2 notificaciones en Descargas", Services.GetRequiredService<MudBlazor.ISnackbar>().ShownSnackbars.Single().Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_export_the_phone_couldnt_save_says_so()
+    {
+        var page = await OpenWithOneKeptAsync();
+        _device.SaveFails = true;
+
+        page.Find(".capture-export-button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudieron guardar las muestras.", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_export_once_everything_aged_says_nothing_is_kept()
+    {
+        var page = await OpenWithOneKeptAsync();
+        Clock.Advance(CapturedNotifications.KeptFor + TimeSpan.FromDays(1)); // the screen left open meanwhile
+
+        page.Find(".capture-export-button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("No hay notificaciones guardadas.", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(_device.Saved);
+    }
+
+    [Fact]
+    public async Task While_it_saves_the_button_waits()
+    {
+        var page = await OpenWithOneKeptAsync();
+        _device.Hold = new TaskCompletionSource();
+
+        page.Find(".capture-export-button").Click();
+
+        page.WaitForAssertion(() => Assert.True(page.Find(".capture-export-button").HasAttribute("disabled"))); // a second tap does nothing
+        _device.Hold.SetResult();
+        page.WaitForAssertion(() => Assert.False(page.Find(".capture-export-button").HasAttribute("disabled"))); // ready again once done
+        Assert.Single(_device.Saved);
+    }
+
     [Fact]
     public async Task The_web_apps_device_and_store_capture_nothing()
     {
@@ -184,6 +280,7 @@ public class CapturePageTests : UiTestContext
         device.AskForAccess();
 
         Assert.Equal((false, false), (device.Available, device.HasAccess));
+        Assert.False(await device.SaveToDownloadsAsync("teddy-muestras.jsonl", "x"));
         Assert.Null(await new NoCaptureStore().ChangeAsync((_, _) => "x"));
     }
 
@@ -196,5 +293,28 @@ public class CapturePageTests : UiTestContext
         public int Asked { get; private set; }
 
         public void AskForAccess() => Asked++;
+
+        /// <summary>The files saved to Downloads.</summary>
+        public List<(string File, string Content)> Saved { get; } = [];
+
+        public bool SaveFails { get; set; }
+
+        /// <summary>Holds a save until completed (to see the screen while it saves).</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
+        public async Task<bool> SaveToDownloadsAsync(string fileName, string content)
+        {
+            if (Hold is { } hold)
+            {
+                await hold.Task;
+            }
+
+            if (!SaveFails)
+            {
+                Saved.Add((fileName, content));
+            }
+
+            return !SaveFails;
+        }
     }
 }

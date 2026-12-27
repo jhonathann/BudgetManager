@@ -112,6 +112,8 @@ public class UiServicesTests
         public void AskForAccess()
         {
         }
+
+        public Task<bool> SaveToDownloadsAsync(string fileName, string content) => Task.FromResult(true);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Android.Content;
 using Android.Content.PM;
 using AndroidX.Core.App;
@@ -72,6 +73,48 @@ internal sealed class AndroidCaptureDevice : ICaptureDevice
         catch (ActivityNotFoundException)
         {
             Context.StartActivity(new Intent(Android.Provider.Settings.ActionNotificationListenerSettings).AddFlags(ActivityFlags.NewTask));
+        }
+    }
+
+    /// <summary>
+    /// Writes the file to the phone's Downloads folder through the media store (no permission needed since Android 10):
+    /// the user copies it to the PC from there. It shows only once written whole (pending until then).
+    /// </summary>
+    public async Task<bool> SaveToDownloadsAsync(string fileName, string content)
+    {
+        var resolver = Context.ContentResolver!;
+        Android.Net.Uri? saved = null;
+        try
+        {
+            var values = new ContentValues();
+            values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, fileName);
+            values.Put(Android.Provider.MediaStore.IMediaColumns.MimeType, "application/octet-stream"); // its name kept as given (.jsonl)
+            values.Put(Android.Provider.MediaStore.IMediaColumns.RelativePath, Android.OS.Environment.DirectoryDownloads);
+            values.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 1);
+            saved = resolver.Insert(Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
+            if (saved is null)
+            {
+                return false;
+            }
+
+            await using (var stream = resolver.OpenOutputStream(saved) ?? throw new IOException("No stream to write the file to."))
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(content));
+            }
+
+            var done = new ContentValues();
+            done.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 0);
+            resolver.Update(saved, done, null, null);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or Java.Lang.Exception)
+        {
+            if (saved is not null)
+            {
+                resolver.Delete(saved, null, null); // no half-written file left behind
+            }
+
+            return false;
         }
     }
 }

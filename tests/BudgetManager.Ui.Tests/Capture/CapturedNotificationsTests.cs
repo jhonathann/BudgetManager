@@ -357,4 +357,32 @@ public class CapturedNotificationsTests
         Assert.Equal(["Banco Ejemplo"], apps.Select(a => a.Label)); // the chat, aged, shown gone; written by the next change
         Assert.Contains("com.example.chat", _store.Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task The_samples_are_every_notification_kept_masked_named_for_the_phones_time()
+    {
+        _clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("America/Bogota"));
+        var captured = await RecordingAsync();
+        await captured.SeenAsync(Posted("com.example.bank", text: "Ana pagó $5.000"));
+        await captured.SeenAsync(Posted("com.example.other", text: "not switched on"));
+
+        var (count, file, content) = await captured.SamplesAsync("Ana");
+
+        Assert.Equal((1, "teddy-muestras-20261227-1000.jsonl"), (count, file)); // 15:00 UTC is 10:00 in Bogotá
+        Assert.Equal("{\"app\":\"Banco Ejemplo\",\"package\":\"com.example.bank\",\"title\":null,\"text\":\"[nombre] pagó $#.###\"}\n", content);
+    }
+
+    [Fact]
+    public async Task Without_anything_kept_or_readable_there_are_no_samples()
+    {
+        Assert.Equal((0, ""), await CountAndContentAsync(await RecordingAsync()));
+        _store.Text = "{}"; // a format this app can't read
+        Assert.Equal((0, ""), await CountAndContentAsync(Captured()));
+
+        static async Task<(int, string)> CountAndContentAsync(CapturedNotifications captured)
+        {
+            var (count, _, content) = await captured.SamplesAsync(null);
+            return (count, content);
+        }
+    }
 }
