@@ -67,6 +67,24 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
         }
     }
 
+    /// <summary>
+    /// An amount field once money.js watches it (#157): MoneyField loads the script after its first render, and until
+    /// then the field works with the caret left at the end (its documented fallback), so a test typing mid-number, or
+    /// tapping «−», must not start sooner. Its <c>track</c> gives the field a <c>value</c> property of its own.
+    /// </summary>
+    protected static async Task<ILocator> WatchedAsync(ILocator input)
+    {
+        for (var tries = 0; tries < 100 && !await WatchesAsync(input); tries++)
+        {
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.True(await WatchesAsync(input), "money.js never watched the field");
+        return input;
+
+        static Task<bool> WatchesAsync(ILocator input) => input.EvaluateAsync<bool>("i => Object.prototype.hasOwnProperty.call(i, 'value')");
+    }
+
     // The tidy text is drawn first (the browser puts the caret at its end), then money.js puts the caret back: wait for
     // the caret, as for the text.
     protected static async Task CaretAtAsync(ILocator input, int at)
