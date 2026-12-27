@@ -28,7 +28,7 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
 
     private static readonly Stored Nothing = new(Version, Paused: true, [], []);
 
-    private DateOnly? agedSamplesSwept; // the day the exports that aged were last deleted
+    private DateOnly? _agedSamplesSwept; // the day the exports that aged were last deleted
 
     /// <summary>Raised after a change (a notification, an app seen, a switch), on the thread that made it.</summary>
     public event Action? Changed;
@@ -139,12 +139,12 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
     private async Task ForgetAgedSamplesAsync(bool daily)
     {
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        if (daily && agedSamplesSwept == today)
+        if (daily && _agedSamplesSwept == today)
         {
             return;
         }
 
-        agedSamplesSwept = today;
+        _agedSamplesSwept = today;
         await device.ForgetSamplesAsync(olderThan: time.GetUtcNow() - KeptFor);
     }
 
