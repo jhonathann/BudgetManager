@@ -65,24 +65,29 @@ public class YearFiguresTests
     }
 
     [Fact]
-    public void Budget_vs_actual_counts_the_closed_months_and_a_half_peso_over_is_over()
+    public void Budget_vs_actual_sums_the_closed_months_and_a_month_is_over_when_it_ended_short_by_half_a_peso()
     {
         decimal[] targets = [100m, 100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
-        decimal[] spent = [100.49m, 100.5m, 90m, 300m, 10m, 0m, 0m, 0m, 0m, 0m, 0m, 900m];
+        decimal[] remaining = [-0.49m, -0.5m, 30m, -200m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, -900m];
         int[] counted = [0, 1, 2, 3, 4, 5];
 
-        Assert.Equal((400m, 600.99m), (YearFigures.Sum(targets, counted), YearFigures.Sum(spent, counted)));
-        Assert.Equal(3, YearFigures.MonthsOver(spent, targets, counted)); // February, April, and May without a target; not January (49 cents); not December (in progress)
-        Assert.Equal(0, YearFigures.MonthsOver(spent, targets, []));
+        Assert.Equal(400m, YearFigures.Sum(targets, counted));
+        Assert.Equal(2, YearFigures.MonthsShort(remaining, counted)); // February and April; not January (49 cents), nor December (in progress)
+        Assert.False(YearFigures.EndsShort(remaining, counted)); // June ended with 0
+        Assert.True(YearFigures.EndsShort(remaining, [0, 1, 2, 3]));
+        Assert.False(YearFigures.EndsShort(remaining, []));
+        Assert.Equal(0, YearFigures.MonthsShort(remaining, []));
     }
 
     [Fact]
-    public void A_savings_month_met_its_target_when_it_had_one_and_put_away_at_least_that()
+    public void A_savings_month_with_a_target_met_it_as_inicio_says_within_half_a_peso()
     {
         decimal[] targets = [100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
-        decimal[] saved = [100m, 99.99m, 150m, 0m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        decimal[] saved = [99.6m, 99.5m, 150m, 0m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        int[] counted = [0, 1, 2, 3, 4];
 
-        Assert.Equal(2, YearFigures.MonthsMet(saved, targets, [0, 1, 2, 3, 4])); // January and March; no target in April or May
+        Assert.Equal(2, YearFigures.MonthsMet(saved, targets, counted)); // January (40 cents short shows as $ 0) and March; February is 50 cents short
+        Assert.Equal(3, YearFigures.MonthsWithTarget(targets, counted)); // April and May had none
     }
 
     [Fact]
@@ -113,9 +118,12 @@ public class YearFiguresTests
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Highest([], null!)).ParamName);
         Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum([], null!)).ParamName);
-        Assert.Equal("spent", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver(null!, [], [])).ParamName);
-        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver([], null!, [])).ParamName);
-        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsOver([], [], null!)).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsShort(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsShort([], null!)).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort([], null!)).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget([], null!)).ParamName);
         Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet(null!, [], [])).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], [], null!)).ParamName);

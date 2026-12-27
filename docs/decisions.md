@@ -1619,8 +1619,11 @@ D12).
     budget's start. A year that has ended counts all its months from the start. Shares of spending are of the whole
     year, the month in progress included.
   - **A month's plan** is its target (that month's income × the share in force, as the overview's), without the
-    money carried from before: adding up what each month brought would count the same leftovers again. A month is
-    over its plan when it spent more than its target; a savings category meets it when it put away at least that.
+    money carried from before: adding up what each month brought would count the same leftovers again. Whether a
+    category went over follows what it had left, carried on, as Inicio's cards do (amended 2026-12-26, #153 part 4: a
+    fund is spent from what it built up, so judging each month alone would call that «Excedido»): a month is over when
+    it ended short, and a category when its last closed month did. A savings month with a target meets it as Inicio's
+    «Meta cumplida» says (less than half a peso missing).
   - **The savings rate** is what was saved over what came in (income entries, D14), per month and for the year.
 - **How it reads:**
   - The tables and charts show short amounts (amended 2026-12-26, #153 part 4: thousands such as «8.412» read
@@ -1635,7 +1638,8 @@ D12).
   income chart, each month's figures, as the table has no income), and its bars are hidden from them and out of the
   tab order.
 - **The API:** one read for the year (`GET /api/summary/{year}`, #153 part 1), calculated on each read as the overview
-  is: per month the income, each category's target and spending, and each concept's and rubro's spending. It sends the figures
+  is: per month the income, each category's target, spending and what it had left at the month's end (carried on from
+  the budget's start, D14, as Inicio's), and each concept's and rubro's spending. It sends the figures
   month by month; the screens work out the totals, averages and plans from them, with Domain code (so mutation testing
   covers those rules too), and "the month in progress" is the device's month, as Inicio's is.
 - **Implemented (#153, part 1): the year's figures.** Everyone signed in reads `GET /api/summary/2026` (a year from 2000
@@ -1681,16 +1685,20 @@ D12).
 - **Implemented (#153, part 4): budget vs actual and the top rubros.** Side by side, after the charts:
   - «Presupuesto frente a lo gastado» (`YearPlans`), over the closed months: each category with a plan or spending then,
     in the table's order, its plan (its targets, no carry-over) against what it spent. A «Del mes» or fund category
-    reads «Excedido» when it spent more by half a peso or more (`CategoryStatuses.Overspent`, as Inicio's), else
-    «Dentro», with in how many months it went over (`YearFigures.MonthsOver`); a savings one, how much of its target it
-    put away and in how many months it met it (`MonthsMet`: a month with a target that put away at least that). One
-    without a plan reads «Sin presupuesto» or «Sin meta», with what it spent or saved and no bar. The bar shows what was
-    spent of the plan, up to a quarter over, the mark at the plan. Shown once a month has closed.
+    reads «Excedido» when its last closed month ended short by half a peso or more, what it had left carried on
+    (`YearFigures.EndsShort`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance), else «Dentro»,
+    with in how many months it ended short (`MonthsShort`); so the amounts (spent against the plan) and the verdict
+    (with what was carried) can differ. A savings one says how much of its target it put away, rounded as Inicio's
+    cards (100 % only when met; none when it took out more than it put away), and in how many of its months with a
+    target it met it (`MonthsMet`, `MonthsWithTarget`, `CategoryStatuses.GoalMet`). One without a plan reads «Sin
+    presupuesto» (unless it ended short: «Excedido») or «Sin meta», with what it spent or saved and no bar. The bar
+    shows what was spent of the plan, up to a quarter over, the mark at the plan. Archived ones are marked. Shown once a
+    month has closed.
   - «Los rubros que más se llevaron» (`YearTopRubros`): the year's 8 spending rubros that spent the most
-    (`YearFigures.Top`, ties in the table's order), each with its concept, what it spent, its share of spending (the
-    table's) and a bar against the first.
-  - The «Ahorrado» card adds its share of the savings target, over the closed months (what every savings category put
-    away, of their targets).
+    (`YearFigures.Top`, ties in the table's order), each with its concept (archived ones marked), what it spent, its
+    share of spending (the table's) and a bar against the first.
+  - The «Ahorrado» card adds its share of the savings target, over the closed months, «… de su meta hasta noviembre»:
+    what the savings categories with a target put away, of their targets, rounded as Inicio's.
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

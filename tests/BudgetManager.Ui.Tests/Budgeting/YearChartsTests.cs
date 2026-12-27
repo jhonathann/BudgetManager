@@ -13,7 +13,7 @@ public class YearChartsTests : UiTestContext
     private static readonly Guid HomeId = Guid.CreateVersion7();
 
     private static CategoryYearResponse Category(Guid id, string name, CategoryKind kind, string color, decimal[] spent) =>
-        new(id, name, false, color, kind, new decimal[12], spent, []);
+        new(id, name, false, color, kind, new decimal[12], spent, [], new decimal[12]);
 
     private static YearView Year(decimal[] income, params CategoryYearResponse[] categories) =>
         YearView.Of(new YearSummaryResponse(2026, new(2026, 1, 1), income, categories), new(2026, 12, 13));
@@ -32,6 +32,7 @@ public class YearChartsTests : UiTestContext
         var january = chart.FindAll(".summary-chart-column")[0];
         Assert.Equal("height: 88.89%", january.QuerySelector(".summary-chart-bar")!.GetAttribute("style")); // 800.000 of December's 900.000
         Assert.Equal("800 mil", Spaces(january.QuerySelector(".summary-chart-total")!.TextContent));
+        Assert.Equal("$ 800.000", Spaces(january.QuerySelector(".summary-chart-total")!.GetAttribute("title")!)); // the full amount
         var segments = january.QuerySelectorAll(".summary-chart-segment");
         Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", segments[0].GetAttribute("href"));
         Assert.Equal("Hogar, enero de 2026: $ 600.000 · 75 % del mes", Spaces(segments[0].GetAttribute("title")!));
@@ -40,6 +41,7 @@ public class YearChartsTests : UiTestContext
         Assert.Equal(["Hogar", "Viajes"], chart.FindAll(".summary-legend-item").Select(l => l.TextContent.Trim())); // no savings
         Assert.Empty(chart.FindAll(".summary-chart-column")[2].QuerySelectorAll(".summary-chart-segment"));
         Assert.Equal("", chart.FindAll(".summary-chart-column")[2].QuerySelector(".summary-chart-total")!.TextContent);
+        Assert.False(chart.FindAll(".summary-chart-column")[2].QuerySelector(".summary-chart-total")!.HasAttribute("title"));
     }
 
     [Fact]

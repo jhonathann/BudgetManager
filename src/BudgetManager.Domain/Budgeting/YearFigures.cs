@@ -9,10 +9,10 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>Savings is never spending (<see cref="IsSpending"/>): it is what was put away.</item>
 /// <item>Averages and the highest month count only the closed months (<see cref="ClosedMonths"/>): the ones already
 /// over, from the budget's start. The month in progress shows, but a half-finished month would pull them down.</item>
-/// <item>Budget vs actual counts the closed months too: a month's plan is its target (no carry-over, D34), and a month
-/// is over it when it spent more by half a peso or more (<see cref="CategoryStatuses.Overspent"/>, as Inicio's
-/// «Excedido»); a savings month met its target when it put away at least that (<see cref="MonthsOver"/>,
-/// <see cref="MonthsMet"/>).</item>
+/// <item>Budget vs actual counts the closed months too: a plan is the targets (no carry-over, D34), but whether a
+/// category went over follows what it had left, carried on, as Inicio's «Excedido» does: a month is over when it ended
+/// short by half a peso or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>); a savings month with a target
+/// met it as Inicio's «Meta cumplida» (<see cref="MonthsMet"/>, <see cref="CategoryStatuses.GoalMet"/>).</item>
 /// <item>The year's top rubros are those that spent the most, ties in the family's order (<see cref="Top"/>).</item>
 /// <item>Shares of spending are of the whole year, the month in progress included, and count what each row spent net
 /// (<see cref="CountedSpending"/>): savings and a row that got back more than it spent count none, and have no share.</item>
@@ -67,22 +67,37 @@ public static class YearFigures
         return counted.Sum(i => months[i]);
     }
 
-    /// <summary>How many of the <paramref name="counted"/> months spent more than their target (by half a peso or more).</summary>
-    public static int MonthsOver(IReadOnlyList<decimal> spent, IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
+    /// <summary>How many of the <paramref name="counted"/> months ended short (what was left below 0 by half a peso or more).</summary>
+    public static int MonthsShort(IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted)
     {
-        ArgumentNullException.ThrowIfNull(spent);
-        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(remaining);
         ArgumentNullException.ThrowIfNull(counted);
-        return counted.Count(i => CategoryStatuses.Overspent(targets[i], spent[i]));
+        return counted.Count(i => CategoryStatuses.IsShort(remaining[i]));
     }
 
-    /// <summary>How many of the <paramref name="counted"/> months had a target and put away at least that (savings).</summary>
+    /// <summary>Whether the last of the <paramref name="counted"/> months ended short: over its plan with what it carried, as Inicio says.</summary>
+    public static bool EndsShort(IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(remaining);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count > 0 && CategoryStatuses.IsShort(remaining[counted[^1]]);
+    }
+
+    /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>
     public static int MonthsMet(IReadOnlyList<decimal> saved, IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(counted);
-        return counted.Count(i => targets[i] > 0 && saved[i] >= targets[i]);
+        return counted.Count(i => targets[i] > 0 && CategoryStatuses.GoalMet(targets[i], saved[i]));
+    }
+
+    /// <summary>How many of the <paramref name="counted"/> months had a target (what a savings category's months met are out of).</summary>
+    public static int MonthsWithTarget(IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count(i => targets[i] > 0);
     }
 
     /// <summary>

@@ -1,8 +1,9 @@
 @* «Presupuesto frente a lo gastado» (D34, #153): over the closed months, each category's plan (its targets, without what
-   was carried from before) against what it spent (YearView.Plans): a «Del mes» or fund category says whether it is over
-   it (by half a peso or more, as Inicio's «Excedido») and in how many months it went over; a savings category, how much
-   of its target it put away and in how many months it met it. The bar shows what was spent of the plan, up to a
-   quarter over; the mark is the plan. Shown once a month has closed. *@
+   was carried from before) against what it spent (YearView.Plans). A «Del mes» or fund category says whether it is over,
+   as Inicio's «Excedido» (what it had left, carried on, ended the closed months short by half a peso or more), and in how
+   many months it ended short; a savings category, how much of its target it put away and in how many of its months with
+   a target it met it. The bar shows what was spent of the plan, up to a quarter over; the mark is the plan. Shown once
+   a month has closed. *@
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
@@ -20,14 +21,14 @@
                 var (status, tone) = Status(plan);
                 <li @key="plan.Category.CategoryId" class="summary-plan">
                     <div class="summary-plan-top">
-                        <span class="summary-plan-name"><CategoryDot Color="@plan.Category.Color" />@plan.Category.Name</span>
-                        <span class="@($"summary-plan-status {tone}")">@status</span>
+                        <span class="summary-plan-name"><CategoryDot Color="@plan.Category.Color" />@plan.Category.Name <ArchivedChip Archived="plan.Category.Archived" /></span>
+                        <span class="@($"budget-status {tone}")">@status</span>
                     </div>
                     @if (plan.Used is { } used)
                     {
                         <span class="meter summary-plan-meter" aria-hidden="true">
                             <span class="meter-fill" style="@CompositionBar.Meter(CategoryDot.Swatch(plan.Category.Color), used / Over)"></span>
-                            <span class="summary-plan-mark"></span>
+                            <span class="summary-plan-mark" style="@($"left: {Mark}")"></span>
                         </span>
                     }
                     <span class="summary-plan-note">@Note(plan)</span>
@@ -42,27 +43,30 @@
     [Parameter, EditorRequired]
     public YearView Figures { get; set; } = null!;
 
-    // How far the bar goes: a quarter over the plan (more shows full, CompositionBar.Meter), where the mark sits at 80 %.
+    // How far the bar goes: a quarter over the plan (more shows full, CompositionBar.Meter); the mark is the plan.
     private static readonly decimal Over = 1.25m;
+    private static readonly string Mark = CompositionBar.Percent(1 / Over);
 
-    private static (string Text, string Tone) Status(YearPlan plan) => (Domain.Budgeting.YearFigures.IsSpending(plan.Category.Kind), plan.Used) switch
+    private static (string Text, string Tone) Status(YearPlan plan) => plan.Status switch
     {
-        (true, null) => ("Sin presupuesto", "muted"),
-        (true, _) when plan.Over => ("Excedido", "danger"),
-        (true, _) => ("Dentro", "success"),
-        (false, null) => ("Sin meta", "muted"),
-        (false, { } used) => ($"{Formats.WholePercent(used)} de la meta", "success"),
+        YearPlanStatus.Over => ("Excedido", "danger"),
+        YearPlanStatus.Within => ("Dentro", "success"),
+        YearPlanStatus.Target => ($"{Formats.WholePercent(plan.Used ?? 0)} de la meta", "success"),
+        YearPlanStatus.NoTarget => ("Sin meta", "muted"),
+        _ => ("Sin presupuesto", "muted"),
     };
 
     private string Note(YearPlan plan)
     {
-        var spending = Domain.Budgeting.YearFigures.IsSpending(plan.Category.Kind);
-        var amounts = plan.Used is null
-            ? $"{(spending ? "Gastado" : "Ahorrado")} {Formats.Money(plan.Spent)}"
-            : $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Plan)}";
-        var months = Formats.Count(Figures.Closed.Count, "mes", "meses");
-        return plan.Used is null
-            ? amounts
-            : $"{amounts} · {plan.Months} de {months} {(spending ? "por encima" : "con la meta cumplida")}";
+        var saving = plan.Status is YearPlanStatus.Target or YearPlanStatus.NoTarget;
+        var amounts = plan.Plan > 0
+            ? $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Plan)}"
+            : $"{(saving ? "Ahorrado" : "Gastado")} {Formats.Money(plan.Spent)}";
+        return plan.Status switch
+        {
+            YearPlanStatus.Target => $"{amounts} · {plan.Months} de {Formats.Count(plan.OutOf, "mes", "meses")} con la meta cumplida",
+            YearPlanStatus.Over or YearPlanStatus.Within => $"{amounts} · {plan.Months} de {Formats.Count(plan.OutOf, "mes", "meses")} por encima",
+            _ => amounts,
+        };
     }
 }

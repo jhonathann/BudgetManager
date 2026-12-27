@@ -24,16 +24,17 @@ public class SummaryPageTests : UiTestContext
                 new RubroYearResponse(Rent, "Arriendo", false, YearData.Months((1, 600_000m), (2, 600_000m))),
                 new RubroYearResponse(Guid.CreateVersion7(), "Servicios", true, YearData.Months((3, 1_250_500m))),
             ]),
-        ]);
+        ],
+        new decimal[12]);
 
     private static readonly CategoryYearResponse Trips = new(
-        Guid.CreateVersion7(), "Viajes", false, "#F5C451", CategoryKind.Fund, new decimal[12], YearData.Months((7, 3_000_000m)), []);
+        Guid.CreateVersion7(), "Viajes", false, "#F5C451", CategoryKind.Fund, new decimal[12], YearData.Months((7, 3_000_000m)), [], new decimal[12]);
 
     private static readonly CategoryYearResponse Savings = new(
-        Guid.CreateVersion7(), "Ahorro", false, "#5BD46A", CategoryKind.Savings, new decimal[12], YearData.Months((1, 500_000m), (2, 700_000m)), []);
+        Guid.CreateVersion7(), "Ahorro", false, "#5BD46A", CategoryKind.Savings, new decimal[12], YearData.Months((1, 500_000m), (2, 700_000m)), [], new decimal[12]);
 
     private static readonly CategoryYearResponse Old = new(
-        Guid.CreateVersion7(), "Viejo", true, "#8FA3B8", CategoryKind.Spending, new decimal[12], YearData.Months((2, 10_000m)), []);
+        Guid.CreateVersion7(), "Viejo", true, "#8FA3B8", CategoryKind.Spending, new decimal[12], YearData.Months((2, 10_000m)), [], new decimal[12]);
 
     public SummaryPageTests()
     {

@@ -25,10 +25,13 @@ else
     @Cards(Figures)
     <YearSpendingChart Figures="Figures" />
     <YearFlowChart Figures="Figures" />
-    <div class="summary-pair">
-        <YearPlans Figures="Figures" />
-        <YearTopRubros Figures="Figures" />
-    </div>
+    @if ((Figures.Closed.Count > 0 && Figures.Plans.Count > 0) || Figures.TopRubros.Count > 0)
+    {
+        <div class="summary-pair">
+            <YearPlans Figures="Figures" />
+            <YearTopRubros Figures="Figures" />
+        </div>
+    }
     @Table(Figures)
 }
 
@@ -83,7 +86,7 @@ else
                     <strong class="stat-amount summary-saved success">@Formats.Money(figures.Saved)</strong>
                     @if (figures.SavedShare is { } rate)
                     {
-                        <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró@(figures.SavingsTargetShare is { } target ? $" · {Formats.WholePercent(target)} de su meta" : "")</span>
+                        <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró@(figures.SavingsTargetShare is { } target ? $" · {Formats.WholePercent(target)} de su meta hasta {Formats.MonthNameInText(figures.Month(figures.Closed[^1]))}" : "")</span>
                     }
                 </div>
             }
@@ -150,10 +153,10 @@ else
                             <th scope="row" class="summary-name">Total gastos</th>
                             @for (var i = 0; i < 12; i++)
                             {
-                                <td>@Formats.Compact(figures.MonthSpent[i])</td>
+                                <td title="@($"Gastos, {Formats.MonthInText(figures.Month(i))}: {Formats.Money(figures.MonthSpent[i])}")">@Formats.Compact(figures.MonthSpent[i])</td>
                             }
-                            <td class="summary-total">@Formats.Compact(figures.Spent)</td>
-                            <td>@(figures.Average is { } average ? Formats.Compact(average) : "—")</td>
+                            <td class="summary-total" title="@($"Gastos en {figures.Summary.Year}: {Formats.Money(figures.Spent)}")">@Formats.Compact(figures.Spent)</td>
+                            <td title="@(figures.Average is { } exact ? $"Promedio por mes: {Formats.Money(exact)}" : null)">@(figures.Average is { } average ? Formats.Compact(average) : "—")</td>
                             <td>@(figures.HasShares ? "100 %" : YearView.NoShare)</td>
                         </tr>
                     </tfoot>
@@ -185,7 +188,7 @@ else
                 }
             }
             <td class="summary-total" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Compact(row.Total)</td>
-            <td>@(row.Average is { } average ? Formats.Compact(average) : "—")</td>
+            <td title="@(row.Average is { } exact ? $"{row.Name}, promedio por mes: {Formats.Money(exact)}" : null)">@(row.Average is { } average ? Formats.Compact(average) : "—")</td>
             <td>@row.Share</td>
         </text>;
     }

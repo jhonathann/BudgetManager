@@ -35,7 +35,7 @@
                     var month = Figures.Month(bar.Month);
                     <div class="@($"summary-chart-column{(bar.Month == Figures.InProgress ? " in-progress" : "")}")">
                         <div class="summary-chart-bar" style="@($"height: {CompositionBar.Percent(bar.Height)}")">
-                            <span class="summary-chart-total">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Compact(bar.Total))</span>
+                            <span class="summary-chart-total" title="@(bar.Stacked == 0 && bar.Total == 0 ? null : Formats.Money(bar.Total))">@(bar.Stacked == 0 && bar.Total == 0 ? "" : Formats.Compact(bar.Total))</span>
                             @foreach (var segment in bar.Segments)
                             {
                                 <a class="summary-chart-segment" tabindex="-1" href="@MovementsPage.Of(month, segment.Category.CategoryId)"

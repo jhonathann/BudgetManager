@@ -13,7 +13,7 @@ public class YearTabTests : UiTestContext
         var year = YearView.Of(new YearSummaryResponse(2026, new(2026, 1, 1), YearData.Months((1, 1_000_000m)),
             [new CategoryYearResponse(Guid.CreateVersion7(), "Hogar", false, "#7FB2FF", CategoryKind.Spending, YearData.Months((1, 400_000m)), YearData.Months((1, 300_000m)),
                 [new ConceptYearResponse(Guid.CreateVersion7(), "Vivienda", false, YearData.Months((1, 300_000m)),
-                    [new RubroYearResponse(Guid.CreateVersion7(), "Arriendo", false, YearData.Months((1, 300_000m)))])])]), new(2026, 12, 13));
+                    [new RubroYearResponse(Guid.CreateVersion7(), "Arriendo", false, YearData.Months((1, 300_000m)))])], new decimal[12])]), new(2026, 12, 13));
 
         var tab = Render<YearTab>(p => p.Add(c => c.Figures, year));
 
@@ -21,6 +21,21 @@ public class YearTabTests : UiTestContext
         Assert.Equal(
             ["Gasto por mes", "Ingresos, gasto y ahorro", "Presupuesto frente a lo gastado", "Los rubros que más se llevaron", "Por categoría"],
             tab.FindAll("h2").Select(h => h.TextContent));
+        var total = tab.FindAll("tfoot td");
+        Assert.Equal(
+            ["Gastos, enero de 2026: $ 300.000", "Gastos en 2026: $ 300.000", "Promedio por mes: $ 27.273"], // 300.000 over the 11 closed months
+            new[] { total[0], total[12], total[13] }.Select(c => Spaces(c.GetAttribute("title")!)));
+        Assert.Equal("Hogar, promedio por mes: $ 27.273", Spaces(tab.FindAll("tbody tr")[0].QuerySelectorAll("td")[13].GetAttribute("title")!));
+    }
+
+    [Fact]
+    public void Without_an_average_its_cells_have_no_hint()
+    {
+        var tab = Render<YearTab>(p => p.Add(c => c.Figures, YearView.Of(new YearSummaryResponse(2026, new(2026, 12, 1), new decimal[12],
+            [new CategoryYearResponse(Guid.CreateVersion7(), "Hogar", false, "#7FB2FF", CategoryKind.Spending, new decimal[12], YearData.Months((12, 5_000m)), [], new decimal[12])]), new(2026, 12, 13))));
+
+        Assert.False(tab.FindAll("tfoot td")[13].HasAttribute("title")); // no month has closed
+        Assert.False(tab.FindAll("tbody tr")[0].QuerySelectorAll("td")[13].HasAttribute("title"));
     }
 
     [Fact]

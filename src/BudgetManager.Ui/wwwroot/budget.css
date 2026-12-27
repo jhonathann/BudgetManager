@@ -1808,6 +1808,10 @@ button.overview-card,
         color: var(--danger-text);
     }
 
+    .budget-status.muted {
+        color: var(--text-muted);
+    }
+
 .budget-edit-actions {
     display: flex;
     flex-wrap: wrap;
@@ -2201,22 +2205,6 @@ button.overview-card,
     font-weight: 600;
 }
 
-.summary-plan-status {
-    font-size: 13px;
-    font-weight: 600;
-}
-
-    .summary-plan-status.danger {
-        color: var(--danger-text);
-    }
-
-    .summary-plan-status.success {
-        color: var(--success-text);
-    }
-
-    .summary-plan-status.muted {
-        color: var(--text-muted);
-    }
 
 /* Their bars take the category's colour, as Presupuesto's rows do. */
 .summary-plan-meter .meter-fill,
@@ -2233,7 +2221,6 @@ button.overview-card,
 .summary-plan-mark {
     position: absolute;
     top: -3px;
-    left: 80%;
     width: 2px;
     height: 14px;
     background: var(--text);

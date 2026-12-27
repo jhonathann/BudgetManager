@@ -18,7 +18,7 @@
             {
                 <li @key="top.Row.Key" class="summary-top-item">
                     <div class="summary-top-line">
-                        <span class="summary-top-name">@top.Row.Name <span class="summary-top-concept">@top.Concept</span></span>
+                        <span class="summary-top-name">@top.Row.Name <ArchivedChip Archived="top.Row.Archived" /> <span class="summary-top-concept">@top.Concept.Name</span> <ArchivedChip Archived="top.Concept.Archived" /></span>
                         <span class="summary-top-amount">@Formats.Money(top.Row.Total) <span class="summary-top-share">· @top.Row.Share</span></span>
                     </div>
                     <span class="meter thin" aria-hidden="true"><span class="meter-fill" style="@CompositionBar.Meter(CategoryDot.Swatch(top.Category.Color), top.Row.Total / first)"></span></span>
