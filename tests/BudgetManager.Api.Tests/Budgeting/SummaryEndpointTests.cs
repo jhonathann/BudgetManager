@@ -50,7 +50,7 @@ public sealed class SummaryEndpointTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Equal((2026, (DateOnly?)new DateOnly(2026, 11, 1), 4_000_000m), (year!.Year, year.BudgetStartsOn, year.Income[11]));
         var category = Assert.Single(year.Categories);
         Assert.Equal(("Comida", 2_000_000m, 450_000m), (category.Name, category.Targets[11], category.Spent[11]));
-        Assert.Equal([("Supermercado", "Mercado", 450_000m)], category.Rubros.Select(r => (r.Name, r.Concept, r.Spent[11])));
+        Assert.Equal([("Mercado", "Supermercado", 450_000m)], category.Concepts.SelectMany(c => c.Rubros.Select(r => (c.Name, r.Name, r.Spent[11]))));
     }
 
     [Theory]

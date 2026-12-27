@@ -14,12 +14,15 @@ public sealed record YearSummaryResponse(int Year, DateOnly? BudgetStartsOn, IRe
 /// <summary>
 /// A top-level category's year: each month's <see cref="Targets"/> (that month's income × the share in force, to the
 /// cent, without what was carried from before: D34) and <see cref="Spent"/> (net of refunds, by each rubro's current
-/// place in the tree), and its rubros with movements in the year, in the family's order. <see cref="Color"/> and
+/// place in the tree), and its concepts with movements in the year, in the family's order. <see cref="Color"/> and
 /// <see cref="Kind"/> are the category's own (#91).
 /// </summary>
 public sealed record CategoryYearResponse(
     Guid CategoryId, string Name, bool Archived, string Color, CategoryKind Kind,
-    IReadOnlyList<decimal> Targets, IReadOnlyList<decimal> Spent, IReadOnlyList<RubroYearResponse> Rubros);
+    IReadOnlyList<decimal> Targets, IReadOnlyList<decimal> Spent, IReadOnlyList<ConceptYearResponse> Concepts);
 
-/// <summary>What a rubro spent each month of the year, net of refunds; <see cref="Concept"/> is the concept it is under.</summary>
-public sealed record RubroYearResponse(Guid RubroId, string Name, string Concept, IReadOnlyList<decimal> Spent);
+/// <summary>What a concept spent each month of the year, and each of its rubros with movements in it, in the family's order.</summary>
+public sealed record ConceptYearResponse(Guid ConceptId, string Name, bool Archived, IReadOnlyList<decimal> Spent, IReadOnlyList<RubroYearResponse> Rubros);
+
+/// <summary>What a rubro spent each month of the year, net of refunds.</summary>
+public sealed record RubroYearResponse(Guid RubroId, string Name, bool Archived, IReadOnlyList<decimal> Spent);

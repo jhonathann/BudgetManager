@@ -36,6 +36,8 @@ public class YearSummaryTests(PostgresFixture postgres)
         await TestData.SavedIncomeAsync(db, new(2026, 1, 20), 1_000_000m, Ct);   // before the budget starts: no target
         await TestData.SavedIncomeAsync(db, new(2026, 3, 1), 1_500_000m, Ct);
         await TestData.SavedIncomeAsync(db, new(2026, 3, 31), 500_000m, Ct);
+        await TestData.SavedIncomeAsync(db, new(2026, 5, 10), 1_000_000m, Ct);   // May follows March's shares
+        await TestData.SavedSharesAsync(db, new(2027, 1, 1), Ct, (home, 1m));    // next year's: changes nothing here
         await TestData.SavedIncomeAsync(db, new(2026, 7, 15), 3_000_000.15m, Ct);  // half a cent: rounded up
         await TestData.SavedIncomeAsync(db, new(2025, 12, 31), 7m, Ct);             // other years: not counted
         await TestData.SavedIncomeAsync(db, new(2027, 1, 1), 7m, Ct);
@@ -49,38 +51,47 @@ public class YearSummaryTests(PostgresFixture postgres)
         var year = await new YearSummary(db).YearAsync(2026, Ct);
 
         Assert.Equal((2026, (DateOnly?)March), (year.Year, year.BudgetStartsOn));
-        Assert.Equal(Months((1, 1_000_000m), (3, 2_000_000m), (7, 3_000_000.15m)), year.Income);
+        Assert.Equal(Months((1, 1_000_000m), (3, 2_000_000m), (5, 1_000_000m), (7, 3_000_000.15m)), year.Income);
         Assert.Equal(["Hogar", "Salidas"], year.Categories.Select(c => c.Name));
         var (hogar, salidas) = (year.Categories[0], year.Categories[1]);
-        Assert.Equal(Months((3, 1_200_000m), (7, 1_500_000.08m)), hogar.Targets);
-        Assert.Equal(Months((3, 800_000m), (7, 1_500_000.08m)), salidas.Targets);
+        Assert.Equal(Months((3, 1_200_000m), (5, 600_000m), (7, 1_500_000.08m)), hogar.Targets);
+        Assert.Equal(Months((3, 800_000m), (5, 400_000m), (7, 1_500_000.08m)), salidas.Targets);
         Assert.Equal(Months((1, 100_000m), (3, 450_000m)), hogar.Spent);
         Assert.Equal(Months((7, 200_000m)), salidas.Spent);
-        Assert.Equal([("Mercado", "Alimentación")], hogar.Rubros.Select(r => (r.Name, r.Concept)));
-        Assert.Equal(hogar.Spent, hogar.Rubros[0].Spent);
+        var concept = Assert.Single(hogar.Concepts);
+        Assert.Equal(("Alimentación", false), (concept.Name, concept.Archived));
+        Assert.Equal(hogar.Spent, concept.Spent);
+        Assert.Equal([("Mercado", false)], concept.Rubros.Select(r => (r.Name, r.Archived)));
+        Assert.Equal(hogar.Spent, concept.Rubros[0].Spent);
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
     [Fact]
-    public async Task Each_category_comes_with_its_colour_kind_and_rubros_in_the_familys_order()
+    public async Task Each_category_comes_with_its_colour_kind_and_concepts_and_rubros_in_the_familys_order()
     {
         await using var db = await FreshAsync();
         var savings = await TestData.SavedCategoryAsync(db, "Ahorro", 0, Ct);
         await db.Categories.Where(c => c.Id == savings).ExecuteUpdateAsync(c => c.SetProperty(x => x.Color, "#5BD46A").SetProperty(x => x.Kind, CategoryKind.Savings), Ct);
         var monthly = await TestData.SavedRubroAsync(db, savings, "Mensual", "Cuenta", Ct, conceptOrder: 1, order: 1);
         var trips = await TestData.SavedRubroAsync(db, savings, "Mensual", "Viajes", Ct, conceptOrder: 1, order: 0);
-        var old = await TestData.SavedRubroAsync(db, savings, "Mensual", "Antiguo", Ct, conceptOrder: 1, order: 2, archived: true);
+        var old = await TestData.SavedRubroAsync(db, savings, "Mensual", "Cuenta", Ct, conceptOrder: 1, order: 2, archived: true); // a look-alike, archived
         var bonus = await TestData.SavedRubroAsync(db, savings, "Extra", "Prima", Ct, conceptOrder: 0);
         await TestData.SavedRubroAsync(db, savings, "Extra", "Sin movimientos", Ct, conceptOrder: 0, order: 1);
-        foreach (var rubro in new[] { monthly, trips, old, bonus })
+        await TestData.SavedRubroAsync(db, savings, "Vacío", "Nada", Ct, conceptOrder: 2); // a concept with no movements: left out
+        await db.Concepts.Where(c => c.Name == "Extra").ExecuteUpdateAsync(c => c.SetProperty(x => x.ArchivedAt, DateTimeOffset.UtcNow), Ct);
+        foreach (var (rubro, amount) in new[] { (monthly, 1_000m), (trips, 2_000m), (old, 3_000m), (bonus, 4_000m) })
         {
-            await TestData.SavedMovementAsync(db, rubro, new(2026, 6, 1), 1_000m, Ct);
+            await TestData.SavedMovementAsync(db, rubro, new(2026, 6, 1), amount, Ct);
         }
 
         var category = Assert.Single((await new YearSummary(db).YearAsync(2026, Ct)).Categories);
 
         Assert.Equal(("#5BD46A", CategoryKind.Savings, false), (category.Color, category.Kind, category.Archived));
-        Assert.Equal([("Prima", "Extra"), ("Viajes", "Mensual"), ("Cuenta", "Mensual"), ("Antiguo", "Mensual")], category.Rubros.Select(r => (r.Name, r.Concept)));
+        Assert.Equal([("Extra", true, 4_000m), ("Mensual", false, 6_000m)], category.Concepts.Select(c => (c.Name, c.Archived, c.Spent[5])));
+        Assert.Equal(
+            [("Prima", false, 4_000m), ("Viajes", false, 2_000m), ("Cuenta", false, 1_000m), ("Cuenta", true, 3_000m)],
+            category.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Archived, r.Spent[5])));
+        Assert.Equal(Months((6, 10_000m)), category.Spent);
     }
 
     [Fact]
@@ -103,7 +114,7 @@ public class YearSummaryTests(PostgresFixture postgres)
         var year = await new YearSummary(db).YearAsync(2026, Ct);
 
         Assert.Equal([("Con meta", false), ("Con gastos", false), ("Antigua", true)], year.Categories.Select(c => (c.Name, c.Archived)));
-        Assert.Empty(year.Categories[0].Rubros); // its share, carried in from 2025, lists it; no spending
+        Assert.Empty(year.Categories[0].Concepts); // its share, carried in from 2025, lists it; no spending
     }
 
     [Fact]

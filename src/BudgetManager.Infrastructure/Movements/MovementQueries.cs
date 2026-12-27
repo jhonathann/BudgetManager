@@ -1,4 +1,5 @@
 using BudgetManager.Domain.Movements;
+using Microsoft.EntityFrameworkCore;
 
 namespace BudgetManager.Infrastructure.Movements;
 
@@ -15,4 +16,16 @@ internal static class MovementQueries
         var next = last.AddMonths(1);
         return movements.Where(m => m.OccurredOn >= first && m.OccurredOn < next);
     }
+
+    /// <summary>
+    /// What each rubro spent in each month from <paramref name="first"/> to <paramref name="last"/>, net of refunds, by
+    /// the month's first day: one row for each rubro and month with movements.
+    /// </summary>
+    public static async Task<List<(Guid RubroId, DateOnly Month, decimal Total)>> SpentByRubroAndMonthAsync(
+        this IQueryable<Movement> movements, DateOnly first, DateOnly last, CancellationToken cancellationToken) =>
+        [.. (await movements.OccurredFrom(first, last)
+                .GroupBy(m => new { m.RubroId, m.OccurredOn.Year, m.OccurredOn.Month })
+                .Select(g => new { g.Key.RubroId, g.Key.Year, g.Key.Month, Total = g.Sum(m => m.Amount) })
+                .ToListAsync(cancellationToken))
+            .Select(s => (s.RubroId, new DateOnly(s.Year, s.Month, 1), s.Total))];
 }

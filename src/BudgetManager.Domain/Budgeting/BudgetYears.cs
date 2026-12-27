@@ -4,13 +4,14 @@ namespace BudgetManager.Domain.Budgeting;
 public static class BudgetYears
 {
     /// <summary>
-    /// Whether the year lists a category: one with a share in force or movements in any of its months, archived or
-    /// not. One that only carried a balance through the year planned and spent nothing in it.
+    /// Whether the year lists a category: one with a share in force in any of its months, or with movements in it,
+    /// archived or not. One that only carried a balance through the year planned and spent nothing in it.
     /// </summary>
-    /// <param name="months">Each month of the year: the category's share in force, and whether it had movements.</param>
-    public static bool Listed(IEnumerable<(decimal Share, bool HadMovements)> months)
+    /// <param name="shares">The category's share in force each month of the year.</param>
+    /// <param name="hadMovements">Whether it had movements in the year.</param>
+    public static bool Listed(IEnumerable<decimal> shares, bool hadMovements)
     {
-        ArgumentNullException.ThrowIfNull(months);
-        return months.Any(m => m.Share > 0 || m.HadMovements);
+        ArgumentNullException.ThrowIfNull(shares);
+        return hadMovements || shares.Any(s => s > 0);
     }
 }

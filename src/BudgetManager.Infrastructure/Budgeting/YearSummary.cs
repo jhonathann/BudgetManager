@@ -15,9 +15,9 @@ namespace BudgetManager.Infrastructure.Budgeting;
 /// <see cref="AllocationShares.Target"/>), without what was carried from before; the months before the budget starts
 /// have none.</item>
 /// <item>Spending counts every month of the year, the ones before the budget starts too, net of refunds, by each
-/// rubro's current place in the tree (data-model.md, decision 2).</item>
+/// rubro's current place in the tree (<see cref="BudgetTree.ConceptsUnder"/>).</item>
 /// <item>The year lists the categories with a share or movements in it (<see cref="BudgetYears.Listed"/>), and
-/// under each the rubros with movements in it, in the family's order.</item>
+/// under each the concepts and rubros with movements in it, in the family's order, archived ones too.</item>
 /// </list>
 /// </summary>
 public sealed class YearSummary(BudgetDbContext db)
@@ -28,16 +28,9 @@ public sealed class YearSummary(BudgetDbContext db)
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // a few rows a month
         var shares = BudgetMonths.Series(saved, months[^1]).Where(m => m.Month >= months[0]).ToDictionary(m => m.Month, m => m.Shares);
-        var received = (await db.IncomeEntries.ReceivedFrom(months[0], months[^1])
-                .GroupBy(i => i.ReceivedOn.Month)
-                .Select(g => new { Month = g.Key, Total = g.Sum(i => i.Amount) })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(i => i.Month, i => i.Total);
-        var income = months.Select(m => received.GetValueOrDefault(m.Month)).ToList();
-        var spent = (await db.Movements.OccurredFrom(months[0], months[^1])
-                .GroupBy(m => new { m.RubroId, m.OccurredOn.Month })
-                .Select(g => new { g.Key.RubroId, g.Key.Month, Total = g.Sum(m => m.Amount) })
-                .ToListAsync(cancellationToken))
+        var received = await db.IncomeEntries.ReceivedByMonthAsync(months[0], months[^1], cancellationToken);
+        var income = months.Select(m => received.GetValueOrDefault(m)).ToList();
+        var spent = (await db.Movements.SpentByRubroAndMonthAsync(months[0], months[^1], cancellationToken))
             .GroupBy(s => s.RubroId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(s => s.Month, s => s.Total));
         var tree = await BudgetTree.ReadAsync(db, cancellationToken);
@@ -45,21 +38,39 @@ public sealed class YearSummary(BudgetDbContext db)
         List<CategoryYearResponse> listed = [];
         foreach (var c in tree.Categories.OrderBy(c => c.Archived)) // stable: the family's order within each group
         {
-            var rubros = tree.Concepts.Where(k => k.ParentId == c.Id)
-                .SelectMany(k => tree.Rubros.Where(r => r.ParentId == k.Id && spent.ContainsKey(r.Id)).Select(r => (Rubro: r, Concept: k.Name, Months: spent[r.Id])))
+            var concepts = tree.ConceptsUnder(c.Id)
+                .Select(k => (k.Concept, Rubros: k.Rubros.Where(r => spent.ContainsKey(r.Id)).Select(r => new RubroYearResponse(r.Id, r.Name, r.Archived, Year(spent[r.Id]))).ToList()))
+                .Where(k => k.Rubros.Count > 0)
+                .Select(k => new ConceptYearResponse(k.Concept.Id, k.Concept.Name, k.Concept.Archived, Sum(k.Rubros.Select(r => r.Spent)), k.Rubros))
                 .ToList();
             var categoryShares = months.Select(m => shares.TryGetValue(m, out var inForce) ? inForce.GetValueOrDefault(c.Id) : 0m).ToList();
-            var hadMovements = months.Select(m => rubros.Any(r => r.Months.ContainsKey(m.Month))).ToList();
-            if (BudgetYears.Listed(categoryShares.Zip(hadMovements)))
+            if (BudgetYears.Listed(categoryShares, hadMovements: concepts.Count > 0))
             {
                 listed.Add(new CategoryYearResponse(
                     c.Id, c.Name, c.Archived, c.Color, c.Kind,
                     [.. months.Select((_, i) => AllocationShares.Target(income[i], categoryShares[i]))],
-                    [.. months.Select(m => rubros.Sum(r => r.Months.GetValueOrDefault(m.Month)))],
-                    [.. rubros.Select(r => new RubroYearResponse(r.Rubro.Id, r.Rubro.Name, r.Concept, [.. months.Select(m => r.Months.GetValueOrDefault(m.Month))]))]));
+                    Sum(concepts.Select(k => k.Spent)),
+                    concepts));
             }
         }
 
         return new YearSummaryResponse(year, BudgetMonths.Start(saved), income, listed);
+
+        IReadOnlyList<decimal> Year(Dictionary<DateOnly, decimal> byMonth) => [.. months.Select(m => byMonth.GetValueOrDefault(m))];
+    }
+
+    // Month by month, the sum of what each one spent.
+    private static decimal[] Sum(IEnumerable<IReadOnlyList<decimal>> spent)
+    {
+        var total = new decimal[12];
+        foreach (var months in spent)
+        {
+            for (var i = 0; i < total.Length; i++)
+            {
+                total[i] += months[i];
+            }
+        }
+
+        return total;
     }
 }

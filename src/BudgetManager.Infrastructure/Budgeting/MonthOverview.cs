@@ -29,23 +29,14 @@ public sealed class MonthOverview(BudgetDbContext db)
         var saved = await db.BudgetAllocations.AsNoTracking().ToListAsync(cancellationToken); // a few rows a month
         var series = BudgetMonths.Series(saved, month);
         var first = series.Count > 0 ? series[0].Month : month;
-        var incomes = (await db.IncomeEntries.ReceivedFrom(first, month)
-                .GroupBy(i => new { i.ReceivedOn.Year, i.ReceivedOn.Month })
-                .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(i => i.Amount) })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(i => FirstDay(i.Year, i.Month), i => i.Total);
+        var incomes = await db.IncomeEntries.ReceivedByMonthAsync(first, month, cancellationToken);
         var income = incomes.GetValueOrDefault(month);
         if (series.Count == 0)
         {
             return new MonthOverviewResponse(month, BudgetMonths.Start(saved), income, []);
         }
 
-        var spent = (await db.Movements.OccurredFrom(first, month)
-                .GroupBy(m => new { m.RubroId, m.OccurredOn.Year, m.OccurredOn.Month })
-                .Select(g => new { g.Key.RubroId, g.Key.Year, g.Key.Month, Total = g.Sum(m => m.Amount) })
-                .ToListAsync(cancellationToken))
-            .Select(s => (s.RubroId, Month: FirstDay(s.Year, s.Month), s.Total))
-            .ToList();
+        var spent = await db.Movements.SpentByRubroAndMonthAsync(first, month, cancellationToken);
         var tree = await BudgetTree.ReadAsync(db, cancellationToken);
         var byCategory = spent
             .GroupBy(s => (tree.CategoryOf[s.RubroId], s.Month))
@@ -71,18 +62,15 @@ public sealed class MonthOverview(BudgetDbContext db)
         return new MonthOverviewResponse(month, first, income, listed);
     }
 
-    private static DateOnly FirstDay(int year, int month) => new(year, month, 1);
-
     /// <summary>
     /// Where each category was spent in the month (<paramref name="byRubro"/>: each rubro with movements, and its
     /// total): its concepts and those rubros, in the family's order, by category.
     /// </summary>
     private static Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>> WhereSpent(BudgetTree tree, Dictionary<Guid, decimal> byRubro) =>
-        tree.Concepts
-            .Select(c => (Concept: c, Rubros: tree.Rubros.Where(r => r.ParentId == c.Id && byRubro.ContainsKey(r.Id)).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
-            .Where(c => c.Rubros.Count > 0)
-            .GroupBy(c => c.Concept.ParentId)
-            .ToDictionary(
-                g => g.Key,
-                g => (IReadOnlyList<ConceptSpentResponse>)[.. g.Select(c => new ConceptSpentResponse(c.Concept.Id, c.Concept.Name, c.Rubros.Sum(r => r.Spent), c.Rubros))]);
+        tree.Categories.ToDictionary(
+            c => c.Id,
+            c => (IReadOnlyList<ConceptSpentResponse>)[.. tree.ConceptsUnder(c.Id)
+                .Select(k => (k.Concept, Rubros: k.Rubros.Where(r => byRubro.ContainsKey(r.Id)).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
+                .Where(k => k.Rubros.Count > 0)
+                .Select(k => new ConceptSpentResponse(k.Concept.Id, k.Concept.Name, k.Rubros.Sum(r => r.Spent), k.Rubros))]);
 }
