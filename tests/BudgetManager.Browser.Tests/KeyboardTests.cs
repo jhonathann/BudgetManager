@@ -42,11 +42,36 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
         await ResizedAsync(tab, 390, 844); // closed with the back gesture: the field keeps the focus
         await Expect(search).ToBeFocusedAsync();
         await Expect(tabs).ToBeVisibleAsync();
+    }
 
+    [BrowserFact]
+    public async Task The_tabs_come_back_when_the_focus_leaves_the_field_with_the_keyboard_up()
+    {
+        var (tab, search, tabs) = await SearchingOnAPhoneAsync();
         await ResizedAsync(tab, 390, 430);
         await Expect(tabs).ToBeHiddenAsync();
-        await search.BlurAsync(); // the focus leaves the field (a tap outside it) before the window grows back
+
+        await search.BlurAsync(); // a tap outside the field, before the window grows back
+
         await Expect(tabs).ToBeVisibleAsync();
+    }
+
+    [BrowserFact]
+    public async Task Moving_to_another_field_with_the_keyboard_up_keeps_the_tabs_aside()
+    {
+        await AddRubroAsync();
+        var tab = await PairAnaAsync();
+        await ResizedAsync(tab, 390, 844);
+        await tab.GotoAsync("/movements");
+        await tab.Locator(".shell-fab").ClickAsync();
+        await tab.Locator(".movement-dialog .movement-merchant input").FocusAsync();
+        await ResizedAsync(tab, 390, 430);
+        await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
+
+        await tab.Locator(".movement-dialog .movement-note input").FocusAsync();
+        await ResizedAsync(tab, 390, 430); // its frames: the focus has moved and landed
+
+        await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
     }
 
     [BrowserFact]
@@ -61,7 +86,20 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
     }
 
     [BrowserFact]
-    public async Task Turning_the_phone_with_a_field_focused_leaves_the_tabs() // a new width starts the measure again
+    public async Task A_window_shorter_for_another_reason_leaves_the_tabs_when_a_field_is_focused() // a split screen
+    {
+        var (tab, search, tabs) = await SearchingOnAPhoneAsync();
+        await search.BlurAsync();
+        await ResizedAsync(tab, 390, 430);
+
+        await search.FocusAsync();
+        await ResizedAsync(tab, 390, 430);
+
+        await Expect(tabs).ToBeVisibleAsync();
+    }
+
+    [BrowserFact]
+    public async Task Turning_the_phone_with_a_field_focused_leaves_the_tabs() // a width first met while typing
     {
         var (tab, _, tabs) = await SearchingOnAPhoneAsync();
 
@@ -71,9 +109,25 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
     }
 
     [BrowserFact]
+    public async Task Turning_the_phone_with_the_keyboard_up_keeps_the_tabs_aside() // each width keeps its own height
+    {
+        var (tab, search, tabs) = await SearchingOnAPhoneAsync();
+        await search.BlurAsync();
+        await ResizedAsync(tab, 844, 390); // turned once with no keyboard
+        await ResizedAsync(tab, 390, 844);
+        await search.FocusAsync();
+        await ResizedAsync(tab, 390, 430);
+        await Expect(tabs).ToBeHiddenAsync();
+
+        await ResizedAsync(tab, 844, 200); // turned with the keyboard up
+
+        await Expect(tabs).ToBeHiddenAsync();
+    }
+
+    [BrowserFact]
     public async Task The_new_version_bar_stays_while_the_keyboard_is_up_at_the_bottom_edge()
     {
-        var (tab, _, _) = await SearchingOnAPhoneAsync();
+        var (tab, _, tabs) = await SearchingOnAPhoneAsync();
         var bar = tab.Locator("#update-bar");
         await bar.EvaluateAsync("bar => bar.hidden = false"); // a new version waits
         await Expect(bar).ToBeVisibleAsync();
@@ -81,7 +135,7 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
 
         await ResizedAsync(tab, 390, 430);
 
-        await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
+        await Expect(tabs).ToBeHiddenAsync();
         await Expect(bar).ToBeVisibleAsync();
         Assert.Equal(430, await BottomAsync(bar)); // in the tabs' place, right above the keyboard
     }
