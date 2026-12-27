@@ -1628,13 +1628,15 @@ D12).
 - **How it reads:**
   - The tables and charts show short amounts (amended 2026-12-26, #153 part 4: thousands such as «8.412» read
     oddly): from a million up in millones with two decimals («8,41 M»), from a thousand in mil («412 mil»), less in
-    pesos (`Formats.Compact`); hovering, or tapping on a phone, shows the full figure. The cards show whole pesos.
+    pesos (`Formats.Compact`); hovering shows the full figure. The cards, and the phone's list (a phone has no hover,
+    #153 part 5), show whole pesos.
   - A figure or a bar segment opens Movimientos on that month with that category's filter.
   - On a phone the sections stack, the table becomes a list of categories that open onto their rubros, and the top
     rubros show 5 with «Ver los 8».
 - **Charts:** drawn in the app's own markup (amended 2026-12-26, #153 part 3: MudBlazor's charts report which series
   a click is on but not which month, so a bar segment couldn't open its month's movements). The same figures and links
-  are in the table, which is what the keyboard and screen readers use: a chart says what it shows in a sentence (the
+  are in the table (on a phone, in the list's opened categories, #153 part 5), which is what the keyboard and screen
+  readers use: a chart says what it shows in a sentence (the
   income chart, each month's figures, as the table has no income), and its bars are hidden from them and out of the
   tab order.
 - **The API:** one read for the year (`GET /api/summary/{year}`, #153 part 1), calculated on each read as the overview
@@ -1701,13 +1703,15 @@ D12).
   - The «Ahorrado» card adds its share of the savings target, over the closed months, «… de su meta hasta noviembre»:
     what the savings categories with a target put away, of their targets, rounded as Inicio's.
 - **Implemented (#153, part 5): «Resumen» on a phone.** Under 860px (the shell's breakpoint) the sections stack, and:
-  - «Por categoría» is a list instead of the table: each category with its year's total, share and average per month,
-    opening onto its concepts and rubros with their totals and shares. The same categories are open in both, and the
-    full amount is each figure's hint, as in the table.
+  - «Por categoría» is a list instead of the table, in whole pesos (a phone has no hover to show the full figure): each
+    category with its year's total, its share («84 % del gasto», under it) and average per month. Opened, it shows its
+    twelve months, each a link to that month's movements of it as the table's figures are (a month that spent nothing,
+    «—», opens nothing), then its concepts and rubros with their totals and shares. The same categories are open in
+    both. Its buttons and months are 44px tall.
   - «Los rubros que más se llevaron» shows the first 5, and «Ver los 8» (the count it has) the rest, «Ver menos» back.
   - The charts leave out the figures over and under each month: twelve can't fit side by side on a phone. The list
-    has each category's figures, the year's share saved stays in the income chart's subtitle, and a bar segment still
-    opens its movements («toca una parte», where a computer says «clic»).
+    has each category's months, the year's share saved stays in the income chart's subtitle; a bar segment still opens
+    its movements, but the note points to the list, whose months are big enough to tap.
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

@@ -2250,13 +2250,147 @@ button.overview-card,
     font-size: 12px;
 }
 
-.summary-top-amount {
+.summary-top-amount,
+.summary-list-figures {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-.summary-top-share {
+/* On a phone a row's share goes under its amount: both on one line leave the name no room. */
+.summary-list-figures {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+    .summary-list-figures .summary-list-share {
+        font-size: 12px;
+    }
+
+.summary-top-share,
+.summary-list-share,
+.summary-list-note {
     color: var(--text-muted);
+    font-weight: 400;
+}
+
+/* On a phone the top rubros show the first 5 until «Ver los 8» (D34, #153 part 5). */
+.summary-top-all {
+    min-height: var(--touch-min);
+}
+
+@media (max-width: 859.98px) {
+    .summary-top-list:not(.all) .summary-top-more {
+        display: none;
+    }
+}
+
+/* «Por categoría» on a phone (#153 part 5): a list (the table is wide-only). A category is a grid whose button takes
+   its columns (the chevron, the dot, the name, the figures), so the average, the months and the details line up
+   under the name by themselves. */
+.summary-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.summary-list-category {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.summary-list-toggle {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.summary-list-note,
+.summary-list-details {
+    grid-column: 3 / -1;
+    font-size: 13px;
+}
+
+/* An opened category's months, two to a row, each opening its movements. */
+.summary-list-months {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 10px 0 4px;
+    padding: 0;
+    list-style: none;
+}
+
+.summary-list-month {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: var(--touch-min);
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+}
+
+    span.summary-list-month {
+        color: var(--text-muted);
+    }
+
+.summary-list-month-name {
+    color: var(--text-muted);
+}
+
+.summary-list-details {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+}
+
+    .summary-list-details li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 6px 0;
+    }
+
+    .summary-list-details .summary-list-concept {
+        font-weight: 600;
+    }
+
+    .summary-list-details .summary-list-rubro {
+        padding-left: 12px;
+    }
+
+.summary-list-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.summary-list-total {
+    display: flex;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 2px solid var(--border-strong);
+    font-weight: 600;
 }
 
 /* ---- Categorías (#91; tree- for the category tree): the levels' legend, a card per category that opens to its
@@ -2672,100 +2806,5 @@ body:has(.update-bar:not([hidden])) {
 
     html:has(.pinned-actions .general-error) {
         scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
-    }
-}
-
-
-/* ---- «Resumen» on a phone (D34, #153 part 5): «Por categoría» is a list that opens onto each category's concepts and
-   rubros (the table is wide-only), the top rubros show 5 until «Ver los 8», and the charts leave out the figures over
-   and under each month, which twelve can't fit side by side (the list and each bar's own link carry them). ---- */
-.summary-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-variant-numeric: tabular-nums;
-}
-
-.summary-list-category,
-.summary-list-total {
-    padding: 10px 0;
-    border-top: 1px solid var(--border);
-}
-
-.summary-list-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-}
-
-.summary-list-name {
-    flex: 1;
-    min-width: 0;
-}
-
-.summary-list-figures {
-    flex: none;
-    white-space: nowrap;
-}
-
-.summary-list-share,
-.summary-list-note {
-    color: var(--text-muted);
-    font-weight: 400;
-}
-
-.summary-list-note {
-    display: block;
-    padding-left: 54px; /* under the name: the chevron, the dot and their gaps */
-    font-size: 13px;
-}
-
-.summary-list-details {
-    margin: 6px 0 0;
-    padding: 0 0 0 54px;
-    list-style: none;
-    font-size: 14px;
-}
-
-    .summary-list-details li {
-        display: flex;
-        align-items: baseline;
-        gap: 8px;
-        padding: 6px 0;
-    }
-
-    .summary-list-details .summary-list-concept {
-        font-weight: 600;
-    }
-
-    .summary-list-details .summary-list-rubro {
-        padding-left: 12px;
-    }
-
-.summary-list-total {
-    display: flex;
-    gap: 8px;
-    border-top: 2px solid var(--border-strong);
-    font-weight: 600;
-}
-
-@media (max-width: 859.98px) {
-    .summary-top-list:not(.all) .summary-top-more {
-        display: none;
-    }
-
-    .summary-chart-total,
-    .summary-flow-rates {
-        display: none;
     }
 }

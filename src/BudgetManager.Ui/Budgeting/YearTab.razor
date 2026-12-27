@@ -8,9 +8,10 @@
    - «Por categoría»: categories × months in millones or mil (Formats.Compact), tinted by each category's busiest months, with total,
      average and share of spending; a category opens onto its concepts, each followed by its rubros, and each level's
      shares add up to 100 % (WholePercents). Each figure links to that month's movements of the category, and says the
-     full amount on hover (the browser's own hint, its title). On a phone (#153, part 5) the table gives way to a list:
-     each category with its total, share and average, opening onto its concepts and rubros with theirs (the same
-     categories open in both). *@
+     full amount on hover (the browser's own hint, its title). On a phone (#153, part 5) the table gives way to a list,
+     in full amounts (a phone has no hover): each category with its total, share and average, opening onto its months
+     (each linking to its movements, as the table's figures) and its concepts and rubros (the same categories open in
+     both). *@
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Movements
@@ -103,7 +104,7 @@ else
             <div class="summary-table-head">
                 <MudText Typo="Typo.h6" HtmlTag="h2" id="summary-table-title">Por categoría</MudText>
                 <span class="summary-table-notes wide-only">Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
-                <span class="summary-table-notes narrow-only">Toca una categoría para ver sus conceptos y rubros</span>
+                <span class="summary-table-notes narrow-only">Toca una categoría para ver sus meses, conceptos y rubros · Un mes: sus movimientos</span>
             </div>
             <div class="summary-table-scroll wide-only">
                 <table class="summary-table">
@@ -130,10 +131,7 @@ else
                             <tr @key="c.CategoryId" class="summary-category">
                                 <th scope="row" class="summary-name">
                                     <button type="button" class="summary-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(c.CategoryId)">
-                                        <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)" Size="Size.Small" aria-hidden="true" />
-                                        <CategoryDot Color="@c.Color" />
-                                        <span>@c.Name</span>
-                                        <ArchivedChip Archived="c.Archived" />
+                                        @ToggleFace(c, open)
                                     </button>
                                 </th>
                                 @Row(figures, c, category.Row)
@@ -167,7 +165,11 @@ else
             @List(figures)
         </section>;
 
-    /// <summary>«Por categoría» on a phone: each category's total, share and average, opening onto its concepts and rubros.</summary>
+    /// <summary>
+    /// «Por categoría» on a phone (#153, part 5): each category's year in full (no hover there) with its share of spending
+    /// and average per month; opened, its months, each opening that month's movements of it (the table's links), then
+    /// its concepts and rubros.
+    /// </summary>
     private RenderFragment List(YearView figures) =>
         @<ul class="summary-list narrow-only">
             @foreach (var category in figures.Categories)
@@ -176,10 +178,8 @@ else
                 var open = opened.Contains(c.CategoryId);
                 <li @key="c.CategoryId" class="summary-list-category">
                     <button type="button" class="summary-list-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(c.CategoryId)">
-                        <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)" Size="Size.Small" aria-hidden="true" />
-                        <CategoryDot Color="@c.Color" />
-                        <span class="summary-list-name">@c.Name <ArchivedChip Archived="c.Archived" /></span>
-                        @Amounts(figures, category.Row)
+                        @ToggleFace(c, open)
+                        @Amounts(category.Row)
                     </button>
                     @if (category.Row.Average is { } average)
                     {
@@ -187,12 +187,31 @@ else
                     }
                     @if (open)
                     {
+                        <ul class="summary-list-months" aria-label="@($"{c.Name}, mes a mes")">
+                            @for (var i = 0; i < 12; i++)
+                            {
+                                var month = figures.Month(i);
+                                var amount = category.Row.Months[i];
+                                var now = i == figures.InProgress;
+                                <li>
+                                    @if (amount == 0)
+                                    {
+                                        <span class="summary-list-month">@MonthName(month, now)<span>—</span></span>
+                                    }
+                                    else
+                                    {
+                                        <a class="summary-list-month" href="@MovementsPage.Of(month, c.CategoryId)"
+                                           aria-label="@($"Movimientos de {c.Name}, {Formats.MonthInText(month)}{(now ? " (en curso)" : "")}: {Formats.Money(amount)}")">@MonthName(month, now)<span>@Formats.Money(amount)</span></a>
+                                    }
+                                </li>
+                            }
+                        </ul>
                         <ul class="summary-list-details">
                             @foreach (var detail in category.Details)
                             {
                                 <li @key="detail.Key" class="@(detail.Level == YearRowLevel.Concept ? "summary-list-concept" : "summary-list-rubro")">
                                     <span class="summary-list-name">@detail.Name <ArchivedChip Archived="detail.Archived" /></span>
-                                    @Amounts(figures, detail)
+                                    @Amounts(detail)
                                 </li>
                             }
                         </ul>
@@ -201,13 +220,31 @@ else
             }
             <li class="summary-list-total">
                 <span class="summary-list-name">Total gastos</span>
-                <span class="summary-list-figures" title="@($"Gastos en {figures.Summary.Year}: {Formats.Money(figures.Spent)}")">@Formats.Compact(figures.Spent) <span class="summary-list-share">· @(figures.HasShares ? "100 %" : YearView.NoShare)</span></span>
+                <span class="summary-list-figures">@Formats.Money(figures.Spent)</span>
             </li>
         </ul>;
 
-    // A row's year on a phone: its total (the full amount in its hint) and share of spending.
-    private RenderFragment Amounts(YearView figures, YearRow row) =>
-        @<span class="summary-list-figures" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Compact(row.Total) <span class="summary-list-share">· @row.Share</span></span>;
+    // What a category's button shows, in the table and the list: open or not, its colour, its name (and whether archived).
+    private static RenderFragment ToggleFace(CategoryYearResponse c, bool open) =>
+        @<text>
+            <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)" Size="Size.Small" aria-hidden="true" />
+            <CategoryDot Color="@c.Color" />
+            <span class="summary-toggle-name">@c.Name <ArchivedChip Archived="c.Archived" /></span>
+        </text>;
+
+    // A row's year on a phone: its total in full and, when it has one, its share of spending.
+    private RenderFragment Amounts(YearRow row) =>
+        @<span class="summary-list-figures">@Formats.Money(row.Total)@if (row.Share != YearView.NoShare)
+            {
+                <span class="summary-list-share">@row.Share del gasto</span>
+            }</span>;
+
+    // A month in an opened category on a phone: its short name, marked when it is in progress.
+    private static RenderFragment MonthName(DateOnly month, bool now) =>
+        @<span class="summary-list-month-name">@Formats.MonthShort(month)@if (now)
+            {
+                <span class="summary-now"> ·</span>
+            }</span>;
 
     /// <summary>
     /// A row's twelve months (each linking to its category's movements that month: Movimientos filters by category), its

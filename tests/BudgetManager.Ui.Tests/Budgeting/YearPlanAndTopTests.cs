@@ -160,6 +160,12 @@ public class YearPlanAndTopTests : UiTestContext
     [Fact]
     public void Five_top_rubros_or_fewer_need_no_button()
     {
+        var five = Year(new(2026, 1, 1), [.. Enumerable.Range(1, 5).Select(i => Category($"C{i}", CategoryKind.Spending, new decimal[12], YearData.Months((1, i * 10_000m)), $"R{i}"))]);
+
+        var top = Render<YearTopRubros>(p => p.Add(c => c.Figures, five));
+
+        Assert.Equal(5, top.FindAll(".summary-top-item").Count);
+        Assert.Empty(top.FindAll("button, .summary-top-more"));
         Assert.Empty(Render<YearTopRubros>(p => p.Add(c => c.Figures, Planned)).FindAll("button"));
     }
 }

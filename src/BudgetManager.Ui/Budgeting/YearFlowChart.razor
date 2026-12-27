@@ -1,6 +1,7 @@
 @* «Ingresos, gasto y ahorro» (D34, #153): each month's income, spending and saving side by side (YearView.Flows), as
    tall as they were against the year's largest, each bar's hint its full amount, and under each month the share of
-   what came in that was saved. Drawn in the app's own markup; for screen readers a sentence says each month's figures
+   what came in that was saved (not on a phone: twelve can't fit side by side, and the subtitle keeps the year's).
+   Drawn in the app's own markup; for screen readers a sentence says each month's figures
    (the table has no income), and the bars are hidden from them. Shown when there is a bar to draw. *@
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
@@ -35,7 +36,7 @@
                     </div>
                 }
             </div>
-            <div class="summary-chart-months summary-flow-rates">
+            <div class="summary-chart-months summary-flow-rates wide-only">
                 @foreach (var flow in Figures.Flows)
                 {
                     <span>@(flow.SavedShare is { } share ? Formats.WholePercent(share) : "—")</span>

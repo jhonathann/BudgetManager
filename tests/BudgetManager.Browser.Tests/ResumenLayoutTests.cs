@@ -43,11 +43,17 @@ public sealed class ResumenLayoutTests(BrowserDatabase database, BrowserFixture 
         Assert.True((await tab.Locator(".summary-plans").BoundingBoxAsync())!.Y < (await tab.Locator(".summary-top").BoundingBoxAsync())!.Y); // stacked
         Assert.True((await tab.Locator(".summary-list-toggle").First.BoundingBoxAsync())!.Height >= 44); // a finger's room
 
+        Assert.True((await tab.Locator(".summary-top-all").BoundingBoxAsync())!.Height >= 44);
+
         await tab.GetByRole(AriaRole.Button, new() { Name = "Ver los 8" }).ClickAsync();
         await tab.Locator(".summary-list-toggle", new() { HasText = "Hogar" }).ClickAsync();
 
         await Expect(tab.Locator(".summary-top-item:visible")).ToHaveCountAsync(8);
         await Expect(tab.Locator(".summary-list-rubro .summary-list-name")).ToHaveTextAsync(["Hogar A", "Hogar B"]);
+        var march = tab.GetByRole(AriaRole.Link, new() { Name = $"Movimientos de Hogar, marzo de {Year}: $ 200.000" });
+        Assert.True((await march.BoundingBoxAsync())!.Height >= 44); // a month to tap, as the table's figure
+        await march.ClickAsync();
+        await Expect(tab).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"movements\\?mes={Year}-03&categoria="));
     }
 
     private async Task<IPage> OpenWithAYearAsync(int width, int height)
@@ -55,16 +61,17 @@ public sealed class ResumenLayoutTests(BrowserDatabase database, BrowserFixture 
         var tab = await PairAnaAsync();
         await tab.SetViewportSizeAsync(width, height);
         await AYearAsync();
-        await tab.GotoAsync("/summary");
+        await tab.GotoAsync($"/summary?anio={Year}");
         await Expect(tab.Locator(".summary-cards")).ToBeVisibleAsync();
         return tab;
     }
 
-    // From January to this month: 1.000.000 of income a month, a fifth to each category; every rubro spends 100.000
-    // (Hogar's) to 175.000 a month, and Ahorro puts away 150.000.
+    // A past year, every month closed whatever today's date and the time zone the tests run in: 1.000.000 of income a
+    // month, a fifth to each category; every rubro spends 100.000 (Hogar's) to 175.000 a month, and Ahorro puts away 150.000.
+    private const int Year = 2024;
+
     private async Task AYearAsync()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
         await using var scope = App.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var tree = services.GetRequiredService<CategoryTree>();
@@ -81,13 +88,13 @@ public sealed class ResumenLayoutTests(BrowserDatabase database, BrowserFixture 
 
         var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
         var account = await tree.AddRubroAsync((await tree.AddConceptAsync(savings.Id, "Cuenta", Ct)).Id, "Mensual", Ct);
-        await services.GetRequiredService<Allocations>().SetAsync(new(today.Year, 1, 1), [.. categories.Append(savings.Id).Select(c => (c, 0.2m))], Ct);
+        await services.GetRequiredService<Allocations>().SetAsync(new(Year, 1, 1), [.. categories.Append(savings.Id).Select(c => (c, 0.2m))], Ct);
         await using var db = App.Db();
         var ana = (await db.Members.SingleAsync(Ct)).Id;
         var ledger = services.GetRequiredService<MovementLedger>();
-        for (var m = 1; m <= today.Month; m++)
+        for (var m = 1; m <= 12; m++)
         {
-            var month = new DateOnly(today.Year, m, 1);
+            var month = new DateOnly(Year, m, 1);
             await services.GetRequiredService<IncomeEntries>().AddAsync(Guid.CreateVersion7(), new(ana, IncomeKind.Salary, month, 1_000_000m, null), ana, Ct);
             foreach (var (rubro, amount) in rubros)
             {
