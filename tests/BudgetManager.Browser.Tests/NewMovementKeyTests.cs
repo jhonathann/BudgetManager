@@ -90,10 +90,7 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
 
         foreach (var (amount, field) in new[] { ("12.000", ".movement-amount input"), ("34.000", ".movement-note input") })
         {
-            await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
-            await form.Locator(".movement-rubro input").FillAsync("Bus");
-            await tab.Locator(".movement-rubro-options").GetByText("Bus").First.ClickAsync();
-            await form.Locator(".movement-amount input").FillAsync(amount.Replace(".", "", StringComparison.Ordinal));
+            await FillAsync(tab, form, amount.Replace(".", "", StringComparison.Ordinal));
             await form.Locator(".movement-note input").FillAsync("Ida y vuelta");
             await form.Locator(field).FocusAsync();
             await tab.Keyboard.PressAsync("Control+Enter");
@@ -112,8 +109,7 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
         await tab.SetViewportSizeAsync(1280, 800);
         await tab.GotoAsync("/movements");
         var form = tab.Locator(".movement-dialog");
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var typed = today.Day == 1 ? today.AddDays(1) : new DateOnly(today.Year, today.Month, 1); // this month, not today
+        var typed = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10); // never the form's own day, in any time zone
 
         await FillAsync(tab, form, "56000");
         await form.GetByRole(AriaRole.Button, new() { Name = "Otra fecha" }).ClickAsync();
@@ -130,7 +126,9 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
         await tab.WaitForTimeoutAsync(1_000); // a second form would show by now
         await Expect(form).ToHaveCountAsync(0);
         await using var db = App.Db();
-        Assert.Equal([(56_000m, typed), (78_000m, today)], [.. db.Movements.OrderBy(m => m.Amount).Select(m => new { m.Amount, m.OccurredOn }).AsEnumerable().Select(m => (m.Amount, m.OccurredOn))]);
+        var saved = db.Movements.OrderBy(m => m.Amount).Select(m => new { m.Amount, m.OccurredOn }).ToList();
+        Assert.Equal([56_000m, 78_000m], saved.Select(m => m.Amount)); // each once
+        Assert.Equal(typed, saved[0].OccurredOn); // the day typed, not the form's own
     }
 
     // A new movement in Bus for this amount, in the form, not saved yet.

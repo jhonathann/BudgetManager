@@ -2,7 +2,7 @@
    new-movement-key.js hears the key (wide screens only, not while typing in a field or on a focused link, whose
    Ctrl+Enter is the browser's); here it is acted on unless the screen is busy (an open dialog, the budget editor:
    BusyScreen). It sits in the signed-in frame (MainLayout), so it listens only while signed in; it draws nothing. The
-   buttons that open the form show the key (Hint, Keys). *@
+   buttons that open the form show the key (Hint, and CtrlEnter.Keys). *@
 @implements IAsyncDisposable
 @using BudgetManager.Ui.Shell
 @using Microsoft.JSInterop
@@ -13,9 +13,6 @@
 
 @code {
     public const string Module = "./_content/BudgetManager.Ui/new-movement-key.js";
-
-    /// <summary>The key, for the buttons' <c>aria-keyshortcuts</c>.</summary>
-    public const string Keys = CtrlEnter.Keys;
 
     /// <summary>The buttons' hint (their <c>title</c>).</summary>
     public const string Hint = $"Nuevo movimiento ({CtrlEnter.Shown})";

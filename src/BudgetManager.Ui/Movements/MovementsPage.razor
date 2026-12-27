@@ -59,7 +59,7 @@
     <RefreshButton OnRefresh="ReloadAsync" Disabled="deleting.Busy" />
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                Disabled="!CanAdd" OnClick="AddAsync" Class="wide-only add-movement"
-                       title="@NewMovementKey.Hint" aria-keyshortcuts="@NewMovementKey.Keys">Nuevo movimiento</MudButton>
+                       title="@NewMovementKey.Hint" aria-keyshortcuts="@CtrlEnter.Keys">Nuevo movimiento</MudButton>
 </div>
 
 <Loading Loaded="movements.Value is not null" Failed="movements.Failed" FailedText="@FailedText" OnRetry="ReloadAsync">

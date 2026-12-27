@@ -224,6 +224,11 @@
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (!result.Succeeded)
             {
+                if (rubroField.Open)
+                {
+                    await rubroField.CloseMenuAsync(); // opened by the key-up of a Ctrl+Enter pressed in it
+                }
+
                 await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
             }
             else

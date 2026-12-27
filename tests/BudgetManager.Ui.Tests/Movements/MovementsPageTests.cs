@@ -375,7 +375,7 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Fact]
-    public void Ctrl_enter_saves_nothing_while_the_rubro_list_is_open_nor_a_date_half_typed()
+    public void Ctrl_enter_saves_nothing_while_the_rubro_list_is_open()
     {
         var page = Open();
         page.Find(".add-movement").Click();
@@ -387,9 +387,40 @@ public partial class MovementsPageTests : UiTestContext
         SaveKey(page, "movement-rubro");
 
         Assert.Empty(Api.To("api/movements", "POST"));
+    }
+
+    [Fact]
+    public void Ctrl_enter_saves_nothing_while_the_date_is_half_typed()
+    {
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos"); // the list closed
+        Amount(page, "23000");
         Date(page, "05/12/20");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-popover-open .mud-list-item")));
+
         SaveKey(page, "movement-date");
+
         Assert.Empty(Api.To("api/movements", "POST"));
+    }
+
+    [Fact]
+    public void A_save_by_ctrl_enter_from_the_rubro_that_fails_closes_the_list_its_key_up_opened()
+    {
+        Api.Respond("api/movements", HttpStatusCode.InternalServerError, "POST");
+        var answer = Api.Hold("api/movements", "POST");
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+
+        SaveKey(page, "movement-rubro");
+        page.Find(".mud-dialog .movement-rubro input").KeyUp(new KeyboardEventArgs { Key = "Enter", CtrlKey = true }); // the list opens on it
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-popover-open .mud-list-item")));
+        answer.SetResult();
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".mud-dialog .general-error")));
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-popover-open .mud-list-item")));
     }
 
     [Fact]
