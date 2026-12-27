@@ -7,8 +7,9 @@
    when the data changed meanwhile it closes and the page says why (D29). A new movement can also be saved with
    "Agregar otro": the dialog closes with AnotherMovement, and the page opens a new one for the next movement. The rubro
    is the one picked from the list: while the text typed doesn't match it, nothing can be saved. On a computer Ctrl+Enter,
-   from any field, saves as the filled-in button does (#162: «Agregar», or «Guardar» when editing), when it can be saved;
-   so the merchant and note keep what is typed as it is typed, for the key to save it. *@
+   from any field, saves as the filled-in button does (#162: «Agregar», or «Guardar» when editing), when it can be saved,
+   and not while the rubro list is open (its own Enter picks from it); so the merchant, the note and a typed date keep
+   what is typed as it is typed, for the key to save it. *@
 @using Microsoft.AspNetCore.Components.Web
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Movements
@@ -29,7 +30,7 @@
         </MudRadioGroup>
         <MoneyField @bind-Value="amount" @bind-Value:after="() => amountRefused = null" Label="Valor" Class="movement-amount"
                     AutoFocus="Start.RubroId is null" Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
-        <MudAutocomplete T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
+        <MudAutocomplete @ref="rubroField" T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
                          Label="Rubro" Placeholder="Busca un rubro o concepto" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null"
                          ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="movement-rubro-options"
                          Error="RubroError is not null" ErrorText="@RubroError" HelperText="@(PickedRubro?.Path ?? "")">
@@ -80,7 +81,7 @@
             <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
         }
         <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="() => SaveAsync(another: false)"
-                   title="@($"{SaveText} ({SaveKeyHint})")" aria-keyshortcuts="@SaveKeys">@SaveText</MudButton>
+                   title="@($"{SaveText} ({CtrlEnter.Shown})")" aria-keyshortcuts="@CtrlEnter.Keys">@SaveText</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -92,6 +93,7 @@
     private static readonly string NoteField = ContractJson.FieldName(nameof(MovementRequest.Note));
     private static readonly Func<RubroChoice?, string> Label = choice => choice?.Label ?? "";
 
+    private MudAutocomplete<RubroChoice> rubroField = null!;
     private RubroChoice? rubro; // the one picked from the list
     private string? rubroText;
     private decimal? amount; // as typed, without a sign; null: empty
@@ -182,16 +184,12 @@
     /// <summary>Whether a rubro is still offered (one archived meanwhile drops out when the page reloads).</summary>
     private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
 
-    /// <summary>The key that saves (#162), for the button's <c>aria-keyshortcuts</c>, and as its hint says it.</summary>
-    public const string SaveKeys = "Control+Enter";
-
-    private const string SaveKeyHint = "Ctrl+Enter";
-
-    /// <summary>Ctrl+Enter, from any field: saves as the filled-in button does, when it can be (one press: not held, nor mid-composition).</summary>
+    /// <summary>
+    /// Ctrl+Enter, from any field: saves as the filled-in button does, when it can be, and not while the rubro list is
+    /// open (the list acts on the same press, picking another rubro while this one is sent).
+    /// </summary>
     private Task SaveOnKeyAsync(KeyboardEventArgs key) =>
-        key is { Key: "Enter", CtrlKey: true, AltKey: false, ShiftKey: false, MetaKey: false, Repeat: false } && CanSave
-            ? SaveAsync(another: false)
-            : Task.CompletedTask;
+        CtrlEnter.Pressed(key) && CanSave && !rubroField.Open ? SaveAsync(another: false) : Task.CompletedTask;
 
     private bool CanSave =>
         !sending && PickedRubro is { } picked && Offered(picked) && occurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);

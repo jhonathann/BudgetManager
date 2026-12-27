@@ -1,6 +1,7 @@
 @* The day something happened, picked in a tap (#91: a movement's Hoy · Ayer, an income's 1 del mes · Hoy), or «Otra
    fecha», which opens a date field (typed or picked, from 2000 to a year ahead). The day reads beside the chips
-   ("Lunes 30/11/2026"). The value is null while the typed date can't be read. A refusal from the server shows at the
+   ("Lunes 30/11/2026"). A typed date is read as it is typed (#162: so a form's Ctrl+Enter saves the date on screen);
+   the value is null while it can't be read, and its error shows meanwhile. A refusal from the server shows at the
    date field, opened to fix it; the form clears it when the day changes, as for its other fields. The chips are
    budget.css's .chip; the row is .day-choice. *@
 @using BudgetManager.Domain.Refusals
@@ -17,7 +18,7 @@
 @if (otherDay)
 {
     <MudDatePicker @bind-Date="date" @bind-Date:after="ChosenAsync" TextChanged="text => dateText = text" Label="Fecha"
-                   Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" Class="@PickerClass"
+                   Culture="Formats.Spanish" DateFormat="@DateInput.Format" Editable="true" ImmediateText="true" Class="@PickerClass"
                    MinDate="DateInput.Picker(Dates.Earliest)" MaxDate="DateInput.Picker(Dates.Latest(Today))"
                    Error="Error is not null" ErrorText="@Error" />
 }

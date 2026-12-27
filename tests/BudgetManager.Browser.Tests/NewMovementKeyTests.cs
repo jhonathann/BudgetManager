@@ -8,7 +8,8 @@ namespace BudgetManager.Browser.Tests;
 /// but not over an open form, nor where the key is someone else's (a field being typed in, a focused link), nor with
 /// another key held, a key held down, an input method composing, or the key already taken, nor on a phone's narrow
 /// screen. A focused switch or checkbox isn't typed in: there it opens the form. Within the open form, Ctrl+Enter saves it
-/// (#162), from the amount (money.js has its own keys) as from a text field.
+/// (#162), from the amount (money.js has its own keys) as from a text field or a date being typed, and from a choice
+/// (where the page's key, left out over the form, hears it too) without opening a second form.
 /// </summary>
 public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
 {
@@ -78,7 +79,6 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
         await Expect(form).ToBeVisibleAsync(); // still listening: the presses above were left alone, not missed
     }
 
-    /// <summary>The press opened nothing: a form it opened would show within a second (the first one did).</summary>
     [BrowserFact]
     public async Task Ctrl_Enter_in_the_form_saves_it_from_the_amount_or_a_text_field()
     {
@@ -104,6 +104,45 @@ public sealed class NewMovementKeyTests(BrowserDatabase database, BrowserFixture
         }
     }
 
+    [BrowserFact]
+    public async Task Ctrl_Enter_saves_a_date_as_typed_and_from_a_choice_opens_no_second_form()
+    {
+        await AddRubroAsync();
+        var tab = await PairAnaAsync();
+        await tab.SetViewportSizeAsync(1280, 800);
+        await tab.GotoAsync("/movements");
+        var form = tab.Locator(".movement-dialog");
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var typed = today.Day == 1 ? today.AddDays(1) : new DateOnly(today.Year, today.Month, 1); // this month, not today
+
+        await FillAsync(tab, form, "56000");
+        await form.GetByRole(AriaRole.Button, new() { Name = "Otra fecha" }).ClickAsync();
+        await form.Locator(".movement-date input").FillAsync(typed.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture));
+        await tab.Keyboard.PressAsync("Control+Enter"); // the field not left
+
+        await Expect(form).ToHaveCountAsync(0);
+        await tab.WaitForTimeoutAsync(1_000);
+        await FillAsync(tab, form, "78000");
+        await form.GetByRole(AriaRole.Radio, new() { Name = "Compra" }).FocusAsync(); // the page's key hears it too, and is left out
+        await tab.Keyboard.PressAsync("Control+Enter");
+
+        await Expect(form).ToHaveCountAsync(0);
+        await tab.WaitForTimeoutAsync(1_000); // a second form would show by now
+        await Expect(form).ToHaveCountAsync(0);
+        await using var db = App.Db();
+        Assert.Equal([(56_000m, typed), (78_000m, today)], [.. db.Movements.OrderBy(m => m.Amount).Select(m => new { m.Amount, m.OccurredOn }).AsEnumerable().Select(m => (m.Amount, m.OccurredOn))]);
+    }
+
+    // A new movement in Bus for this amount, in the form, not saved yet.
+    private static async Task FillAsync(IPage tab, ILocator form, string amount)
+    {
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Nuevo movimiento", Exact = true }).ClickAsync();
+        await form.Locator(".movement-rubro input").FillAsync("Bus");
+        await tab.Locator(".movement-rubro-options").GetByText("Bus").First.ClickAsync();
+        await form.Locator(".movement-amount input").FillAsync(amount);
+    }
+
+    /// <summary>The press opened nothing: a form it opened would show within a second (the first one did).</summary>
     private static async Task LeftAloneAsync(IPage tab, ILocator form)
     {
         await tab.WaitForTimeoutAsync(1_000);

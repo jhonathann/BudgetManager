@@ -15,10 +15,10 @@
     public const string Module = "./_content/BudgetManager.Ui/new-movement-key.js";
 
     /// <summary>The key, for the buttons' <c>aria-keyshortcuts</c>.</summary>
-    public const string Keys = "Control+Enter";
+    public const string Keys = CtrlEnter.Keys;
 
     /// <summary>The buttons' hint (their <c>title</c>).</summary>
-    public const string Hint = "Nuevo movimiento (Ctrl+Enter)";
+    public const string Hint = $"Nuevo movimiento ({CtrlEnter.Shown})";
 
     private WatchedScript<NewMovementKey>? script;
     private bool disposed;

@@ -1246,9 +1246,11 @@ Budget transfers between categories are planned for after the MVP.
     so: the browser's own hint («Nuevo movimiento (Ctrl+Enter)», no new layer on the page) and `aria-keyshortcuts`.
   - **Within the movement form, Ctrl+Enter saves it** (#162, `MovementDialog`), from any of its fields, as its
     filled-in button does: «Agregar» for a new movement (not «Agregar otro»), «Guardar» for an edit. Only when the form
-    can be saved, with no other key held and not held down; a second press while it is sending does nothing, as a
-    second click. The merchant and note keep what is typed as it is typed, so the key saves the last of it. The button
-    says so as the others do («Agregar (Ctrl+Enter)», `aria-keyshortcuts`).
+    can be saved, with no other key held, not held down nor mid-composition (`CtrlEnter.Pressed`, the opening key's
+    rule too), and not while the rubro list is open (its own Enter picks from it); a second press while it is sending
+    does nothing, as a second click. The merchant, the note and a typed date (in every form's date field, `DayChoice`)
+    keep what is typed as it is typed, so the key saves the last of it; a date's error then shows while it is typed. The
+    button says so as the others do («Agregar (Ctrl+Enter)», `aria-keyshortcuts`).
 - **Implemented (#19, part 3): the pairing and sign-in screens.** Pairing until the device is paired, "Sin
   conexión" with a retry when the server couldn't be reached at startup (since #110 part 3a, only when the device
   remembers no member: one that does opens as them, D6), and the app bar's account menu with

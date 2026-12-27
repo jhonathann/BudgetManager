@@ -317,7 +317,7 @@ public partial class MovementsPageTests : UiTestContext
 
     // Ctrl+Enter, pressed in a field of the form (#162).
     private static void SaveKey(IRenderedComponent<Routes> page, string field, bool ctrl = true, bool shift = false, bool repeat = false) =>
-        page.Find($".mud-dialog .{field} input").KeyDown(new KeyboardEventArgs { Key = "Enter", CtrlKey = ctrl, ShiftKey = shift, Repeat = repeat });
+        page.Find($".mud-dialog .{field} input").KeyDown(new KeyboardEventArgs { Key = "Enter", CtrlKey = ctrl, ShiftKey = shift, Repeat = repeat }); // the rest: CtrlEnterTests
 
     [Fact]
     public void Ctrl_enter_in_any_field_saves_the_new_movement_with_what_was_just_typed()
@@ -356,6 +356,40 @@ public partial class MovementsPageTests : UiTestContext
         Assert.Single(page.FindAll(".mud-dialog"));
         var save = DialogButtonElement(page, "Agregar");
         Assert.Equal(("Agregar (Ctrl+Enter)", "Control+Enter"), (save.GetAttribute("title"), save.GetAttribute("aria-keyshortcuts")));
+    }
+
+    [Fact]
+    public void Ctrl_enter_saves_a_date_as_it_is_typed()
+    {
+        Api.Answer("api/movements", Lunch, "POST", HttpStatusCode.Created);
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+        Date(page, "05/12/2026");
+
+        SaveKey(page, "movement-date");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/movements", "POST")));
+        Assert.Equal(new DateOnly(2026, 12, 5), Api.Body<MovementRequest>(Api.To("api/movements", "POST").Single()).OccurredOn);
+    }
+
+    [Fact]
+    public void Ctrl_enter_saves_nothing_while_the_rubro_list_is_open_nor_a_date_half_typed()
+    {
+        var page = Open();
+        page.Find(".add-movement").Click();
+        PickRubro(page, "almu", "Almuerzos");
+        Amount(page, "23000");
+        Search(page, ""); // the arrow opens the list over the rubro picked: its own Enter picks from it
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-popover-open .mud-list-item")));
+
+        SaveKey(page, "movement-rubro");
+
+        Assert.Empty(Api.To("api/movements", "POST"));
+        Date(page, "05/12/20");
+        SaveKey(page, "movement-date");
+        Assert.Empty(Api.To("api/movements", "POST"));
     }
 
     [Fact]
@@ -1435,6 +1469,6 @@ public partial class MovementsPageTests : UiTestContext
         }
 
         page.WaitForAssertion(() => page.Find(".mud-dialog .movement-date input"));
-        page.Find(".mud-dialog .movement-date input").Change(typed);
+        page.Find(".mud-dialog .movement-date input").Input(typed); // read as it is typed (#162)
     }
 }
