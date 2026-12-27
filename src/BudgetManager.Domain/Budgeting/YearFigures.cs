@@ -9,10 +9,10 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>Savings is never spending (<see cref="IsSpending"/>): it is what was put away.</item>
 /// <item>Averages and the highest month count only the closed months (<see cref="ClosedMonths"/>): the ones already
 /// over, from the budget's start. The month in progress shows, but a half-finished month would pull them down.</item>
-/// <item>Budget vs actual counts the closed months too, a category against what it had then (<see cref="MeasuredAgainst"/>:
+/// <item>Budget vs actual counts the closed months too, a category against what it had then (<see cref="Measure"/>:
 /// a «Del mes» or fund one, what it carried in plus its targets, #164; a savings one, its targets). Whether it went over
 /// follows what it had left, carried on, as Inicio's «Excedido» does: a month is over when it ended short by half a peso
-/// or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>, <see cref="PlanStatus"/>); a savings month with a target
+/// or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>); a savings month with a target
 /// met it as Inicio's «Meta cumplida» (<see cref="MonthsMet"/>, <see cref="CategoryStatuses.GoalMet"/>).</item>
 /// <item>The year's top rubros are those that spent the most, ties in the family's order (<see cref="Top"/>).</item>
 /// <item>Shares of spending are of the whole year, the month in progress included, and count what each row spent net
@@ -85,41 +85,34 @@ public static class YearFigures
     }
 
     /// <summary>
-    /// What a «Del mes» or fund category had to spend over the <paramref name="counted"/> months (#164): what it brought
-    /// into the first of them plus its targets since, so what was left at the last plus what it spent (the carry-over's
-    /// «Disponible», D14, over the months). Spending more than this by half a peso is ending them short; 0 without counted
-    /// months.
+    /// What a category is measured against over the <paramref name="counted"/> months, and how it reads (#164), worked
+    /// out together so the bar and the verdict can't disagree:
+    /// <list type="bullet">
+    /// <item>A «Del mes» or fund one against what it had: what it brought into the first counted month plus its targets
+    /// since, so what was left at the last plus what it spent (the carry-over's «Disponible», D14). Nothing while the
+    /// family has never saved a budget (<paramref name="budgetSaved"/> false: then nothing was carried, and the balances
+    /// are 0). It is over when it ended the months short (<see cref="EndsShort"/>), else within what it had (a plan, or
+    /// money carried in) or without either.</item>
+    /// <item>A savings one against its targets, which it has or not.</item>
+    /// </list>
     /// </summary>
-    public static decimal Available(IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted)
+    public static (decimal Of, YearPlanStatus Status) Measure(
+        CategoryKind kind, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted, bool budgetSaved)
     {
+        ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(remaining);
         ArgumentNullException.ThrowIfNull(spent);
-        ArgumentNullException.ThrowIfNull(counted);
-        return counted.Count == 0 ? 0 : remaining[counted[^1]] + Sum(spent, counted);
-    }
+        var plan = Sum(targets, counted); // which checks counted
+        if (!IsSpending(kind))
+        {
+            return (plan, plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget);
+        }
 
-    /// <summary>
-    /// What a category is measured against over the <paramref name="counted"/> months: a «Del mes» or fund one, what it
-    /// had (<see cref="Available"/>; nothing while no budget was ever saved, <paramref name="budgeted"/> false, since then
-    /// nothing was carried); a savings one, its targets.
-    /// </summary>
-    public static decimal MeasuredAgainst(
-        CategoryKind kind, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted, bool budgeted) =>
-        !IsSpending(kind) ? Sum(targets, counted) : budgeted ? Available(remaining, spent, counted) : 0;
-
-    /// <summary>
-    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
-    /// them short (<see cref="EndsShort"/>), else within what it had (a plan, or money carried in) or without either; a
-    /// savings one has a target or not.
-    /// </summary>
-    public static YearPlanStatus PlanStatus(
-        CategoryKind kind, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> remaining, IReadOnlyList<decimal> spent, IReadOnlyList<int> counted, bool budgeted)
-    {
-        var plan = Sum(targets, counted);
-        return !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
-            : EndsShort(remaining, counted) ? YearPlanStatus.Over
-            : plan > 0 || MeasuredAgainst(kind, targets, remaining, spent, counted, budgeted) > 0 ? YearPlanStatus.Within
+        var had = budgetSaved && counted.Count > 0 ? remaining[counted[^1]] + Sum(spent, counted) : 0;
+        var status = EndsShort(remaining, counted) ? YearPlanStatus.Over
+            : plan > 0 || had > 0 ? YearPlanStatus.Within
             : YearPlanStatus.NoBudget;
+        return (had, status);
     }
 
     /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>

@@ -125,20 +125,20 @@ public sealed record YearView(
 
     /// <summary>
     /// «Presupuesto frente a lo gastado»: over the closed months, what each category spent against what it is measured
-    /// against (<see cref="YearFigures.MeasuredAgainst"/>: a «Del mes» or fund one, what it had, carried in included,
-    /// #164; a savings one, its target), in the table's order, and how it reads (<see cref="YearFigures.PlanStatus"/>:
-    /// over when it ended the months short, as Inicio's «Excedido», so its bar passes the mark exactly then). A «Del mes»
+    /// against, and how it reads (<see cref="YearFigures.Measure"/>: a «Del mes» or fund one against what it had, carried
+    /// in included, #164, over when it ended the months short, as Inicio's «Excedido», so its bar passes the mark exactly
+    /// then; a savings one against its target), in the table's order. A «Del mes»
     /// or fund one counts the months that ended short; a savings one, its months with a target and those that met it
     /// (Inicio's «Meta cumplida»). Listed when it had a plan or spending then, or ended short. What was used is rounded
     /// as Inicio's cards.
     /// </summary>
     private static YearPlan[] PlansOf(YearSummaryResponse summary, IReadOnlyList<int> closed)
     {
-        var budgeted = summary.BudgetStartsOn is not null;
+        var budgetSaved = summary.BudgetStartsOn is not null;
         return [.. summary.Categories
             .Select(c => (Category: c, Plan: YearFigures.Sum(c.Targets, closed), Spent: YearFigures.Sum(c.Spent, closed),
-                Of: YearFigures.MeasuredAgainst(c.Kind, c.Targets, c.Remaining, c.Spent, closed, budgeted),
-                Status: YearFigures.PlanStatus(c.Kind, c.Targets, c.Remaining, c.Spent, closed, budgeted)))
+                Measured: YearFigures.Measure(c.Kind, c.Targets, c.Remaining, c.Spent, closed, budgetSaved)))
+            .Select(c => (c.Category, c.Plan, c.Spent, c.Measured.Of, c.Measured.Status))
             .Where(c => c.Plan > 0 || c.Spent != 0 || c.Status == YearPlanStatus.Over)
             .Select(c => YearFigures.IsSpending(c.Category.Kind)
                 ? new YearPlan(c.Category, c.Of, c.Spent, c.Status, YearFigures.MonthsShort(c.Category.Remaining, closed), closed.Count, OverviewFigures.Used(c.Spent, c.Of))

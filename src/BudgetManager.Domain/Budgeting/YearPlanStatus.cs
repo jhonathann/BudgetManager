@@ -1,6 +1,6 @@
 namespace BudgetManager.Domain.Budgeting;
 
-/// <summary>How a category reads in «Resumen»'s «Presupuesto frente a lo gastado» (D34, <see cref="YearFigures.PlanStatus"/>).</summary>
+/// <summary>How a category reads in «Resumen»'s «Presupuesto frente a lo gastado» (D34, <see cref="YearFigures.Measure"/>).</summary>
 public enum YearPlanStatus
 {
     /// <summary>A «Del mes» or fund category without a plan in the closed months nor money carried in, and not short: «Sin presupuesto».</summary>

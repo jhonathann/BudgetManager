@@ -195,4 +195,18 @@ public class YearPlanAndTopTests : UiTestContext
         Assert.Equal(("Dentro", "$ 0 de $ 0 disponibles · 0 de 11 meses por encima"), (Spaces(row.QuerySelector(".budget-status")!.TextContent), Spaces(row.QuerySelector(".summary-plan-note")!.TextContent)));
         Assert.StartsWith("width: 0%", row.QuerySelector(".meter-fill")!.GetAttribute("style"));
     }
+
+    [Fact]
+    public void One_within_that_only_got_money_back_has_an_empty_bar_and_what_it_had_shows_below_0_too()
+    {
+        var year = Year(new(2026, 1, 1),
+            Category("Salidas", CategoryKind.Spending, Monthly, YearData.Months((1, -5_000m))), // a refund, nothing spent
+            Category("Hogar", CategoryKind.Spending, YearData.Months((1, 300_000m)), YearData.Months((1, -1_000_000m)), opening: -1_000_000m)); // came in short; a big refund
+
+        var rows = Render<YearPlans>(p => p.Add(c => c.Figures, year)).FindAll(".summary-plan");
+
+        Assert.Equal(
+            [("-$ 5.000 de $ 1.100.000 disponibles · 0 de 11 meses por encima", "width: 0%"), ("-$ 1.000.000 de -$ 700.000 disponibles · 0 de 11 meses por encima", "width: 0%")],
+            rows.Select(r => (Spaces(r.QuerySelector(".summary-plan-note")!.TextContent), r.QuerySelector(".meter-fill")!.GetAttribute("style")!.Split(';')[0])));
+    }
 }

@@ -3,7 +3,8 @@
    its bar passes the mark exactly when it reads «Excedido» (it ended the months short by half a peso or more), with in
    how many months it ended short; a savings category against its target, how much of it it put away and in how many of
    its months with a target it met it. The bar goes up to a quarter over (full when one with nothing to spend went
-   over, empty when one within had nothing left to spend); the mark is what it had. Shown once a month has closed. *@
+   over, empty when one within used none of it: it had nothing left, or only got money back); the mark is what it had.
+   What it had shows as it is, below 0 too, as Inicio's. Shown once a month has closed. *@
 @using BudgetManager.Domain.Budgeting
 @using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
@@ -48,8 +49,8 @@
     private static readonly decimal Over = 1.25m;
     private static readonly string Mark = CompositionBar.Percent(1 / Over);
 
-    // How full the bar is: what was used of what it had, of the quarter over it holds; with nothing to spend, full when
-    // it went over and empty when within (its targets covered what it came in short, as Inicio's empty bar).
+    // How full the bar is: what was used of what it had, of the quarter over it holds; when nothing was used of it (it
+    // had nothing, or only got money back), full when it went over and empty when within, as Inicio's bar.
     private static decimal? Fill(YearPlan plan) => plan.Used is { } used ? used / Over : plan.Status switch
     {
         YearPlanStatus.Over => 1m,
@@ -72,7 +73,7 @@
         var amounts = saving
             ? (plan.Of > 0 ? $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Of)}" : $"Ahorrado {Formats.Money(plan.Spent)}")
             : plan.Of > 0 || plan.Status == YearPlanStatus.Within
-                ? $"{Formats.Money(plan.Spent)} de {Formats.Money(Math.Max(plan.Of, 0))} disponibles"
+                ? $"{Formats.Money(plan.Spent)} de {Formats.Money(plan.Of)} disponibles"
                 : $"Gastado {Formats.Money(plan.Spent)}";
         return plan.Status switch
         {

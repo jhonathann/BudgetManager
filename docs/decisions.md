@@ -1691,13 +1691,14 @@ D12).
   - «Presupuesto frente a lo gastado» (`YearPlans`), over the closed months: each category with a plan or spending then,
     or that ended them short, in the table's order, what it spent against what it had (a savings one: its target). A «Del
     mes» or fund category reads «Excedido» when its last closed month ended short by half a peso or more, what it had
-    left carried on (`YearFigures.PlanStatus`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance,
+    left carried on (`YearFigures.Measure`, Inicio's `CategoryStatuses.IsShort`; the API sends each month's balance,
     worked out as Inicio's, `CarriedBalances`), else «Dentro»,
     with in how many months it ended short (`MonthsShort`). Its bar and amounts are what it spent against what it had,
-    carried in included (`YearFigures.MeasuredAgainst`; amended by #164, before which they were against the plan alone and
+    carried in included (`YearFigures.Measure`, which decides the verdict too; amended by #164, before which they were against the plan alone and
     could disagree with the verdict): «$ X de $ Y disponibles», the bar past the mark exactly when it reads «Excedido».
     With no budget ever saved nothing was carried, so nothing was available («Sin presupuesto»). One within whose
-    targets only covered what it came in short has an empty bar, «$ 0 de $ 0 disponibles», as Inicio's. Accepted: at
+    targets only covered what it came in short has an empty bar, «$ 0 de $ 0 disponibles», as Inicio's, and so has one
+    that only got money back; what it had shows as it is, below 0 too («de -$ 700.000 disponibles»). Accepted: at
     the half-peso edge an «Excedido» row can read «$ 100.000 de $ 100.000 disponibles», Inicio's rounding of each
     amount (its bar is past the mark).
     A savings one says how much of its target it put away, rounded as Inicio's

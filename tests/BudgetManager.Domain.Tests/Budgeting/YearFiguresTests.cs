@@ -79,46 +79,48 @@ public class YearFiguresTests
         Assert.Equal(0, YearFigures.MonthsShort(remaining, []));
     }
 
+    // What was left at each month's end, carried on from what was brought in (made-up figures that add up, as the API's).
+    private static decimal[] Balances(decimal carriedIn, decimal[] targets, decimal[] spent)
+    {
+        var left = new decimal[12];
+        for (var i = 0; i < 12; i++)
+        {
+            left[i] = (i == 0 ? carriedIn : left[i - 1]) + targets[i] - spent[i];
+        }
+
+        return left;
+    }
+
     [Theory]
-    [InlineData(CategoryKind.Spending, 100, 0, -0.5, true, YearPlanStatus.Over)]
-    [InlineData(CategoryKind.Fund, 0, 0, -0.5, true, YearPlanStatus.Over)]          // short without a plan: still over
-    [InlineData(CategoryKind.Spending, 100, 0, -0.49, true, YearPlanStatus.Within)]
-    [InlineData(CategoryKind.Fund, 0, 50, 0, true, YearPlanStatus.Within)]          // no plan, but money carried in
-    [InlineData(CategoryKind.Fund, 0, 50, 0, false, YearPlanStatus.NoBudget)]       // no budget saved: nothing was carried
-    [InlineData(CategoryKind.Fund, 0, 0, 0, true, YearPlanStatus.NoBudget)]
-    [InlineData(CategoryKind.Savings, 100, 0, -900, true, YearPlanStatus.Target)]   // savings isn't judged by what was left
-    [InlineData(CategoryKind.Savings, 0, 50, 0, true, YearPlanStatus.NoTarget)]
-    public void A_plan_reads_over_when_its_last_closed_month_ended_short(CategoryKind kind, double plan, double spentInJanuary, double november, bool budgeted, YearPlanStatus status)
+    [InlineData(CategoryKind.Spending, 100, 0, 100.5, true, 100, YearPlanStatus.Over)]  // half a peso short: over
+    [InlineData(CategoryKind.Fund, 0, 0, 0.5, true, 0, YearPlanStatus.Over)]            // short without a plan, nothing to spend: still over
+    [InlineData(CategoryKind.Spending, 100, 0, 100.49, true, 100, YearPlanStatus.Within)]
+    [InlineData(CategoryKind.Spending, 100, -100, 0, true, 0, YearPlanStatus.Within)]    // its targets covered what it came in short: nothing left, within
+    [InlineData(CategoryKind.Fund, 0, 50, 50, true, 50, YearPlanStatus.Within)]         // no plan, but money carried in
+    [InlineData(CategoryKind.Fund, 0, 50, 50, false, 0, YearPlanStatus.NoBudget)]       // no budget saved: nothing was carried
+    [InlineData(CategoryKind.Fund, 0, 0, -50, true, 0, YearPlanStatus.NoBudget)]        // money back, nothing to spend
+    [InlineData(CategoryKind.Savings, 100, 0, 900, true, 100, YearPlanStatus.Target)]   // savings is measured against its target
+    [InlineData(CategoryKind.Savings, 0, 50, 50, true, 0, YearPlanStatus.NoTarget)]
+    public void A_category_is_measured_against_what_it_had_and_is_over_when_it_ended_short(
+        CategoryKind kind, double januaryTarget, double carriedIn, double spentInJanuary, bool budgetSaved, double of, YearPlanStatus status)
     {
-        decimal[] targets = [(decimal)plan, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        decimal[] targets = [(decimal)januaryTarget, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
         decimal[] spent = [(decimal)spentInJanuary, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
-        decimal[] remaining = [-900m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, (decimal)november, -900m];
+        var remaining = budgetSaved ? Balances((decimal)carriedIn, targets, spent) : new decimal[12]; // without a budget the API sends none
 
-        Assert.Equal(status, YearFigures.PlanStatus(kind, targets, remaining, spent, [.. Enumerable.Range(0, 11)], budgeted));
+        Assert.Equal(((decimal)of, status), YearFigures.Measure(kind, targets, remaining, spent, [.. Enumerable.Range(0, 11)], budgetSaved));
     }
 
     [Fact]
-    public void A_category_is_measured_against_what_it_had_or_a_savings_one_against_its_target()
+    public void What_it_had_is_what_was_left_at_the_last_counted_month_plus_what_was_spent()
     {
-        decimal[] targets = [100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
-        decimal[] remaining = [30m, 80m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
-        decimal[] spent = [100m, 50m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
-        int[] counted = [0, 1];
+        decimal[] targets = [100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m];
+        decimal[] spent = [100m, 700m, 50m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 9_000m];
+        var remaining = Balances(500m, targets, spent); // 500, -100, -50
 
-        Assert.Equal(230m, YearFigures.MeasuredAgainst(CategoryKind.Fund, targets, remaining, spent, counted, budgeted: true)); // 80 left + 150 spent: it brought 30
-        Assert.Equal(0m, YearFigures.MeasuredAgainst(CategoryKind.Spending, targets, remaining, spent, counted, budgeted: false));
-        Assert.Equal(200m, YearFigures.MeasuredAgainst(CategoryKind.Savings, targets, remaining, spent, counted, budgeted: true));
-    }
-
-    [Fact]
-    public void What_was_available_is_what_was_left_at_the_last_counted_month_plus_what_was_spent()
-    {
-        decimal[] remaining = [500m, -100m, 300m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, -9_000m];
-        decimal[] spent = [100m, 600m, 50m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 9_000m];
-
-        Assert.Equal(1_050m, YearFigures.Available(remaining, spent, [0, 1, 2])); // March's 300 left + 750 spent
-        Assert.Equal(-100m + 700m, YearFigures.Available(remaining, spent, [0, 1])); // February ended short
-        Assert.Equal(0m, YearFigures.Available(remaining, spent, []));
+        Assert.Equal(800m, YearFigures.Measure(CategoryKind.Fund, targets, remaining, spent, [0, 1, 2], budgetSaved: true).Of); // the 500 it brought + 300 of targets
+        Assert.Equal((700m, YearPlanStatus.Over), YearFigures.Measure(CategoryKind.Fund, targets, remaining, spent, [0, 1], budgetSaved: true)); // February ended short
+        Assert.Equal((0m, YearPlanStatus.NoBudget), YearFigures.Measure(CategoryKind.Fund, targets, remaining, spent, [], budgetSaved: true));
     }
 
     [Fact]
@@ -165,10 +167,10 @@ public class YearFiguresTests
         Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort([], null!)).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget(null!, [])).ParamName);
-        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.PlanStatus(CategoryKind.Spending, [], null!, [], [], budgeted: true)).ParamName);
-        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.Available(null!, [], [])).ParamName);
-        Assert.Equal("spent", Assert.Throws<ArgumentNullException>(() => YearFigures.Available([], null!, [])).ParamName);
-        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Available([], [], null!)).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.Measure(CategoryKind.Savings, null!, [], [], [], budgetSaved: true)).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.Measure(CategoryKind.Savings, [], null!, [], [], budgetSaved: true)).ParamName);
+        Assert.Equal("spent", Assert.Throws<ArgumentNullException>(() => YearFigures.Measure(CategoryKind.Savings, [], [], null!, [], budgetSaved: true)).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Measure(CategoryKind.Savings, [], [], [], null!, budgetSaved: true)).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget([], null!)).ParamName);
         Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet(null!, [], [])).ParamName);
         Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], null!, [])).ParamName);
