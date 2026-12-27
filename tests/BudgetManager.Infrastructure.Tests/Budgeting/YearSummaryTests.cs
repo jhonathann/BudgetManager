@@ -58,6 +58,9 @@ public class YearSummaryTests(PostgresFixture postgres)
         Assert.Equal(Months((3, 800_000m), (5, 400_000m), (7, 1_500_000.08m)), salidas.Targets);
         Assert.Equal(Months((1, 100_000m), (3, 450_000m)), hogar.Spent);
         Assert.Equal(Months((7, 200_000m)), salidas.Spent);
+        // What was left at each month's end, carried on from the start (Hogar's opening balance included); none before it.
+        Assert.Equal([0m, 0m, 1_650_000m, 1_650_000m, 2_250_000m, 2_250_000m, 3_750_000.08m, 3_750_000.08m, 3_750_000.08m, 3_750_000.08m, 3_750_000.08m, 3_750_000.08m], hogar.Remaining);
+        Assert.Equal([0m, 0m, 800_000m, 800_000m, 1_200_000m, 1_200_000m, 2_500_000.08m, 2_500_000.08m, 2_500_000.08m, 2_500_000.08m, 2_500_000.08m, 2_500_000.08m], salidas.Remaining);
         var concept = Assert.Single(hogar.Concepts);
         Assert.Equal(("Alimentación", false), (concept.Name, concept.Archived));
         Assert.Equal(hogar.Spent, concept.Spent);
@@ -121,6 +124,25 @@ public class YearSummaryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task What_was_left_carries_on_from_a_budget_that_started_in_an_earlier_year()
+    {
+        await using var db = await FreshAsync();
+        var home = await TestData.SavedCategoryAsync(db, "Hogar", 0, Ct, opening: 100_000m);
+        var market = await TestData.SavedRubroAsync(db, home, "Alimentación", "Mercado", Ct);
+        await TestData.SavedSharesAsync(db, new(2025, 11, 1), Ct, (home, 1m));
+        await TestData.SavedIncomeAsync(db, new(2025, 11, 5), 1_000_000m, Ct);
+        await TestData.SavedMovementAsync(db, market, new(2025, 10, 31), 5_000_000m, Ct); // before the start: never carried
+        await TestData.SavedMovementAsync(db, market, new(2025, 12, 20), 1_600_000m, Ct); // December 2025 ends 500.000 short
+        await TestData.SavedIncomeAsync(db, new(2026, 2, 1), 200_000m, Ct);
+        await TestData.SavedMovementAsync(db, market, new(2026, 3, 2), 50_000m, Ct);
+
+        var hogar = Assert.Single((await new YearSummary(db).YearAsync(2026, Ct)).Categories);
+
+        Assert.Equal(Months((3, 50_000m)), hogar.Spent); // 2025's spending isn't the year's
+        Assert.Equal([-500_000m, -300_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m, -350_000m], hogar.Remaining);
+    }
+
+    [Fact]
     public async Task Without_a_saved_budget_the_year_has_spending_and_no_targets()
     {
         await using var db = await FreshAsync();
@@ -134,6 +156,7 @@ public class YearSummaryTests(PostgresFixture postgres)
         var category = Assert.Single(year.Categories);
         Assert.Equal(new decimal[12], category.Targets);
         Assert.Equal(Months((5, 80_000m)), category.Spent);
+        Assert.Equal(new decimal[12], category.Remaining); // no budget, nothing carried
     }
 
     [Fact]

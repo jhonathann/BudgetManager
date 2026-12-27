@@ -9,6 +9,11 @@ namespace BudgetManager.Domain.Budgeting;
 /// <item>Savings is never spending (<see cref="IsSpending"/>): it is what was put away.</item>
 /// <item>Averages and the highest month count only the closed months (<see cref="ClosedMonths"/>): the ones already
 /// over, from the budget's start. The month in progress shows, but a half-finished month would pull them down.</item>
+/// <item>Budget vs actual counts the closed months too: a plan is the targets (no carry-over, D34), but whether a
+/// category went over follows what it had left, carried on, as Inicio's «Excedido» does: a month is over when it ended
+/// short by half a peso or more (<see cref="MonthsShort"/>, <see cref="EndsShort"/>); a savings month with a target
+/// met it as Inicio's «Meta cumplida» (<see cref="MonthsMet"/>, <see cref="CategoryStatuses.GoalMet"/>).</item>
+/// <item>The year's top rubros are those that spent the most, ties in the family's order (<see cref="Top"/>).</item>
 /// <item>Shares of spending are of the whole year, the month in progress included, and count what each row spent net
 /// (<see cref="CountedSpending"/>): savings and a row that got back more than it spent count none, and have no share.</item>
 /// </list>
@@ -54,9 +59,71 @@ public static class YearFigures
         return counted.Count > 0 && counted.MaxBy(i => months[i]) is var highest && months[highest] > 0 ? highest : null;
     }
 
+    /// <summary>What the <paramref name="counted"/> months add up to (a plan, what was spent over them).</summary>
+    public static decimal Sum(IReadOnlyList<decimal> months, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(months);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Sum(i => months[i]);
+    }
+
+    /// <summary>How many of the <paramref name="counted"/> months ended short (what was left below 0 by half a peso or more).</summary>
+    public static int MonthsShort(IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(remaining);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count(i => CategoryStatuses.IsShort(remaining[i]));
+    }
+
+    /// <summary>Whether the last of the <paramref name="counted"/> months ended short: over its plan with what it carried, as Inicio says.</summary>
+    public static bool EndsShort(IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(remaining);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count > 0 && CategoryStatuses.IsShort(remaining[counted[^1]]);
+    }
+
+    /// <summary>
+    /// How a category reads over the <paramref name="counted"/> months: a «Del mes» or fund one is over when it ended
+    /// them short (<see cref="EndsShort"/>), with a plan or not, else within its plan or without one; a savings one has
+    /// a target or not.
+    /// </summary>
+    public static YearPlanStatus PlanStatus(CategoryKind kind, decimal plan, IReadOnlyList<decimal> remaining, IReadOnlyList<int> counted) =>
+        !IsSpending(kind) ? (plan > 0 ? YearPlanStatus.Target : YearPlanStatus.NoTarget)
+        : EndsShort(remaining, counted) ? YearPlanStatus.Over
+        : plan > 0 ? YearPlanStatus.Within
+        : YearPlanStatus.NoBudget;
+
+    /// <summary>How many of the <paramref name="counted"/> months had a target and met it (<see cref="CategoryStatuses.GoalMet"/>).</summary>
+    public static int MonthsMet(IReadOnlyList<decimal> saved, IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count(i => targets[i] > 0 && CategoryStatuses.GoalMet(targets[i], saved[i]));
+    }
+
+    /// <summary>How many of the <paramref name="counted"/> months had a target (what a savings category's months met are out of).</summary>
+    public static int MonthsWithTarget(IReadOnlyList<decimal> targets, IReadOnlyList<int> counted)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(counted);
+        return counted.Count(i => targets[i] > 0);
+    }
+
+    /// <summary>
+    /// Where the <paramref name="count"/> largest of <paramref name="totals"/> above 0 are, the largest first, ties in
+    /// their order (the year's top rubros, in the family's order).
+    /// </summary>
+    public static IReadOnlyList<int> Top(IReadOnlyList<decimal> totals, int count)
+    {
+        ArgumentNullException.ThrowIfNull(totals);
+        return [.. Enumerable.Range(0, totals.Count).Where(i => totals[i] > 0).OrderByDescending(i => totals[i]).Take(count)];
+    }
+
     /// <summary>
     /// <paramref name="part"/> as a share of <paramref name="whole"/> (0.25 for a quarter): what was saved of what came
-    /// in, how far the highest month was above the average. Null when there is no whole to share.
+    /// in, how far the highest month was above the average, what was spent of a plan. Null when there is no whole to share.
     /// </summary>
     public static decimal? Share(decimal part, decimal whole) => whole > 0 ? part / whole : null;
 }

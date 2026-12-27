@@ -38,18 +38,15 @@ public sealed class MonthOverview(BudgetDbContext db)
 
         var spent = await db.Movements.SpentByRubroAndMonthAsync(first, month, cancellationToken);
         var tree = await BudgetTree.ReadAsync(db, cancellationToken);
-        var byCategory = spent
-            .GroupBy(s => (tree.CategoryOf[s.RubroId], s.Month))
-            .ToDictionary(g => g.Key, g => g.Sum(s => s.Total));
+        var carried = new CarriedBalances(series, incomes, tree, spent);
         var where = WhereSpent(tree, spent.Where(s => s.Month == month).ToDictionary(s => s.RubroId, s => s.Total));
 
         var shares = series[^1].Shares;
         List<CategoryOverviewResponse> listed = [];
         foreach (var c in tree.ListedOrder)
         {
-            var balance = CarryOver.Project(c.OpeningBalance,
-                series.Select(m => new CategoryMonthInput(incomes.GetValueOrDefault(m.Month), m.Shares.GetValueOrDefault(c.Id), byCategory.GetValueOrDefault((c.Id, m.Month)))))[^1];
-            var used = series.Select(m => (m.Shares.GetValueOrDefault(c.Id), byCategory.ContainsKey((c.Id, m.Month)))).ToList();
+            var balance = carried.Of(c)[^1];
+            var used = series.Select(m => (m.Shares.GetValueOrDefault(c.Id), carried.HadMovements(c.Id, m.Month))).ToList();
             if (BudgetMonths.Listed(c.OpeningBalance, used, c.Archived, balance.Remaining))
             {
                 var concepts = where.GetValueOrDefault(c.Id, []);

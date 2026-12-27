@@ -4,7 +4,8 @@
    - the year in figures: spent (savings left out), the average per month, the highest month, and saved (with its share
      of what came in), each card only when it has something to say;
    - «Gasto por mes» (YearSpendingChart) and «Ingresos, gasto y ahorro» (YearFlowChart), drawn in the app's own markup;
-   - «Por categoría»: categories × months in thousands of pesos, tinted by each category's busiest months, with total,
+   - side by side, «Presupuesto frente a lo gastado» (YearPlans) and «Los rubros que más se llevaron» (YearTopRubros);
+   - «Por categoría»: categories × months in millones or mil (Formats.Compact), tinted by each category's busiest months, with total,
      average and share of spending; a category opens onto its concepts, each followed by its rubros, and each level's
      shares add up to 100 % (WholePercents). Each figure links to that month's movements of the category, and says the
      full amount on hover (the browser's own hint, its title).
@@ -24,6 +25,13 @@ else
     @Cards(Figures)
     <YearSpendingChart Figures="Figures" />
     <YearFlowChart Figures="Figures" />
+    @if (Figures.ShowsPlans || Figures.ShowsTopRubros)
+    {
+        <div class="summary-pair">
+            <YearPlans Figures="Figures" />
+            <YearTopRubros Figures="Figures" />
+        </div>
+    }
     @Table(Figures)
 }
 
@@ -78,7 +86,7 @@ else
                     <strong class="stat-amount summary-saved success">@Formats.Money(figures.Saved)</strong>
                     @if (figures.SavedShare is { } rate)
                     {
-                        <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró</span>
+                        <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró@(figures.SavingsTargetShare is { } target ? $" · {Formats.WholePercent(target)} de su meta hasta {Formats.MonthNameInText(figures.Month(figures.Closed[^1]))}" : "")</span>
                     }
                 </div>
             }
@@ -86,16 +94,14 @@ else
 
     // Which months the average counts (there is one at least: it is shown only then).
     private static string ClosedText(YearView figures) =>
-        figures.Closed.Count == 1
-            ? $"{Formats.MonthName(figures.Month(figures.Closed[0]))} (el único mes cerrado)"
-            : $"De {Formats.MonthNameInText(figures.Month(figures.Closed[0]))} a {Formats.MonthNameInText(figures.Month(figures.Closed[^1]))} (los meses cerrados)";
+        $"{YearTexts.ClosedMonths(figures)} ({(figures.Closed.Count == 1 ? "el único mes cerrado" : "los meses cerrados")})";
 
     /// <summary>«Por categoría»: the heat map, categories × months, each opening onto its rubros.</summary>
     private RenderFragment Table(YearView figures) =>
         @<section class="list-card summary-table-card" aria-labelledby="summary-table-title">
             <div class="summary-table-head">
                 <MudText Typo="Typo.h6" HtmlTag="h2" id="summary-table-title">Por categoría</MudText>
-                <span class="summary-table-notes">En miles de pesos · Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
+                <span class="summary-table-notes">Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
             </div>
             <div class="summary-table-scroll">
                 <table class="summary-table">
@@ -147,10 +153,10 @@ else
                             <th scope="row" class="summary-name">Total gastos</th>
                             @for (var i = 0; i < 12; i++)
                             {
-                                <td>@Formats.Thousands(figures.MonthSpent[i])</td>
+                                <td title="@($"Gastos, {Formats.MonthInText(figures.Month(i))}: {Formats.Money(figures.MonthSpent[i])}")">@Formats.Compact(figures.MonthSpent[i])</td>
                             }
-                            <td class="summary-total">@Formats.Thousands(figures.Spent)</td>
-                            <td>@(figures.Average is { } average ? Formats.Thousands(average) : "—")</td>
+                            <td class="summary-total" title="@($"Gastos en {figures.Summary.Year}: {Formats.Money(figures.Spent)}")">@Formats.Compact(figures.Spent)</td>
+                            <td title="@(figures.Average is { } exact ? $"Promedio por mes: {Formats.Money(exact)}" : null)">@(figures.Average is { } average ? Formats.Compact(average) : "—")</td>
                             <td>@(figures.HasShares ? "100 %" : YearView.NoShare)</td>
                         </tr>
                     </tfoot>
@@ -177,12 +183,12 @@ else
                 else
                 {
                     <td class="summary-cell" style="@Heat(category.Color, amount, row.Busiest)">
-                        <a href="@MovementsPage.Of(month, category.CategoryId)" title="@($"{row.Name}, {Formats.MonthInText(month)}: {Formats.Money(amount)}{opens}")">@Formats.Thousands(amount)</a>
+                        <a href="@MovementsPage.Of(month, category.CategoryId)" title="@($"{row.Name}, {Formats.MonthInText(month)}: {Formats.Money(amount)}{opens}")">@Formats.Compact(amount)</a>
                     </td>
                 }
             }
-            <td class="summary-total" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Thousands(row.Total)</td>
-            <td>@(row.Average is { } average ? Formats.Thousands(average) : "—")</td>
+            <td class="summary-total" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Compact(row.Total)</td>
+            <td title="@(row.Average is { } exact ? $"{row.Name}, promedio por mes: {Formats.Money(exact)}" : null)">@(row.Average is { } average ? Formats.Compact(average) : "—")</td>
             <td>@row.Share</td>
         </text>;
     }

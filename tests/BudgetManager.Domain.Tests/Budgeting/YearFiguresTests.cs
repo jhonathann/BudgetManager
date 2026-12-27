@@ -65,6 +65,56 @@ public class YearFiguresTests
     }
 
     [Fact]
+    public void Budget_vs_actual_sums_the_closed_months_and_a_month_is_over_when_it_ended_short_by_half_a_peso()
+    {
+        decimal[] targets = [100m, 100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        decimal[] remaining = [-0.49m, -0.5m, 30m, -200m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, -900m];
+        int[] counted = [0, 1, 2, 3, 4, 5];
+
+        Assert.Equal(400m, YearFigures.Sum(targets, counted));
+        Assert.Equal(2, YearFigures.MonthsShort(remaining, counted)); // February and April; not January (49 cents), nor December (in progress)
+        Assert.False(YearFigures.EndsShort(remaining, counted)); // June ended with 0
+        Assert.True(YearFigures.EndsShort(remaining, [0, 1, 2, 3]));
+        Assert.False(YearFigures.EndsShort(remaining, []));
+        Assert.Equal(0, YearFigures.MonthsShort(remaining, []));
+    }
+
+    [Theory]
+    [InlineData(CategoryKind.Spending, 100, -0.5, YearPlanStatus.Over)]
+    [InlineData(CategoryKind.Fund, 0, -0.5, YearPlanStatus.Over)]       // short without a plan: still over
+    [InlineData(CategoryKind.Spending, 100, -0.49, YearPlanStatus.Within)]
+    [InlineData(CategoryKind.Fund, 0, 0, YearPlanStatus.NoBudget)]
+    [InlineData(CategoryKind.Savings, 100, -900, YearPlanStatus.Target)] // savings isn't judged by what was left
+    [InlineData(CategoryKind.Savings, 0, 0, YearPlanStatus.NoTarget)]
+    public void A_plan_reads_over_when_its_last_closed_month_ended_short(CategoryKind kind, double plan, double november, YearPlanStatus status)
+    {
+        decimal[] remaining = [-900m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, (decimal)november, -900m];
+
+        Assert.Equal(status, YearFigures.PlanStatus(kind, (decimal)plan, remaining, [.. Enumerable.Range(0, 11)]));
+    }
+
+    [Fact]
+    public void A_savings_month_with_a_target_met_it_as_inicio_says_within_half_a_peso()
+    {
+        decimal[] targets = [100m, 100m, 100m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        decimal[] saved = [99.6m, 99.5m, 150m, 0m, 5m, 0m, 0m, 0m, 0m, 0m, 0m, 100m];
+        int[] counted = [0, 1, 2, 3, 4];
+
+        Assert.Equal(2, YearFigures.MonthsMet(saved, targets, counted)); // January (40 cents short shows as $ 0) and March; February is 50 cents short
+        Assert.Equal(3, YearFigures.MonthsWithTarget(targets, counted)); // April and May had none
+    }
+
+    [Fact]
+    public void The_top_are_the_largest_above_0_ties_in_their_order()
+    {
+        decimal[] totals = [50m, 200m, 0m, 200m, -10m, 100m];
+
+        Assert.Equal([1, 3, 5], YearFigures.Top(totals, 3));
+        Assert.Equal([1, 3, 5, 0], YearFigures.Top(totals, 8)); // none at 0 or less
+        Assert.Empty(YearFigures.Top(totals, 0));
+    }
+
+    [Fact]
     public void A_share_is_of_a_whole_there_is()
     {
         Assert.Equal(0.25m, YearFigures.Share(250m, 1_000m));
@@ -80,5 +130,18 @@ public class YearFiguresTests
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Average([], null!)).ParamName);
         Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => YearFigures.Highest(null!, [])).ParamName);
         Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Highest([], null!)).ParamName);
+        Assert.Equal("months", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.Sum([], null!)).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsShort(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsShort([], null!)).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort(null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.EndsShort([], null!)).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget(null!, [])).ParamName);
+        Assert.Equal("remaining", Assert.Throws<ArgumentNullException>(() => YearFigures.PlanStatus(CategoryKind.Spending, 0m, null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsWithTarget([], null!)).ParamName);
+        Assert.Equal("saved", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet(null!, [], [])).ParamName);
+        Assert.Equal("targets", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], null!, [])).ParamName);
+        Assert.Equal("counted", Assert.Throws<ArgumentNullException>(() => YearFigures.MonthsMet([], [], null!)).ParamName);
+        Assert.Equal("totals", Assert.Throws<ArgumentNullException>(() => YearFigures.Top(null!, 1)).ParamName);
     }
 }

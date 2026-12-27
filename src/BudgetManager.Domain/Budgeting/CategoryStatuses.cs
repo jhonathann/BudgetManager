@@ -28,6 +28,9 @@ public static class CategoryStatuses
     /// <summary>Whether what is left is short by <see cref="OverBy"/> or more (it shows as at least «-$ 1»).</summary>
     public static bool IsShort(decimal remaining) => -remaining >= OverBy;
 
+    /// <summary>Whether a savings target is met: what is missing is under <see cref="OverBy"/> (at it, past it, or short by what shows as «$ 0»).</summary>
+    public static bool GoalMet(decimal target, decimal saved) => target - saved < OverBy;
+
     /// <summary>
     /// Whether a difference is under half a peso either way, so it shows as «$ 0» (whole pesos, rounded): what is left
     /// or missing that small is none (#91).
@@ -39,7 +42,7 @@ public static class CategoryStatuses
         if (kind == CategoryKind.Savings)
         {
             // Met once what is missing is under half a peso: at its target, past it, or short by what shows as «$ 0».
-            return spent <= 0 ? CategoryStatus.Idle : target - spent < OverBy ? CategoryStatus.GoalMet : CategoryStatus.OnTrack;
+            return spent <= 0 ? CategoryStatus.Idle : GoalMet(target, spent) ? CategoryStatus.GoalMet : CategoryStatus.OnTrack;
         }
 
         if (Overspent(available, spent))

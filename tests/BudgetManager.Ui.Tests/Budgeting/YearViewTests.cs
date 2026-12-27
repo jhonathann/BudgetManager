@@ -1,4 +1,5 @@
 using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Ui.Budgeting;
 
@@ -20,7 +21,7 @@ public class YearViewTests
         new(Guid.CreateVersion7(), name, false, Sum(rubros.Select(r => r.Spent)), rubros);
 
     private static CategoryYearResponse Category(string name, CategoryKind kind, params ConceptYearResponse[] concepts) =>
-        new(Guid.CreateVersion7(), name, false, "#7FB2FF", kind, new decimal[12], Sum(concepts.Select(c => c.Spent)), concepts);
+        new(Guid.CreateVersion7(), name, false, "#7FB2FF", kind, new decimal[12], Sum(concepts.Select(c => c.Spent)), concepts, new decimal[12]);
 
     private static decimal[] Sum(IEnumerable<IReadOnlyList<decimal>> each) =>
         [.. Enumerable.Range(0, 12).Select(i => each.Sum(m => m[i]))];
@@ -165,5 +166,107 @@ public class YearViewTests
 
         Assert.Equal(["34 %", "33 %", "33 %"], even.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
         Assert.Equal(["> 99 %", "< 1 %"], sliver.Bars[0].Segments.Select(g => g.ShareOfBar.Replace('\u00A0', ' ')));
+    }
+
+    private static CategoryYearResponse Planned(string name, CategoryKind kind, decimal[] targets, params ConceptYearResponse[] concepts) =>
+        Category(name, kind, concepts) with { Targets = targets };
+
+    // A «Del mes» or fund category's plan, with what it had left at each month's end, carried on (the API's).
+    private static CategoryYearResponse Carried(string name, decimal[] targets, decimal[] remaining, params ConceptYearResponse[] concepts) =>
+        Category(name, CategoryKind.Spending, concepts) with { Targets = targets, Remaining = remaining };
+
+    [Fact]
+    public void Budget_vs_actual_sums_each_categorys_plan_and_spending_over_the_closed_months_and_judges_by_what_was_left()
+    {
+        decimal[] monthly = [.. Enumerable.Repeat(100_000m, 12)];
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Carried("Hogar", monthly, YearData.Months((1, -50_000m), (2, -50_000m), (11, -0.5m)), Concept("Vivienda", Rubro("Arriendo", (1, 150_000m), (2, 100_000m), (3, 100_000.4m), (12, 999_000m)))),
+            Carried("Viajes", new decimal[12], YearData.Months((4, -30_000m), (11, -30_000m)), Concept("Bus", Rubro("Bus", (4, 30_000m)))) with { Kind = CategoryKind.Fund }, // spent what it didn't have, without a plan
+            Carried("Salidas", monthly, YearData.Months((1, -100m), (12, -999_000m)), Concept("Comidas", Rubro("Restaurantes", (1, 100_100m)), Rubro("Bus", (12, 999_000m)))), // short in January only (December is in progress)
+            Planned("Ahorro", CategoryKind.Savings, YearData.Months((1, 100_000m), (2, 100_000m)), Concept("Cuenta", Rubro("Mensual", (1, 100_000m), (2, 50_000m), (12, 70_000m)))), // January met at the target exactly
+            Planned("Diciembre", CategoryKind.Spending, new decimal[12], Concept("Regalos", Rubro("Regalos", (12, 80_000m))))); // only the month in progress
+
+        Assert.Equal(
+            [
+                ("Hogar", 1_100_000m, 350_000.4m, YearPlanStatus.Over, 3, 11, (decimal?)0.31m), // November ended half a peso short
+                ("Viajes", 0m, 30_000m, YearPlanStatus.Over, 2, 11, null),
+                ("Salidas", 1_100_000m, 100_100m, YearPlanStatus.Within, 1, 11, 0.09m),
+                ("Ahorro", 200_000m, 150_000m, YearPlanStatus.Target, 1, 2, 0.75m), // two months had a target
+            ],
+            view.Plans.Select(p => (p.Category.Name, p.Plan, p.Spent, p.Status, p.Months, p.OutOf, p.Used)));
+        Assert.Equal(0.75m, view.SavingsTargetShare); // 150.000 of 200.000, January to November (not December's 70.000)
+    }
+
+    [Fact]
+    public void A_category_is_over_when_its_last_closed_month_ended_short_by_half_a_peso()
+    {
+        static YearPlan Plan(decimal november) => View(new(2026, 1, 1), new decimal[12],
+            Carried("Hogar", YearData.Months((1, 100m)), YearData.Months((11, november)), Concept("V", Rubro("A", (1, 50m))))).Plans[0];
+
+        Assert.Equal((YearPlanStatus.Over, 1), (Plan(-0.5m).Status, Plan(-0.5m).Months));
+        Assert.Equal((YearPlanStatus.Within, 0), (Plan(-0.49m).Status, Plan(-0.49m).Months));
+        var none = View(new(2026, 1, 1), new decimal[12], Carried("Hogar", new decimal[12], YearData.Months((12, -50m)), Concept("V", Rubro("A", (1, 50m))))).Plans[0];
+        Assert.Equal((YearPlanStatus.NoBudget, 0, (decimal?)null), (none.Status, none.Months, none.Used)); // had what it spent, carried from before; December is in progress
+    }
+
+    [Fact]
+    public void Spending_more_than_the_plan_with_what_was_carried_is_within()
+    {
+        var fund = View(new(2026, 1, 1), new decimal[12],
+            Carried("Viajes", YearData.Months((1, 100m)), YearData.Months((1, 0m)), Concept("V", Rubro("Bus", (1, 150m)))) with { Kind = CategoryKind.Fund }).Plans[0]; // 50 brought from last year
+
+        Assert.Equal((YearPlanStatus.Within, 0, (decimal?)1.5m), (fund.Status, fund.Months, fund.Used));
+    }
+
+    [Fact]
+    public void A_category_that_ended_short_shows_without_a_plan_or_spending()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Carried("Viajes", new decimal[12], [.. Enumerable.Repeat(-200_000m, 12)], Concept("V", Rubro("Bus", (12, 10_000m)))), // short since last year; only December spent
+            Carried("Quieto", new decimal[12], new decimal[12], Concept("Q", Rubro("Nada", (12, 10_000m))))); // nothing to say
+
+        var plan = Assert.Single(view.Plans);
+        Assert.Equal(("Viajes", YearPlanStatus.Over, 0m, 11), (plan.Category.Name, plan.Status, plan.Spent, plan.Months));
+    }
+
+    [Fact]
+    public void A_savings_month_met_its_target_as_inicio_says_and_its_share_reads_100_only_when_met()
+    {
+        static YearView Saving(decimal january) => View(new(2026, 1, 1), new decimal[12],
+            Planned("Ahorro", CategoryKind.Savings, YearData.Months((1, 100m)), Concept("Cuenta", Rubro("Mensual", (1, january)))));
+
+        Assert.Equal((1, 1m, (decimal?)1m), (Saving(99.6m).Plans[0].Months, Saving(99.6m).Plans[0].Used, Saving(99.6m).SavingsTargetShare)); // 40 cents short shows as $ 0
+        Assert.Equal((0, 0.99m, (decimal?)0.99m), (Saving(99.5m).Plans[0].Months, Saving(99.5m).Plans[0].Used!.Value, Saving(99.5m).SavingsTargetShare));
+        Assert.Equal((YearPlanStatus.Target, 0m, (decimal?)0m), (Saving(-20m).Plans[0].Status, Saving(-20m).Plans[0].Used!.Value, Saving(-20m).SavingsTargetShare)); // took out more than it put away: none of its target
+    }
+
+    [Fact]
+    public void The_cards_share_of_the_target_counts_only_the_savings_with_a_target()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Planned("Ahorro", CategoryKind.Savings, YearData.Months((1, 100_000m)), Concept("Cuenta", Rubro("Mensual", (1, 50_000m)))),
+            Planned("Fondo", CategoryKind.Savings, new decimal[12], Concept("Extra", Rubro("Extra", (1, 900_000m)))));
+        var untargeted = View(new(2026, 1, 1), new decimal[12],
+            Planned("Fondo", CategoryKind.Savings, new decimal[12], Concept("Extra", Rubro("Extra", (1, 900_000m)))));
+
+        Assert.Equal(0.5m, view.SavingsTargetShare); // not 950.000 of 100.000
+        Assert.Equal((YearPlanStatus.NoTarget, 0, 0), (view.Plans[1].Status, view.Plans[1].Months, view.Plans[1].OutOf));
+        Assert.Null(untargeted.SavingsTargetShare);
+    }
+
+    [Fact]
+    public void The_top_rubros_are_the_spending_ones_that_spent_the_most_ties_in_the_tables_order()
+    {
+        var view = View(new(2026, 1, 1), new decimal[12],
+            Category("Hogar", CategoryKind.Spending,
+                Concept("Vivienda", [.. Enumerable.Range(1, 7).Select(i => Rubro($"R{i}", (1, i * 1_000m)))]),
+                Concept("Otros", Rubro("Empate", (1, 7_000m)), Rubro("Nada", (1, 0.1m), (2, -0.1m)))),
+            Category("Viajes", CategoryKind.Fund, Concept("Bus", Rubro("Bus", (1, 7_000m)), Rubro("Devuelto", (1, -5_000m)))),
+            Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 99_000m)))));
+
+        Assert.Equal(
+            [("R7", "Vivienda"), ("Empate", "Otros"), ("Bus", "Bus"), ("R6", "Vivienda"), ("R5", "Vivienda"), ("R4", "Vivienda"), ("R3", "Vivienda"), ("R2", "Vivienda")],
+            view.TopRubros.Select(t => (t.Row.Name, t.Concept.Name))); // 8; savings, nothing and money back left out
+        Assert.Equal(("Hogar", 7_000m), (view.TopRubros[0].Category.Name, view.TopRubros[0].Row.Total));
     }
 }
