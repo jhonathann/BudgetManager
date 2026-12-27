@@ -24,8 +24,11 @@ public sealed record CategoryOverviewResponse(
     Guid CategoryId, string Name, bool Archived, decimal Share, decimal Target, decimal CarryIn, decimal Available, decimal Spent, decimal Remaining,
     IReadOnlyList<ConceptSpentResponse> Concepts, string Color, CategoryKind Kind);
 
-/// <summary>What was spent in a concept this month, and in each of its rubros that had movements.</summary>
-public sealed record ConceptSpentResponse(Guid ConceptId, string Name, decimal Spent, IReadOnlyList<RubroSpentResponse> Rubros);
+/// <summary>
+/// What was spent in a concept this month, and in each of its rubros that had movements; whether it is archived (#155),
+/// so a look-alike made after it can be told apart.
+/// </summary>
+public sealed record ConceptSpentResponse(Guid ConceptId, string Name, bool Archived, decimal Spent, IReadOnlyList<RubroSpentResponse> Rubros);
 
-/// <summary>What was spent in a rubro this month, net of refunds.</summary>
-public sealed record RubroSpentResponse(Guid RubroId, string Name, decimal Spent);
+/// <summary>What was spent in a rubro this month, net of refunds, and whether it is archived (#155).</summary>
+public sealed record RubroSpentResponse(Guid RubroId, string Name, bool Archived, decimal Spent);

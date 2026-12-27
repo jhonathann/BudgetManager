@@ -67,6 +67,6 @@ public sealed class MonthOverview(BudgetDbContext db)
         tree.Categories.ToDictionary(
             c => c.Id,
             c => (IReadOnlyList<ConceptSpentResponse>)[.. tree.SpentUnder(c.Id, byRubro.ContainsKey)
-                .Select(k => (k.Concept, Rubros: k.Rubros.Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
-                .Select(k => new ConceptSpentResponse(k.Concept.Id, k.Concept.Name, k.Rubros.Sum(r => r.Spent), k.Rubros))]);
+                .Select(k => (k.Concept, Rubros: k.Rubros.Select(r => new RubroSpentResponse(r.Id, r.Name, r.Archived, byRubro[r.Id])).ToList()))
+                .Select(k => new ConceptSpentResponse(k.Concept.Id, k.Concept.Name, k.Concept.Archived, k.Rubros.Sum(r => r.Spent), k.Rubros))]);
 }

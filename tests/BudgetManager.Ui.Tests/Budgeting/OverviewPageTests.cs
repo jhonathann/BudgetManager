@@ -385,6 +385,23 @@ public class OverviewPageTests : UiTestContext
     }
 
     [Fact]
+    public void Where_it_went_marks_an_archived_concept_or_rubro() // #155: as Categorías, Presupuesto and Resumen do
+    {
+        Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
+        [
+            Category("Hogar", target: 500_000m, carryIn: 0m, spent: 130_000m,
+                Concept("Aseo", 100_000m) with { Rubros = [Rubro("Jabón", 30_000m), Rubro("Escobas", 70_000m, archived: true)] },
+                Concept("Velas", 30_000m, ("Velas", 30_000m)) with { Archived = true }),
+        ]));
+
+        var panel = Open().Find("#category-panel");
+
+        Assert.Equal(["Aseo", "Velas Archivado"], Texts(panel, ".breakdown-concept-name"));
+        Assert.Equal(["Escobas Archivado", "Jabón", "Velas"], Texts(panel, ".breakdown-rubro-name"));
+        Assert.Equal(2, panel.QuerySelectorAll(".archived-chip").Length);
+    }
+
+    [Fact]
     public void Where_it_went_lists_concepts_and_rubros_from_most_to_least_spent_with_their_share()
     {
         Api.Answer("api/overview/2026-12", new MonthOverviewResponse(December, October, 0m,
@@ -547,7 +564,9 @@ public class OverviewPageTests : UiTestContext
     private static IReadOnlyList<AngleSharp.Dom.IElement> Toggles(IRenderedComponent<Routes> page) => page.FindAll(".overview-narrow .overview-card-toggle");
 
     private static ConceptSpentResponse Concept(string name, decimal spent, params (string Name, decimal Spent)[] rubros) =>
-        new(Guid.CreateVersion7(), name, spent, [.. rubros.Select(r => new RubroSpentResponse(Guid.CreateVersion7(), r.Name, r.Spent))]);
+        new(Guid.CreateVersion7(), name, Archived: false, spent, [.. rubros.Select(r => Rubro(r.Name, r.Spent))]);
+
+    private static RubroSpentResponse Rubro(string name, decimal spent, bool archived = false) => new(Guid.CreateVersion7(), name, archived, spent);
 
 
     [Fact]

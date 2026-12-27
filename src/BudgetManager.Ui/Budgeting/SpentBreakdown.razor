@@ -3,8 +3,10 @@
    spent (ties in the family's order). Shares and the bar are of what was spent, the concepts with spending (a refund
    concept lists its amount, with no share), so they add up to 100 % before rounding and match. The concepts take
    budget.css's series colours in turn; the bar repeats the list, so screen readers skip it, and on a computer each
-   segment names its concept, amount and share when the pointer rests on it (#91). *@
+   segment names its concept, amount and share when the pointer rests on it (#91). An archived concept or rubro says so
+   (#155), as the year view does, so a look-alike made after it can be told apart. *@
 @using BudgetManager.Contracts.Budgeting
+@using BudgetManager.Ui.Categories
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
@@ -38,7 +40,7 @@ else
                 <li @key="concept.ConceptId" class="breakdown-concept">
                     <div class="breakdown-concept-row">
                         <span class="breakdown-dot" style="--swatch: @Swatch(i)" aria-hidden="true"></span>
-                        <span class="breakdown-concept-name">@concept.Name</span>
+                        <span class="breakdown-concept-name">@concept.Name <ArchivedChip Archived="concept.Archived" /></span>
                         <span class="breakdown-share">@Share(concept.Spent, spent)</span>
                         <span class="breakdown-concept-spent">@Formats.Money(concept.Spent)</span>
                     </div>
@@ -46,7 +48,7 @@ else
                         @foreach (var rubro in concept.Rubros.OrderByDescending(r => r.Spent))
                         {
                             <li @key="rubro.RubroId" class="breakdown-rubro">
-                                <span class="breakdown-rubro-name">@rubro.Name</span>
+                                <span class="breakdown-rubro-name">@rubro.Name <ArchivedChip Archived="rubro.Archived" /></span>
                                 <span class="breakdown-rubro-spent">@Formats.Money(rubro.Spent)</span>
                             </li>
                         }
