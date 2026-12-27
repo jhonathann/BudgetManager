@@ -147,6 +147,23 @@ public partial class MovementsPageTests : UiTestContext
     }
 
     [Fact]
+    public void Este_mes_goes_straight_back_to_this_month_and_the_screen_follows_the_date_again()
+    {
+        var page = Open();
+        Assert.Empty(page.FindAll(".month-today")); // on this month
+
+        Arrow(page, "Mes anterior");
+        Arrow(page, "Mes anterior");
+        page.WaitForAssertion(() => Assert.Equal("Octubre de 2026", page.Find(".month").TextContent));
+        page.Find(".month-today").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Diciembre de 2026", page.Find(".month").TextContent));
+        Assert.EndsWith("mes=2026-12", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal); // replaced, as the arrows do
+        Assert.True(Services.GetRequiredService<BudgetManager.Ui.Shell.ShownMonth>().Following);
+        Assert.Empty(page.FindAll(".month-today"));
+    }
+
+    [Fact]
     public void A_month_that_cannot_be_loaded_shows_without_its_data_and_the_arrows_move_from_it()
     {
         var page = Open();

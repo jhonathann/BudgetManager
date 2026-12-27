@@ -248,6 +248,21 @@ public class SummaryPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".year").TextContent));
     }
 
+    [Fact]
+    public void Este_anio_goes_straight_back_to_this_year()
+    {
+        Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home]));
+        var page = Open("/summary?anio=2024"); // two years back
+        page.WaitForAssertion(() => Assert.Equal("2024", page.Find(".year").TextContent));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        page.Find(".month-today").Click();
+
+        Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".year").TextContent));
+        Assert.Empty(page.FindAll(".month-today")); // this year
+    }
+
     [Theory]
     [InlineData("/summary?anio=1999")]
     [InlineData("/summary?anio=2028")]

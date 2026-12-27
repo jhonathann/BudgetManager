@@ -693,6 +693,12 @@ div.mud-input-slot.mud-input-root::placeholder {
         text-align: center;
     }
 
+    /* «Este mes» / «Este año» (#160): back to now, at the pill's end; a finger's size. */
+    .month-switcher .month-today {
+        min-height: var(--touch-min);
+        white-space: nowrap;
+    }
+
 /* A category's dot (CategoryDot): its colour, or the plain dot. */
 .category-dot {
     flex: none;
