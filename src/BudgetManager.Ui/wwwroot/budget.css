@@ -2831,6 +2831,17 @@ body:has(.update-bar:not([hidden])) {
     html:has(.pinned-actions .general-error) {
         scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
     }
+
+    /* While the keyboard is up (#139, keyboard.js) the tabs step aside and their room goes with them, so what's being
+       typed or searched gets it: the new-version bar drops to the bottom edge, still showing, and the content and
+       scroll padding lose the tabs' height. A screen's pinned actions stay (they already took the tabs' place). */
+    html.keyboard-up {
+        --tabbar-h: 0px;
+    }
+
+    html.keyboard-up .shell-tabbar {
+        display: none;
+    }
 }
 
 /* ---- Notificaciones de bancos (#111 part 2): a switched-on app's «Exportar», a finger's size. ---- */
