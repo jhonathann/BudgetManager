@@ -106,6 +106,7 @@
     --series-3: #2F9A3D;
     --series-4: #7C55E6;
     --series-5: #A6EBAE;
+    --series-income: #8FA3B8; /* «Resumen»'s income bars: 3:1 or more on the cards */
     --series-6: #5B3FB8;
     --series-7: var(--text-faint);
 
@@ -1845,8 +1846,8 @@ button.overview-card,
     }
 }
 
-/* ---- Resumen (D34, #153): its tabs, the year's cards and the heat map, categories × months (a category opens onto its
-   concepts, each followed by its rubros). ---- */
+/* ---- Resumen (D34, #153): its tabs, the year's cards, its charts and the heat map, categories × months (a category
+   opens onto its concepts, each followed by its rubros). ---- */
 .summary-tabs {
     display: flex;
     gap: 4px;
@@ -1986,6 +1987,7 @@ button.overview-card,
 /* «Resumen»'s charts (YearSpendingChart, YearFlowChart): bars in the app's own markup, as tall as their share of the
    chart's height (inline), each month a column; the month in progress fainter; the average a dashed line. */
 .summary-chart-card {
+    --chart-gap: 10px; /* between the months: the bars and their labels line up */
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -2030,7 +2032,7 @@ button.overview-card,
     position: relative;
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: var(--chart-gap);
     height: 220px;
     margin-top: 24px;
     border-bottom: 1px solid var(--border);
@@ -2045,8 +2047,9 @@ button.overview-card,
     height: 100%;
 }
 
-    .summary-chart-column.in-progress {
-        opacity: .55;
+    .summary-chart-column.in-progress .summary-chart-segment,
+    .summary-flow-month.in-progress {
+        opacity: .55; /* the bars only: a label keeps its contrast */
     }
 
 .summary-chart-bar {
@@ -2096,7 +2099,7 @@ button.overview-card,
 
 .summary-chart-months {
     display: flex;
-    gap: 10px;
+    gap: var(--chart-gap);
     color: var(--text-muted);
     font-size: 12px;
 }
@@ -2136,7 +2139,7 @@ button.overview-card,
 
 .summary-flow-bar.income,
 .summary-key.income {
-    background: #8FA3B8;
+    background: var(--series-income);
 }
 
 .summary-flow-bar.spent,

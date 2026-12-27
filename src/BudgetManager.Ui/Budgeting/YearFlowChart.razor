@@ -1,12 +1,11 @@
 @* «Ingresos, gasto y ahorro» (D34, #153): each month's income, spending and saving side by side (YearView.Flows), as
    tall as they were against the year's largest, each bar's hint its full amount, and under each month the share of
-   what came in that was saved. Drawn in the app's own markup; a sentence says what it shows to screen readers, and the
-   bars are hidden from them. Shown when the year had any of the three. *@
-@using System.Globalization
+   what came in that was saved. Drawn in the app's own markup; for screen readers a sentence says each month's figures
+   (the table has no income), and the bars are hidden from them. Shown when there is a bar to draw. *@
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
-@if (Figures.Income > 0 || Figures.Spent > 0 || Figures.Saved > 0)
+@if (Figures.FlowTop > 0)
 {
     <section class="list-card summary-chart-card" aria-labelledby="flow-chart-title">
         <div class="summary-chart-head">
@@ -58,10 +57,13 @@
     [Parameter, EditorRequired]
     public YearView Figures { get; set; } = null!;
 
-    private static string Height(decimal share) => $"height: {(share * 100).ToString("0.##", CultureInfo.InvariantCulture)}%";
+    private static string Height(decimal share) => $"height: {CompositionBar.Percent(share)}";
 
-    // What the bars show, in a sentence: the year's income, spending and saving.
+    // What the bars show, in a sentence: the year's income, spending and saving, then each month's.
     private string Spoken() =>
         $"En {Figures.Summary.Year} entraron {Formats.Money(Figures.Income)}, se gastaron {Formats.Money(Figures.Spent)} y se ahorraron {Formats.Money(Figures.Saved)}"
-        + (Figures.SavedShare is { } share ? $" ({Formats.WholePercent(share)} de lo que entró)." : ".");
+        + (Figures.SavedShare is { } share ? $" ({Formats.WholePercent(share)} de lo que entró)." : ".")
+        + " Por mes: " + string.Join("; ", Figures.Flows.Select(f =>
+            $"{Formats.MonthNameInText(Figures.Month(f.Month))}, entraron {Formats.Money(f.Income)}, se gastaron {Formats.Money(f.Spent)} y se ahorraron {Formats.Money(f.Saved)}"
+            + (f.SavedShare is { } rate ? $" ({Formats.WholePercent(rate)})" : ""))) + ".";
 }

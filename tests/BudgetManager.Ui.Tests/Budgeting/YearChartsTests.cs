@@ -12,27 +12,16 @@ public class YearChartsTests : UiTestContext
 {
     private static readonly Guid HomeId = Guid.CreateVersion7();
 
-    private static decimal[] Months(params (int Month, decimal Amount)[] amounts)
-    {
-        var months = new decimal[12];
-        foreach (var (month, amount) in amounts)
-        {
-            months[month - 1] = amount;
-        }
-
-        return months;
-    }
-
     private static CategoryYearResponse Category(Guid id, string name, CategoryKind kind, string color, decimal[] spent) =>
         new(id, name, false, color, kind, new decimal[12], spent, []);
 
     private static YearView Year(decimal[] income, params CategoryYearResponse[] categories) =>
         YearView.Of(new YearSummaryResponse(2026, new(2026, 1, 1), income, categories), new(2026, 12, 13));
 
-    private static readonly YearView Spending = Year(Months((1, 2_000_000m)),
-        Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", Months((1, 600_000m), (2, 300_000m), (12, 900_000m))),
-        Category(Guid.CreateVersion7(), "Viajes", CategoryKind.Fund, "#123456", Months((1, 200_000m))), // a colour outside the palette
-        Category(Guid.CreateVersion7(), "Ahorro", CategoryKind.Savings, "#5BD46A", Months((1, 400_000m))));
+    private static readonly YearView Spending = Year(YearData.Months((1, 2_000_000m)),
+        Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((1, 600_000m), (2, 300_000m), (12, 900_000m))),
+        Category(Guid.CreateVersion7(), "Viajes", CategoryKind.Fund, "#123456", YearData.Months((1, 200_000m))), // a colour outside the palette
+        Category(Guid.CreateVersion7(), "Ahorro", CategoryKind.Savings, "#5BD46A", YearData.Months((1, 400_000m))));
 
     [Fact]
     public void Each_month_stacks_its_categories_that_spent_each_opening_its_movements()
@@ -46,7 +35,7 @@ public class YearChartsTests : UiTestContext
         var segments = january.QuerySelectorAll(".summary-chart-segment");
         Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", segments[0].GetAttribute("href"));
         Assert.Equal("Hogar, enero de 2026: $ 600.000 · 75 % del mes", Spaces(segments[0].GetAttribute("title")!));
-        Assert.Equal(("--swatch: #7FB2FF; flex-grow: 0.75", "flex-grow: 0.25"), (segments[0].GetAttribute("style"), segments[1].GetAttribute("style")));
+        Assert.Equal(("--swatch: #7FB2FF; flex-grow: 75", "flex-grow: 25"), (segments[0].GetAttribute("style"), segments[1].GetAttribute("style"))); // CompositionBar's weights
         Assert.Equal("-1", segments[0].GetAttribute("tabindex")); // the table below has the same links for the keyboard
         Assert.Equal(["Hogar", "Viajes"], chart.FindAll(".summary-legend-item").Select(l => l.TextContent.Trim())); // no savings
         Assert.Empty(chart.FindAll(".summary-chart-column")[2].QuerySelectorAll(".summary-chart-segment"));
@@ -71,7 +60,7 @@ public class YearChartsTests : UiTestContext
     public void Without_closed_months_there_is_no_line_nor_highest_month_to_say()
     {
         var year = YearView.Of(new YearSummaryResponse(2026, new(2026, 12, 1), new decimal[12],
-            [Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", Months((12, 50_000m)))]), new(2026, 12, 13));
+            [Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((12, 50_000m)))]), new(2026, 12, 13));
 
         var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
 
@@ -81,16 +70,28 @@ public class YearChartsTests : UiTestContext
     }
 
     [Fact]
-    public void A_month_that_netted_nothing_has_no_share_of_the_month_to_say()
+    public void A_month_that_got_more_back_than_it_spent_still_shows_what_was_spent()
     {
         var year = Year(new decimal[12],
-            Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", Months((1, 100_000m))),
-            Category(Guid.CreateVersion7(), "Viajes", CategoryKind.Fund, "#F5C451", Months((1, -200_000m)))); // got more back
+            Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((1, 100_000m))),
+            Category(Guid.CreateVersion7(), "Viajes", CategoryKind.Fund, "#F5C451", YearData.Months((1, -200_000m)))); // got more back
 
         var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
 
-        Assert.Equal("Hogar, enero de 2026: $ 100.000", Spaces(chart.Find(".summary-chart-segment").GetAttribute("title")!));
+        Assert.Equal("Hogar, enero de 2026: $ 100.000 · 100 % del mes", Spaces(chart.Find(".summary-chart-segment").GetAttribute("title")!)); // all of its bar
         Assert.Equal("-100", chart.Find(".summary-chart-total").TextContent); // the month's net
+    }
+
+    [Fact]
+    public void A_bar_whose_month_nets_nothing_still_says_its_total()
+    {
+        var year = Year(new decimal[12],
+            Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((1, 100_000m))),
+            Category(Guid.CreateVersion7(), "Viajes", CategoryKind.Fund, "#F5C451", YearData.Months((1, -100_000m))));
+
+        var chart = Render<YearSpendingChart>(p => p.Add(c => c.Figures, year));
+
+        Assert.Equal("0", chart.Find(".summary-chart-total").TextContent); // a bar is drawn: it gets its label
     }
 
     [Fact]
@@ -115,19 +116,31 @@ public class YearChartsTests : UiTestContext
         var rates = chart.FindAll(".summary-flow-rates span").Select(r => Spaces(r.TextContent)).ToList();
         Assert.Equal(("20 %", "—"), (rates[0], rates[1])); // nothing came in in February
         Assert.Contains("in-progress", chart.FindAll(".summary-flow-month")[11].ClassList);
-        Assert.Equal("En 2026 entraron $ 2.000.000, se gastaron $ 2.000.000 y se ahorraron $ 400.000 (20 % de lo que entró).", Spaces(chart.Find("p.visually-hidden").TextContent));
+        var spoken = Spaces(chart.Find("p.visually-hidden").TextContent);
+        Assert.StartsWith("En 2026 entraron $ 2.000.000, se gastaron $ 2.000.000 y se ahorraron $ 400.000 (20 % de lo que entró). Por mes: enero, entraron $ 2.000.000, se gastaron $ 800.000 y se ahorraron $ 400.000 (20 %); febrero, entraron $ 0, se gastaron $ 300.000 y se ahorraron $ 0;", spoken);
+        Assert.EndsWith("diciembre, entraron $ 0, se gastaron $ 900.000 y se ahorraron $ 0.", spoken); // what the table lacks: each month's income and saving
     }
 
     [Fact]
     public void Without_income_there_is_no_share_saved_and_without_anything_no_chart()
     {
         var noIncome = Render<YearFlowChart>(p => p.Add(c => c.Figures, Year(new decimal[12],
-            Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", Months((1, 600_000m))))));
+            Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((1, 600_000m))))));
         var nothing = Render<YearFlowChart>(p => p.Add(c => c.Figures, Year(new decimal[12])));
 
         Assert.Empty(noIncome.FindAll(".summary-flow-saved"));
-        Assert.EndsWith("se ahorraron $ 0.", Spaces(noIncome.Find("p.visually-hidden").TextContent));
+        Assert.Contains("se ahorraron $ 0. Por mes:", Spaces(noIncome.Find("p.visually-hidden").TextContent));
         Assert.Empty(nothing.Markup.Trim());
+    }
+
+    [Fact]
+    public void A_month_with_a_bar_shows_the_flow_chart_though_the_year_nets_nothing()
+    {
+        var year = Year(new decimal[12], Category(HomeId, "Hogar", CategoryKind.Spending, "#7FB2FF", YearData.Months((1, 50_000m), (3, -60_000m))));
+
+        var chart = Render<YearFlowChart>(p => p.Add(c => c.Figures, year));
+
+        Assert.Equal("height: 100%", chart.FindAll(".summary-flow-month")[0].QuerySelectorAll(".summary-flow-bar")[1].GetAttribute("style"));
     }
 
     [Theory]
@@ -136,8 +149,8 @@ public class YearChartsTests : UiTestContext
     public void Any_of_the_three_shows_the_flow_chart(int which)
     {
         var year = which == 1
-            ? Year(Months((1, 1_000m)))
-            : Year(new decimal[12], Category(HomeId, "Ahorro", CategoryKind.Savings, "#5BD46A", Months((1, 1_000m))));
+            ? Year(YearData.Months((1, 1_000m)))
+            : Year(new decimal[12], Category(HomeId, "Ahorro", CategoryKind.Savings, "#5BD46A", YearData.Months((1, 1_000m))));
 
         var chart = Render<YearFlowChart>(p => p.Add(c => c.Figures, year));
 

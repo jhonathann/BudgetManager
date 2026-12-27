@@ -13,19 +13,8 @@ public class YearViewTests
 {
     private static readonly DateOnly Today = new(2026, 12, 13);
 
-    private static decimal[] Months(params (int Month, decimal Amount)[] amounts)
-    {
-        var months = new decimal[12];
-        foreach (var (month, amount) in amounts)
-        {
-            months[month - 1] = amount;
-        }
-
-        return months;
-    }
-
     private static RubroYearResponse Rubro(string name, params (int Month, decimal Amount)[] amounts) =>
-        new(Guid.CreateVersion7(), name, false, Months(amounts));
+        new(Guid.CreateVersion7(), name, false, YearData.Months(amounts));
 
     private static ConceptYearResponse Concept(string name, params RubroYearResponse[] rubros) =>
         new(Guid.CreateVersion7(), name, false, Sum(rubros.Select(r => r.Spent)), rubros);
@@ -72,7 +61,7 @@ public class YearViewTests
     [Fact]
     public void The_cards_figures_spent_saved_and_how_far_the_highest_month_was_above_the_average()
     {
-        var view = View(new(2026, 1, 1), Months((1, 2_000_000m), (2, 2_000_000m)),
+        var view = View(new(2026, 1, 1), YearData.Months((1, 2_000_000m), (2, 2_000_000m)),
             Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 100_000m), (2, 300_000m), (12, 900_000m)))),
             Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 400_000m)))));
 
@@ -114,12 +103,13 @@ public class YearViewTests
             Category("Viajes", CategoryKind.Fund, Concept("Transporte", Rubro("Bus", (1, 200_000m), (2, -50_000m)))),
             Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 999_000m)))));
 
-        Assert.Equal(800_000m, view.ChartTop); // January's spending; savings isn't part of it
+        Assert.Equal(800_000m, view.SpendingTop); // January's spending; savings isn't part of it
         var (january, february) = (view.Bars[0], view.Bars[1]);
-        Assert.Equal((800_000m, 1m), (january.Total, january.Height));
-        Assert.Equal([("Hogar", 0.75m, 0.75m), ("Viajes", 0.25m, 0.25m)], january.Segments.Select(g => (g.Category.Name, g.Part, g.ShareOfMonth!.Value)));
-        Assert.Equal((150_000m, 0.25m), (february.Total, february.Height)); // Viajes got money back: it nets the total, not the bar
-        Assert.Equal([("Hogar", 200_000m)], february.Segments.Select(g => (g.Category.Name, g.Amount)));
+        Assert.Equal((800_000m, 800_000m, 1m), (january.Total, january.Stacked, january.Height));
+        Assert.Equal([("Hogar", 0.75m), ("Viajes", 0.25m)], january.Segments.Select(g => (g.Category.Name, g.ShareOfBar)));
+        Assert.Equal((150_000m, 200_000m, 0.25m), (february.Total, february.Stacked, february.Height)); // Viajes got money back: it nets the total, not the bar
+        Assert.Equal([("Hogar", 200_000m, 1m)], february.Segments.Select(g => (g.Category.Name, g.Amount, g.ShareOfBar))); // all of its bar
+        Assert.Equal(["Hogar", "Viajes"], view.SpendingCategories.Select(c => c.Name)); // the legend, in the table's order
         Assert.Equal(0, view.Bars[2].Height);
         Assert.Empty(view.Bars[2].Segments);
     }
@@ -138,7 +128,7 @@ public class YearViewTests
     [Fact]
     public void Each_month_flows_as_income_spending_and_saving_against_the_years_largest()
     {
-        var view = View(new(2026, 1, 1), Months((1, 2_000_000m), (2, 1_000_000m)),
+        var view = View(new(2026, 1, 1), YearData.Months((1, 2_000_000m), (2, 1_000_000m)),
             Category("Hogar", CategoryKind.Spending, Concept("Vivienda", Rubro("Arriendo", (1, 500_000m), (3, 250_000m)))),
             Category("Ahorro", CategoryKind.Savings, Concept("Cuenta", Rubro("Mensual", (1, 400_000m), (3, -1m)))));
 
@@ -148,7 +138,8 @@ public class YearViewTests
         Assert.Equal(0.5m, view.Flows[1].IncomeHeight);
         Assert.Equal((0m, 0.125m, 0m), (march.IncomeHeight, march.SpentHeight, march.SavedHeight)); // money taken out of savings: no bar
         Assert.Null(march.SavedShare); // nothing came in
-        Assert.Equal(-1m, view.MonthSaved[2]);
+        Assert.Equal(-1m, march.Saved);
+        Assert.Equal(2_000_000m, view.FlowTop);
     }
 
     [Fact]
@@ -157,6 +148,7 @@ public class YearViewTests
         var view = View(new(2026, 1, 1), new decimal[12]);
 
         Assert.All(view.Flows, f => Assert.Equal((0m, 0m, 0m), (f.IncomeHeight, f.SpentHeight, f.SavedHeight)));
-        Assert.Equal(0, view.ChartTop);
+        Assert.Equal((0m, 0m), (view.SpendingTop, view.FlowTop));
+        Assert.Empty(view.SpendingCategories);
     }
 }

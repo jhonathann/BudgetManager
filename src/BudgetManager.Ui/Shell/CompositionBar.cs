@@ -21,5 +21,8 @@ public static class CompositionBar
 
     /// <summary>A meter's fill style: its width, a share from 0 to 1 (more shows full), and its colour (a checked --swatch style; none: the meter's own).</summary>
     public static string Meter(string? swatch, decimal share) =>
-        string.Join("; ", new[] { $"width: {(Math.Clamp(share, 0, 1) * 100).ToString("0.##", CultureInfo.InvariantCulture)}%", swatch }.OfType<string>());
+        string.Join("; ", new[] { $"width: {Percent(Math.Clamp(share, 0, 1))}", swatch }.OfType<string>());
+
+    /// <summary>A share from 0 to 1 as CSS reads a length in %: "37.5%" (a dot, whatever the screens' culture).</summary>
+    public static string Percent(decimal share) => (share * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 }
