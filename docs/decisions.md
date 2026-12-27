@@ -1631,7 +1631,7 @@ D12).
 - **Charts:** MudBlazor's own (no new dependency); only what they can't do (such as the full figure on hover) is drawn
   in the app's own markup.
 - **The API:** one read for the year (`GET /api/summary/{year}`, #153 part 1), calculated on each read as the overview
-  is: per month the income and each category's target and spending, and each rubro's spending. It sends the figures
+  is: per month the income, each category's target and spending, and each concept's and rubro's spending. It sends the figures
   month by month; the screens work out the totals, averages and plans from them, with Domain code (so mutation testing
   covers those rules too), and "the month in progress" is the device's month, as Inicio's is.
 - **Implemented (#153, part 1): the year's figures.** Everyone signed in reads `GET /api/summary/2026` (a year from 2000
@@ -1640,7 +1640,8 @@ D12).
   movements in the year: `BudgetYears.Listed`) its colour and kind, each month's target and spending, and its concepts
   and rubros with movements in the year (archived ones too, marked, so look-alike names can be told apart), each with
   what it spent each month. Spending before the budget starts counts, with no target. One snapshot, one query per kind
-  of row, shared with the monthly view (`BudgetTree`, and the income and spending queries by month).
+  of row, shared with the monthly view (`BudgetTree`: the listing order and where a category was spent; and the
+  income and spending queries by month).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 

@@ -45,7 +45,7 @@ public sealed class MonthOverview(BudgetDbContext db)
 
         var shares = series[^1].Shares;
         List<CategoryOverviewResponse> listed = [];
-        foreach (var c in tree.Categories.OrderBy(c => c.Archived)) // stable: the family's order within each group
+        foreach (var c in tree.ListedOrder)
         {
             var balance = CarryOver.Project(c.OpeningBalance,
                 series.Select(m => new CategoryMonthInput(incomes.GetValueOrDefault(m.Month), m.Shares.GetValueOrDefault(c.Id), byCategory.GetValueOrDefault((c.Id, m.Month)))))[^1];
@@ -69,8 +69,7 @@ public sealed class MonthOverview(BudgetDbContext db)
     private static Dictionary<Guid, IReadOnlyList<ConceptSpentResponse>> WhereSpent(BudgetTree tree, Dictionary<Guid, decimal> byRubro) =>
         tree.Categories.ToDictionary(
             c => c.Id,
-            c => (IReadOnlyList<ConceptSpentResponse>)[.. tree.ConceptsUnder(c.Id)
-                .Select(k => (k.Concept, Rubros: k.Rubros.Where(r => byRubro.ContainsKey(r.Id)).Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
-                .Where(k => k.Rubros.Count > 0)
+            c => (IReadOnlyList<ConceptSpentResponse>)[.. tree.SpentUnder(c.Id, byRubro.ContainsKey)
+                .Select(k => (k.Concept, Rubros: k.Rubros.Select(r => new RubroSpentResponse(r.Id, r.Name, byRubro[r.Id])).ToList()))
                 .Select(k => new ConceptSpentResponse(k.Concept.Id, k.Concept.Name, k.Rubros.Sum(r => r.Spent), k.Rubros))]);
 }

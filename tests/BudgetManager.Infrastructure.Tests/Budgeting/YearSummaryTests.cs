@@ -87,10 +87,13 @@ public class YearSummaryTests(PostgresFixture postgres)
         var category = Assert.Single((await new YearSummary(db).YearAsync(2026, Ct)).Categories);
 
         Assert.Equal(("#5BD46A", CategoryKind.Savings, false), (category.Color, category.Kind, category.Archived));
-        Assert.Equal([("Extra", true, 4_000m), ("Mensual", false, 6_000m)], category.Concepts.Select(c => (c.Name, c.Archived, c.Spent[5])));
+        var conceptIds = await db.Concepts.Where(c => c.Name == "Extra" || c.Name == "Mensual").ToDictionaryAsync(c => c.Name, c => c.Id, Ct);
         Assert.Equal(
-            [("Prima", false, 4_000m), ("Viajes", false, 2_000m), ("Cuenta", false, 1_000m), ("Cuenta", true, 3_000m)],
-            category.Concepts.SelectMany(c => c.Rubros).Select(r => (r.Name, r.Archived, r.Spent[5])));
+            [(conceptIds["Extra"], "Extra", true, 4_000m), (conceptIds["Mensual"], "Mensual", false, 6_000m)],
+            category.Concepts.Select(c => (c.ConceptId, c.Name, c.Archived, c.Spent[5])));
+        Assert.Equal(
+            [(bonus, "Prima", false, 4_000m), (trips, "Viajes", false, 2_000m), (monthly, "Cuenta", false, 1_000m), (old, "Cuenta", true, 3_000m)],
+            category.Concepts.SelectMany(c => c.Rubros).Select(r => (r.RubroId, r.Name, r.Archived, r.Spent[5])));
         Assert.Equal(Months((6, 10_000m)), category.Spent);
     }
 

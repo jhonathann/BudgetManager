@@ -29,12 +29,18 @@ internal sealed record BudgetTree(
         return new BudgetTree(categories, concepts, rubros, rubros.ToDictionary(r => r.Id, r => categoryOfConcept[r.ParentId]));
     }
 
+    /// <summary>The categories in the order the views list them: the active ones, then the archived ones, each in the family's order.</summary>
+    public IEnumerable<TreeCategory> ListedOrder => Categories.OrderBy(c => c.Archived); // stable
+
     /// <summary>
-    /// The concepts under a category, each with its rubros, in the family's order: where a rubro's spending counts now
-    /// (data-model.md, decision 2).
+    /// Where a category was spent: its concepts with rubros that had movements (<paramref name="hadMovements"/>), and
+    /// those rubros, in the family's order, archived ones too. A rubro's spending counts under the category it is in
+    /// now (data-model.md, decision 2).
     /// </summary>
-    public IEnumerable<(TreeItem Concept, IReadOnlyList<TreeItem> Rubros)> ConceptsUnder(Guid categoryId) =>
-        Concepts.Where(c => c.ParentId == categoryId).Select(c => (c, (IReadOnlyList<TreeItem>)[.. Rubros.Where(r => r.ParentId == c.Id)]));
+    public IEnumerable<(TreeItem Concept, IReadOnlyList<TreeItem> Rubros)> SpentUnder(Guid categoryId, Func<Guid, bool> hadMovements) =>
+        Concepts.Where(c => c.ParentId == categoryId)
+            .Select(c => (c, (IReadOnlyList<TreeItem>)[.. Rubros.Where(r => r.ParentId == c.Id && hadMovements(r.Id))]))
+            .Where(c => c.Item2.Count > 0);
 
     internal sealed record TreeCategory(Guid Id, string Name, bool Archived, decimal OpeningBalance, string Color, CategoryKind Kind);
 
