@@ -15,19 +15,7 @@ public class YearPlanAndTopTests : UiTestContext
     private static CategoryYearResponse Category(string name, CategoryKind kind, decimal[] targets, decimal[] spent, string rubro = "Rubro", decimal opening = 0) =>
         new(Guid.CreateVersion7(), name, false, "#7FB2FF", kind, targets, spent,
             [new ConceptYearResponse(Guid.CreateVersion7(), "Concepto", false, spent, [new RubroYearResponse(Guid.CreateVersion7(), rubro, false, spent)])],
-            Balances(opening, targets, spent));
-
-    // What was left at each month's end, carried on from the opening balance (made-up figures that add up, as the API's).
-    private static decimal[] Balances(decimal opening, decimal[] targets, decimal[] spent)
-    {
-        var left = new decimal[12];
-        for (var i = 0; i < 12; i++)
-        {
-            left[i] = (i == 0 ? opening : left[i - 1]) + targets[i] - spent[i];
-        }
-
-        return left;
-    }
+            YearData.Balances(opening, targets, spent));
 
     private static YearView Year(DateOnly? start, params CategoryYearResponse[] categories) =>
         YearView.Of(new YearSummaryResponse(2026, start, YearData.Months((1, 1_000_000m)), categories), new(2026, 12, 13));
@@ -44,19 +32,21 @@ public class YearPlanAndTopTests : UiTestContext
     {
         var plans = Render<YearPlans>(p => p.Add(c => c.Figures, Planned));
 
-        Assert.Equal("De enero a noviembre · la marca es lo planeado", Spaces(plans.Find(".summary-chart-note").TextContent));
+        Assert.Equal("De enero a noviembre · la marca es lo disponible, con lo que traía (en el ahorro, la meta)", Spaces(plans.Find(".summary-chart-note").TextContent));
         var rows = plans.FindAll(".summary-plan");
         Assert.Equal(
-            [("Hogar", "Excedido", "danger"), ("Salidas", "Dentro", "success"), ("Viajes", "Sin presupuesto", "muted"), ("Ahorro", "120 % de la meta", "success"), ("Fondo", "Sin meta", "muted")],
+            [("Hogar", "Excedido", "danger"), ("Salidas", "Dentro", "success"), ("Viajes", "Dentro", "success"), ("Ahorro", "120 % de la meta", "success"), ("Fondo", "Sin meta", "muted")],
             rows.Select(r => (Clean(r.QuerySelector(".summary-plan-name")!.TextContent), Spaces(r.QuerySelector(".budget-status")!.TextContent), r.QuerySelector(".budget-status")!.ClassName!.Split(' ')[^1])));
-        Assert.Equal("$ 1.300.000 de $ 1.100.000 · 11 de 11 meses por encima", Spaces(rows[0].QuerySelector(".summary-plan-note")!.TextContent)); // short from January, carried on
-        Assert.Equal("$ 200.000 de $ 1.100.000 · 1 de 11 meses por encima", Spaces(rows[1].QuerySelector(".summary-plan-note")!.TextContent)); // January only
+        Assert.Equal("$ 1.300.000 de $ 1.100.000 disponibles · 11 de 11 meses por encima", Spaces(rows[0].QuerySelector(".summary-plan-note")!.TextContent)); // short from January, carried on
+        Assert.Equal("$ 200.000 de $ 1.100.000 disponibles · 1 de 11 meses por encima", Spaces(rows[1].QuerySelector(".summary-plan-note")!.TextContent)); // January only
+        Assert.Equal("$ 30.000 de $ 50.000 disponibles · 0 de 11 meses por encima", Spaces(rows[2].QuerySelector(".summary-plan-note")!.TextContent)); // no plan: what it carried in
         Assert.Equal("$ 120.000 de $ 100.000 · 1 de 1 mes con la meta cumplida", Spaces(rows[3].QuerySelector(".summary-plan-note")!.TextContent)); // only January had a target
-        Assert.Equal(("Gastado $ 30.000", "Ahorrado $ 10.000"), (Spaces(rows[2].QuerySelector(".summary-plan-note")!.TextContent), Spaces(rows[4].QuerySelector(".summary-plan-note")!.TextContent)));
-        Assert.Equal("width: 95.2%; --swatch: #7FB2FF", rows[0].QuerySelector(".meter-fill")!.GetAttribute("style")); // 119 % of the plan (rounded as Inicio's), of the 125 % the bar holds
+        Assert.Equal("Ahorrado $ 10.000", Spaces(rows[4].QuerySelector(".summary-plan-note")!.TextContent));
+        Assert.Equal("width: 95.2%; --swatch: #7FB2FF", rows[0].QuerySelector(".meter-fill")!.GetAttribute("style")); // 119 % of what it had (rounded as Inicio's), of the 125 % the bar holds
         Assert.Equal("width: 96%; --swatch: #7FB2FF", rows[3].QuerySelector(".meter-fill")!.GetAttribute("style")); // 120 % of 125 %
-        Assert.Null(rows[2].QuerySelector(".meter")); // no plan, no bar
-        Assert.Equal("left: 80%", rows[0].QuerySelector(".summary-plan-mark")!.GetAttribute("style")); // the plan, of the 125 % the bar holds
+        Assert.Equal("width: 48%; --swatch: #7FB2FF", rows[2].QuerySelector(".meter-fill")!.GetAttribute("style")); // 60 % of what it had, of 125 %
+        Assert.Null(rows[4].QuerySelector(".meter")); // no target, no bar
+        Assert.Equal("left: 80%", rows[0].QuerySelector(".summary-plan-mark")!.GetAttribute("style")); // what it had, of the 125 % the bar holds
     }
 
     [Fact]
@@ -73,12 +63,12 @@ public class YearPlanAndTopTests : UiTestContext
     public void With_one_closed_month_the_months_read_in_the_singular()
     {
         var year = YearView.Of(new YearSummaryResponse(2026, new(2026, 11, 1), new decimal[12],
-            [Category("Hogar", CategoryKind.Spending, Monthly, YearData.Months((11, 50_000m)))]), new(2026, 12, 13));
+            [Category("Hogar", CategoryKind.Spending, Monthly, YearData.Months((11, 50_000m))) with { Remaining = YearData.Months((11, 50_000m), (12, 150_000m)) }]), new(2026, 12, 13)); // from November, when the budget starts
 
         var plans = Render<YearPlans>(p => p.Add(c => c.Figures, year));
 
-        Assert.Equal("Noviembre · la marca es lo planeado", Spaces(plans.Find(".summary-chart-note").TextContent));
-        Assert.Equal("$ 50.000 de $ 100.000 · 0 de 1 mes por encima", Spaces(plans.Find(".summary-plan-note").TextContent));
+        Assert.Equal("Noviembre · la marca es lo disponible, con lo que traía (en el ahorro, la meta)", Spaces(plans.Find(".summary-chart-note").TextContent));
+        Assert.Equal("$ 50.000 de $ 100.000 disponibles · 0 de 1 mes por encima", Spaces(plans.Find(".summary-plan-note").TextContent));
     }
 
     [Fact]
@@ -167,5 +157,56 @@ public class YearPlanAndTopTests : UiTestContext
         Assert.Equal(5, top.FindAll(".summary-top-item").Count);
         Assert.Empty(top.FindAll("button, .summary-top-more"));
         Assert.Empty(Render<YearTopRubros>(p => p.Add(c => c.Figures, Planned)).FindAll("button"));
+    }
+
+    [Fact]
+    public void One_that_went_over_with_nothing_to_spend_has_a_full_bar_and_one_with_nothing_at_all_no_bar()
+    {
+        var year = Year(new(2026, 1, 1),
+            Category("Viajes", CategoryKind.Fund, new decimal[12], YearData.Months((3, 30_000m)), "Bus"), // nothing carried in, nor planned
+            Category("Devueltos", CategoryKind.Spending, new decimal[12], YearData.Months((2, -5_000m)), "Reembolso")); // only money back
+
+        var rows = Render<YearPlans>(p => p.Add(c => c.Figures, year)).FindAll(".summary-plan");
+
+        Assert.Equal(("Excedido", "Gastado $ 30.000 · 9 de 11 meses por encima"), (Spaces(rows[0].QuerySelector(".budget-status")!.TextContent), Spaces(rows[0].QuerySelector(".summary-plan-note")!.TextContent)));
+        Assert.StartsWith("width: 100%", rows[0].QuerySelector(".meter-fill")!.GetAttribute("style"));
+        Assert.Equal(("Sin presupuesto", "Gastado -$ 5.000"), (Spaces(rows[1].QuerySelector(".budget-status")!.TextContent), Spaces(rows[1].QuerySelector(".summary-plan-note")!.TextContent)));
+        Assert.Null(rows[1].QuerySelector(".meter"));
+    }
+
+    [Fact]
+    public void Without_a_saved_budget_a_category_has_nothing_available()
+    {
+        var year = Year(null, Category("Hogar", CategoryKind.Spending, new decimal[12], YearData.Months((1, 50_000m))) with { Remaining = new decimal[12] }); // the API's, with no budget
+
+        var row = Render<YearPlans>(p => p.Add(c => c.Figures, year)).Find(".summary-plan");
+
+        Assert.Equal(("Sin presupuesto", "Gastado $ 50.000"), (Spaces(row.QuerySelector(".budget-status")!.TextContent), Spaces(row.QuerySelector(".summary-plan-note")!.TextContent)));
+        Assert.Null(row.QuerySelector(".meter"));
+    }
+
+    [Fact]
+    public void One_whose_targets_covered_what_it_came_in_short_has_an_empty_bar()
+    {
+        var year = Year(new(2026, 1, 1), Category("Hogar", CategoryKind.Spending, YearData.Months((1, 600_000m)), new decimal[12], opening: -600_000m));
+
+        var row = Render<YearPlans>(p => p.Add(c => c.Figures, year)).Find(".summary-plan");
+
+        Assert.Equal(("Dentro", "$ 0 de $ 0 disponibles · 0 de 11 meses por encima"), (Spaces(row.QuerySelector(".budget-status")!.TextContent), Spaces(row.QuerySelector(".summary-plan-note")!.TextContent)));
+        Assert.StartsWith("width: 0%", row.QuerySelector(".meter-fill")!.GetAttribute("style"));
+    }
+
+    [Fact]
+    public void One_within_that_only_got_money_back_has_an_empty_bar_and_what_it_had_shows_below_0_too()
+    {
+        var year = Year(new(2026, 1, 1),
+            Category("Salidas", CategoryKind.Spending, Monthly, YearData.Months((1, -5_000m))), // a refund, nothing spent
+            Category("Hogar", CategoryKind.Spending, YearData.Months((1, 300_000m)), YearData.Months((1, -1_000_000m)), opening: -1_000_000m)); // came in short; a big refund
+
+        var rows = Render<YearPlans>(p => p.Add(c => c.Figures, year)).FindAll(".summary-plan");
+
+        Assert.Equal(
+            [("-$ 5.000 de $ 1.100.000 disponibles · 0 de 11 meses por encima", "width: 0%"), ("-$ 1.000.000 de -$ 700.000 disponibles · 0 de 11 meses por encima", "width: 0%")],
+            rows.Select(r => (Spaces(r.QuerySelector(".summary-plan-note")!.TextContent), r.QuerySelector(".meter-fill")!.GetAttribute("style")!.Split(';')[0])));
     }
 }

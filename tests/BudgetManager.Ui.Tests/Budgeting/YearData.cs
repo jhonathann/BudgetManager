@@ -14,4 +14,16 @@ internal static class YearData
 
         return months;
     }
+
+    /// <summary>What was left at each month's end, carried on from an opening balance (made-up figures that add up, as the API's).</summary>
+    public static decimal[] Balances(decimal opening, IReadOnlyList<decimal> targets, IReadOnlyList<decimal> spent)
+    {
+        var left = new decimal[12];
+        for (var i = 0; i < 12; i++)
+        {
+            left[i] = (i == 0 ? opening : left[i - 1]) + targets[i] - spent[i];
+        }
+
+        return left;
+    }
 }
