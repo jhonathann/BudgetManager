@@ -136,6 +136,12 @@
     --sidebar-w: var(--mud-drawer-width-left);
     --tabbar-h: 84px; /* the room the tabs take: 0 while the phone's keyboard is up (#139, the keyboard's section) */
     --touch-min: 44px;
+
+    /* The new-version card (#127, host.css): the gap under it (16px on a computer; on a phone 12px, or 28px over the
+       tabs, clear of their «+»: the phone rules below) and its height, a message of up to three lines on a phone. The
+       room the screens keep for it is the two together (--update-bar-room, below). */
+    --update-bar-lift: 16px;
+    --update-bar-card: 96px;
 }
 
 html, body {
@@ -2780,14 +2786,24 @@ button.overview-card,
     }
 }
 
-/* ---- The new-version bar (host.css, D28 and D33) takes room at the bottom: the content scrolls clear of it (its height,
-   added to .shell-content's own bottom padding). On a phone the budget editor's pinned save bar sits where it would, so
-   while that shows the bar keeps away, and the pinned bar's own room rules apply. ---- */
-body:has(.update-bar:not([hidden])) {
-    --update-bar-room: 88px; /* the card (#127, host.css), 12px over what it sits on, and room to spare */
+/* ---- The new-version bar (host.css, D28 and D33) takes room at the bottom: the content scrolls clear of it (its card
+   and the gap under it, added to .shell-content's own bottom padding and to the page's scroll padding). On a phone the
+   budget editor's pinned save bar sits where it would, so while that shows the bar keeps away, and the pinned bar's
+   own room rules apply. ---- */
+html:has(.update-bar:not([hidden])) {
+    --update-bar-room: calc(var(--update-bar-lift) + var(--update-bar-card));
 }
 
 @media (max-width: 859.98px) {
+    :root {
+        --update-bar-lift: 12px;
+    }
+
+    /* Over the tabs while they show (not while the keyboard is up, #139: they step aside, and it drops near the edge). */
+    html:has(.shell-tabbar):not(.keyboard-up) {
+        --update-bar-lift: 28px;
+    }
+
     body:has(.update-bar):has(.pinned-actions) {
         --update-bar-room: 0px;
     }
@@ -2821,7 +2837,7 @@ body:has(.update-bar:not([hidden])) {
 
     /* Not with a screen's pinned actions: they hide the bar and take its place (their room below). */
     html:has(.update-bar:not([hidden])):not(:has(.pinned-actions)) {
-        scroll-padding-bottom: calc(var(--tabbar-h) + 88px); /* --update-bar-room: set on body, out of html's reach */
+        scroll-padding-bottom: calc(var(--tabbar-h) + var(--update-bar-room));
     }
 
     html:has(.pinned-actions) {

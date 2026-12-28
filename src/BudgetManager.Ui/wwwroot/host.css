@@ -33,7 +33,7 @@
     color: var(--danger);
     flex: none;
     height: 22px;
-    margin-top: 11px;
+    margin-top: 11px; /* level with the middle of the 44px close button, as the words below */
     width: 22px;
 }
 
@@ -55,7 +55,7 @@
         color: var(--primary-text);
         display: inline-flex;
         font-size: 14px;
-        min-height: 44px;
+        min-height: var(--touch-min);
         padding: 0 16px;
         text-decoration: none;
     }
@@ -69,10 +69,10 @@
         cursor: pointer;
         display: flex;
         flex: none;
-        height: 44px;
+        height: var(--touch-min);
         justify-content: center;
         padding: 0;
-        width: 44px;
+        width: var(--touch-min);
     }
 
         #blazor-error-ui .dismiss svg {
@@ -93,16 +93,15 @@ h1:focus {
 /* The new-version bar (#127: a card floating at the bottom, the user's pick): above the tabs on a phone (#91) and the
    page's own content, under MudBlazor's menus, dialogs and bottom sheets (its drawer layer is 1100), so it never covers
    their buttons; the error bar (2000) goes over it. MudBlazor's snackbars show at the top. On a computer it sits at the
-   bottom right; on a phone, across the bottom, 28px above the tabs, clear of their «+» (which rises 20px over them),
-   or 12px above the edge with no tabs. The room it takes is budget.css's --update-bar-room (88px: the card and its
-   gaps). */
+   bottom right; on a phone, across the bottom, clear of the tabs' «+» (which rises 20px over them). How far above what
+   it sits on is budget.css's --update-bar-lift, and the room the screens keep for it --update-bar-room. */
 .update-bar {
     align-items: center;
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
     border-radius: 16px;
-    bottom: 16px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    bottom: var(--update-bar-lift, 16px);
+    box-shadow: var(--shadow-menu);
     box-sizing: border-box;
     color: var(--text);
     display: flex;
@@ -146,11 +145,11 @@ h1:focus {
         background: var(--primary);
         border: none;
         border-radius: 12px;
-        color: #FFFFFF;
+        color: var(--on-primary, #FFFFFF);
         cursor: pointer;
         flex: none;
         font: inherit;
-        min-height: 44px;
+        min-height: var(--touch-min);
         padding: 0 16px;
     }
 
@@ -161,14 +160,13 @@ h1:focus {
 
 @media (max-width: 859.98px) {
     .update-bar {
-        bottom: 12px;
         left: 12px;
         right: 12px;
         width: auto;
     }
 
     body:has(.shell-tabbar) .update-bar {
-        bottom: calc(var(--tabbar-h) + 28px);
+        bottom: calc(var(--tabbar-h) + var(--update-bar-lift, 28px));
     }
 }
 

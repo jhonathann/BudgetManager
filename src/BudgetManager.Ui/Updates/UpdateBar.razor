@@ -1,7 +1,8 @@
 @* The app's «Hay una versión nueva» (D13, D33): once per start it asks GitHub for a newer release; «Actualizar»
    downloads it and opens the phone's installer, which asks to confirm. The Android app mounts it on its own, next to
    the screens and outside the sign-in, so a phone that can't sign in is offered the version that fixes it too (D33);
-   it uses no MudBlazor. The web app has its own bar (its service worker, D28): host.css styles both. *@
+   it uses no MudBlazor. The web app has its own bar (its service worker, D28): host.css styles both, and they look the
+   same (#127: the web page's icon is this one, UpdateBarTests). *@
 @using BudgetManager.Ui.Shell
 @implements IDisposable
 @inject IAppInstaller Installer

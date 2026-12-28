@@ -35,6 +35,24 @@ public sealed class BarsLayoutTests(BrowserDatabase database, BrowserFixture bro
     }
 
     [BrowserFact]
+    public async Task On_a_phone_the_content_and_a_field_scrolled_into_view_stay_clear_of_a_three_line_message()
+    {
+        var tab = await HomeAsync(390, 844);
+        await ShowUpdateBarAsync(tab);
+        await tab.Locator("#update-bar .update-bar-text").EvaluateAsync( // the Android app's longest (UpdateBar)
+            "text => text.textContent = 'Permite que Teddy instale apps y vuelve a tocar «Actualizar».'");
+
+        var bar = (await tab.Locator("#update-bar").BoundingBoxAsync())!;
+        var paddings = await tab.EvaluateAsync<double[]>(
+            "() => [parseFloat(getComputedStyle(document.querySelector('.shell-content')).paddingBottom), parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom)]");
+        var (content, scroll) = (paddings[0], paddings[1]);
+
+        var covered = 844 - bar.Y; // from the card's top to the bottom edge
+        Assert.True(content - 20 >= covered, $"the content ends {content - 20}px up, the card starts {covered}px up"); // .shell-content's own 20px
+        Assert.True(scroll >= covered, $"a field stops {scroll}px up, the card starts {covered}px up");
+    }
+
+    [BrowserFact]
     public async Task The_error_bar_spans_the_bottom_with_its_actions_a_finger_s_size()
     {
         var tab = await HomeAsync(390, 844);
@@ -58,11 +76,5 @@ public sealed class BarsLayoutTests(BrowserDatabase database, BrowserFixture bro
         return tab;
     }
 
-    private static async Task<LocatorBoundingBoxResult> ShownBarAsync(IPage tab)
-    {
-        var bar = tab.Locator("#update-bar");
-        await bar.EvaluateAsync("bar => bar.hidden = false"); // a new version waits
-        await Expect(bar).ToBeVisibleAsync();
-        return (await bar.BoundingBoxAsync())!;
-    }
+    private static async Task<LocatorBoundingBoxResult> ShownBarAsync(IPage tab) => (await (await ShowUpdateBarAsync(tab)).BoundingBoxAsync())!;
 }

@@ -28,6 +28,8 @@ public class UpdateBarTests : UiTestContext
         var bar = Render<UpdateBar>();
 
         bar.WaitForAssertion(() => Assert.Equal("Hay una versión nueva (0.2.0).", bar.Find(".update-bar-text").TextContent));
+        var web = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Web", "index.html")));
+        bar.Find(".update-bar-icon").OuterHtml.MarkupMatches(web.QuerySelector("#update-bar .update-bar-icon")!.OuterHtml); // the web app's bar, the same look (#127)
         Assert.Equal("Actualizar", bar.Find(".update-bar button").TextContent);
         Assert.Equal("status", bar.Find(".update-bar").GetAttribute("role"));
     }

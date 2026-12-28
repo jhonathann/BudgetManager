@@ -51,9 +51,7 @@ public sealed class AuthLayoutTests(BrowserDatabase database, BrowserFixture bro
     public async Task On_a_short_phone_the_new_version_bar_leaves_vincular_clear_at_the_end()
     {
         var tab = await PairingAsync(360, 560); // the card is taller: the page scrolls
-        var bar = tab.Locator("#update-bar");
-        await bar.EvaluateAsync("bar => bar.hidden = false"); // a new version waits
-        await Expect(bar).ToBeVisibleAsync();
+        var bar = await ShowUpdateBarAsync(tab);
 
         await tab.EvaluateAsync("() => window.scrollTo(0, document.documentElement.scrollHeight)");
 
