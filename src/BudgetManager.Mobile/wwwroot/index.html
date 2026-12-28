@@ -35,10 +35,16 @@
     </div>
     <div id="update-bar"></div>
 
+    <!-- The unexpected-error bar (host.css, #127): the same in both apps' pages (ShellTests checks it). -->
     <div id="blazor-error-ui" role="alert">
-        Ocurrió un error inesperado.
-        <a href="." class="reload">Volver a cargar</a>
-        <span class="dismiss" aria-label="Cerrar">🗙</span>
+        <div class="error-bar">
+            <svg class="error-bar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5" /><path d="M12 16.2v.3" /></svg>
+            <div class="error-bar-text">
+                <span>Ocurrió un error inesperado.</span>
+                <a href="." class="reload">Volver a cargar</a>
+            </div>
+            <button type="button" class="dismiss" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6 6 18" /></svg></button>
+        </div>
     </div>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>

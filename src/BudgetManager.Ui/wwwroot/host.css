@@ -4,6 +4,9 @@
    screen always, the bars when it fails to), when MudBlazor's variables don't exist yet, so they read only
    budget.css's tokens that have their own value, or give a fallback (ThemeTokensTests checks it). */
 
+/* The unexpected-error bar (#127): along the bottom edge, over everything (2000), with a red top edge, its icon and
+   words, «Volver a cargar» as a button and a close button a finger's size. Blazor shows it by setting `display: block`
+   on #blazor-error-ui and finds `.reload` and `.dismiss` in it, so the layout is on the box inside. */
 #blazor-error-ui {
     background: var(--bg-raised);
     border-top: 2px solid var(--danger);
@@ -12,45 +15,104 @@
     box-sizing: border-box;
     color: var(--text);
     display: none;
-    font-family: var(--font-body, system-ui, sans-serif);
+    font-family: var(--font-body, 'Inter', system-ui, sans-serif);
     left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    padding: 14px 8px 16px 16px;
     position: fixed;
     width: 100%;
     z-index: 2000;
 }
 
+.error-bar {
+    align-items: flex-start;
+    display: flex;
+    gap: 12px;
+}
+
+.error-bar-icon {
+    color: var(--danger);
+    flex: none;
+    height: 22px;
+    margin-top: 11px; /* level with the middle of the 44px close button, as the words below */
+    width: 22px;
+}
+
+.error-bar-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    padding-top: 11px;
+}
+
     #blazor-error-ui .reload {
+        align-items: center;
+        border: 1px solid var(--primary-border);
+        border-radius: 12px;
         color: var(--primary-text);
+        display: inline-flex;
+        font-size: 14px;
+        min-height: var(--touch-min);
+        padding: 0 16px;
+        text-decoration: none;
     }
 
     #blazor-error-ui .dismiss {
+        align-items: center;
+        background: transparent;
+        border: none;
+        border-radius: 12px;
+        color: var(--text);
         cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
+        display: flex;
+        flex: none;
+        height: var(--touch-min);
+        justify-content: center;
+        padding: 0;
+        width: var(--touch-min);
+    }
+
+        #blazor-error-ui .dismiss svg {
+            height: 20px;
+            width: 20px;
+        }
+
+    #blazor-error-ui .reload:focus-visible,
+    #blazor-error-ui .dismiss:focus-visible {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: 2px;
     }
 
 h1:focus {
     outline: none;
 }
 
-/* Above the tabs on a phone (#91) and the page's own content, under MudBlazor's menus, dialogs and bottom sheets (its
-   drawer layer is 1100), so it never covers their buttons; the error bar (2000) goes over it. */
+/* The new-version bar (#127: a card floating at the bottom, the user's pick): above the tabs on a phone (#91) and the
+   page's own content, under MudBlazor's menus, dialogs and bottom sheets (its drawer layer is 1100), so it never covers
+   their buttons; the error bar (2000) goes over it. MudBlazor's snackbars show at the top. On a computer it sits at the
+   bottom right; on a phone, across the bottom, clear of the tabs' «+» (which rises 20px over them). How far above what
+   it sits on is budget.css's --update-bar-lift, and the room the screens keep for it --update-bar-room. */
 .update-bar {
     align-items: center;
-    background: var(--primary);
-    bottom: 0;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    bottom: var(--update-bar-lift, 16px);
+    box-shadow: var(--shadow-menu);
     box-sizing: border-box;
-    color: var(--on-primary, white);
+    color: var(--text);
     display: flex;
-    font-family: var(--font-body, system-ui, sans-serif);
+    font-family: var(--font-body, 'Inter', system-ui, sans-serif);
+    font-size: 14px;
+    font-weight: 600;
     gap: 12px;
-    justify-content: space-between;
-    left: 0;
-    padding: 10px 20px;
+    padding: 10px 10px 10px 12px;
     position: fixed;
-    width: 100%;
+    right: 24px;
+    width: min(440px, calc(100% - 24px));
     z-index: 1101;
 }
 
@@ -58,26 +120,53 @@ h1:focus {
         display: none;
     }
 
+    .update-bar-icon {
+        align-items: center;
+        background: var(--primary-tint-22);
+        border-radius: 12px;
+        color: var(--primary-text);
+        display: flex;
+        flex: none;
+        height: 40px;
+        justify-content: center;
+        width: 40px;
+    }
+
+        .update-bar-icon svg {
+            height: 20px;
+            width: 20px;
+        }
+
+    .update-bar-text {
+        flex: 1;
+    }
+
     .update-bar button {
-        background: white;
+        background: var(--primary);
         border: none;
-        border-radius: 8px;
-        color: var(--primary-on-light);
+        border-radius: 12px;
+        color: var(--on-primary, #FFFFFF);
         cursor: pointer;
         flex: none;
         font: inherit;
-        font-weight: 600;
-        padding: 6px 14px;
+        min-height: var(--touch-min);
+        padding: 0 16px;
     }
 
         .update-bar button:focus-visible {
-            outline: 2px solid white;
+            outline: 2px solid var(--primary-focus);
             outline-offset: 2px;
         }
 
 @media (max-width: 859.98px) {
+    .update-bar {
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+
     body:has(.shell-tabbar) .update-bar {
-        bottom: var(--tabbar-h);
+        bottom: calc(var(--tabbar-h) + var(--update-bar-lift, 28px));
     }
 }
 

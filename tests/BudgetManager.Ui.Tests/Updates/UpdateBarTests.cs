@@ -27,7 +27,9 @@ public class UpdateBarTests : UiTestContext
 
         var bar = Render<UpdateBar>();
 
-        bar.WaitForAssertion(() => Assert.Equal("Hay una versión nueva (0.2.0).", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("Hay una versión nueva (0.2.0).", bar.Find(".update-bar-text").TextContent));
+        var web = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Web", "index.html")));
+        bar.Find(".update-bar-icon").OuterHtml.MarkupMatches(web.QuerySelector("#update-bar .update-bar-icon")!.OuterHtml); // the web app's bar, the same look (#127)
         Assert.Equal("Actualizar", bar.Find(".update-bar button").TextContent);
         Assert.Equal("status", bar.Find(".update-bar").GetAttribute("role"));
     }
@@ -57,7 +59,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => Assert.Equal("the APK", Assert.Single(_installer.Installed)));
         // If the _installer is closed without installing, the bar still offers it.
-        Assert.Equal("Hay una versión nueva (0.2.0).", bar.Find(".update-bar span").TextContent);
+        Assert.Equal("Hay una versión nueva (0.2.0).", bar.Find(".update-bar-text").TextContent);
         Assert.NotNull(bar.Find(".update-bar button"));
     }
 
@@ -72,7 +74,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("Descargando la versión nueva…", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("Descargando la versión nueva…", bar.Find(".update-bar-text").TextContent));
         Assert.Empty(bar.FindAll(".update-bar button"));
         held.SetResult();
         bar.WaitForAssertion(() => Assert.Single(_installer.Installed));
@@ -89,7 +91,7 @@ public class UpdateBarTests : UiTestContext
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
         Assert.Equal(1, _installer.Asked);
-        Assert.Equal("Permite que Teddy instale apps y vuelve a tocar «Actualizar».", bar.Find(".update-bar span").TextContent);
+        Assert.Equal("Permite que Teddy instale apps y vuelve a tocar «Actualizar».", bar.Find(".update-bar-text").TextContent);
         Assert.Single(_github.Requests); // the check only
         Assert.NotNull(bar.Find(".update-bar button"));
     }
@@ -105,7 +107,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar-text").TextContent));
         bar.Find(".update-bar button").Click();
         bar.WaitForAssertion(() => Assert.Single(_installer.Installed));
     }
@@ -120,7 +122,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar-text").TextContent));
     }
 
     [Fact]
@@ -134,7 +136,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("No se pudo descargar la versión nueva. Inténtalo de nuevo.", bar.Find(".update-bar-text").TextContent));
     }
 
     [Fact]
@@ -148,7 +150,7 @@ public class UpdateBarTests : UiTestContext
 
         bar.WaitForAssertion(() => bar.Find(".update-bar button").Click());
 
-        bar.WaitForAssertion(() => Assert.Equal("No se pudo instalar: no coincide con la app instalada.", bar.Find(".update-bar span").TextContent));
+        bar.WaitForAssertion(() => Assert.Equal("No se pudo instalar: no coincide con la app instalada.", bar.Find(".update-bar-text").TextContent));
         Assert.NotNull(bar.Find(".update-bar button"));
     }
 

@@ -236,7 +236,7 @@ public class ShellTests : UiTestContext
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
 
         Assert.Matches(@"html \{\s*scroll-padding-bottom: var\(--tabbar-h\);", css);
-        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\):not\(:has\(\.pinned-actions\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 56px\);", css); // pinned actions hide the bar
+        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\):not\(:has\(\.pinned-actions\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ var\(--update-bar-room\)\);", css); // pinned actions hide the bar
         Assert.Matches(@"html:has\(\.pinned-actions\) \{\s*scroll-padding-bottom: calc\(96px \+ env\(safe-area-inset-bottom\)\);", css);
         Assert.Matches(@"html:has\(\.pinned-actions \.general-error\) \{\s*scroll-padding-bottom: calc\(200px \+ env\(safe-area-inset-bottom\)\);", css);
     }
@@ -342,6 +342,37 @@ public class ShellTests : UiTestContext
         Assert.Equal((classes, "status"), (screen.ClassName, screen.GetAttribute("role")));
         screen.InnerHtml.MarkupMatches(Render<StartLoading>().Find(".start-loading").InnerHtml); // the same icon, ring and words
     }
+
+    [Fact]
+    public void The_error_bar_keeps_what_blazor_looks_for_and_says_what_it_offers_the_same_in_both_apps()
+    {
+        // Blazor shows #blazor-error-ui and makes its .reload reload and its .dismiss close it (#127: a real button).
+        var bar = Page("Web").QuerySelector("#blazor-error-ui")!;
+
+        Assert.Equal("alert", bar.GetAttribute("role"));
+        Assert.Equal("Ocurrió un error inesperado.", bar.QuerySelector(".error-bar-text span")!.TextContent);
+        var reload = bar.QuerySelector("a.reload")!;
+        Assert.Equal((".", "Volver a cargar"), (reload.GetAttribute("href"), reload.TextContent));
+        var close = bar.QuerySelector("button.dismiss")!;
+        Assert.Equal(("button", "Cerrar"), (close.GetAttribute("type"), close.GetAttribute("aria-label")));
+        Assert.Equal(["true", "true"], bar.QuerySelectorAll(".error-bar-icon, .dismiss svg").Select(icon => icon.GetAttribute("aria-hidden")));
+        Page("Android").QuerySelector("#blazor-error-ui")!.OuterHtml.MarkupMatches(bar.OuterHtml); // the Android app's page has the same
+    }
+
+    [Fact]
+    public void The_web_app_s_new_version_bar_waits_hidden_with_the_one_button_its_script_takes()
+    {
+        // register-service-worker.js shows it and gives its button to the waiting version (D28; #127 its look).
+        var bar = Page("Web").QuerySelector("#update-bar")!;
+
+        Assert.Equal(("status", true), (bar.GetAttribute("role"), bar.HasAttribute("hidden")));
+        Assert.Equal("Hay una versión nueva.", bar.QuerySelector(".update-bar-text")!.TextContent);
+        Assert.Equal(["Actualizar"], bar.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal("true", bar.QuerySelector(".update-bar-icon")!.GetAttribute("aria-hidden"));
+    }
+
+    private static AngleSharp.Html.Dom.IHtmlDocument Page(string app) =>
+        new AngleSharp.Html.Parser.HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html")));
 
     [Fact]
     public void The_android_app_shows_the_apps_name()

@@ -35,15 +35,24 @@
         </div>
     </div>
 
+    <!-- The new-version bar (host.css, #127), shown by js/register-service-worker.js: the Android app's UpdateBar looks
+         the same (UpdateBarTests checks its icon). -->
     <div id="update-bar" class="update-bar" role="status" hidden>
-        Hay una versión nueva.
+        <span class="update-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11" /><path d="M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg></span>
+        <span class="update-bar-text">Hay una versión nueva.</span>
         <button type="button">Actualizar</button>
     </div>
 
+    <!-- The unexpected-error bar (host.css, #127): the same in both apps' pages (ShellTests checks it). -->
     <div id="blazor-error-ui" role="alert">
-        Ocurrió un error inesperado.
-        <a href="." class="reload">Volver a cargar</a>
-        <span class="dismiss" aria-label="Cerrar">🗙</span>
+        <div class="error-bar">
+            <svg class="error-bar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5" /><path d="M12 16.2v.3" /></svg>
+            <div class="error-bar-text">
+                <span>Ocurrió un error inesperado.</span>
+                <a href="." class="reload">Volver a cargar</a>
+            </div>
+            <button type="button" class="dismiss" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6 6 18" /></svg></button>
+        </div>
     </div>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
