@@ -69,9 +69,23 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
         await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
 
         await tab.Locator(".movement-dialog .movement-note input").FocusAsync();
-        await ResizedAsync(tab, 390, 430); // its frames: the focus has moved and landed
+        await ResizedAsync(tab, 390, 430); // its frames: the focus has moved and landed (no flicker in between)
 
         await Expect(tab.Locator(".shell-tabbar")).ToBeHiddenAsync();
+    }
+
+    [BrowserFact]
+    public async Task The_focus_coming_back_before_the_keyboard_has_closed_keeps_the_tabs_aside() // as the «−» hands it back
+    {
+        var (tab, search, tabs) = await SearchingOnAPhoneAsync();
+        await ResizedAsync(tab, 390, 430);
+        await search.BlurAsync();
+        await ResizedAsync(tab, 390, 430); // its frames, the window still short: not a measure
+
+        await search.FocusAsync();
+        await ResizedAsync(tab, 390, 430);
+
+        await Expect(tabs).ToBeHiddenAsync();
     }
 
     [BrowserFact]
@@ -99,13 +113,17 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
     }
 
     [BrowserFact]
-    public async Task Turning_the_phone_with_a_field_focused_leaves_the_tabs() // a width first met while typing
+    public async Task Turning_the_phone_with_the_keyboard_up_to_a_new_width_keeps_the_tabs_until_it_reopens() // first met while typing
     {
         var (tab, _, tabs) = await SearchingOnAPhoneAsync();
+        await ResizedAsync(tab, 390, 430);
 
-        await ResizedAsync(tab, 844, 390); // still under the 860px of the tabs' layout
-
+        await ResizedAsync(tab, 844, 200); // still under the 860px of the tabs' layout; its height without the keyboard unknown
         await Expect(tabs).ToBeVisibleAsync();
+
+        await ResizedAsync(tab, 844, 390); // the keyboard closes, the field keeps the focus: the tallest it has been
+        await ResizedAsync(tab, 844, 200); // and opens again
+        await Expect(tabs).ToBeHiddenAsync();
     }
 
     [BrowserFact]

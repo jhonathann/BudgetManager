@@ -23,26 +23,30 @@
     // The keyboard is up while a text field has the focus and the window is clearly shorter than it is with no keyboard
     // at that width (the page resizes for it: interactive-widget=resizes-content). Both are needed: a field focused with
     // no keyboard (a computer, or after the back gesture closed it) leaves the tabs, and so does a shorter window with
-    // nothing to type in. With nothing typed in the keyboard can't be up, so that height is the real one (a split
-    // screen, a docked tool): it's what the keyboard's height is measured from. Each width keeps its own, so the phone
-    // turned with the keyboard up still knows its height. `keyboard-up` on <html> is all it sets; budget.css hides the
+    // nothing to type in. With nothing typed in the keyboard can't be up, so the height a resize brings then is the real
+    // one (a split screen, a docked tool): it's what the keyboard's height is measured from. Only a resize (or the page
+    // loading) measures it: when the focus leaves a field and comes back before the keyboard has finished closing (the
+    // «−» beside «Saldo inicial», which hands the focus back), the window is still short. Each width keeps its own, so
+    // the phone turned with the keyboard up still knows its height. `keyboard-up` on <html> is all it sets; budget.css hides the
     // tabs with it, never the new-version or error bars.
     const keyboardRoom = 150; // a phone's keyboard takes well over this; a browser's address bar, under it
     const fullHeight = new Map(); // width → the window's height there with no keyboard
 
-    const update = () => {
+    const update = measuring => {
         const [width, height] = [window.innerWidth, window.innerHeight];
         const typing = typingField() !== null;
         if (!typing) {
-            fullHeight.set(width, height);
+            if (measuring) {
+                fullHeight.set(width, height);
+            }
         } else if (!fullHeight.has(width) || height > fullHeight.get(width)) {
             fullHeight.set(width, height); // a width first met while typing: the tallest it has been
         }
         document.documentElement.classList.toggle('keyboard-up', typing && height < fullHeight.get(width) - keyboardRoom);
     };
 
-    update();
-    window.addEventListener('resize', update);
-    document.addEventListener('focusin', update);
-    document.addEventListener('focusout', () => requestAnimationFrame(update)); // once the focus has landed
+    update(true);
+    window.addEventListener('resize', () => update(true));
+    document.addEventListener('focusin', () => update(false));
+    document.addEventListener('focusout', () => requestAnimationFrame(() => update(false))); // once the focus has landed
 })();

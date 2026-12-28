@@ -1169,9 +1169,10 @@ Budget transfers between categories are planned for after the MVP.
   (#139), so a search or a field outside a form keeps their 84 px: `keyboard.js` marks the page while a text field has
   the focus and the window is more than 150 px shorter than with no keyboard at that width (both: a field focused with
   no keyboard, as after the back gesture closes it, or a shorter window with nothing to type in, leaves the tabs). The
-  height with nothing typed in is the one measured from, so a split screen isn't taken for the keyboard; each width
-  keeps its own, so the phone turned with the keyboard up still hides the tabs (a width first met while typing keeps
-  them until the keyboard closes). The new-version bar then drops to the bottom edge, still showing (the user's
+  height a resize brings with nothing typed in is the one measured from, so a split screen entered then isn't taken for
+  the keyboard (entered while typing, it can't be told apart: the tabs come back when the field loses the focus); each
+  width keeps its own, so the phone turned with the keyboard up still hides the tabs (a width first met while typing
+  keeps them until the keyboard closes and opens again). The new-version bar then drops to the bottom edge, still showing (the user's
   choice: only the tabs hide), and the tabs come back as soon as the keyboard closes. The Android app: D32.
 - **API endpoints live under `/api`** (`/api/auth/token`, `/api/members`, …). Outside it there are only the
   health checks (`/health`, `/health/ready`, D20) and the web app, which answers every other path and shows
