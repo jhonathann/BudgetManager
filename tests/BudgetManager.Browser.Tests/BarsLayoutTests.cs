@@ -19,6 +19,8 @@ public sealed class BarsLayoutTests(BrowserDatabase database, BrowserFixture bro
 
         Assert.Equal((1280 - 24, 800 - 16), (Math.Round(bar.X + bar.Width), Math.Round(bar.Y + bar.Height)));
         Assert.Equal(440, Math.Round(bar.Width));
+        var scroll = await tab.EvaluateAsync<double>("() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom)");
+        Assert.True(scroll >= 800 - bar.Y, $"a field stops {scroll}px up, the card starts {800 - bar.Y}px up"); // a field brought into view stays clear
     }
 
     [BrowserFact]
@@ -41,6 +43,8 @@ public sealed class BarsLayoutTests(BrowserDatabase database, BrowserFixture bro
         await ShowUpdateBarAsync(tab);
         await tab.Locator("#update-bar .update-bar-text").EvaluateAsync( // the Android app's longest (UpdateBar)
             "text => text.textContent = 'Permite que Teddy instale apps y vuelve a tocar «Actualizar».'");
+        Assert.True(await tab.Locator("#update-bar .update-bar-text").EvaluateAsync<bool>(
+            "text => text.getBoundingClientRect().height >= 3 * parseFloat(getComputedStyle(text).fontSize) * 1.1"), "the message takes three lines"); // a line is 1.1 to 1.3 times its size
 
         var bar = (await tab.Locator("#update-bar").BoundingBoxAsync())!;
         var paddings = await tab.EvaluateAsync<double[]>(

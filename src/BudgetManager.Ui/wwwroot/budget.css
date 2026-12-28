@@ -2827,6 +2827,14 @@ html:has(.update-bar:not([hidden])) {
     gap: 2px;
 }
 
+/* On a computer too, a field brought into view stops above the new-version card while it shows (#127: the card sits at
+   the bottom right). */
+@media (min-width: 860px) {
+    html:has(.update-bar:not([hidden])) {
+        scroll-padding-bottom: var(--update-bar-room);
+    }
+}
+
 /* ---- The phone's keyboard (#136): the page resizes for it, so the bars fixed at the bottom (a screen's pinned
    actions, the new-version bar) sit just above it; the tabs step aside (#139, below). A field the browser brings into view while typing stays
    clear of them: the page keeps their height free when it scrolls one into view. ---- */

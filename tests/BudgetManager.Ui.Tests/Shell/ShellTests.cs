@@ -356,7 +356,7 @@ public class ShellTests : UiTestContext
         var close = bar.QuerySelector("button.dismiss")!;
         Assert.Equal(("button", "Cerrar"), (close.GetAttribute("type"), close.GetAttribute("aria-label")));
         Assert.Equal(["true", "true"], bar.QuerySelectorAll(".error-bar-icon, .dismiss svg").Select(icon => icon.GetAttribute("aria-hidden")));
-        Page("Android").QuerySelector("#blazor-error-ui")!.InnerHtml.MarkupMatches(bar.InnerHtml); // the Android app's page has the same
+        Page("Android").QuerySelector("#blazor-error-ui")!.OuterHtml.MarkupMatches(bar.OuterHtml); // the Android app's page has the same
     }
 
     [Fact]
