@@ -34,6 +34,8 @@ public class AuthGateTests : UiTestContext
         SignIn.SetResult(new AuthResult(0));
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.Equal("Sin conexión", app.Find("h1").TextContent));
+        Assert.Equal("true", app.Find(".auth-icon").GetAttribute("aria-hidden")); // #127: the icon says nothing more
+        Assert.Equal("No se pudo conectar con el servidor.", app.Find(".auth-text").TextContent);
 
         SignIn.SetResult(SignedIn());
         app.Find("button").Click();

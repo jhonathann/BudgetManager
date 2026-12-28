@@ -43,6 +43,20 @@ public sealed class FamilyLayoutTests(BrowserDatabase database, BrowserFixture b
     }
 
     [BrowserFact]
+    public async Task A_new_code_shows_wide_as_the_pairing_screen_takes_it()
+    {
+        var tab = await PairAnaAsync();
+        await LuisWithARevokedPhoneAsync();
+        await tab.GotoAsync("/members");
+
+        await tab.Locator(".family-member", new() { HasText = "Luis" }).Locator(".family-new-code").ClickAsync();
+
+        var code = tab.Locator(".mud-dialog .pairing-code");
+        await Expect(code).ToBeVisibleAsync();
+        Assert.Equal(0.15, await SpacingAsync(code), 2); // #127: one rule for both (budget.css)
+    }
+
+    [BrowserFact]
     public async Task A_menu_item_that_opens_a_dialog_closes_its_menu_first()
     {
         var tab = await PairAnaAsync();

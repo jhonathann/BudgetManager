@@ -28,11 +28,7 @@
         <PairDevice />
         break;
     case SessionState.Unavailable:
-        <MudContainer MaxWidth="MaxWidth.Small" Class="py-8">
-            <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">Sin conexión</MudText>
-            <MudText Class="mb-4">No se pudo conectar con el servidor.</MudText>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Session.RetryAsync">Reintentar</MudButton>
-        </MudContainer>
+        <NoConnection OnRetry="Session.RetryAsync" />
         break;
     default:
         <StartLoading />

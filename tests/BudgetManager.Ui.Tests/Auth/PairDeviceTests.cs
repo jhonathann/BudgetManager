@@ -100,6 +100,17 @@ public class PairDeviceTests : UiTestContext
     }
 
     [Fact]
+    public void Pairing_shows_teddys_icon_and_name() // #127: its look in the browser, AuthLayoutTests
+    {
+        var app = Ready();
+
+        var brand = app.Find(".auth-card .auth-brand");
+        Assert.Equal("_content/BudgetManager.Ui/teddy-256.png", brand.QuerySelector("img")!.GetAttribute("src"));
+        Assert.Equal("", brand.QuerySelector("img")!.GetAttribute("alt")); // the name says it
+        Assert.Equal(AppName.Value, brand.QuerySelector(".auth-brand-name")!.TextContent);
+    }
+
+    [Fact]
     public void A_browser_is_suggested_as_navegador()
     {
         var app = Ready();
