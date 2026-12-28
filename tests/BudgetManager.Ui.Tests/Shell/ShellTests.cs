@@ -29,7 +29,8 @@ public class ShellTests : UiTestContext
 
         Assert.Equal("No hay ingresos en este mes.", empty.Find(".empty-state .empty").TextContent); // #127: what the screens' tests read
         Assert.Equal("true", empty.Find(".empty-state-icon").GetAttribute("aria-hidden"));
-        Assert.NotNull(empty.Find(".empty-state-icon svg"));
+        var drawn = Render<MudBlazor.MudIcon>(p => p.Add(i => i.Icon, ShellLinks.Income.Icon)).Find("svg").InnerHtml;
+        Assert.Equal(drawn, empty.Find(".empty-state-icon svg").InnerHtml); // the screen's own icon
     }
 
     [Fact]

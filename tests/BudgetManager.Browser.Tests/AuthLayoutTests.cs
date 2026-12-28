@@ -73,6 +73,7 @@ public sealed class AuthLayoutTests(BrowserDatabase database, BrowserFixture bro
 
         await Expect(tab.Locator(".auth-card")).ToHaveCSSAsync("border-top-style", "solid");
         await Expect(tab.Locator(".auth-card h1")).ToHaveCSSAsync("text-align", "center");
+        await Expect(tab.Locator(".auth-icon")).ToHaveCSSAsync("background-color", "rgb(20, 41, 23)"); // the icon tiles' rule (#127, part 4)
     }
 
     private async Task<IPage> PairingAsync(int width, int height)

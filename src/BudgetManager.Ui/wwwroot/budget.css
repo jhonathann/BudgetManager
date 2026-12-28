@@ -620,7 +620,9 @@ div.mud-input-slot.mud-input-root::placeholder {
         }
 
 /* An icon in a tile over a screen's words (#127): an empty list's (EmptyState), «Página no encontrada»'s and
-   «Sin conexión»'s (NoConnection). Each sets its own size and the gap under it. */
+   «Sin conexión»'s (NoConnection, its rule in the pairing card's section). Each class's own rule, after this one in the
+   file (so keep this one first), sets its size, and where it differs its colour (the empty list's is dimmer), radius
+   and the gap under it. */
 .empty-state-icon,
 .not-found-icon,
 .auth-icon {
@@ -3060,6 +3062,7 @@ h1.auth-title {
         margin-bottom: 24px;
     }
 
+/* Its tile's look is the icon tiles' shared rule (by .empty-state-icon, earlier in the file). */
 .auth-icon {
     width: 56px;
     height: 56px;

@@ -22,9 +22,9 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(empty.Locator(".empty-state-icon svg")).ToBeVisibleAsync();
         await Expect(empty.Locator(".empty")).ToHaveCSSAsync("text-align", "center");
         var tile = empty.Locator(".empty-state-icon");
-        Assert.Equal(await MiddleAsync(empty), await MiddleAsync(tile), 1); // the icon over the words
+        Assert.Equal(await MiddleAsync(empty), await MiddleAsync(tile), tolerance: 1.0); // the icon over the words
         await Expect(tile).ToHaveCSSAsync("background-color", "rgb(20, 41, 23)"); // --bg-raised: the tiles' rule, shared
-        Assert.Equal(await MiddleAsync(tile), await MiddleAsync(tile.Locator("svg")), 1); // in the middle of its tile
+        Assert.Equal(await MiddleAsync(tile), await MiddleAsync(tile.Locator("svg")), tolerance: 1.0); // in the middle of its tile
     }
 
     [BrowserFact]
@@ -68,8 +68,13 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
         var page = tab.Locator(".not-found");
         await Expect(page).ToHaveCSSAsync("text-align", "center");
         await Expect(page.Locator(".not-found-icon svg")).ToBeVisibleAsync();
-        Assert.Equal(await MiddleAsync(page), await MiddleAsync(page.Locator(".not-found-icon")), 1);
-        await Expect(tab.GetByRole(AriaRole.Link, new() { Name = "Volver al inicio" })).ToHaveAttributeAsync("href", "./");
+        Assert.Equal(await MiddleAsync(page), await MiddleAsync(page.Locator(".not-found-icon")), tolerance: 1.0);
+        var home = tab.GetByRole(AriaRole.Link, new() { Name = "Volver al inicio" });
+        await Expect(home).ToHaveAttributeAsync("href", "./");
+
+        await home.ClickAsync();
+
+        await Expect(tab.Locator("h1")).ToHaveTextAsync("Hola, Ana"); // Inicio, inside the app
     }
 
     private const string SoftRed = "rgb(255, 179, 168)"; // --danger-text-soft

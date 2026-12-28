@@ -1340,7 +1340,7 @@ Budget transfers between categories are planned for after the MVP.
   its screen's icon, in a dotted box (`EmptyState`); while it loads, its placeholders are rows in a row's shape (a
   tile, two lines, an amount); when it couldn't load, the error and «Reintentar» are one card in the soft red of the
   app's other notices (`LoadFailed`). «Página no encontrada» has an icon over it and «Volver al inicio» is a button,
-  still a link (to `/`, the app's home). What they say, and the screens' buttons, are as before.
+  still a link (to `./`: the page's base, the app's home, where the sidebar's Inicio goes). What they say, and the screens' buttons, are as before.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 
