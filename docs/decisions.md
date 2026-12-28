@@ -1330,6 +1330,11 @@ Budget transfers between categories are planned for after the MVP.
   a part of it turns, as a spinner (`turning`). It keeps turning with reduced motion, as MudBlazor's spinners do: a stopped
   one looks stuck. Its styles are in `host.css`, shared by both pages (the web app's own `css/app.css`, which held
   only the old ring, is gone); its icon is a 256 px PNG drawn from `teddy.svg`, sharp on a phone's screen.
+- **Implemented (#127, part 2): before signing in, a card.** «Vincular este dispositivo» is a card in the middle of the
+  screen with Teddy's icon and name over it, the code shown in wide capitals (as Familia shows it; the server reads
+  it in any case) and «Vincular» the card's width; on a phone the card is the screen itself, its icon larger and
+  centred over the title. «Sin conexión» is a short card of the same kind, its icon in a tile. What they say and do
+  is as before.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 

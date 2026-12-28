@@ -1,4 +1,5 @@
-@* Pairing this device (a browser or the app) with a code from an admin (D15). Shown only while it isn't signed in. *@
+@* Pairing this device (a browser or the app) with a code from an admin (D15). Shown only while it isn't signed in. A
+   card in the middle of the screen with Teddy's icon (#127, budget.css's .auth-screen); on a phone, the screen itself. *@
 @using BudgetManager.Ui.Shell
 @implements IDisposable
 @inject DeviceSession Session
@@ -6,29 +7,36 @@
 
 <ScreenTitle Name="Vincular dispositivo" />
 
-<MudContainer MaxWidth="MaxWidth.Small" Class="py-8">
-    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Vincular este dispositivo</MudText>
-    <MudText Class="mb-6">
-        Pide a quien administra el presupuesto un código de vinculación y escríbelo aquí.
-        Solo se necesita una vez en cada dispositivo.
-    </MudText>
+<div class="auth-screen">
+    <section class="auth-card">
+        <div class="auth-brand">
+            <img src="_content/BudgetManager.Ui/teddy-256.png" alt="" />
+            <span class="auth-brand-name">@AppName.Value</span>
+        </div>
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="auth-title">Vincular este dispositivo</MudText>
+        <MudText Class="auth-text">
+            Pide a quien administra el presupuesto un código de vinculación y escríbelo aquí.
+            Solo se necesita una vez en cada dispositivo.
+        </MudText>
 
-    <EditForm Model="this" OnSubmit="PairAsync">
-        <MudStack Spacing="4">
-            <MudTextField @bind-Value="code" Label="Código" Placeholder="K7QM-2XPF" Variant="Variant.Outlined"
-                          Required="true" MaxLength="20" autocomplete="off" />
-            <MudTextField @bind-Value="deviceName" Label="Nombre de este dispositivo" Variant="Variant.Outlined"
-                          HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="Names.MaxLength" />
-            @if (error is not null)
-            {
-                <MudAlert Severity="Severity.Error">@error</MudAlert>
-            }
-            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="busy">
-                Vincular
-            </MudButton>
-        </MudStack>
-    </EditForm>
-</MudContainer>
+        <EditForm Model="this" OnSubmit="PairAsync">
+            <MudStack Spacing="4">
+                <MudTextField @bind-Value="code" Label="Código" Placeholder="K7QM-2XPF" Variant="Variant.Outlined"
+                              Required="true" MaxLength="20" autocomplete="off" Class="pair-code" />
+                <MudTextField @bind-Value="deviceName" Label="Nombre de este dispositivo" Variant="Variant.Outlined"
+                              HelperText="Así aparecerá en la lista de dispositivos." Required="true" MaxLength="Names.MaxLength" />
+                @if (error is not null)
+                {
+                    <MudAlert Severity="Severity.Error">@error</MudAlert>
+                }
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="busy"
+                           FullWidth="true" Size="Size.Large" Class="auth-action">
+                    Vincular
+                </MudButton>
+            </MudStack>
+        </EditForm>
+    </section>
+</div>
 
 @code {
     private string code = "";

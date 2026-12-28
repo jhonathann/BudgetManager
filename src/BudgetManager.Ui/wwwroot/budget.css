@@ -2850,3 +2850,132 @@ body:has(.update-bar:not([hidden])) {
     min-width: var(--touch-min);
     min-height: var(--touch-min);
 }
+
+/* ---- Before signing in (#127): «Vincular este dispositivo» and «Sin conexión», a card in the middle of the screen,
+   Teddy's icon and name over the pairing one. On a phone the pairing card is the screen itself (no frame), its icon
+   larger and centred over the title; the short «Sin conexión» stays a card. The code is shown in wide capitals, as
+   Familia shows it (the server reads it in any case: PairingCodes.Normalize). ---- */
+.auth-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+}
+
+.auth-card {
+    box-sizing: border-box;
+    width: min(440px, 100%);
+    padding: 36px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-22);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-dialog);
+}
+
+.auth-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 26px;
+}
+
+    .auth-brand img {
+        width: 40px;
+        height: 40px;
+    }
+
+.auth-brand-name {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+}
+
+h1.auth-title {
+    margin-bottom: 10px;
+    font-size: 1.75rem;
+    line-height: 1.2;
+}
+
+.auth-text {
+    margin-bottom: 28px;
+    color: var(--text-muted);
+    line-height: 1.55;
+}
+
+.pair-code input {
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+
+.auth-action {
+    min-height: 50px;
+}
+
+/* «Sin conexión»: short, centred, its icon in a tile. */
+.auth-card-short {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 24px 28px;
+    text-align: center;
+}
+
+    .auth-card-short .auth-text {
+        margin-bottom: 24px;
+    }
+
+.auth-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 18px;
+    border-radius: var(--r-16);
+    background: var(--bg-raised);
+    color: var(--text-2);
+}
+
+@media (max-width: 859.98px) {
+    .auth-screen {
+        padding: 20px;
+    }
+
+    .auth-card:not(.auth-card-short) {
+        align-self: flex-start;
+        margin-top: 72px;
+        padding: 0 4px;
+        border: none;
+        background: none;
+        box-shadow: none;
+        text-align: center;
+    }
+
+        .auth-card:not(.auth-card-short) .auth-brand {
+            justify-content: center;
+            margin-bottom: 22px;
+        }
+
+            .auth-card:not(.auth-card-short) .auth-brand img {
+                width: 64px;
+                height: 64px;
+            }
+
+        .auth-card:not(.auth-card-short) .auth-brand-name {
+            display: none; /* the icon alone, as on the phone's home screen */
+        }
+
+        .auth-card:not(.auth-card-short) form {
+            text-align: start;
+        }
+
+    h1.auth-title {
+        font-size: 1.625rem;
+    }
+}
