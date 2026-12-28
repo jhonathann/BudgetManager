@@ -82,6 +82,10 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
     // the caret, as for the text.
     protected static Task CaretAtAsync(ILocator input, int at) => Expect(input).ToHaveJSPropertyAsync("selectionStart", at);
 
+    /// <summary>A text's letter spacing, as a share of its size (a pairing code's is .15em, budget.css).</summary>
+    protected static async Task<double> SpacingAsync(ILocator text) =>
+        await text.EvaluateAsync<double>("e => parseFloat(getComputedStyle(e).letterSpacing) / parseFloat(getComputedStyle(e).fontSize)");
+
     /// <summary>Makes Ana the first admin and pairs this browser as her, in a new tab.</summary>
     protected async Task<IPage> PairAnaAsync() => await Screens.PairAsync(Context, await App.BootstrapAdminAsync("Ana"), "Ana");
 

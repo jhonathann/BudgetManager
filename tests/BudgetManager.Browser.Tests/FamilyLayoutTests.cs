@@ -53,7 +53,7 @@ public sealed class FamilyLayoutTests(BrowserDatabase database, BrowserFixture b
 
         var code = tab.Locator(".mud-dialog .pairing-code");
         await Expect(code).ToBeVisibleAsync();
-        Assert.Equal(0.15, await AuthLayoutTests.SpacingAsync(code), 2); // #127: one rule for both (budget.css)
+        Assert.Equal(0.15, await SpacingAsync(code), 2); // #127: one rule for both (budget.css)
     }
 
     [BrowserFact]

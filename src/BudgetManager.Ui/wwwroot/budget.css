@@ -2908,13 +2908,15 @@ h1.auth-title {
     line-height: 1.55;
 }
 
-/* A pairing code, given (Familia's dialog) or typed (the pairing screen): wide, in capitals when typed. */
-.pairing-code,
-.pairing-code input {
+/* A pairing code, given (Familia's dialog, its text) or typed (the pairing screen, its input alone: the field's label
+   and the gap it leaves in the outline keep their spacing): wide, and larger and in capitals when typed. The input's
+   rule matches MudBlazor's own (`font: inherit`), which would win otherwise. */
+.mud-typography.pairing-code,
+.pairing-code .mud-input > input.mud-input-root {
     letter-spacing: .15em;
 }
 
-    .pairing-code input {
+    .pairing-code .mud-input > input.mud-input-root {
         font-size: 20px;
         font-variant-numeric: tabular-nums;
         font-weight: 600;

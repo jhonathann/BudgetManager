@@ -35,13 +35,16 @@ public sealed class AuthLayoutTests(BrowserDatabase database, BrowserFixture bro
     }
 
     [BrowserFact]
-    public async Task The_code_is_typed_in_wide_capitals()
+    public async Task The_code_is_typed_in_wide_capitals_and_its_label_keeps_its_spacing()
     {
         var tab = await PairingAsync(390, 844);
         var code = tab.Locator(".pairing-code input");
 
         await Expect(code).ToHaveCSSAsync("text-transform", "uppercase");
+        await Expect(code).ToHaveCSSAsync("font-size", "20px");
+        await Expect(code).ToHaveCSSAsync("font-weight", "600");
         Assert.Equal(0.15, await SpacingAsync(code), 2);
+        await Expect(tab.Locator(".pairing-code legend")).ToHaveCSSAsync("letter-spacing", "normal"); // the gap in the outline fits «Código» (MudBlazor also resets it inside the field)
     }
 
     [BrowserFact]
@@ -71,10 +74,6 @@ public sealed class AuthLayoutTests(BrowserDatabase database, BrowserFixture bro
         await Expect(tab.Locator(".auth-card")).ToHaveCSSAsync("border-top-style", "solid");
         await Expect(tab.Locator(".auth-card h1")).ToHaveCSSAsync("text-align", "center");
     }
-
-    // A pairing code's spacing, as a share of its size (budget.css writes .15em).
-    internal static async Task<double> SpacingAsync(ILocator text) =>
-        await text.EvaluateAsync<double>("e => parseFloat(getComputedStyle(e).letterSpacing) / parseFloat(getComputedStyle(e).fontSize)");
 
     private async Task<IPage> PairingAsync(int width, int height)
     {
