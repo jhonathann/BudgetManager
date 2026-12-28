@@ -1163,9 +1163,17 @@ Budget transfers between categories are planned for after the MVP.
   once; MudBlazor's own cap lags behind it and hid a field low in the form, #143; a tall sheet may reach the top of the
   screen, the user's choice); a list that opens from a field (the rubro search) opens upward when there's no room
   below. The Android app's web view also loses its own scroll to the field when the window resizes, so a small script
-  (`keyboard.js`, both pages) brings the focused field of a form back into view after each resize (#143). The bars fixed at the bottom (the tabs, a screen's pinned actions, the new-version bar) ride above the keyboard
-  too, so the page keeps their height free when it scrolls a field into view (`scroll-padding-bottom`). The Android app:
-  D32.
+  (`keyboard.js`, both pages) brings the focused field of a form back into view after each resize (#143). The bars
+  fixed at the bottom (a screen's pinned actions, the new-version bar) ride above the keyboard too, so the page keeps
+  their height free when it scrolls a field into view (`scroll-padding-bottom`). The tabs step aside while it's up
+  (#139), so a search or a field outside a form keeps their 84 px: `keyboard.js` marks the page while a text field has
+  the focus and the window is more than 150 px shorter than with no keyboard at that width (both: a field focused with
+  no keyboard, as after the back gesture closes it, or a shorter window with nothing to type in, leaves the tabs). The
+  height a resize brings with nothing typed in is the one measured from, so a split screen entered then isn't taken for
+  the keyboard (entered while typing, it can't be told apart: the tabs come back when the field loses the focus); each
+  width keeps its own, so the phone turned with the keyboard up still hides the tabs (a width first met while typing
+  keeps them until the keyboard closes and opens again). The new-version bar then drops to the bottom edge, still showing (the user's
+  choice: only the tabs hide), and the tabs come back as soon as the keyboard closes. The Android app: D32.
 - **API endpoints live under `/api`** (`/api/auth/token`, `/api/members`, …). Outside it there are only the
   health checks (`/health`, `/health/ready`, D20) and the web app, which answers every other path and shows
   its own "page not found"; a file that doesn't exist (`/favicon.ico`) gets 404. An unknown `/api` path, or a
@@ -1423,7 +1431,8 @@ no push (#63):
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
   is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
   10 seconds), `connection.js` (D6: the connection coming back sends it), `memory.js` (D6: what the device remembers
-  between starts), `keyboard.js` (#143: the field typed in brought back into view when the window shrinks),
+  between starts), `keyboard.js` (#143: the field typed in brought back into view when the window shrinks; #139: the page marked
+  while the keyboard is up),
   `new-movement-key.js` (#135: Ctrl+Enter opens «Nuevo movimiento» on a computer) and the
   published offline worker (#58).
   Screens stay tested with bUnit; a browser test isn't added for a
