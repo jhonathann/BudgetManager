@@ -39,16 +39,25 @@ public sealed class LoadingScreenTests(BrowserDatabase database, BrowserFixture 
     {
         var tab = await ScreenAsync(turning: false);
         await tab.SetViewportSizeAsync(390, 844);
-        var ring = tab.Locator("#test-loading .start-loading-mark");
+        await tab.EvaluateAsync("() => document.documentElement.style.removeProperty('--blazor-load-percentage-text')"); // nothing downloaded yet
 
-        var before = await TopAsync(ring); // nothing downloaded yet
+        var before = await PlacesAsync(tab);
         await DownloadedAsync(tab, "\"64%\"");
-        var downloading = await TopAsync(ring);
+        var downloading = await PlacesAsync(tab);
         await TurnAsync(tab); // signing in: no figure under it
-        var signingIn = await TopAsync(ring);
+        var signingIn = await PlacesAsync(tab);
 
-        Assert.Equal([(844 - 136) / 2.0, before, downloading], [before, downloading, signingIn]);
+        double[] middle = [(390 - 136) / 2.0, (844 - 136) / 2.0, (844 - 136) / 2.0 + 136 + 22]; // the words 22px under it
+        Assert.Equal([middle, middle, middle], [before, downloading, signingIn]);
     }
+
+    // The ring's left and top, and where the words under it start.
+    private static Task<double[]> PlacesAsync(IPage tab) => tab.EvaluateAsync<double[]>("""
+        () => {
+            const ring = document.querySelector('#test-loading .start-loading-mark').getBoundingClientRect();
+            return [ring.left, ring.top, document.querySelector('#test-loading .start-loading-text').getBoundingClientRect().top];
+        }
+        """);
 
     // The app's page (its stylesheets loaded, the pairing screen up), with the web app's page's own loading screen
     // (fetched, not copied) added on top, turning or not.
@@ -73,8 +82,6 @@ public sealed class LoadingScreenTests(BrowserDatabase database, BrowserFixture 
         await tab.EvaluateAsync("text => document.documentElement.style.setProperty('--blazor-load-percentage-text', text)", text);
 
     private static async Task TurnAsync(IPage tab) => await tab.Locator("#test-loading").EvaluateAsync("screen => screen.classList.add('turning')");
-
-    private static Task<double> TopAsync(ILocator element) => element.EvaluateAsync<double>("e => e.getBoundingClientRect().top");
 
     private static Task<string> AfterTextAsync(IPage tab) =>
         tab.Locator("#test-loading .start-loading-text").EvaluateAsync<string>("text => getComputedStyle(text, '::after').content");

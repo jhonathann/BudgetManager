@@ -82,8 +82,8 @@ h1:focus {
 }
 
 /* The loading screen (#127): Teddy's icon in a ring, «Cargando» under it. Only the ring is in the screen's flow, so it
-   sits in the very middle (where the Android app's splash shows its coin) and never moves: the words under it, and how
-   much has downloaded, hang below it. The web app's page fills the ring as the app downloads (Blazor writes how much);
+   sits in the middle of the page (about where the Android app's splash shows its coin: the app's page sits between
+   the phone's bars) and the words under it, and how much has downloaded, hang below it without moving it. The web app's page fills the ring as the app downloads (Blazor writes how much);
    the Android app's page, and both while the device signs in (StartLoading), turn a part of it (`turning`), as a
    spinner: budget.css keeps it turning with reduced motion, as MudBlazor's. Here, not in budget.css: a full-screen
    layer over the page, it is reviewed with the bars (it comes before them in the page, with no z-index, so they show

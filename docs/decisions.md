@@ -1315,8 +1315,9 @@ Budget transfers between categories are planned for after the MVP.
   has it too). It replaces Blazor's default icon and the sidebar's pie.
 - **Implemented (#127, part 1): one loading screen.** The screens around the main ones get the redesign's look (#91),
   from mockups the user picked from. While the app starts, both apps' pages show Teddy's icon in a ring with
-  «Cargando» under it; only the ring is in the screen's flow, so it sits in the very middle, where the Android app's
-  splash shows its coin, and nothing written under it moves it (the user's pick of two). On the web the ring fills as the app downloads, with how much under «Cargando»; in the Android app,
+  «Cargando» under it; only the ring is in the screen's flow, so it sits in the middle of the page, about where the
+  Android app's splash shows its coin (the page sits between the phone's bars), and nothing written under it moves it
+  (the user's pick of two). On a screen under about 270 px tall, the words under it run off the bottom. On the web the ring fills as the app downloads, with how much under «Cargando»; in the Android app,
   whose page can't tell, and in both while the device signs in (`StartLoading`, in place of MudBlazor's spinner),
   a part of it turns, as a spinner (`turning`). It keeps turning with reduced motion, as MudBlazor's spinners do: a stopped
   one looks stuck. Its styles are in `host.css`, shared by both pages (the web app's own `css/app.css`, which held
