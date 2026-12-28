@@ -1221,8 +1221,8 @@ Budget transfers between categories are planned for after the MVP.
   Each colour is written once: a token MudBlazor also has reads MudBlazor's variable, written from `BudgetTheme`,
   and only the design's own colours and the seven the page shows before the app starts (the loading screen, the
   new-version bar and the error bar of a failed start) have their value in `budget.css` (tests check those match the
-  theme, that no other token repeats a theme colour, that every MudBlazor variable read exists, and that the web
-  app's own styles read only tokens that exist before the start). Two colours
+  theme, that no other token repeats a theme colour, that every MudBlazor variable read exists, and that the pages'
+  own styles, `host.css`, read only tokens that exist before the start). Two colours
   are a little lighter than the design's, for contrast: a field's outline (3:1) and placeholders (4.5:1). The
   overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
@@ -1315,10 +1315,10 @@ Budget transfers between categories are planned for after the MVP.
   has it too). It replaces Blazor's default icon and the sidebar's pie.
 - **Implemented (#127, part 1): one loading screen.** The screens around the main ones get the redesign's look (#91),
   from mockups the user picked from. While the app starts, both apps' pages show Teddy's icon in a ring with
-  «Cargando» under it, in the middle of the screen, where the Android app's splash leaves its icon (the user's
-  pick of two). On the web the ring fills as the app downloads, with how much under «Cargando»; in the Android app,
+  «Cargando» under it; only the ring is in the screen's flow, so it sits in the very middle, where the Android app's
+  splash shows its coin, and nothing written under it moves it (the user's pick of two). On the web the ring fills as the app downloads, with how much under «Cargando»; in the Android app,
   whose page can't tell, and in both while the device signs in (`StartLoading`, in place of MudBlazor's spinner),
-  a part of it turns, as a spinner. It keeps turning with reduced motion, as MudBlazor's spinners do: a stopped
+  a part of it turns, as a spinner (`turning`). It keeps turning with reduced motion, as MudBlazor's spinners do: a stopped
   one looks stuck. Its styles are in `host.css`, shared by both pages (the web app's own `css/app.css`, which held
   only the old ring, is gone); its icon is a 256 px PNG drawn from `teddy.svg`, sharp on a phone's screen.
 

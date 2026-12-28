@@ -317,9 +317,20 @@ public class ShellTests : UiTestContext
         Assert.Equal(["AppDialogProvider.razor"], sources.Where(f => f.Text.Contains("<MudDialogProvider", StringComparison.Ordinal)).Select(f => f.Name));
     }
 
+    [Fact]
+    public void The_loading_screen_while_signing_in_turns_its_ring_round_the_icon_and_says_it_is_loading()
+    {
+        var screen = Render<StartLoading>().Find(".start-loading"); // #127: AuthGate shows it
+
+        Assert.Equal(("start-loading turning", "status"), (screen.ClassName, screen.GetAttribute("role")));
+        Assert.Equal("Cargando", screen.QuerySelector(".start-loading-text")!.TextContent);
+        Assert.Equal(("_content/BudgetManager.Ui/teddy-256.png", ""), (screen.QuerySelector("img")!.GetAttribute("src"), screen.QuerySelector("img")!.GetAttribute("alt"))); // the icon says nothing more
+        Assert.Equal("true", screen.QuerySelector("svg.start-loading-ring")!.GetAttribute("aria-hidden"));
+    }
+
     [Theory]
     [InlineData("Web", "start-loading")] // the ring fills as the app downloads
-    [InlineData("Android", "start-loading waiting")] // after the splash, the ring turns
+    [InlineData("Android", "start-loading turning")] // after the splash, the ring turns
     public void A_page_shows_the_loading_screen_until_the_app_starts(string app, string classes)
     {
         // #127: the same screen AuthGate's StartLoading shows while signing in, so one goes on from the other.

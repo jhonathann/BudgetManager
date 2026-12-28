@@ -5,9 +5,9 @@
    Each colour is written once (D28, #91): a token MudBlazor also has reads MudBlazor's variable, which
    MudThemeProvider writes from BudgetTheme. Two kinds have their own value here instead: the design's own colours
    (the lighter purples, tints, scrims), which the theme doesn't have, and the seven the page shows before the app
-   starts, when MudBlazor's variables don't exist yet (css/app.css: the loading screen, the new-version bar and the
+   starts, when MudBlazor's variables don't exist yet (host.css: the loading screen, the new-version bar and the
    unexpected-error bar), which repeat BudgetTheme's. ThemeTokensTests checks that those seven match the theme, that
-   no other token repeats a theme colour, that every MudBlazor variable read exists, and that css/app.css reads only
+   no other token repeats a theme colour, that every MudBlazor variable read exists, and that host.css reads only
    tokens that exist before the app starts. The overrides below name MudBlazor's own classes, so a MudBlazor update
    that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
 

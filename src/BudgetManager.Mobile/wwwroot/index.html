@@ -20,8 +20,9 @@
 
 <body>
     <div id="app">
-        <!-- The loading screen (host.css, #127): after the splash, the same icon, its ring turning while the app starts. -->
-        <div class="start-loading waiting" role="status">
+        <!-- The loading screen (host.css, #127): after the splash, its ring turning while the app starts. The same as
+             StartLoading.razor's, but for its class (ShellTests checks it). -->
+        <div class="start-loading turning" role="status">
             <div class="start-loading-mark">
                 <svg class="start-loading-ring" viewBox="0 0 136 136" aria-hidden="true">
                     <circle class="start-loading-track" r="62" cx="68" cy="68" />

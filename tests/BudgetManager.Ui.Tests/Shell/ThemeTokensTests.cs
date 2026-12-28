@@ -27,13 +27,13 @@ public sealed partial class ThemeTokensTests : UiTestContext
     private static readonly string Tokens = Stylesheet("budget.css");
 
     // What both apps' pages style before the app starts: host.css (the loading screen, #127, and the bars).
-    private static readonly string AppStyles = Stylesheet("host.css");
+    private static readonly string HostStyles = Stylesheet("host.css");
 
     [Fact]
     public void Every_MudBlazor_variable_the_stylesheets_read_is_written_by_the_theme_provider()
     {
         var written = string.Concat(Render<Routes>().FindAll("style").Select(e => e.TextContent));
-        var read = MudVariable().Matches(Tokens + AppStyles).Select(m => m.Groups[1].Value).Distinct().ToList();
+        var read = MudVariable().Matches(Tokens + HostStyles).Select(m => m.Groups[1].Value).Distinct().ToList();
 
         Assert.NotEmpty(read);
         Assert.All(read, name => Assert.Contains($"{name}:", written, StringComparison.Ordinal));
@@ -67,7 +67,7 @@ public sealed partial class ThemeTokensTests : UiTestContext
         // The loading screen and the error bar show before MudBlazor writes its variables: a token that reads one of
         // them is empty then, unless the rule gives a fallback.
         var own = OwnValue().Matches(Tokens).Select(m => m.Groups[1].Value).ToHashSet();
-        var read = TokenRead().Matches(AppStyles).Where(m => m.Groups[2].Value == ")").Select(m => m.Groups[1].Value).Distinct();
+        var read = TokenRead().Matches(HostStyles).Where(m => m.Groups[2].Value == ")").Select(m => m.Groups[1].Value).Distinct();
 
         Assert.All(read, token => Assert.Contains(token, own));
     }

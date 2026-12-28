@@ -1,8 +1,8 @@
 /* What both apps' pages (the web app's and the Android app's index.html, #108) need around the shared screens and
    MudBlazor doesn't cover: the loading screen, the unexpected-error bar, and the new-version bar (the web app's service
-   worker shows its own, D28; the Android app's is UpdateBar, D33). They can show before the app starts (when it fails to), when
-   MudBlazor's variables don't exist yet, so it reads only budget.css's tokens that have their own value, or gives a
-   fallback (ThemeTokensTests checks it). */
+   worker shows its own, D28; the Android app's is UpdateBar, D33). They show before the app starts (the loading
+   screen always, the bars when it fails to), when MudBlazor's variables don't exist yet, so they read only
+   budget.css's tokens that have their own value, or give a fallback (ThemeTokensTests checks it). */
 
 #blazor-error-ui {
     background: var(--bg-raised);
@@ -81,18 +81,19 @@ h1:focus {
     }
 }
 
-/* The loading screen (#127): Teddy's icon in a ring, then «Cargando», in the middle of the screen, where the Android
-   app's splash leaves its icon. The web app's page fills the ring as the app downloads (Blazor writes how much); the
-   Android app's page, and both while the device signs in (StartLoading), turn a part of it instead (`waiting`), as a
-   spinner: budget.css keeps it turning with reduced motion, as MudBlazor's. */
+/* The loading screen (#127): Teddy's icon in a ring, «Cargando» under it. Only the ring is in the screen's flow, so it
+   sits in the very middle (where the Android app's splash shows its coin) and never moves: the words under it, and how
+   much has downloaded, hang below it. The web app's page fills the ring as the app downloads (Blazor writes how much);
+   the Android app's page, and both while the device signs in (StartLoading), turn a part of it (`turning`), as a
+   spinner: budget.css keeps it turning with reduced motion, as MudBlazor's. Here, not in budget.css: a full-screen
+   layer over the page, it is reviewed with the bars (it comes before them in the page, with no z-index, so they show
+   over it). */
 .start-loading {
     align-items: center;
     background: var(--bg-page);
     color: var(--text);
     display: flex;
-    flex-direction: column;
     font-family: var(--font-body, 'Inter', system-ui, sans-serif);
-    gap: 22px;
     inset: 0;
     justify-content: center;
     position: fixed;
@@ -129,7 +130,8 @@ h1:focus {
         stroke: var(--bg-track);
     }
 
-    /* 389.6 is the ring's length (r 62): the share Blazor has downloaded, of it. */
+    /* The share Blazor has downloaded, of the ring. Its length is 389.6 (r 62), and a percentage here counts in the
+       136 viewBox, so 2.865 (389.6 / 136) makes 100% the whole ring; 1000% is a gap longer than it. */
     .start-loading-ring .start-loading-progress {
         stroke: var(--primary-border);
         stroke-dasharray: calc(var(--blazor-load-percentage, 0%) * 2.865) 1000%;
@@ -137,21 +139,19 @@ h1:focus {
         transition: stroke-dasharray 0.05s ease-in-out;
     }
 
-.start-loading.waiting .start-loading-ring {
+/* Turning: a quarter of the ring (97 of 389.6, then a gap longer than it) goes round. */
+.start-loading.turning .start-loading-ring {
     animation: start-loading-turn 1.2s linear infinite;
 }
 
-    .start-loading.waiting .start-loading-progress {
+    .start-loading.turning .start-loading-progress {
         stroke-dasharray: 97 400;
     }
 
     /* Once downloaded, the web app's page keeps Blazor's «100%»: signing in, it says only «Cargando». */
-    .start-loading.waiting .start-loading-text::after {
+    .start-loading.turning .start-loading-text::after {
         content: none;
     }
-
-    /* Once downloaded, the web app's page keeps Blazor's «100%»: signing in, it says only «Cargando». */
-
 
 @keyframes start-loading-turn {
     from {
@@ -163,10 +163,15 @@ h1:focus {
     }
 }
 
+/* Under the ring, out of the flow (22px below it): what it says doesn't move the ring. */
 .start-loading-text {
     font-size: 15px;
     font-weight: 600;
+    left: 0;
+    position: absolute;
+    right: 0;
     text-align: center;
+    top: calc(50% + 68px + 22px);
 }
 
     /* How much has downloaded, under «Cargando»: on the web app's page only (Blazor writes it there). */

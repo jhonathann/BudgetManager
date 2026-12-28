@@ -94,12 +94,7 @@ public class AuthGateTests : UiTestContext
 
         var app = Render<Routes>();
 
-        var screen = app.Find(".start-loading"); // the pages' own (#127), so it goes on from theirs without a jump
-        Assert.Equal(["start-loading", "waiting"], screen.ClassList);
-        Assert.Equal("status", screen.GetAttribute("role"));
-        Assert.Equal("Cargando", screen.QuerySelector(".start-loading-text")!.TextContent);
-        Assert.Equal(("_content/BudgetManager.Ui/teddy-256.png", ""), (screen.QuerySelector("img")!.GetAttribute("src"), screen.QuerySelector("img")!.GetAttribute("alt")));
-        Assert.Equal("true", screen.QuerySelector("svg.start-loading-ring")!.GetAttribute("aria-hidden"));
+        Assert.NotNull(app.FindComponent<StartLoading>()); // the pages' own loading screen (#127), so it goes on from theirs
     }
 
     [Fact]
