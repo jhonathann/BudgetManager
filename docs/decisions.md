@@ -1333,8 +1333,9 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#127, part 2): before signing in, a card.** «Vincular este dispositivo» is a card in the middle of the
   screen with Teddy's icon and name over it, the code shown in wide capitals (as Familia shows it; the server reads
   it in any case) and «Vincular» the card's width; on a phone the card is the screen itself, its icon larger and
-  centred over the title. «Sin conexión» is a short card of the same kind, its icon in a tile. What they say and do
-  is as before.
+  centred over the title. «Sin conexión» (`NoConnection`) is a short card of the same kind, its icon in a tile. Both
+  keep room under the card for the new-version bar, as the screens do, and Familia's code dialog shares the code's
+  spacing. What they say and do is as before.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 

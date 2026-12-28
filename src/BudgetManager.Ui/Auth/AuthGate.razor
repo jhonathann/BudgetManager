@@ -28,16 +28,7 @@
         <PairDevice />
         break;
     case SessionState.Unavailable:
-        @* The pairing screen's card (#127), its icon saying what's wrong. *@
-        <div class="auth-screen">
-            <section class="auth-card auth-card-short">
-                <span class="auth-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.WifiOff" /></span>
-                <MudText Typo="Typo.h5" HtmlTag="h1" Class="auth-title">Sin conexión</MudText>
-                <MudText Class="auth-text">No se pudo conectar con el servidor.</MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Session.RetryAsync" FullWidth="true"
-                           Size="Size.Large" Class="auth-action">Reintentar</MudButton>
-            </section>
-        </div>
+        <NoConnection OnRetry="Session.RetryAsync" />
         break;
     default:
         <StartLoading />

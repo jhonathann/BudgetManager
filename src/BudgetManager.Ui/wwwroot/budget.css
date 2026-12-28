@@ -2851,10 +2851,12 @@ body:has(.update-bar:not([hidden])) {
     min-height: var(--touch-min);
 }
 
-/* ---- Before signing in (#127): «Vincular este dispositivo» and «Sin conexión», a card in the middle of the screen,
-   Teddy's icon and name over the pairing one. On a phone the pairing card is the screen itself (no frame), its icon
-   larger and centred over the title; the short «Sin conexión» stays a card. The code is shown in wide capitals, as
-   Familia shows it (the server reads it in any case: PairingCodes.Normalize). ---- */
+/* ---- Before signing in (#127): «Vincular este dispositivo» (PairDevice) and «Sin conexión» (NoConnection), a card in
+   the middle of the screen with the dialogs' frame. The pairing card has Teddy's icon and name over it, as the sidebar
+   does (.shell-brand); on a phone it fills the screen instead (`fills-phone`: no frame, its icon larger and centred
+   over the title), while «Sin conexión» stays a short card (`centered`). The screen keeps room under the card for the
+   new-version bar, as .shell-content does. The code is in wide capitals, as Familia shows it (PairingCodeDialog):
+   only its look, as the app sends it in capitals anyway (DeviceSession.PairAsync). ---- */
 .auth-screen {
     display: flex;
     align-items: center;
@@ -2862,7 +2864,7 @@ body:has(.update-bar:not([hidden])) {
     box-sizing: border-box;
     min-height: 100vh;
     min-height: 100dvh;
-    padding: 24px;
+    padding: 24px 24px calc(24px + var(--update-bar-room, 0px));
 }
 
 .auth-card {
@@ -2893,6 +2895,7 @@ body:has(.update-bar:not([hidden])) {
     font-weight: 700;
 }
 
+/* The title's size is the card's, over its Typo's (and over the phone's smaller h4, above). */
 h1.auth-title {
     margin-bottom: 10px;
     font-size: 1.75rem;
@@ -2905,20 +2908,24 @@ h1.auth-title {
     line-height: 1.55;
 }
 
-.pair-code input {
-    font-size: 20px;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    letter-spacing: .14em;
-    text-transform: uppercase;
+/* A pairing code, given (Familia's dialog) or typed (the pairing screen): wide, in capitals when typed. */
+.pairing-code,
+.pairing-code input {
+    letter-spacing: .15em;
 }
+
+    .pairing-code input {
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
 
 .auth-action {
     min-height: 50px;
 }
 
-/* «Sin conexión»: short, centred, its icon in a tile. */
-.auth-card-short {
+.auth-card.centered {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2926,7 +2933,7 @@ h1.auth-title {
     text-align: center;
 }
 
-    .auth-card-short .auth-text {
+    .auth-card.centered .auth-text {
         margin-bottom: 24px;
     }
 
@@ -2944,10 +2951,10 @@ h1.auth-title {
 
 @media (max-width: 859.98px) {
     .auth-screen {
-        padding: 20px;
+        padding: 20px 20px calc(20px + var(--update-bar-room, 0px));
     }
 
-    .auth-card:not(.auth-card-short) {
+    .auth-card.fills-phone {
         align-self: flex-start;
         margin-top: 72px;
         padding: 0 4px;
@@ -2957,23 +2964,23 @@ h1.auth-title {
         text-align: center;
     }
 
-        .auth-card:not(.auth-card-short) .auth-brand {
-            justify-content: center;
-            margin-bottom: 22px;
-        }
-
-            .auth-card:not(.auth-card-short) .auth-brand img {
-                width: 64px;
-                height: 64px;
-            }
-
-        .auth-card:not(.auth-card-short) .auth-brand-name {
-            display: none; /* the icon alone, as on the phone's home screen */
-        }
-
-        .auth-card:not(.auth-card-short) form {
+        .auth-card.fills-phone form {
             text-align: start;
         }
+
+    .auth-brand {
+        justify-content: center;
+        margin-bottom: 22px;
+    }
+
+        .auth-brand img {
+            width: 64px;
+            height: 64px;
+        }
+
+    .auth-brand-name {
+        display: none; /* the icon alone, as on the phone's home screen */
+    }
 
     h1.auth-title {
         font-size: 1.625rem;

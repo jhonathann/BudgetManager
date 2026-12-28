@@ -22,7 +22,7 @@
         {
             <div class="d-flex flex-column align-center gap-3">
                 <img src="@PairingLink.QrImage(Link)" alt="Código QR para vincular un dispositivo" width="240" height="240" />
-                <MudText Typo="Typo.h4" Class="pairing-code" Style="letter-spacing: 0.15em">@Code.Code</MudText>
+                <MudText Typo="Typo.h4" Class="pairing-code">@Code.Code</MudText>
                 <MudText Typo="Typo.body2" Align="Align.Center">
                     Escanéalo con la cámara del teléfono nuevo, o escribe el código en la pantalla de vinculación.
                     Sirve una sola vez. Vence: @Formats.Time(Code.ExpiresAt)

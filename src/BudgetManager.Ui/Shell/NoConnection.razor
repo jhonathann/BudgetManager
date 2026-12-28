@@ -1,0 +1,17 @@
+@* «Sin conexión»: the server couldn't be reached at startup and the device remembers no member (AuthGate). The
+   pairing screen's card, short and centred, its icon saying what's wrong (#127, budget.css's .auth-screen). *@
+
+<div class="auth-screen">
+    <section class="auth-card centered">
+        <span class="auth-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.WifiOff" /></span>
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="auth-title">Sin conexión</MudText>
+        <MudText Class="auth-text">No se pudo conectar con el servidor.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnRetry" FullWidth="true" Size="Size.Large"
+                   Class="auth-action">Reintentar</MudButton>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public EventCallback OnRetry { get; set; }
+}

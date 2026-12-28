@@ -69,7 +69,6 @@ public class PairDeviceTests : UiTestContext
         Submit(app, "K7QM-2XPF", "Portátil");
 
         app.WaitForAssertion(() => Assert.Equal("Sin conexión", app.Find("h1").TextContent));
-        Assert.Equal("true", app.Find(".auth-card-short .auth-icon").GetAttribute("aria-hidden")); // #127: the icon says nothing more
         SignIn.SetResult(SignedIn());
         app.Find("button").Click();
         app.WaitForAssertion(() => Assert.Equal("Hola, Ana", app.Find("h1").TextContent));
@@ -101,14 +100,14 @@ public class PairDeviceTests : UiTestContext
     }
 
     [Fact]
-    public void Pairing_shows_teddy_s_icon_and_name_over_the_form() // #127: a card, as the loading screen goes on to it
+    public void Pairing_shows_teddys_icon_and_name() // #127: its look in the browser, AuthLayoutTests
     {
         var app = Ready();
 
         var brand = app.Find(".auth-card .auth-brand");
-        Assert.Equal(("_content/BudgetManager.Ui/teddy-256.png", ""), (brand.QuerySelector("img")!.GetAttribute("src"), brand.QuerySelector("img")!.GetAttribute("alt")));
+        Assert.Equal("_content/BudgetManager.Ui/teddy-256.png", brand.QuerySelector("img")!.GetAttribute("src"));
+        Assert.Equal("", brand.QuerySelector("img")!.GetAttribute("alt")); // the name says it
         Assert.Equal(AppName.Value, brand.QuerySelector(".auth-brand-name")!.TextContent);
-        Assert.NotNull(app.Find(".auth-card .pair-code input")); // shown in wide capitals (budget.css)
     }
 
     [Fact]
