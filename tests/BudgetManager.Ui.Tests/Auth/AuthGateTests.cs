@@ -88,13 +88,13 @@ public class AuthGateTests : UiTestContext
     }
 
     [Fact]
-    public void While_signing_in_it_shows_it_is_loading()
+    public void While_signing_in_it_shows_the_loading_screen_turning()
     {
         Auth.Setup<AuthResult>("signIn"); // a new handler with no result: the sign-in never answers
 
         var app = Render<Routes>();
 
-        Assert.NotNull(app.Find("[aria-label='Cargando']"));
+        Assert.NotNull(app.FindComponent<StartLoading>()); // the pages' own loading screen (#127), so it goes on from theirs
     }
 
     [Fact]

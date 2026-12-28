@@ -8,11 +8,11 @@ namespace BudgetManager.Ui.Tests.Shell;
 /// <summary>
 /// budget.css and the theme write each colour once between them (D28, #91). Its tokens read MudBlazor's variables,
 /// which the theme provider writes, except two kinds: the design's own colours, which the theme doesn't have, and the
-/// seven the pages show before the app starts (css/app.css, host.css), which repeat the theme's.
+/// seven the pages show before the app starts (host.css: the loading screen, the bars), which repeat the theme's.
 /// </summary>
 public sealed partial class ThemeTokensTests : UiTestContext
 {
-    // The tokens css/app.css needs before the app starts, and the theme colour each repeats.
+    // The tokens host.css needs before the app starts, and the theme colour each repeats.
     public static readonly TheoryData<string, string> BeforeStart = new()
     {
         { "--bg-page", nameof(MudBlazor.Palette.Background) },
@@ -26,14 +26,14 @@ public sealed partial class ThemeTokensTests : UiTestContext
 
     private static readonly string Tokens = Stylesheet("budget.css");
 
-    // What both apps' pages style before the app starts: the web app's css/app.css and the shared host.css.
-    private static readonly string AppStyles = Stylesheet("app.css") + Stylesheet("host.css");
+    // What both apps' pages style before the app starts: host.css (the loading screen, #127, and the bars).
+    private static readonly string HostStyles = Stylesheet("host.css");
 
     [Fact]
     public void Every_MudBlazor_variable_the_stylesheets_read_is_written_by_the_theme_provider()
     {
         var written = string.Concat(Render<Routes>().FindAll("style").Select(e => e.TextContent));
-        var read = MudVariable().Matches(Tokens + AppStyles).Select(m => m.Groups[1].Value).Distinct().ToList();
+        var read = MudVariable().Matches(Tokens + HostStyles).Select(m => m.Groups[1].Value).Distinct().ToList();
 
         Assert.NotEmpty(read);
         Assert.All(read, name => Assert.Contains($"{name}:", written, StringComparison.Ordinal));
@@ -62,12 +62,12 @@ public sealed partial class ThemeTokensTests : UiTestContext
     }
 
     [Fact]
-    public void The_web_app_s_own_styles_read_only_tokens_that_exist_before_the_app_starts()
+    public void The_pages_own_styles_read_only_tokens_that_exist_before_the_app_starts()
     {
         // The loading screen and the error bar show before MudBlazor writes its variables: a token that reads one of
         // them is empty then, unless the rule gives a fallback.
         var own = OwnValue().Matches(Tokens).Select(m => m.Groups[1].Value).ToHashSet();
-        var read = TokenRead().Matches(AppStyles).Where(m => m.Groups[2].Value == ")").Select(m => m.Groups[1].Value).Distinct();
+        var read = TokenRead().Matches(HostStyles).Where(m => m.Groups[2].Value == ")").Select(m => m.Groups[1].Value).Distinct();
 
         Assert.All(read, token => Assert.Contains(token, own));
     }

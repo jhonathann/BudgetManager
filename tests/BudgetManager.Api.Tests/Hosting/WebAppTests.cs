@@ -68,6 +68,7 @@ public class WebAppTests(PostgresFixture postgres)
     [InlineData("/favicon-48.png", "image/png")]
     [InlineData("/icon-192.png", "image/png")]
     [InlineData("/apple-touch-icon.png", "image/png")]
+    [InlineData("/_content/BudgetManager.Ui/teddy-256.png", "image/png")] // the loading screen's icon (#127)
     public async Task The_look_s_files_named_by_the_page_are_served(string path, string type)
     {
         // index.html names these (D28, #91): a missing one only shows as the device's font or MudBlazor's colours.
@@ -78,7 +79,7 @@ public class WebAppTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains($"href=\"{path.TrimStart('/')}\"", await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct), StringComparison.Ordinal);
+        Assert.Matches($"(href|src)=\"{Regex.Escape(path.TrimStart('/'))}\"", await client.GetStringAsync(new Uri("/", UriKind.Relative), Ct));
     }
 
     [Fact]

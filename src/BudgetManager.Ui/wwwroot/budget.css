@@ -5,9 +5,9 @@
    Each colour is written once (D28, #91): a token MudBlazor also has reads MudBlazor's variable, which
    MudThemeProvider writes from BudgetTheme. Two kinds have their own value here instead: the design's own colours
    (the lighter purples, tints, scrims), which the theme doesn't have, and the seven the page shows before the app
-   starts, when MudBlazor's variables don't exist yet (css/app.css: the loading screen, the new-version bar and the
+   starts, when MudBlazor's variables don't exist yet (host.css: the loading screen, the new-version bar and the
    unexpected-error bar), which repeat BudgetTheme's. ThemeTokensTests checks that those seven match the theme, that
-   no other token repeats a theme colour, that every MudBlazor variable read exists, and that css/app.css reads only
+   no other token repeats a theme colour, that every MudBlazor variable read exists, and that host.css reads only
    tokens that exist before the app starts. The overrides below name MudBlazor's own classes, so a MudBlazor update
    that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
 
@@ -205,11 +205,12 @@ body {
         background-clip: padding-box;
     }
 
-/* Reduced motion: no transitions or animations, except a spinner's, which would otherwise look frozen. */
+/* Reduced motion: no transitions or animations, except a spinner's, which would otherwise look frozen (MudBlazor's, and
+   the loading screen's ring, host.css). */
 @media (prefers-reduced-motion: reduce) {
-    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *),
-    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *)::before,
-    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *)::after {
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *, .start-loading-ring),
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *, .start-loading-ring)::before,
+    *:not(.mud-progress-indeterminate, .mud-progress-indeterminate *, .start-loading-ring)::after {
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: .01ms !important;

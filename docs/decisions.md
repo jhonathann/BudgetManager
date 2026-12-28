@@ -1229,8 +1229,8 @@ Budget transfers between categories are planned for after the MVP.
   Each colour is written once: a token MudBlazor also has reads MudBlazor's variable, written from `BudgetTheme`,
   and only the design's own colours and the seven the page shows before the app starts (the loading screen, the
   new-version bar and the error bar of a failed start) have their value in `budget.css` (tests check those match the
-  theme, that no other token repeats a theme colour, that every MudBlazor variable read exists, and that the web
-  app's own styles read only tokens that exist before the start). Two colours
+  theme, that no other token repeats a theme colour, that every MudBlazor variable read exists, and that the pages'
+  own styles, `host.css`, read only tokens that exist before the start). Two colours
   are a little lighter than the design's, for contrast: a field's outline (3:1) and placeholders (4.5:1). The
   overrides name MudBlazor's classes, so browser tests check them on the app's own screens after every MudBlazor update:
   the focus ring (buttons, links, panel headers, switches, radios), the lighter purples, the field colours and
@@ -1321,6 +1321,15 @@ Budget transfers between categories are planned for after the MVP.
   their own shape. The PNGs are drawn from them (`docs/development.md`): the web app's install icons (192 and 512,
   and a maskable 512), its tab icon (48), Apple's (180), and the sidebar's (96, in the Ui library, so the Android app
   has it too). It replaces Blazor's default icon and the sidebar's pie.
+- **Implemented (#127, part 1): one loading screen.** The screens around the main ones get the redesign's look (#91),
+  from mockups the user picked from. While the app starts, both apps' pages show Teddy's icon in a ring with
+  «Cargando» under it; only the ring is in the screen's flow, so it sits in the middle of the page, about where the
+  Android app's splash shows its coin (the page sits between the phone's bars), and nothing written under it moves it
+  (the user's pick of two). On a screen under about 270 px tall, the words under it run off the bottom. On the web the ring fills as the app downloads, with how much under «Cargando»; in the Android app,
+  whose page can't tell, and in both while the device signs in (`StartLoading`, in place of MudBlazor's spinner),
+  a part of it turns, as a spinner (`turning`). It keeps turning with reduced motion, as MudBlazor's spinners do: a stopped
+  one looks stuck. Its styles are in `host.css`, shared by both pages (the web app's own `css/app.css`, which held
+  only the old ring, is gone); its icon is a 256 px PNG drawn from `teddy.svg`, sharp on a phone's screen.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 
@@ -1498,8 +1507,8 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   - CI builds it in its own job, `android`, with the release's own command (an APK in Release, D33, without the
     release key), set up as the release is (`.github/actions/android-setup`: the workload and whatever Android pieces
     it needs beyond the runner's SDK), and checks its format. Not a required check yet.
-  - Its stylesheets are the web app's: `budget.css` and `host.css` (the error and new-version bars), both in the
-    screens' library; the web app's own `css/app.css` keeps only its loading ring. Its page has a Content Security Policy
+  - Its stylesheets are the web app's: `budget.css` and `host.css` (the loading screen and the error and new-version
+    bars, #127), both in the screens' library. Its page has a Content Security Policy
     of its own files only (no remote script, style, font or connection: the requests go through .NET, below).
 - **What the phone shows and keeps:** the name **Teddy** (D28), the id `com.jhonathann.budget` (an update must keep it:
   a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
