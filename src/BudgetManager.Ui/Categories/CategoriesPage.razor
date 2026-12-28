@@ -37,7 +37,7 @@
 <Loading Loaded="tree.Value is not null" Failed="tree.Failed" FailedText="No se pudieron cargar las categorías." OnRetry="ReloadAsync">
     @if (tree.Value!.Categories.Count == 0)
     {
-        <EmptyState Icon="@ShellLinks.Categories.Icon" Class="mb-4">
+        <EmptyState Screen="ShellLinks.Categories" Class="mb-4">
             @(!Session.IsAdmin ? "Todavía no hay categorías. Quien administra el presupuesto las agrega."
                 : showArchived ? "Todavía no hay categorías. Agrega la primera con «Nueva categoría»."
                 : "No hay categorías activas. Agrega una con «Nueva categoría», o activa «Mostrar archivadas» para restaurar alguna.")

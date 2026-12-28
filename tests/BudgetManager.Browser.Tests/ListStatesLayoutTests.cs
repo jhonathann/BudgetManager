@@ -21,6 +21,10 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(empty).ToHaveCSSAsync("border-top-style", "dashed");
         await Expect(empty.Locator(".empty-state-icon svg")).ToBeVisibleAsync();
         await Expect(empty.Locator(".empty")).ToHaveCSSAsync("text-align", "center");
+        var tile = empty.Locator(".empty-state-icon");
+        Assert.Equal(await MiddleAsync(empty), await MiddleAsync(tile), 1); // the icon over the words
+        await Expect(tile).ToHaveCSSAsync("background-color", "rgb(20, 41, 23)"); // --bg-raised: the tiles' rule, shared
+        Assert.Equal(await MiddleAsync(tile), await MiddleAsync(tile.Locator("svg")), 1); // in the middle of its tile
     }
 
     [BrowserFact]
@@ -35,6 +39,7 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.Equal(64, Math.Round((await row.BoundingBoxAsync())!.Height));
         await Expect(row.Locator(".mud-skeleton")).ToHaveCountAsync(4);
         await Expect(row.Locator(".mud-skeleton").First).ToHaveCSSAsync("background-color", "rgb(28, 51, 31)"); // --bg-track
+        Assert.Equal(12, Math.Round((await row.Locator(".loading-lines .mud-skeleton").First.BoundingBoxAsync())!.Height)); // drawn at its height
         await tab.UnrouteAllAsync(new() { Behavior = UnrouteBehavior.IgnoreErrors });
     }
 
@@ -49,6 +54,8 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(failed).ToHaveCSSAsync("border-top-style", "solid");
         await Expect(failed.Locator(".mud-alert")).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)"); // the card's tint, not MudBlazor's own
         await Expect(failed.Locator(".mud-alert")).ToHaveCSSAsync("padding-left", "0px");
+        await Expect(failed.Locator(".mud-alert-message")).ToHaveCSSAsync("color", SoftRed);
+        await Expect(failed.Locator(".mud-alert-icon")).ToHaveCSSAsync("color", SoftRed); // one red, as the app's other notices
         await Expect(failed.GetByRole(AriaRole.Button, new() { Name = "Reintentar" })).ToBeVisibleAsync();
     }
 
@@ -56,11 +63,21 @@ public sealed class ListStatesLayoutTests(BrowserDatabase database, BrowserFixtu
     public async Task Pagina_no_encontrada_centres_its_icon_and_links_home()
     {
         var tab = await PairAnaAsync();
-        await tab.SetViewportSizeAsync(390, 844);
         await tab.GotoAsync("/no-such-screen");
 
-        await Expect(tab.Locator(".not-found")).ToHaveCSSAsync("text-align", "center");
-        await Expect(tab.Locator(".not-found-icon svg")).ToBeVisibleAsync();
-        await Expect(tab.GetByRole(AriaRole.Link, new() { Name = "Volver al inicio" })).ToHaveAttributeAsync("href", "/");
+        var page = tab.Locator(".not-found");
+        await Expect(page).ToHaveCSSAsync("text-align", "center");
+        await Expect(page.Locator(".not-found-icon svg")).ToBeVisibleAsync();
+        Assert.Equal(await MiddleAsync(page), await MiddleAsync(page.Locator(".not-found-icon")), 1);
+        await Expect(tab.GetByRole(AriaRole.Link, new() { Name = "Volver al inicio" })).ToHaveAttributeAsync("href", "./");
+    }
+
+    private const string SoftRed = "rgb(255, 179, 168)"; // --danger-text-soft
+
+    // Where it is across, its middle.
+    private static async Task<double> MiddleAsync(ILocator element)
+    {
+        var box = (await element.BoundingBoxAsync())!;
+        return box.X + box.Width / 2;
     }
 }

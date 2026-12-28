@@ -600,7 +600,6 @@ div.mud-input-slot.mud-input-root::placeholder {
 
     .loading .loading-tile {
         flex: none;
-        border-radius: var(--r-10);
     }
 
     .loading .loading-lines {
@@ -620,6 +619,19 @@ div.mud-input-slot.mud-input-root::placeholder {
             border-radius: var(--r-10);
         }
 
+/* An icon in a tile over a screen's words (#127): an empty list's (EmptyState), «Página no encontrada»'s and
+   «Sin conexión»'s (NoConnection). Each sets its own size and the gap under it. */
+.empty-state-icon,
+.not-found-icon,
+.auth-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-16);
+    background: var(--bg-raised);
+    color: var(--text-2);
+}
+
 /* A list with nothing to show (EmptyState, #127): its screen's icon over its words, in a dotted box. */
 .empty-state {
     display: flex;
@@ -633,13 +645,8 @@ div.mud-input-slot.mud-input-root::placeholder {
 }
 
 .empty-state-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     width: 52px;
     height: 52px;
-    border-radius: var(--r-16);
-    background: var(--bg-raised);
     color: var(--text-3);
 }
 
@@ -669,8 +676,12 @@ div.mud-input-slot.mud-input-root::placeholder {
         background: none;
     }
 
+        .load-failed .mud-alert .mud-alert-message,
+        .load-failed .mud-alert .mud-alert-icon {
+            color: var(--danger-text-soft); /* one red for both, as .alert-banner */
+        }
+
         .load-failed .mud-alert .mud-alert-message {
-            color: var(--danger-text-soft);
             font-weight: 600;
         }
 
@@ -684,15 +695,10 @@ div.mud-input-slot.mud-input-root::placeholder {
 }
 
 .not-found-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     width: 64px;
     height: 64px;
     margin-bottom: 20px;
     border-radius: var(--r-18);
-    background: var(--bg-raised);
-    color: var(--text-2);
 }
 
     .not-found-icon .mud-icon-root {
@@ -3055,15 +3061,9 @@ h1.auth-title {
     }
 
 .auth-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     width: 56px;
     height: 56px;
     margin-bottom: 18px;
-    border-radius: var(--r-16);
-    background: var(--bg-raised);
-    color: var(--text-2);
 }
 
 @media (max-width: 859.98px) {

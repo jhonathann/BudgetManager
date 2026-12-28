@@ -17,14 +17,14 @@ public class ShellTests : UiTestContext
         var page = Render<NotFound>();
 
         Assert.Equal("Página no encontrada", page.Find("h1").TextContent);
-        Assert.Equal(("/", "Volver al inicio"), (page.Find("a").GetAttribute("href"), page.Find("a").TextContent.Trim())); // the app's home
+        Assert.Equal(("./", "Volver al inicio"), (page.Find("a").GetAttribute("href"), page.Find("a").TextContent.Trim())); // the app's home, as the sidebar's Inicio
     }
 
     [Fact]
     public void An_empty_list_says_its_words_under_its_screen_s_icon_which_says_nothing_more()
     {
         var empty = Render<EmptyState>(p => p
-            .Add(e => e.Icon, ShellLinks.Income.Icon)
+            .Add(e => e.Screen, ShellLinks.Income)
             .AddChildContent("No hay ingresos en este mes."));
 
         Assert.Equal("No hay ingresos en este mes.", empty.Find(".empty-state .empty").TextContent); // #127: what the screens' tests read

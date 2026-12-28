@@ -78,7 +78,7 @@
 
     @if (shown.Categories.Count == 0)
     {
-        <EmptyState Icon="@ShellLinks.Budget.Icon">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</EmptyState>
+        <EmptyState Screen="ShellLinks.Budget">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</EmptyState>
     }
     else if (editing is not null)
     {
