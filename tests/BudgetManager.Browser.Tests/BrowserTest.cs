@@ -82,6 +82,15 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
     // the caret, as for the text.
     protected static Task CaretAtAsync(ILocator input, int at) => Expect(input).ToHaveJSPropertyAsync("selectionStart", at);
 
+    /// <summary>The web app's new-version bar, shown as its page shows it when a new version waits (#update-bar).</summary>
+    protected static async Task<ILocator> ShowUpdateBarAsync(IPage tab)
+    {
+        var bar = tab.Locator("#update-bar");
+        await bar.EvaluateAsync("bar => bar.hidden = false");
+        await Expect(bar).ToBeVisibleAsync();
+        return bar;
+    }
+
     /// <summary>A text's letter spacing, as a share of its size (a pairing code's is .15em, budget.css).</summary>
     protected static async Task<double> SpacingAsync(ILocator text) =>
         await text.EvaluateAsync<double>("e => parseFloat(getComputedStyle(e).letterSpacing) / parseFloat(getComputedStyle(e).fontSize)");

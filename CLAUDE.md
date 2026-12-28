@@ -132,7 +132,9 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
        z-index above 1101, a `--mud-zindex-*` variable other than the drawer's, or the theme's `ZIndex`; a MudBlazor
        layer above the drawer left showing, such as an app bar, popover, overlay or dialog; a rule on `html`, `body` or
        `:root` that creates a containing block or clips, such as `transform`, `filter`, `backdrop-filter`,
-       `perspective`, `contain`, `will-change` or `zoom`; `--tabbar-h`; `.pinned-actions`, which hides the update bar);
+       `perspective`, `contain`, `will-change` or `zoom`; `--tabbar-h` and the new-version bar's `--update-bar-lift`,
+       `--update-bar-room` and `--update-bar-card` (where it sits and the room kept for it); `--touch-min`, which also
+       sizes the bars' buttons; `.pinned-actions`, which hides the update bar);
      - what a page loads, runs or opens: both apps' pages (`index.html`) and their content security policies; any
        address but a relative one inside the app, in markup, CSS or code, tests aside, and any `target="_blank"`
        (relative, judged after removing leading and trailing spaces and control characters and every tab and newline:

@@ -146,16 +146,14 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
     public async Task The_new_version_bar_stays_while_the_keyboard_is_up_at_the_bottom_edge()
     {
         var (tab, _, tabs) = await SearchingOnAPhoneAsync();
-        var bar = tab.Locator("#update-bar");
-        await bar.EvaluateAsync("bar => bar.hidden = false"); // a new version waits
-        await Expect(bar).ToBeVisibleAsync();
-        Assert.Equal(844 - 84, await BottomAsync(bar)); // above the tabs
+        var bar = await ShowUpdateBarAsync(tab);
+        Assert.Equal(844 - 84 - 28, await BottomAsync(bar)); // above the tabs, clear of their «+» (#127)
 
         await ResizedAsync(tab, 390, 430);
 
         await Expect(tabs).ToBeHiddenAsync();
         await Expect(bar).ToBeVisibleAsync();
-        Assert.Equal(430, await BottomAsync(bar)); // in the tabs' place, right above the keyboard
+        Assert.Equal(430 - 12, await BottomAsync(bar)); // in the tabs' place, near the edge: no «+» to clear
     }
 
     private async Task<(IPage Tab, ILocator Search, ILocator Tabs)> SearchingOnAPhoneAsync()
