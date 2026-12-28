@@ -38,7 +38,7 @@
     @{ var shown = Shown.ToList(); }
     @if (shown.Count == 0)
     {
-        <MudText Class="empty">No hay ingresos en este mes. Agrega uno con «Nuevo ingreso».</MudText>
+        <EmptyState Icon="@ShellLinks.Income.Icon">No hay ingresos en este mes. Agrega uno con «Nuevo ingreso».</EmptyState>
     }
     else
     {

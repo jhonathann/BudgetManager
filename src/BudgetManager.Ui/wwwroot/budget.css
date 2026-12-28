@@ -579,16 +579,131 @@ div.mud-input-slot.mud-input-root::placeholder {
         margin-left: auto;
     }
 
-/* Placeholders while a list loads (Loading). */
+/* Placeholders while a list loads (Loading): each in a row's shape (#127), a tile, two lines and an amount. */
 .loading {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
 }
 
     .loading .loading-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        box-sizing: border-box;
+        height: 64px;
+        padding: 0 16px;
+        border: 1px solid var(--border);
         border-radius: var(--r-14);
+        background: var(--bg-surface);
     }
+
+    .loading .loading-tile {
+        flex: none;
+        border-radius: var(--r-10);
+    }
+
+    .loading .loading-lines {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .loading .mud-skeleton {
+        margin: 0;
+        border-radius: var(--r-pill);
+        background-color: var(--bg-track);
+    }
+
+        .loading .mud-skeleton.loading-tile {
+            border-radius: var(--r-10);
+        }
+
+/* A list with nothing to show (EmptyState, #127): its screen's icon over its words, in a dotted box. */
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 40px 24px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--r-20);
+    text-align: center;
+}
+
+.empty-state-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: var(--r-16);
+    background: var(--bg-raised);
+    color: var(--text-3);
+}
+
+.empty-state .empty {
+    max-width: 420px;
+    margin: 0;
+    color: var(--text-2);
+    line-height: 1.5;
+}
+
+/* What a screen says when it couldn't load (LoadFailed, #127): the error and «Reintentar» in one card, the soft red of
+   the app's other notices. */
+.load-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding: 18px 20px 20px;
+    border: 1px solid var(--danger-outline);
+    border-radius: var(--r-20);
+    background: var(--danger-tint-10);
+}
+
+    .load-failed .mud-alert {
+        padding: 0;
+        background: none;
+    }
+
+        .load-failed .mud-alert .mud-alert-message {
+            color: var(--danger-text-soft);
+            font-weight: 600;
+        }
+
+/* «Página no encontrada» (NotFound, #127): an icon over what happened, in the middle of the screen's width. */
+.not-found {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 72px 16px;
+    text-align: center;
+}
+
+.not-found-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 20px;
+    border-radius: var(--r-18);
+    background: var(--bg-raised);
+    color: var(--text-2);
+}
+
+    .not-found-icon .mud-icon-root {
+        width: 30px;
+        height: 30px;
+    }
+
+.not-found-text {
+    margin: 8px 0 24px;
+    color: var(--text-muted);
+}
 
 /* Hidden from the eye, not from screen readers or the keyboard (a radio drawn as a swatch). */
 .visually-hidden {

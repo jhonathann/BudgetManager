@@ -72,7 +72,7 @@
 
     @if (!movements.Value.Rubros.AnyActive)
     {
-        <MudText Class="empty">@(Session.IsAdmin ? "Para registrar movimientos, primero crea rubros en Categorías." : "Para registrar movimientos, un administrador debe crear rubros en Categorías.")</MudText>
+        <EmptyState Icon="@ShellLinks.Movements.Icon">@(Session.IsAdmin ? "Para registrar movimientos, primero crea rubros en Categorías." : "Para registrar movimientos, un administrador debe crear rubros en Categorías.")</EmptyState>
     }
     else
     {
@@ -89,7 +89,7 @@
         </div>
         @if (movements.Value.WithoutMonth ? Narrowed && KeptForMonth.Any() && !QueuedShown.Any() : !Shown.Any() && !QueuedShown.Any())
         {
-            <MudText Class="empty">@(Narrowed ? "Ningún movimiento coincide." : "No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».")</MudText>
+            <EmptyState Icon="@ShellLinks.Movements.Icon">@(Narrowed ? "Ningún movimiento coincide." : "No hay movimientos en este mes. Agrega uno con «Nuevo movimiento».")</EmptyState>
         }
     }
     @* The API lists them as they happened, a day's in the order logged: reversed, the newest day and entry come first.

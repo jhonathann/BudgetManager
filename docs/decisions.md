@@ -1336,6 +1336,11 @@ Budget transfers between categories are planned for after the MVP.
   centred over the title. «Sin conexión» (`NoConnection`) is a short card of the same kind, its icon in a tile. Both
   keep room under the card for the new-version bar, as the screens do, and Familia's code dialog shares the code's
   spacing. What they say and do is as before.
+- **Implemented (#127, part 4): a list's states and «Página no encontrada».** A list with nothing to show says so under
+  its screen's icon, in a dotted box (`EmptyState`); while it loads, its placeholders are rows in a row's shape (a
+  tile, two lines, an amount); when it couldn't load, the error and «Reintentar» are one card in the soft red of the
+  app's other notices (`LoadFailed`). «Página no encontrada» has an icon over it and «Volver al inicio» is a button,
+  still a link (to `/`, the app's home). What they say, and the screens' buttons, are as before.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 
