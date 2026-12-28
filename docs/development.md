@@ -75,9 +75,9 @@ must be running for `dotnet test`.
 `tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
 (`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
-`memory.js`, D6), the field typed in kept in view when the window shrinks (`keyboard.js`, #143), Ctrl+Enter for
-«Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the loading screen's ring with reduced motion and
-its words while signing in (`host.css`, #127) and the published
+`memory.js`, D6), the field typed in kept in view when the window shrinks and the tabs stepping aside for the keyboard
+(`keyboard.js`, #143, #139), Ctrl+Enter for «Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the
+loading screen's ring with reduced motion and its words while signing in (`host.css`, #127) and the published
 offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run
 only them (Docker must be running):
@@ -236,7 +236,8 @@ For the keyboard (#136), in the app and in the site in Chrome on the phone: in �
 typed, the form sits above the keyboard and «Agregar» stays in view; typing in «Comercio» or «Nota», the field stays in
 view while the keyboard opens, without the form jumping (#143); the rubro search's list opens above the field; no
 gap shows between the form and the keyboard; and once the keyboard closes, the form and the tabs sit as before. In the
-budget editor, a field typed in stays above the «Cancelar / Guardar» bar.
+budget editor, a field typed in stays above the «Cancelar / Guardar» bar. In Movimientos' search (#139), the tabs hide
+while the keyboard is up and come back when it closes, by the back gesture too.
 
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a Debug build is «Teddy dev», next to Teddy; a `-c Release` one is Teddy itself, so a phone

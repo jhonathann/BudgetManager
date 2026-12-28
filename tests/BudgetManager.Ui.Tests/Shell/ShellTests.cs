@@ -202,7 +202,7 @@ public class ShellTests : UiTestContext
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
 
         Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
-        Assert.Contains("<script src=\"_content/BudgetManager.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view
+        Assert.Contains("<script src=\"_content/BudgetManager.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view; #139: the tabs step aside
     }
 
     [Fact]

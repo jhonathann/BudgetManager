@@ -135,7 +135,7 @@
     /* Layout. Under 860px wide the sidebar gives way to bottom tabs (#91's shell PR; a media query can't read a
        variable, so each one writes 860px). */
     --sidebar-w: var(--mud-drawer-width-left);
-    --tabbar-h: 84px;
+    --tabbar-h: 84px; /* the room the tabs take: 0 while the phone's keyboard is up (#139, the keyboard's section) */
     --touch-min: 44px;
 }
 
@@ -2812,8 +2812,8 @@ body:has(.update-bar:not([hidden])) {
     gap: 2px;
 }
 
-/* ---- The phone's keyboard (#136): the page resizes for it, so the bars fixed at the bottom (the tabs, a screen's
-   pinned actions, the new-version bar) sit just above it. A field the browser brings into view while typing stays
+/* ---- The phone's keyboard (#136): the page resizes for it, so the bars fixed at the bottom (a screen's pinned
+   actions, the new-version bar) sit just above it; the tabs step aside (#139, below). A field the browser brings into view while typing stays
    clear of them: the page keeps their height free when it scrolls one into view. ---- */
 @media (max-width: 859.98px) {
     html {
@@ -2831,6 +2831,17 @@ body:has(.update-bar:not([hidden])) {
 
     html:has(.pinned-actions .general-error) {
         scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom));
+    }
+
+    /* While the keyboard is up (#139, keyboard.js) the tabs step aside and their room goes with them, so what's being
+       typed or searched gets it: the new-version bar drops to the bottom edge, still showing, and the content and
+       scroll padding lose the tabs' height. A screen's pinned actions stay (they already took the tabs' place). */
+    html.keyboard-up {
+        --tabbar-h: 0px;
+    }
+
+    html.keyboard-up .shell-tabbar {
+        display: none;
     }
 }
 
