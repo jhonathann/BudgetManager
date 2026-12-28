@@ -20,7 +20,7 @@
 
 @if (Figures.Categories.Count == 0)
 {
-    <MudText Class="empty">Nada planeado ni gastado en @Figures.Summary.Year.</MudText>
+    <EmptyState Screen="ShellLinks.Summary">Nada planeado ni gastado en @Figures.Summary.Year.</EmptyState>
 }
 else
 {

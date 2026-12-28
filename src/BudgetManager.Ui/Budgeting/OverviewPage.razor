@@ -48,20 +48,20 @@
     {
         case null:
             @Income(shown)
-            <MudText Class="empty">@(Session.IsAdmin
+            <EmptyState Screen="ShellLinks.Home">@(Session.IsAdmin
                 ? "Todavía no hay un presupuesto. Créalo en «Presupuesto»: desde ese mes verás aquí lo planeado, lo gastado y lo que queda."
-                : "Todavía no hay un presupuesto. Cuando quien lo administra lo cree, verás aquí lo planeado, lo gastado y lo que queda.")</MudText>
+                : "Todavía no hay un presupuesto. Cuando quien lo administra lo cree, verás aquí lo planeado, lo gastado y lo que queda.")</EmptyState>
             break;
         case { } start when start > shown.Month:
             @Income(shown)
-            <MudText Class="empty">El presupuesto empieza en @Formats.MonthInText(start).</MudText>
+            <EmptyState Screen="ShellLinks.Home">El presupuesto empieza en @Formats.MonthInText(start).</EmptyState>
             break;
         case { } start:
             var totals = MonthTotals.Of(shown.Categories);
             @Summary(shown, start, totals)
             @if (shown.Categories.Count == 0)
             {
-                <MudText Class="empty">Nada planeado ni gastado este mes.</MudText>
+                <EmptyState Screen="ShellLinks.Home">Nada planeado ni gastado este mes.</EmptyState>
                 break;
             }
             var panel = shown.Categories.FirstOrDefault(c => c.CategoryId == selected) ?? shown.Categories[0];

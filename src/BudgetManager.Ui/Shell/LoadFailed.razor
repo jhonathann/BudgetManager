@@ -1,9 +1,9 @@
-@* What a screen says when it couldn't load: what failed, and «Reintentar». Loading's failed state, and a screen showing
-   what it can without its data (Movimientos offline, D6). *@
+@* What a screen says when it couldn't load: what failed, and «Reintentar», in one card (#127). Loading's failed state,
+   and a screen showing what it can without its data (Movimientos offline, D6). *@
 
 <div class="@($"load-failed {Class}".TrimEnd())">
-    <MudAlert Severity="Severity.Error" Class="mb-4">@Text</MudAlert>
-    <MudButton Variant="Variant.Outlined" OnClick="OnRetry" Class="mb-4">Reintentar</MudButton>
+    <MudAlert Severity="Severity.Error">@Text</MudAlert>
+    <MudButton Variant="Variant.Outlined" OnClick="OnRetry">Reintentar</MudButton>
 </div>
 
 @code {

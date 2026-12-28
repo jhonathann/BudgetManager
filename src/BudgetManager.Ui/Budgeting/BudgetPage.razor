@@ -78,7 +78,7 @@
 
     @if (shown.Categories.Count == 0)
     {
-        <MudText Class="empty">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</MudText>
+        <EmptyState Screen="ShellLinks.Budget">Todavía no hay categorías. Quien administra el presupuesto las agrega en «Categorías».</EmptyState>
     }
     else if (editing is not null)
     {

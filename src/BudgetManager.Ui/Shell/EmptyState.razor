@@ -1,0 +1,20 @@
+@* A list with nothing to show (#127): its screen's icon (its tab's) over what the screen says, in a dotted box. It
+   says nothing more than its words and does nothing: the screen's own buttons stay where they are. `.empty` holds the
+   words alone: what the screens' tests read. *@
+
+<div class="@($"empty-state {Class}".TrimEnd())">
+    <span class="empty-state-icon" aria-hidden="true"><MudIcon Icon="@Screen.Icon" /></span>
+    <p class="empty">@ChildContent</p>
+</div>
+
+@code {
+    /// <summary>The screen it is on (<see cref="ShellLinks"/>): its icon, one of MudBlazor's <c>Icons</c>, shows.</summary>
+    [Parameter, EditorRequired]
+    public ShellLink Screen { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+
+    [Parameter]
+    public string? Class { get; set; }
+}

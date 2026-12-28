@@ -1,8 +1,15 @@
 @page "/not-found"
 @layout MainLayout
 
+@* An address no screen has (#127: an icon over what happened, «Volver al inicio» a button that is still a link). Its
+   address is "./", the page's base, where the sidebar's Inicio ("") goes: MudBlazor draws a button with an empty address
+   as a button. *@
+
 <ScreenTitle Name="Página no encontrada" />
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Página no encontrada</MudText>
-<MudText Class="mb-4">Esta página no existe.</MudText>
-<MudLink Href="">Volver al inicio</MudLink>
+<div class="not-found">
+    <span class="not-found-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Outlined.Explore" /></span>
+    <MudText Typo="Typo.h4" HtmlTag="h1">Página no encontrada</MudText>
+    <MudText Class="not-found-text">Esta página no existe.</MudText>
+    <MudButton Href="./" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large">Volver al inicio</MudButton>
+</div>

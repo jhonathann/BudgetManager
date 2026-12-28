@@ -1341,11 +1341,17 @@ Budget transfers between categories are planned for after the MVP.
   bottom, clear of the tabs' «+» (near the edge while the keyboard is up, #139), with an icon and «Actualizar» a
   finger's size; the screens keep room under their content for the card and the gap under it, a message of up to
   three lines on a phone (longer ones, on the narrowest phones, can cover a little of the last row while they show),
-  and a field brought into view stops above it, on a computer too. The web app's bar and the Android app's (`UpdateBar`, D33) look the same. The unexpected-error
-  bar stays along the bottom edge, over everything, with an icon, «Volver a cargar» as a button and a real close
-  button in place of a «🗙» character. When they show, what they say and what they do are as before; their layers
-  too (`host.css`): the error bar over everything, the new-version bar over the page and the tabs, under menus and
-  dialogs.
+  and a field brought into view stops above it, on a computer too. The web app's bar and the Android app's
+  (`UpdateBar`, D33) look the same. The unexpected-error bar stays along the bottom edge, over everything, with an
+  icon, «Volver a cargar» as a button and a real close button in place of a «🗙» character. When they show, what they
+  say and what they do are as before; their layers too (`host.css`): the error bar over everything, the new-version
+  bar over the page and the tabs, under menus and dialogs.
+- **Implemented (#127, part 4): a list's states and «Página no encontrada».** A list with nothing to show says so under
+  its screen's icon, in a dotted box (`EmptyState`); while it loads, its placeholders are rows in a row's shape (a
+  tile, two lines, an amount); when it couldn't load, the error and «Reintentar» are one card in the soft red of the
+  app's other notices (`LoadFailed`). «Página no encontrada» has an icon over it and «Volver al inicio» is a button,
+  still a link (to `./`: the page's base, the app's home, where the sidebar's Inicio goes). What they say, and the
+  screens' buttons, are as before.
 
 ## D29 — Keeping screens fresh: on open, on return, on request · Decided (2026-12-18)
 

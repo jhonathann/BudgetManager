@@ -1,5 +1,5 @@
-@* A list screen's loading states: placeholders in the shape of a list while it loads (#91), what failed with
-   "Reintentar", then the content. *@
+@* A list screen's loading states: placeholders in the shape of a list while it loads (#91; each row in a row's shape,
+   #127: a tile, two lines, an amount), what failed with "Reintentar", then the content. *@
 
 @if (Loaded)
 {
@@ -12,14 +12,24 @@ else if (Failed)
 else
 {
     <div class="loading" role="status" aria-label="Cargando">
-        @for (var row = 0; row < 3; row++)
+        @foreach (var (name, detail) in Rows)
         {
-            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="64px" Class="loading-row" />
+            <div class="loading-row">
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="36px" Height="36px" Class="loading-tile" />
+                <div class="loading-lines">
+                    <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="@name" Height="12px" />
+                    <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="@detail" Height="10px" />
+                </div>
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Width="64px" Height="12px" />
+            </div>
         }
     </div>
 }
 
 @code {
+    // Three rows whose lines differ in length, as a list's do.
+    private static readonly (string Name, string Detail)[] Rows = [("62%", "38%"), ("48%", "30%"), ("70%", "42%")];
+
     [Parameter, EditorRequired]
     public bool Loaded { get; set; }
 
