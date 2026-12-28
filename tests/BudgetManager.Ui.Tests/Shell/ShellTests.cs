@@ -236,7 +236,7 @@ public class ShellTests : UiTestContext
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Theme", "budget.css"));
 
         Assert.Matches(@"html \{\s*scroll-padding-bottom: var\(--tabbar-h\);", css);
-        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\):not\(:has\(\.pinned-actions\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 56px\);", css); // pinned actions hide the bar
+        Assert.Matches(@"html:has\(\.update-bar:not\(\[hidden\]\)\):not\(:has\(\.pinned-actions\)\) \{\s*scroll-padding-bottom: calc\(var\(--tabbar-h\) \+ 88px\);", css); // pinned actions hide the bar; 88px: the card (#127)
         Assert.Matches(@"html:has\(\.pinned-actions\) \{\s*scroll-padding-bottom: calc\(96px \+ env\(safe-area-inset-bottom\)\);", css);
         Assert.Matches(@"html:has\(\.pinned-actions \.general-error\) \{\s*scroll-padding-bottom: calc\(200px \+ env\(safe-area-inset-bottom\)\);", css);
     }
@@ -341,6 +341,23 @@ public class ShellTests : UiTestContext
         Assert.NotNull(screen);
         Assert.Equal((classes, "status"), (screen.ClassName, screen.GetAttribute("role")));
         screen.InnerHtml.MarkupMatches(Render<StartLoading>().Find(".start-loading").InnerHtml); // the same icon, ring and words
+    }
+
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Android")]
+    public void The_error_bar_keeps_what_blazor_looks_for_and_says_what_it_offers(string app)
+    {
+        // Blazor shows #blazor-error-ui and makes its .reload reload and its .dismiss close it (#127: a real button).
+        var page = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html")));
+        var bar = page.QuerySelector("#blazor-error-ui")!;
+
+        Assert.Equal("alert", bar.GetAttribute("role"));
+        Assert.Equal("Ocurrió un error inesperado.", bar.QuerySelector(".error-bar-text span")!.TextContent);
+        Assert.Equal((".", "Volver a cargar"), (bar.QuerySelector("a.reload")!.GetAttribute("href"), bar.QuerySelector("a.reload")!.TextContent));
+        var close = bar.QuerySelector("button.dismiss")!;
+        Assert.Equal(("button", "Cerrar"), (close.GetAttribute("type"), close.GetAttribute("aria-label")));
+        Assert.All(bar.QuerySelectorAll("svg"), icon => Assert.Equal("true", icon.GetAttribute("aria-hidden")));
     }
 
     [Fact]

@@ -72,7 +72,6 @@
        fill: on these surfaces a tint of the fill hardly shows. */
     --primary: #7346E0; /* before the app starts (the loading ring, the new-version bar): BudgetTheme's Primary */
     --on-primary: var(--mud-palette-primary-text);
-    --primary-on-light: #5B36B8; /* purple text on white (the new-version bar's button) */
     --primary-border: #9B7BFF;
     --primary-focus: #B69CFF;
     --primary-text: #C4B0FF;
@@ -2785,7 +2784,7 @@ button.overview-card,
    added to .shell-content's own bottom padding). On a phone the budget editor's pinned save bar sits where it would, so
    while that shows the bar keeps away, and the pinned bar's own room rules apply. ---- */
 body:has(.update-bar:not([hidden])) {
-    --update-bar-room: 56px;
+    --update-bar-room: 88px; /* the card (#127, host.css), 12px over what it sits on, and room to spare */
 }
 
 @media (max-width: 859.98px) {
@@ -2822,7 +2821,7 @@ body:has(.update-bar:not([hidden])) {
 
     /* Not with a screen's pinned actions: they hide the bar and take its place (their room below). */
     html:has(.update-bar:not([hidden])):not(:has(.pinned-actions)) {
-        scroll-padding-bottom: calc(var(--tabbar-h) + 56px);
+        scroll-padding-bottom: calc(var(--tabbar-h) + 88px); /* --update-bar-room: set on body, out of html's reach */
     }
 
     html:has(.pinned-actions) {

@@ -10,7 +10,8 @@
 @if (_release is not null)
 {
     <div class="update-bar" role="status">
-        <span>@_message</span>
+        <span class="update-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11" /><path d="M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg></span>
+        <span class="update-bar-text">@_message</span>
         @if (!_downloading)
         {
             <button type="button" @onclick="UpdateAsync">Actualizar</button>

@@ -149,13 +149,13 @@ public sealed class KeyboardTests(BrowserDatabase database, BrowserFixture brows
         var bar = tab.Locator("#update-bar");
         await bar.EvaluateAsync("bar => bar.hidden = false"); // a new version waits
         await Expect(bar).ToBeVisibleAsync();
-        Assert.Equal(844 - 84, await BottomAsync(bar)); // above the tabs
+        Assert.Equal(844 - 84 - 28, await BottomAsync(bar)); // above the tabs, clear of their «+» (#127)
 
         await ResizedAsync(tab, 390, 430);
 
         await Expect(tabs).ToBeHiddenAsync();
         await Expect(bar).ToBeVisibleAsync();
-        Assert.Equal(430, await BottomAsync(bar)); // in the tabs' place, right above the keyboard
+        Assert.Equal(430 - 28, await BottomAsync(bar)); // in the tabs' place, just above the keyboard
     }
 
     private async Task<(IPage Tab, ILocator Search, ILocator Tabs)> SearchingOnAPhoneAsync()
