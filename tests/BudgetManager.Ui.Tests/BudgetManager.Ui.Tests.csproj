@@ -21,7 +21,6 @@
   <!-- ThemeTokensTests reads the stylesheets the theme's colours are shared with. -->
   <ItemGroup>
     <None Include="..\..\src\BudgetManager.Ui\wwwroot\budget.css" Link="Theme\budget.css" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\BudgetManager.Web\wwwroot\css\app.css" Link="Theme\app.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Ui\wwwroot\host.css" Link="Theme\host.css" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Android app isn't in the solution (D32): its page, project file and window (App.cs, read as text: its own
          .cs name would put it in this project's compile), to check the name it shows and how it makes room for the

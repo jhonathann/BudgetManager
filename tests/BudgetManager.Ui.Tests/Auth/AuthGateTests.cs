@@ -88,13 +88,18 @@ public class AuthGateTests : UiTestContext
     }
 
     [Fact]
-    public void While_signing_in_it_shows_it_is_loading()
+    public void While_signing_in_it_shows_the_loading_screen_turning()
     {
         Auth.Setup<AuthResult>("signIn"); // a new handler with no result: the sign-in never answers
 
         var app = Render<Routes>();
 
-        Assert.NotNull(app.Find("[aria-label='Cargando']"));
+        var screen = app.Find(".start-loading"); // the pages' own (#127), so it goes on from theirs without a jump
+        Assert.Equal(["start-loading", "waiting"], screen.ClassList);
+        Assert.Equal("status", screen.GetAttribute("role"));
+        Assert.Equal("Cargando", screen.QuerySelector(".start-loading-text")!.TextContent);
+        Assert.Equal(("_content/BudgetManager.Ui/teddy-256.png", ""), (screen.QuerySelector("img")!.GetAttribute("src"), screen.QuerySelector("img")!.GetAttribute("alt")));
+        Assert.Equal("true", screen.QuerySelector("svg.start-loading-ring")!.GetAttribute("aria-hidden"));
     }
 
     [Fact]

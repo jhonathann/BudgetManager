@@ -317,6 +317,21 @@ public class ShellTests : UiTestContext
         Assert.Equal(["AppDialogProvider.razor"], sources.Where(f => f.Text.Contains("<MudDialogProvider", StringComparison.Ordinal)).Select(f => f.Name));
     }
 
+    [Theory]
+    [InlineData("Web", "start-loading")] // the ring fills as the app downloads
+    [InlineData("Android", "start-loading waiting")] // after the splash, the ring turns
+    public void A_page_shows_the_loading_screen_until_the_app_starts(string app, string classes)
+    {
+        // #127: the same screen AuthGate's StartLoading shows while signing in, so one goes on from the other.
+        var page = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html")));
+
+        var screen = page.QuerySelector("#app > .start-loading");
+
+        Assert.NotNull(screen);
+        Assert.Equal((classes, "status"), (screen.ClassName, screen.GetAttribute("role")));
+        screen.InnerHtml.MarkupMatches(Render<StartLoading>().Find(".start-loading").InnerHtml); // the same icon, ring and words
+    }
+
     [Fact]
     public void The_android_app_shows_the_apps_name()
     {
