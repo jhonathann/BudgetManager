@@ -1,8 +1,12 @@
 using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Refusals;
 
 namespace BudgetManager.Domain.Wealth;
 
-/// <summary>What an account's settings may be (D35, #178, the user's choices).</summary>
+/// <summary>
+/// What an account's settings may be (D35, #178, the user's choices), checked by the screens' service and, later, the
+/// history import. Each check returns the value as it is saved, or a refusal naming the request field.
+/// </summary>
 public static class AccountRules
 {
     /// <summary>
@@ -16,4 +20,32 @@ public static class AccountRules
     /// «Actualizar saldos», so a value left in it would stay in net worth for good.
     /// </summary>
     public static bool CanArchive(IEnumerable<AccountRecord> records) => AccountRecord.Latest(records) is not { } latest || latest.ValueAfter == 0m;
+
+    /// <summary>The institution as a name (<see cref="Names"/>); an empty one is none.</summary>
+    public static string? Institution(string? institution, string field) =>
+        string.IsNullOrWhiteSpace(institution) ? null : Names.Valid(institution, field, what: "name for an institution");
+
+    /// <summary>Whether the return is followed: only for an account the family has (<see cref="IsHeld"/>).</summary>
+    public static bool FollowsReturn(bool followed, AccountKind kind, string field) =>
+        !followed || IsHeld(kind)
+            ? followed
+            : throw new InvalidValueException(field, "Only an account the family has can have its return followed, not a debt or a card.");
+
+    /// <summary>The fixed monthly contribution: none, or more than 0 with at most 2 decimals, for an account the family has.</summary>
+    public static decimal? FixedContribution(decimal? amount, AccountKind kind, string field)
+    {
+        if (amount is not { } fixedAmount)
+        {
+            return null;
+        }
+
+        if (Amounts.Valid(fixedAmount, field) <= 0m)
+        {
+            throw new InvalidValueException(field, "A fixed monthly contribution is more than 0 (or none).");
+        }
+
+        return IsHeld(kind)
+            ? fixedAmount
+            : throw new InvalidValueException(field, "Only an account the family has can have a fixed monthly contribution, not a debt or a card.");
+    }
 }

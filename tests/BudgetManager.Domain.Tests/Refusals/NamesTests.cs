@@ -46,9 +46,27 @@ public class NamesTests
     [InlineData("Mer\u2060cado")]
     [InlineData("\uFEFFMercado")]
     [InlineData("Merca\u00ADdo")]
+    [InlineData("Fondora\u200E")]  // a direction mark
+    [InlineData("\u202EarodnoF")]  // shows reversed
+    [InlineData("Ban\u2066co\u2069")]
+    [InlineData("Ban\u200Cco")]   // a zero-width non-joiner
+    [InlineData("Ban\u200Dco")]   // a zero-width joiner outside an emoji
+    [InlineData("\u200DBanco")]
     public void A_name_with_a_control_character_is_refused(string typed) =>
         Assert.Equal("name", Assert.Throws<InvalidValueException>(() => Names.Valid(typed, "name", "category name")).Field);
 
+    [Theory]
+    [InlineData("Perro 🐕‍🦺")]
+    [InlineData("Familia ❤️‍🔥")] // a joiner after an emoji-style selector
+    public void An_emoji_sequence_is_a_fine_name(string typed) => Assert.Equal(typed, Names.Valid(typed, "name", "rubro name"));
+
+    [Theory]
+    [InlineData("Banco\u00A0X", "Banco X")]       // a non-breaking space, pasted from a web page
+    [InlineData("\u2007Banco\u202FX\u3000", "Banco X")] // other spaces, around it too
+    public void Any_other_space_becomes_a_plain_one(string typed, string kept) =>
+        Assert.Equal(kept, Names.Valid(typed, "name", "name for an institution"));
+
     [Fact]
-    public void An_emoji_sequence_is_a_fine_name() => Assert.Equal("Perro 🐕‍🦺", Names.Valid("Perro 🐕‍🦺", "name", "rubro name"));
+    public void An_accent_written_as_a_separate_mark_is_kept_as_typed() =>
+        Assert.Equal("A\u0301vila", Names.Valid("A\u0301vila", "name", "name for an institution"));
 }

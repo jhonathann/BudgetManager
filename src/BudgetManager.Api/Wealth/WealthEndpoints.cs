@@ -10,7 +10,7 @@ namespace BudgetManager.Api.Wealth;
 /// <summary>
 /// «Patrimonio» (D35, #178): everyone signed in reads every account with its figures and net worth, and one account
 /// with its records (<see cref="WealthOverview"/>); only admins add, edit, archive and restore accounts
-/// (<see cref="WealthAccounts"/>), and archiving and restoring are written to the admin audit log. The services'
+/// (<see cref="WealthAccounts"/>), and editing, archiving and restoring are written to the admin audit log. The services'
 /// refusals become problem responses in <see cref="ErrorResponses"/>; these handlers check only the request's shape.
 /// </summary>
 public static class WealthEndpoints
@@ -41,7 +41,7 @@ public static class WealthEndpoints
             : MissingKind();
 
     private static async Task<Results<NoContent, ValidationProblem>> UpdateAccountAsync(
-        Guid accountId, AccountRequest request, WealthAccounts accounts, CancellationToken cancellationToken)
+        Guid accountId, AccountRequest request, ClaimsPrincipal user, WealthAccounts accounts, AdminAudit audit, CancellationToken cancellationToken)
     {
         if (Values(request) is not { } values)
         {
@@ -49,6 +49,7 @@ public static class WealthEndpoints
         }
 
         await accounts.UpdateAsync(accountId, values, cancellationToken);
+        audit.AccountEdited(AccessTokens.MemberId(user), AccessTokens.DeviceId(user), accountId);
         return TypedResults.NoContent();
     }
 

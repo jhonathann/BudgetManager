@@ -36,11 +36,20 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
     /// <summary>A month's budget shares were set (they change its targets and the carry-over). The shares aren't logged.</summary>
     public void AllocationsSet(Guid admin, Guid device, DateOnly month) => LogAllocationsSet(logger, admin, device, month);
 
+    /// <summary>
+    /// An account's settings were edited (its kind or owner changes the family's figures, #178). The settings aren't
+    /// logged (the family's numbers stay in the database).
+    /// </summary>
+    public void AccountEdited(Guid admin, Guid device, Guid account) => LogAccountEdited(logger, admin, device, account);
+
     /// <summary>An account was archived (D35): it leaves «Actualizar saldos»; its history stays.</summary>
     public void AccountArchived(Guid admin, Guid device, Guid account) => LogAccountArchived(logger, admin, device, account);
 
     /// <summary>An archived account was restored.</summary>
     public void AccountRestored(Guid admin, Guid device, Guid account) => LogAccountRestored(logger, admin, device, account);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) edited account {AccountId}.")]
+    private static partial void LogAccountEdited(ILogger logger, Guid adminId, Guid deviceId, Guid accountId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} (device {DeviceId}) archived account {AccountId}.")]
     private static partial void LogAccountArchived(ILogger logger, Guid adminId, Guid deviceId, Guid accountId);

@@ -22,4 +22,7 @@ public class AccountEntry
     public Guid CreatedBy { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>What the rules read from it (<see cref="Returns"/>, <see cref="NetWorth"/>, <see cref="AccountRules"/>).</summary>
+    public AccountRecord Record => new(RecordedOn, ValueBefore, Contribution);
 }

@@ -16,12 +16,15 @@ namespace BudgetManager.Infrastructure.Wealth;
 /// decides, so two admins adding the same name at once can't both succeed). The institution is trimmed, and an empty
 /// one is none.</item>
 /// <item>Only an account the family has can have its return followed or a fixed monthly contribution
-/// (<see cref="AccountRules.IsHeld"/>); the contribution is more than 0.</item>
+/// (<see cref="AccountRules"/>); the contribution is more than 0. Its kind may change at any time (the user's choice):
+/// its history then counts as the new kind.</item>
 /// <item>The owner is an active member (held until saved, so deactivating them at the same moment waits), or none;
 /// an edit may keep an owner deactivated since.</item>
-/// <item>Only active accounts change. An account is archived only once its latest value is 0
+/// <item>Only active accounts change; an edit holds the account's row, so an archive at the same moment waits for it,
+/// or goes first and the edit is refused. An account is archived only once its latest value is 0
 /// (<see cref="AccountRules.CanArchive"/>): its row is locked while that is checked, so a record noted at the same
-/// moment waits for the archive, or goes first and is counted. Restoring needs its name free again.</item>
+/// moment (which holds the row, #178 part 3) waits for the archive, or goes first and is counted. Restoring needs its
+/// name free again.</item>
 /// </list>
 /// </summary>
 public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
@@ -35,45 +38,38 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
 
     public async Task<AccountResponse> AddAsync(AccountValues values, CancellationToken cancellationToken)
     {
-        var account = new Account { Name = "", CreatedAt = time.GetUtcNow() };
-        Apply(account, Checked(values));
+        var account = Settings(values);
+        account.CreatedAt = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await HoldActiveOwnerAsync(account.OwnerMemberId, cancellationToken);
-        db.Accounts.Add(account);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException error) when (IsNameTaken(error.InnerException))
-        {
-            throw NameTaken(account);
-        }
-        finally
-        {
-            db.Entry(account).State = EntityState.Detached; // nothing tracked outlives the call
-        }
-
+        await UniqueRows.AddAsync(db, account, IsNameTaken, () => NameTaken(account), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return WealthOverview.Listed(account, []);
     }
 
-    /// <summary>Sets an active account's settings, every one of them (a missing institution or owner clears it).</summary>
+    /// <summary>
+    /// Sets an active account's settings, every one of them (a missing institution or owner clears it). The account's
+    /// row is held while it is checked and changed, so an archive or another edit at the same moment waits.
+    /// </summary>
     public async Task UpdateAsync(Guid id, AccountValues values, CancellationToken cancellationToken)
     {
-        var wanted = new Account { Name = "" };
-        Apply(wanted, Checked(values));
+        var wanted = Settings(values);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var owner = await db.Accounts.Where(a => a.Id == id).Select(a => new { a.OwnerMemberId }).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("No such account.");
-        if (wanted.OwnerMemberId != owner.OwnerMemberId)
+        var current = await db.Accounts.FromSql($"SELECT * FROM accounts WHERE id = {id} FOR NO KEY UPDATE").AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new NotFoundException("No such account.");
+        if (current.ArchivedAt is not null)
+        {
+            throw new ConflictException("That account is archived: restore it first.");
+        }
+
+        if (wanted.OwnerMemberId != current.OwnerMemberId)
         {
             await HoldActiveOwnerAsync(wanted.OwnerMemberId, cancellationToken);
         }
 
-        int updated;
         try
         {
-            updated = await db.Accounts.Where(a => a.Id == id && a.ArchivedAt == null).ExecuteUpdateAsync(
+            await db.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(
                 set => set.SetProperty(a => a.Name, wanted.Name)
                     .SetProperty(a => a.Kind, wanted.Kind)
                     .SetProperty(a => a.Institution, wanted.Institution)
@@ -85,11 +81,6 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
         catch (PostgresException error) when (IsNameTaken(error))
         {
             throw NameTaken(wanted);
-        }
-
-        if (updated == 0)
-        {
-            throw new ConflictException("That account is archived: restore it first.");
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -113,10 +104,8 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
             return false;
         }
 
-        var records = await db.AccountEntries.Where(e => e.AccountId == id)
-            .Select(e => new AccountRecord(e.RecordedOn, e.ValueBefore, e.Contribution))
-            .ToListAsync(cancellationToken);
-        if (!AccountRules.CanArchive(records))
+        var entries = await db.AccountEntries.AsNoTracking().Where(e => e.AccountId == id).ToListAsync(cancellationToken);
+        if (!AccountRules.CanArchive(entries.Select(e => e.Record)))
         {
             throw new ConflictException("An account is archived only once its latest value is 0: note its closing value first.");
         }
@@ -147,41 +136,16 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
         }
     }
 
-    /// <summary>The values as they are saved, or the refusal of the first that breaks a rule.</summary>
-    private static AccountValues Checked(AccountValues values)
+    /// <summary>The account the values describe, as it is saved, or the refusal of the first value that breaks a rule.</summary>
+    private static Account Settings(AccountValues values) => new()
     {
-        var name = Names.Valid(values.Name, field: NameField, what: "account name");
-        var institution = string.IsNullOrWhiteSpace(values.Institution) ? null : Names.Valid(values.Institution, field: InstitutionField, what: "institution name");
-        if (values.FollowsReturn && !AccountRules.IsHeld(values.Kind))
-        {
-            throw new InvalidValueException(FollowsReturnField, "Only an account the family has can have its return followed, not a debt or a card.");
-        }
-
-        if (values.FixedMonthlyContribution is { } fixedAmount)
-        {
-            if (Amounts.Valid(fixedAmount, field: FixedField) <= 0m)
-            {
-                throw new InvalidValueException(FixedField, "A fixed monthly contribution is more than 0 (or none).");
-            }
-
-            if (!AccountRules.IsHeld(values.Kind))
-            {
-                throw new InvalidValueException(FixedField, "Only an account the family has can have a fixed monthly contribution, not a debt or a card.");
-            }
-        }
-
-        return values with { Name = name, Institution = institution };
-    }
-
-    private static void Apply(Account account, AccountValues values)
-    {
-        account.Name = values.Name!;
-        account.Kind = values.Kind;
-        account.Institution = values.Institution;
-        account.OwnerMemberId = values.OwnerMemberId;
-        account.FollowsReturn = values.FollowsReturn;
-        account.FixedMonthlyContribution = values.FixedMonthlyContribution;
-    }
+        Name = Names.Valid(values.Name, field: NameField, what: "name for an account"),
+        Kind = values.Kind,
+        Institution = AccountRules.Institution(values.Institution, InstitutionField),
+        OwnerMemberId = values.OwnerMemberId,
+        FollowsReturn = AccountRules.FollowsReturn(values.FollowsReturn, values.Kind, FollowsReturnField),
+        FixedMonthlyContribution = AccountRules.FixedContribution(values.FixedMonthlyContribution, values.Kind, FixedField),
+    };
 
     /// <summary>An owner must be an active member; held until saved, so a deactivation at the same moment waits.</summary>
     private async Task HoldActiveOwnerAsync(Guid? owner, CancellationToken cancellationToken)

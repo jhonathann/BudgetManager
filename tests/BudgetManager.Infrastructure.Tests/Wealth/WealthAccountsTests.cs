@@ -232,6 +232,93 @@ public class WealthAccountsTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<NotFoundException>(() => accounts.RestoreAsync(Guid.CreateVersion7(), Ct));
     }
 
+    // ---- At the same moment
+
+    [Fact]
+    public async Task Archiving_waits_for_a_record_being_noted_and_then_counts_it()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var fund = await Accounts(db).AddAsync(Values("Fondo", AccountKind.Investment, null), Ct);
+        var member = await TestData.SavedMemberAsync(db, Ct);
+
+        // A record being noted: its insert holds the account's row (the foreign key's check) until it commits.
+        await using var noting = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var note = await noting.Database.BeginTransactionAsync(Ct);
+        await noting.Database.ExecuteSqlAsync(
+            $"INSERT INTO account_entries (id, account_id, recorded_on, value_before, contribution, created_by) VALUES ({Guid.CreateVersion7()}, {fund.Id}, {new DateOnly(2026, 12, 1)}, 500, 0, {member})", Ct);
+
+        await using var archivingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var archive = Accounts(archivingDb).ArchiveAsync(fund.Id, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR UPDATE", Ct);
+        await note.CommitAsync(Ct);
+
+        await Assert.ThrowsAsync<ConflictException>(() => archive); // 500 is left in it
+        Assert.Null((await db.Accounts.AsNoTracking().SingleAsync(Ct)).ArchivedAt);
+    }
+
+    [Fact]
+    public async Task An_edit_waits_for_an_archive_in_progress_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var cash = await Accounts(db).AddAsync(Values("Efectivo", AccountKind.Cash, null), Ct);
+
+        await using var archivingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var archiving = await archivingDb.Database.BeginTransactionAsync(Ct);
+        await archivingDb.Database.ExecuteSqlAsync($"UPDATE accounts SET archived_at = now() WHERE id = {cash.Id}", Ct);
+
+        await using var editingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var edit = Accounts(editingDb).UpdateAsync(cash.Id, Values("Caja", AccountKind.Cash, null), Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR NO KEY UPDATE", Ct);
+        await archiving.CommitAsync(Ct);
+
+        Assert.Equal("That account is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => edit)).Message);
+        Assert.Equal("Efectivo", (await db.Accounts.AsNoTracking().SingleAsync(Ct)).Name);
+    }
+
+    [Fact]
+    public async Task Giving_an_account_to_a_member_being_deactivated_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var ana = await TestData.SavedMemberAsync(db, Ct, "Ana");
+
+        await using var deactivatingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var deactivating = await deactivatingDb.Database.BeginTransactionAsync(Ct);
+        await deactivatingDb.Database.ExecuteSqlAsync($"UPDATE members SET deactivated_at = now() WHERE id = {ana}", Ct);
+
+        await using var addingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var add = Accounts(addingDb).AddAsync(Values("Fondo", AccountKind.Investment, null, ana), Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
+        await deactivating.CommitAsync(Ct);
+
+        Assert.Equal("ownerMemberId", (await Assert.ThrowsAsync<ConflictException>(() => add)).Field);
+        Assert.False(await db.Accounts.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Of_two_restores_at_once_only_the_first_restores()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var accounts = Accounts(db);
+        var cash = await accounts.AddAsync(Values("Efectivo", AccountKind.Cash, null), Ct);
+        await accounts.ArchiveAsync(cash.Id, Ct);
+
+        // The first restore, in progress: it has brought the account back but not committed.
+        await using var firstDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var first = await firstDb.Database.BeginTransactionAsync(Ct);
+        await firstDb.Database.ExecuteSqlAsync($"UPDATE accounts SET archived_at = NULL WHERE id = {cash.Id}", Ct);
+
+        await using var secondDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var second = Accounts(secondDb).RestoreAsync(cash.Id, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "UPDATE", Ct);
+        await first.CommitAsync(Ct);
+
+        Assert.False(await second); // nothing left to restore: no second audit line
+    }
+
     [Fact]
     public void Only_the_names_index_refusing_a_name_is_a_name_taken()
     {

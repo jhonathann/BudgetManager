@@ -65,15 +65,19 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Theory]
-    [InlineData("/api/wealth")]
-    [InlineData("/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001")]
-    public async Task Only_a_signed_in_device_reads_the_family_s_wealth(string path)
+    [InlineData("GET", "/api/wealth")]
+    [InlineData("GET", "/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001")]
+    [InlineData("POST", "/api/wealth/accounts")]
+    [InlineData("PUT", "/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001")]
+    [InlineData("POST", "/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001/archive")]
+    [InlineData("POST", "/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001/restore")]
+    public async Task Only_a_signed_in_device_reaches_the_family_s_wealth(string method, string path)
     {
         using var anonymous = _factory.CreateClient();
 
-        using var read = await anonymous.GetAsync(Uri(path), Ct);
+        using var response = await SendAsync(anonymous, new HttpMethod(method), path, method == "GET" ? null : new AccountRequest("Fondo", AccountKind.Investment));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, read.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -104,8 +108,8 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         var wealth = await _member.Client.GetFromJsonAsync<WealthResponse>(Uri("/api/wealth"), ContractJson.Options, Ct);
         Assert.Equal(("Portafolio 2", (Guid?)null, false, false), (wealth!.Accounts[0].Name, wealth.Accounts[0].OwnerMemberId, wealth.Accounts[0].FollowsReturn, wealth.Accounts[0].Archived));
 
-        // Archiving and restoring are audited (once each: the repeat changed nothing); adding and editing aren't.
-        Assert.Equal([$"archived account {account.Id}.", $"restored account {account.Id}."],
+        // Editing, archiving and restoring are audited (once each: the repeat changed nothing); adding isn't.
+        Assert.Equal([$"edited account {account.Id}.", $"archived account {account.Id}.", $"restored account {account.Id}."],
             _audit.Entries.Select(e => e.Message[(e.Message.IndexOf(") ", StringComparison.Ordinal) + 2)..]));
         Assert.All(_audit.Entries, e => Assert.StartsWith($"Admin {_admin.MemberId} (device {_admin.DeviceId})", e.Message, StringComparison.Ordinal));
     }

@@ -21,7 +21,7 @@ public sealed class WealthOverview(BudgetDbContext db)
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var accounts = await db.Accounts.AsNoTracking().OrderBy(a => a.Name).ThenBy(a => a.Id).ToListAsync(cancellationToken);
         var entries = await db.AccountEntries.AsNoTracking().ToListAsync(cancellationToken); // a record a month per account: a few thousand rows at most
-        var records = entries.ToLookup(e => e.AccountId, Record);
+        var records = entries.ToLookup(e => e.AccountId, e => e.Record);
 
         var followed = accounts.Where(a => a.FollowsReturn).ToList();
         var groups = Institutions.Grouped(followed, a => a.Institution)
@@ -43,14 +43,11 @@ public sealed class WealthOverview(BudgetDbContext db)
             .Where(e => e.AccountId == accountId)
             .OrderBy(e => e.RecordedOn)
             .ToListAsync(cancellationToken);
-        var records = entries.Select(Record).ToList();
+        var records = entries.Select(e => e.Record).ToList();
         return new AccountDetailResponse(
             Listed(account, records),
             [.. entries.Zip(records, (e, r) => new AccountEntryResponse(e.Id, e.RecordedOn, r.ValueBefore, r.Contribution, r.ValueAfter, e.CreatedBy, e.CreatedAt))]);
     }
-
-    /// <summary>What the rules read from a stored entry.</summary>
-    private static AccountRecord Record(AccountEntry entry) => new(entry.RecordedOn, entry.ValueBefore, entry.Contribution);
 
     /// <summary>An account as the screens list it, from its records.</summary>
     internal static AccountResponse Listed(Account account, IEnumerable<AccountRecord> records)
