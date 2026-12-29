@@ -1,0 +1,195 @@
+@* Adding or editing an account on «Patrimonio» (D35, #179; admins only): its name, kind, institution (typed, or one
+   already used picked, so a provider's accounts show together), owner (the family, or a member), and, for an account
+   the family has (not a debt or a card), whether its return is followed and its fixed monthly contribution, if any.
+   An empty name is pointed out only once «Agregar» is tried, as in Categorías. On phones it is a sheet from the
+   bottom. The dialog sends the change itself, held open meanwhile (SendingDialog): a refusal about a field is shown
+   there until it changes, a failure worth retrying above the buttons, with what was typed kept; when the accounts
+   changed meanwhile, or the person may no longer change them, it closes and the page says why (D29). *@
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Wealth
+@using BudgetManager.Domain.Accounts
+@using BudgetManager.Domain.Refusals
+@using BudgetManager.Domain.Wealth
+@using BudgetManager.Ui.Shell
+
+<MudDialog Class="account-dialog sheet-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" MaxLength="Names.MaxLength"
+                      Placeholder="Ej. Cuenta de ahorros" AutoFocus="true" Immediate="true" Class="account-name"
+                      Error="NameError is not null" ErrorText="@NameError" aria-required="true" />
+        <MudSelect T="AccountKind" @bind-Value="kind" Label="Tipo" ToStringFunc="k => AccountLabels.Kind(k)" Class="account-kind">
+            @foreach (var option in AccountLabels.Offered)
+            {
+                <MudSelectItem @key="option" T="AccountKind" Value="option">@AccountLabels.Kind(option)</MudSelectItem>
+            }
+        </MudSelect>
+        <MudAutocomplete T="string" @bind-Text="institution" @bind-Text:after="() => institutionRefused = null" Label="Institución"
+                         SearchFunc="SearchInstitutionsAsync" Strict="false" CoerceValue="true" MaxLength="Names.MaxLength" Class="account-institution"
+                         HelperText="Opcional. Las cuentas de una misma institución se muestran juntas."
+                         Error="institutionRefused is not null" ErrorText="@institutionRefused" />
+        <MudSelect T="Guid" @bind-Value="owner" @bind-Value:after="() => ownerRefused = null" Label="Dueño" ToStringFunc="OwnerName" Class="account-owner"
+                   Error="ownerRefused is not null" ErrorText="@ownerRefused">
+            <MudSelectItem T="Guid" Value="Guid.Empty">@AccountLabels.Family</MudSelectItem>
+            @foreach (var (id, memberName) in Owners)
+            {
+                <MudSelectItem @key="id" T="Guid" Value="id">@memberName</MudSelectItem>
+            }
+        </MudSelect>
+        @if (AccountRules.IsHeld(kind))
+        {
+            <MudSwitch T="bool" @bind-Value="followsReturn" Color="Color.Primary"
+                       Label="Seguir su rentabilidad" Class="account-follows mt-4" />
+            <MudText Typo="Typo.caption" Class="d-block account-follows-help">Se anotan sus aportes, para ver cuánto ha ganado.</MudText>
+            <MoneyField @bind-Value="fixedContribution" @bind-Value:after="() => fixedRefused = null" Label="Aporte fijo mensual" Class="account-fixed"
+                        Error="FixedError is not null" ErrorText="@FixedError"
+                        HelperText="Opcional: lo que entra cada mes por sí solo, como un débito automático." />
+        }
+        @if (generalError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="SaveAsync">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>The rule for a fixed monthly contribution (<see cref="AccountRules.FixedContribution"/>).</summary>
+    public const string FixedRule = "El aporte fijo es mayor que 0; déjalo vacío si no tiene.";
+
+    private static readonly string NameField = ContractJson.FieldName(nameof(AccountRequest.Name));
+    private static readonly string InstitutionField = ContractJson.FieldName(nameof(AccountRequest.Institution));
+    private static readonly string OwnerField = ContractJson.FieldName(nameof(AccountRequest.OwnerMemberId));
+    private static readonly string FixedField = ContractJson.FieldName(nameof(AccountRequest.FixedMonthlyContribution));
+
+    private string name = "";
+    private AccountKind kind;
+    private string? institution;
+    private Guid owner; // Guid.Empty: the family's
+    private bool followsReturn;
+    private decimal? fixedContribution; // null: none
+    private bool tried; // «Agregar» was tried: an empty name is pointed out from then on
+    private string? nameRefused;
+    private string? institutionRefused;
+    private string? ownerRefused;
+    private string? fixedRefused;
+    private string? generalError;
+    private bool sending;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string SaveText { get; set; } = "";
+
+    /// <summary>The account to edit, its settings to start from; none for a new one (no name, a bank account, the family's).</summary>
+    [Parameter]
+    public AccountResponse? Account { get; set; }
+
+    /// <summary>The members it can belong to, by id and name (the family's is always offered).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(Guid Id, string Name)> Owners { get; set; } = [];
+
+    /// <summary>The institutions already used, suggested as one is typed.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Institutions { get; set; } = [];
+
+    /// <summary>Sends the settings; the dialog reads the answer.</summary>
+    [Parameter, EditorRequired]
+    public Func<AccountRequest, Task<ApiResult>> Send { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ChangeTexts Texts { get; set; } = null!;
+
+    /// <summary>Reloads the page behind the dialog (a clash at a field: what it shows may be out of date).</summary>
+    [Parameter, EditorRequired]
+    public Func<Task> Reload { get; set; } = null!;
+
+    private string? NameError => nameRefused ?? (tried && string.IsNullOrWhiteSpace(name) ? "Escribe un nombre." : null);
+
+    private string? FixedError => fixedContribution is { } amount
+        ? !Amounts.IsValid(amount) ? RuleTexts.Amount : amount <= 0m ? FixedRule : fixedRefused
+        : fixedRefused;
+
+    // «Agregar» stays clickable with no name (it says so then); a fixed contribution, when given, must be one to save.
+    private bool CanSave => !sending && (!AccountRules.IsHeld(kind) || fixedContribution is not { } amount || Amounts.IsValid(amount) && amount > 0m);
+
+    protected override void OnInitialized() =>
+        (name, kind, institution, owner, followsReturn, fixedContribution) = Account is { } a
+            ? (a.Name, a.Kind, a.Institution, a.OwnerMemberId ?? Guid.Empty, a.FollowsReturn, a.FixedMonthlyContribution)
+            : ("", AccountKind.Bank, null, Guid.Empty, false, null);
+
+    // An owner not offered (the members' names didn't load) reads «—», as on the page.
+    private string OwnerName(Guid id) => id == Guid.Empty ? AccountLabels.Family : Owners.FirstOrDefault(o => o.Id == id).Name ?? "—";
+
+    private Task<IEnumerable<string>> SearchInstitutionsAsync(string typed, CancellationToken cancellationToken) =>
+        Task.FromResult<IEnumerable<string>>(string.IsNullOrWhiteSpace(typed)
+            ? Institutions
+            : [.. Institutions.Where(i => i.Contains(typed.Trim(), StringComparison.OrdinalIgnoreCase))]);
+
+    private async Task SaveAsync()
+    {
+        tried = true;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return; // pointed out at the field
+        }
+
+        (sending, nameRefused, institutionRefused, ownerRefused, fixedRefused, generalError) = (true, null, null, null, null, null);
+        try
+        {
+            // What only an account the family has can have goes only for one (hidden for a debt or a card).
+            var held = AccountRules.IsHeld(kind);
+            var values = new AccountRequest(
+                name, kind, string.IsNullOrWhiteSpace(institution) ? null : institution, owner == Guid.Empty ? null : owner,
+                held && followsReturn, held ? fixedContribution : null);
+            var result = await Dialog.SendHeldOpenAsync(() => Send(values));
+            if (result.Succeeded)
+            {
+                Dialog.Close(DialogResult.Ok<Refusal?>(null));
+                return;
+            }
+
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    /// <summary>Shows a refusal about a field there; false when it isn't about one of them.</summary>
+    private bool ShowAtField(Refusal refusal)
+    {
+        if (refusal.Field == NameField)
+        {
+            nameRefused = refusal.Message;
+        }
+        else if (refusal.Field == InstitutionField)
+        {
+            institutionRefused = refusal.Message;
+        }
+        else if (refusal.Field == OwnerField)
+        {
+            ownerRefused = refusal.Message;
+        }
+        else if (refusal.Field == FixedField)
+        {
+            fixedRefused = refusal.Message;
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+}

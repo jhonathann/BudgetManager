@@ -9,8 +9,8 @@ namespace BudgetManager.Browser.Tests;
 
 /// <summary>
 /// «Patrimonio · Resumen» in a real browser (D35, #179): budget.css puts net worth beside «En qué está» and the kinds in
-/// two columns on wide screens, and under 860px stacks them, each table within the screen, which bUnit (no CSS) can't
-/// see. Made-up accounts (D12), each with a record last month and this month.
+/// two columns on wide screens, and under 860px stacks them, each table within the screen (an admin's actions column
+/// too), which bUnit (no CSS) can't see. Made-up accounts (D12), each with a record last month and this month.
 /// </summary>
 public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
 {
@@ -62,6 +62,8 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(tab.Locator(".wealth-owner").First).ToBeHiddenAsync(); // the owner shows under the name instead
         await Expect(tab.Locator(".wealth-owner-under").First).ToBeVisibleAsync();
         Assert.True((await tab.Locator(".wealth-group-toggle").BoundingBoxAsync())!.Height >= 44); // a finger's room
+        var menu = (await tab.Locator(".account-menu button").First.BoundingBoxAsync())!; // an admin's actions, at the row's end
+        Assert.True(menu.Height >= 44 && menu.X + menu.Width <= 390);
         Assert.True((await tab.Locator(".wealth-periods .mud-radio").First.BoundingBoxAsync())!.Height >= 32);
 
         await tab.Locator(".wealth-group-toggle").ClickAsync();

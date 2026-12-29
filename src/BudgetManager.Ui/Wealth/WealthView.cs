@@ -8,11 +8,12 @@ namespace BudgetManager.Ui.Wealth;
 /// A line under a class: an account, or a provider's accounts as one line that opens to them (<see cref="Institution"/>,
 /// <see cref="Accounts"/>). <see cref="Value"/> counts for net worth (what is owed, negative); <see cref="Change"/> is
 /// this month's, in the same terms (null without a value from before this month). A provider's <see cref="LatestOn"/>
-/// is its least recent (when something is due for a fresh value), none when one of them has none yet.
+/// is its least recent (when something is due for a fresh value), none when one of them has none yet. An account's
+/// line keeps the <see cref="Account"/> it shows (its actions act on it); a provider's has none.
 /// </summary>
 public sealed record WealthLine(
     string Name, string? Detail, string Owners, decimal Value, decimal? Change, DateOnly? LatestOn,
-    string? Institution, IReadOnlyList<WealthLine> Accounts)
+    string? Institution, IReadOnlyList<WealthLine> Accounts, AccountResponse? Account = null)
 {
     public bool IsGroup => Institution is not null;
 }
@@ -49,15 +50,20 @@ public sealed record WealthSection(AccountClass Class, decimal Total, string? Sh
 /// <summary>
 /// «Patrimonio · Resumen» worked out (D35, #179) from <c>GET /api/wealth</c>: net worth and its changes over the period
 /// (Domain's <see cref="NetWorthChanges"/>), «En qué está», and the active accounts by class
-/// (<see cref="AccountClasses"/>), a provider's accounts as one line (<see cref="Institutions"/>).
+/// (<see cref="AccountClasses"/>), a provider's accounts as one line (<see cref="Domain.Wealth.Institutions"/>); and, for an admin's
+/// changes, the archived accounts and the institutions in use.
 /// </summary>
 public sealed class WealthView
 {
-    private WealthView(decimal netWorth, NetWorthChanges changes, IReadOnlyList<WealthSection> sections)
+    private WealthView(
+        decimal netWorth, NetWorthChanges changes, IReadOnlyList<WealthSection> sections, IReadOnlyList<AccountResponse> archived,
+        IReadOnlyList<string> institutions)
     {
         NetWorth = netWorth;
         Changes = changes;
         Sections = sections;
+        Archived = archived;
+        Institutions = institutions;
     }
 
     public decimal NetWorth { get; }
@@ -69,6 +75,15 @@ public sealed class WealthView
 
     /// <summary>Whether there is an active account to show (else the screen says there are none yet).</summary>
     public bool Empty => Sections.Count == 0;
+
+    /// <summary>The archived accounts, as the API lists them (an admin restores them).</summary>
+    public IReadOnlyList<AccountResponse> Archived { get; }
+
+    /// <summary>
+    /// The institutions the accounts use, archived ones' too, each once (capitals ignored, as the groups) and in the
+    /// groups' order: the account form suggests them.
+    /// </summary>
+    public IReadOnlyList<string> Institutions { get; }
 
     /// <param name="names">The members' names by id, for the owners (a missing one reads «—»).</param>
     public static WealthView Of(WealthResponse wealth, IReadOnlyDictionary<Guid, string> names, NetWorthPeriod period)
@@ -97,11 +112,12 @@ public sealed class WealthView
                 : null;
             return new WealthSection(c.Class, c.Total, share, part, c.Lines);
         }).ToList();
-        return new WealthView(wealth.NetWorth, changes, sections);
+        var institutions = Domain.Wealth.Institutions.Grouped(wealth.Accounts, a => a.Institution).Where(g => g.Key is not null).Select(g => g.Key!).ToList();
+        return new WealthView(wealth.NetWorth, changes, sections, [.. wealth.Accounts.Where(a => a.Archived)], institutions);
     }
 
     private static List<WealthLine> Lines(List<AccountResponse> accounts, IReadOnlyDictionary<Guid, string> names) =>
-        [.. Institutions.Grouped(accounts, a => a.Institution)
+        [.. Domain.Wealth.Institutions.Grouped(accounts, a => a.Institution)
             .SelectMany(g => g.Key is null || g.Count() == 1
                 ? g.Select(a => Line(a, names, g.Key))
                 : [Group(g.Key, [.. g.Select(a => Line(a, names, null))])])];
@@ -110,7 +126,7 @@ public sealed class WealthView
         new(
             a.Name, institution, a.OwnerMemberId is { } owner ? names.GetValueOrDefault(owner, "—") : "Familia",
             Domain.Wealth.NetWorth.Counted(a.Kind, a.Value), a.ValueAtMonthStart is { } start ? Domain.Wealth.NetWorth.Counted(a.Kind, a.Value - start) : null,
-            a.LatestOn, null, []);
+            a.LatestOn, null, [], a);
 
     private static WealthLine Group(string institution, IReadOnlyList<WealthLine> accounts) =>
         new(

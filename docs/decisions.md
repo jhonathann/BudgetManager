@@ -1913,7 +1913,18 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     (`NetWorthChanges`).
   - `GET /api/wealth` gained net worth at each month's end, from the first record's month to this one
     (`NetWorth.ByMonth`), and each account's value at this month's start (the family's date).
-  - Admins' editing of accounts comes in part 2; «Actualizar saldos» with #181.
+  - «Actualizar saldos» comes with #181.
+- **Implemented (#179, part 2): admins manage the accounts on «Patrimonio»**, as in Categorías (the user's choice):
+  «Nueva cuenta» in the header, each account's row a menu (Editar, Archivar), and «Mostrar archivadas» (shown when
+  there are any) listing the archived accounts under the classes, each with «Restaurar». A provider's line has no menu;
+  its accounts' rows do. Members see none of it.
+  - The form asks for every setting (the user's choice): name, kind, institution (typed, the ones in use suggested,
+    archived accounts' too, so a provider's accounts group together), owner (the family, an active member, or the
+    account's own owner if no longer active, which an edit may keep), and, for an account the family has, whether its
+    return is followed and its fixed monthly contribution (optional, more than 0). For a debt or a card those two are
+    hidden and sent as none. An edit sends every setting, as the API asks.
+  - Archiving asks first and says it is done only at a latest value of 0; until a record can be written from a screen
+    (#180, #181), an account holding a value can't be archived from here (the API says why).
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

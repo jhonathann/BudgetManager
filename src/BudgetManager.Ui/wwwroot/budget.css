@@ -2842,6 +2842,55 @@ button.overview-card,
     color: var(--text-2);
 }
 
+/* An admin's actions (#179): the menu's column at the rows' end, as narrow as its button. */
+.wealth-table .wealth-actions {
+    width: 1%;
+    padding-top: 0;
+    padding-bottom: 0;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.account-menu .mud-icon-button {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+}
+
+.wealth-show-archived {
+    margin-top: 16px;
+}
+
+.wealth-archived {
+    margin-top: 8px;
+}
+
+.wealth-archived-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wealth-archived-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 4px 16px;
+    border-top: 1px solid var(--divider);
+    color: var(--text-2);
+}
+
+.wealth-archived-name {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.account-dialog .account-follows-help {
+    margin: 0 0 8px;
+    color: var(--text-muted);
+}
+
 @media (max-width: 859.98px) {
     .wealth-top,
     .wealth-sections {

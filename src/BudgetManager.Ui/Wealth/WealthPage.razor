@@ -2,12 +2,18 @@
 @* «Patrimonio» (D35, #179): what the family has and what it owes, one tab for now, «Resumen» («Inversiones» comes with
    #180): net worth and its chart (NetWorthCard), «En qué está», and every active account by group (WealthSectionCard).
    From GET /api/wealth and the members' names, worked out by WealthView; this month is the API's (the family's date),
-   whatever the device's clock says. Read only; kept fresh as D29 says (Loads, RefreshButton). *@
+   whatever the device's clock says. Kept fresh as D29 says (Loads, RefreshButton). An admin adds accounts
+   («Nueva cuenta»), edits and archives them from their rows, and, with «Mostrar archivadas», restores archived ones
+   (AccountDialog, AccountMenu); members see none of that. *@
+@using BudgetManager.Contracts
 @using BudgetManager.Contracts.Auth
 @using BudgetManager.Contracts.Wealth
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
+@using System.Net
 @inject ApiClient Api
+@inject DeviceSession Session
+@inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
 <ScreenTitle Name="Patrimonio" />
@@ -19,7 +25,12 @@
         <MudText Typo="Typo.body2" Class="screen-subtitle">Lo que tienes menos lo que debes, cuenta por cuenta.</MudText>
     </div>
     <MudSpacer />
-    <RefreshButton OnRefresh="ReloadAsync" />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    @if (Session.IsAdmin)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || wealth.Value is null"
+                   OnClick="AddAsync" Class="wealth-add-account" aria-label="Nueva cuenta"><span class="wide-only">Nueva cuenta</span></MudButton>
+    }
 </div>
 
 <div role="tablist" aria-label="Patrimonio" class="summary-tabs">
@@ -33,7 +44,11 @@
     }
     @if (view.Empty)
     {
-        <EmptyState Screen="ShellLinks.Wealth">Aún no hay cuentas en Patrimonio.</EmptyState>
+        <EmptyState Screen="ShellLinks.Wealth">
+            @(!Session.IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
+                : view.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
+                : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
+        </EmptyState>
     }
     else
     {
@@ -57,22 +72,70 @@
         <div class="wealth-sections">
             @foreach (var section in view.Sections)
             {
-                <WealthSectionCard @key="section.Class" Section="section" />
+                <WealthSectionCard @key="section.Class" Section="section" Actions="@(Session.IsAdmin ? Menu : null)" />
             }
         </div>
+    }
+
+    @if (Session.IsAdmin && view.Archived.Count > 0)
+    {
+        <MudSwitch T="bool" @bind-Value="showArchived" Color="Color.Primary" Disabled="changes.Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
+        @if (showArchived)
+        {
+            <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
+                <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
+                <ul class="wealth-archived-list">
+                    @foreach (var account in view.Archived)
+                    {
+                        <li @key="account.Id" class="wealth-archived-row">
+                            <span class="wealth-archived-name">
+                                <span>@account.Name</span>
+                                <span class="wealth-detail">@AccountLabels.Kind(account.Kind)@(account.Institution is { } institution ? $" · {institution}" : "")</span>
+                            </span>
+                            <ArchivedChip Archived="true" />
+                            @Menu(account)
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
     }
 </Loading>
 </section>
 </div>
 
 @code {
+    private const string Accounts = "api/wealth/accounts";
+    private const string ArchiveText =
+        "Sale de «Patrimonio» y ya no se le anotan valores; su historia se conserva y puedes restaurarla. Solo se archiva una cuenta cuyo último valor es 0.";
+
+    /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Name)))] = RuleTexts.Name,
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Institution)))] =
+            $"La institución tiene hasta {BudgetManager.Domain.Refusals.Names.MaxLength} caracteres, sin caracteres invisibles.",
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.FixedMonthlyContribution)))] = AccountDialog.FixedRule,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.Name)))] = "Ya hay una cuenta activa con ese nombre en esa institución.",
+        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.OwnerMemberId)))] = "Esa persona ya no está activa: elige otra, o Familia.",
+    };
+
     private Loads<WealthResponse> wealth = null!;
+    private List<FamilyMemberResponse> members = [];
     private Dictionary<Guid, string> names = [];
     private NetWorthPeriod period = NetWorthPeriod.TwelveMonths;
+    private bool showArchived;
+    private Changes changes = null!;
+
+    // An account's actions (admins only): the rows' and the archived list's.
+    private RenderFragment<AccountResponse> Menu => account =>
+        @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
+                      OnRestore="() => RestoreAsync(account)" />;
 
     protected override async Task OnInitializedAsync()
     {
         wealth = new Loads<WealthResponse>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
         await ReloadAsync();
     }
 
@@ -82,8 +145,58 @@
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
         if ((await namesLoad).Value is { } family)
         {
+            members = family;
             names = family.ToDictionary(m => m.Id, m => m.DisplayName);
         }
     }
 
+    // ---- Adding and editing (the dialog sends; see AccountDialog)
+
+    private Task AddAsync() =>
+        AskAsync("Nueva cuenta", "Agregar", account: null, "No se pudo agregar la cuenta.",
+            async request => await Api.PostAsync<AccountResponse>(Accounts, request));
+
+    // Every setting is sent (the API's rule: a missing institution or owner clears it).
+    private Task EditAsync(AccountResponse account) =>
+        AskAsync($"Editar «{account.Name}»", "Guardar", account, "No se pudo guardar.", request => Api.PutAsync($"api/wealth/accounts/{account.Id}", request));
+
+    /// <summary>
+    /// Opens the account dialog, which sends the change; then reloads, or says why it was refused. The owners offered
+    /// are the active members, and the account's own owner even if no longer active (keeping one is allowed).
+    /// </summary>
+    private async Task AskAsync(string title, string save, AccountResponse? account, string failure, Func<AccountRequest, Task<ApiResult>> send)
+    {
+        var parameters = new DialogParameters<AccountDialog>
+        {
+            { d => d.Title, title },
+            { d => d.SaveText, save },
+            { d => d.Account, account },
+            { d => d.Owners, members.Where(m => m.Active || m.Id == account?.OwnerMemberId).Select(m => (m.Id, m.DisplayName)).ToList() },
+            { d => d.Institutions, WealthView.Of(wealth.Value!, names, period).Institutions },
+            { d => d.Send, send },
+            { d => d.Texts, Texts(failure) },
+            { d => d.Reload, ReloadAsync },
+        };
+        await changes.AfterDialogAsync(await Dialogs.AskAsync<AccountDialog>(parameters));
+    }
+
+    // ---- Archive, restore
+
+    private async Task ArchiveAsync(AccountResponse account)
+    {
+        if (await Dialogs.ConfirmAsync($"¿Archivar «{account.Name}»?", ArchiveText, "Archivar"))
+        {
+            await changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/archive"),
+                Texts("No se pudo archivar.", "Solo se archiva una cuenta cuyo último valor es 0: anota primero su valor final."));
+        }
+    }
+
+    private Task RestoreAsync(AccountResponse account) =>
+        changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/restore"),
+            Texts("No se pudo restaurar.", "Ya hay una cuenta activa con ese nombre en esa institución: cambia el nombre de una de las dos."));
+
+    private static ChangeTexts Texts(string failure, string? conflict = null) =>
+        new(failure, "Ya no puedes cambiar las cuentas: tu rol cambió.", FieldTexts, conflict);
+
+    private static string Field(string property) => ContractJson.FieldName(property);
 }
