@@ -297,7 +297,7 @@ public class WealthAccountsTests : UiTestContext
     // ---- When a change is refused
 
     [Theory]
-    [InlineData(HttpStatusCode.Conflict, "name", ".account-name", "Ya hay una cuenta activa con ese nombre en esa institución.", true)]
+    [InlineData(HttpStatusCode.Conflict, "name", ".account-name", "Ya hay una cuenta activa con ese nombre y la misma institución (o ninguna).", true)]
     [InlineData(HttpStatusCode.BadRequest, "name", ".account-name", "El nombre debe tener entre 1 y 100 caracteres, sin caracteres invisibles.", false)]
     [InlineData(HttpStatusCode.BadRequest, "institution", ".account-institution", "La institución tiene hasta 100 caracteres, sin caracteres invisibles.", false)]
     [InlineData(HttpStatusCode.Conflict, "ownerMemberId", ".account-owner", "Esa persona ya no está activa: elige otra, o Familia.", true)]
@@ -319,11 +319,12 @@ public class WealthAccountsTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("name")]
-    [InlineData("institution")]
-    [InlineData("ownerMemberId")]
-    [InlineData("fixedMonthlyContribution")]
-    public void A_refusal_at_a_field_goes_once_that_field_changes(string field)
+    [InlineData("name", "name")]
+    [InlineData("name", "institution")] // a name is taken at an institution: another institution frees it
+    [InlineData("institution", "institution")]
+    [InlineData("ownerMemberId", "ownerMemberId")]
+    [InlineData("fixedMonthlyContribution", "fixedMonthlyContribution")]
+    public void A_refusal_at_a_field_goes_once_that_field_changes(string field, string changed)
     {
         Api.Raw($"api/wealth/accounts/{Conservative.Id}", field is "name" or "ownerMemberId" ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest, FakeApi.Problem(field), "PUT");
         var page = Open();
@@ -333,7 +334,7 @@ public class WealthAccountsTests : UiTestContext
         DialogButton(page, "Guardar");
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-dialog .mud-input-error")));
 
-        switch (field)
+        switch (changed)
         {
             case "name":
                 Name(page, "Conservador 2");
@@ -431,6 +432,23 @@ public class WealthAccountsTests : UiTestContext
     }
 
     [Fact]
+    public void Once_the_last_archived_account_is_restored_the_next_one_archived_isn_t_shown_unasked()
+    {
+        Api.Respond($"api/wealth/accounts/{Old.Id}/restore", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+        page.Find(".wealth-show-archived input").Change(true);
+        Api.Answer("api/wealth", Wealth(Savings, Conservative, Moderate, Old with { Archived = false }));
+
+        MenuAction(page, MenuLabel("Vieja"), "Restaurar");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".wealth-show-archived")));
+        Api.Answer("api/wealth", Wealth(Savings with { Archived = true }, Conservative, Moderate, Old with { Archived = false }));
+        page.Find("button[aria-label='Actualizar']").Click();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".wealth-show-archived")));
+        Assert.Empty(page.FindAll(".wealth-archived"));
+    }
+
+    [Fact]
     public void An_archived_account_without_an_institution_shows_its_kind_alone()
     {
         Api.Answer("api/wealth", Wealth(Savings, Old with { Institution = null }));
@@ -450,7 +468,7 @@ public class WealthAccountsTests : UiTestContext
 
         MenuAction(page, MenuLabel("Vieja"), "Restaurar");
 
-        page.WaitForAssertion(() => Assert.Contains("Ya hay una cuenta activa con ese nombre en esa institución: cambia el nombre de una de las dos.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Ya hay una cuenta activa con ese nombre y la misma institución (o ninguna): cambia el nombre de una de las dos.", page.Markup, StringComparison.Ordinal));
     }
 
     [Fact]

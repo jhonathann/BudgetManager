@@ -1,4 +1,6 @@
+using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Wealth;
 
 namespace BudgetManager.Ui.Wealth;
 
@@ -8,12 +10,12 @@ public static class AccountLabels
     /// <summary>The owner of an account no member owns.</summary>
     public const string Family = "Familia";
 
-    /// <summary>The kinds in the order the account form offers them: what the family has, then what it owes.</summary>
+    /// <summary>An owner whose name isn't known (the members' names didn't load).</summary>
+    public const string Unknown = "—";
+
+    /// <summary>The kinds in the order the account form offers them: «Patrimonio»'s classes' order (<see cref="AccountClasses"/>).</summary>
     public static readonly IReadOnlyList<AccountKind> Offered =
-    [
-        AccountKind.Bank, AccountKind.Cash, AccountKind.Savings, AccountKind.Investment, AccountKind.Pension, AccountKind.Asset,
-        AccountKind.CreditCard, AccountKind.Debt,
-    ];
+        [.. AccountClasses.Ordered.SelectMany(c => Enum.GetValues<AccountKind>().Where(k => AccountClasses.Of(k) == c))];
 
     public static string Kind(AccountKind kind) => kind switch
     {
@@ -27,4 +29,11 @@ public static class AccountLabels
         AccountKind.Debt => "Deuda",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"No Spanish label for {nameof(AccountKind)}.{kind}."),
     };
+
+    /// <summary>What an account is, under its name: its kind, and its institution when it has one.</summary>
+    public static string Detail(AccountResponse account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return account.Institution is { } institution ? $"{Kind(account.Kind)} · {institution}" : Kind(account.Kind);
+    }
 }

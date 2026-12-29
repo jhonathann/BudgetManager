@@ -90,7 +90,7 @@
                         <li @key="account.Id" class="wealth-archived-row">
                             <span class="wealth-archived-name">
                                 <span>@account.Name</span>
-                                <span class="wealth-detail">@AccountLabels.Kind(account.Kind)@(account.Institution is { } institution ? $" · {institution}" : "")</span>
+                                <span class="wealth-detail">@AccountLabels.Detail(account)</span>
                             </span>
                             <ArchivedChip Archived="true" />
                             @Menu(account)
@@ -105,18 +105,17 @@
 </div>
 
 @code {
-    private const string Accounts = "api/wealth/accounts";
-    private const string ArchiveText =
-        "Sale de «Patrimonio» y ya no se le anotan valores; su historia se conserva y puedes restaurarla. Solo se archiva una cuenta cuyo último valor es 0.";
+    private const string ArchivedAtZero = "Solo se archiva una cuenta cuyo último valor es 0";
+    private const string ArchiveText = "Sale de «Patrimonio» y ya no se le anotan valores; su historia se conserva y puedes restaurarla. " + ArchivedAtZero + ".";
+    private const string NameTaken = "Ya hay una cuenta activa con ese nombre y la misma institución (o ninguna)";
 
     /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
         [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Name)))] = RuleTexts.Name,
-        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Institution)))] =
-            $"La institución tiene hasta {BudgetManager.Domain.Refusals.Names.MaxLength} caracteres, sin caracteres invisibles.",
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Institution)))] = RuleTexts.NameRule("La institución"),
         [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.FixedMonthlyContribution)))] = AccountDialog.FixedRule,
-        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.Name)))] = "Ya hay una cuenta activa con ese nombre en esa institución.",
+        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.Name)))] = NameTaken + ".",
         [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.OwnerMemberId)))] = "Esa persona ya no está activa: elige otra, o Familia.",
     };
 
@@ -143,6 +142,11 @@
     {
         var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
+        if (wealth.Value is { } shown && !shown.Accounts.Any(a => a.Archived))
+        {
+            showArchived = false; // the switch went with the last archived account: the next one isn't shown unasked
+        }
+
         if ((await namesLoad).Value is { } family)
         {
             members = family;
@@ -154,7 +158,7 @@
 
     private Task AddAsync() =>
         AskAsync("Nueva cuenta", "Agregar", account: null, "No se pudo agregar la cuenta.",
-            async request => await Api.PostAsync<AccountResponse>(Accounts, request));
+            async request => await Api.PostAsync<AccountResponse>("api/wealth/accounts", request));
 
     // Every setting is sent (the API's rule: a missing institution or owner clears it).
     private Task EditAsync(AccountResponse account) =>
@@ -172,7 +176,7 @@
             { d => d.SaveText, save },
             { d => d.Account, account },
             { d => d.Owners, members.Where(m => m.Active || m.Id == account?.OwnerMemberId).Select(m => (m.Id, m.DisplayName)).ToList() },
-            { d => d.Institutions, WealthView.Of(wealth.Value!, names, period).Institutions },
+            { d => d.Institutions, WealthView.InstitutionsOf(wealth.Value!.Accounts) },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },
@@ -187,13 +191,13 @@
         if (await Dialogs.ConfirmAsync($"¿Archivar «{account.Name}»?", ArchiveText, "Archivar"))
         {
             await changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/archive"),
-                Texts("No se pudo archivar.", "Solo se archiva una cuenta cuyo último valor es 0: anota primero su valor final."));
+                Texts("No se pudo archivar.", ArchivedAtZero + ": anota primero su valor final."));
         }
     }
 
     private Task RestoreAsync(AccountResponse account) =>
         changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/restore"),
-            Texts("No se pudo restaurar.", "Ya hay una cuenta activa con ese nombre en esa institución: cambia el nombre de una de las dos."));
+            Texts("No se pudo restaurar.", NameTaken + ": cambia el nombre de una de las dos."));
 
     private static ChangeTexts Texts(string failure, string? conflict = null) =>
         new(failure, "Ya no puedes cambiar las cuentas: tu rol cambió.", FieldTexts, conflict);

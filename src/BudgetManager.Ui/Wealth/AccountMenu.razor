@@ -5,7 +5,7 @@
 @using BudgetManager.Ui.Shell
 
 <span class="account-menu">
-    <SheetMenu AriaLabel="@($"Acciones de «{Account.Name}»")" Title="@Account.Name" Detail="@Detail" Disabled="Disabled">
+    <SheetMenu AriaLabel="@($"Acciones de «{Account.Name}»")" Title="@Account.Name" Detail="@AccountLabels.Detail(Account)" Disabled="Disabled">
         @if (Account.Archived)
         {
             <SheetMenuItem OnClick="OnRestore">Restaurar</SheetMenuItem>
@@ -34,6 +34,4 @@
 
     [Parameter]
     public EventCallback OnRestore { get; set; }
-
-    private string Detail => Account.Institution is { } institution ? $"{AccountLabels.Kind(Account.Kind)} · {institution}" : AccountLabels.Kind(Account.Kind);
 }

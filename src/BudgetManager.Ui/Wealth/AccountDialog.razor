@@ -26,7 +26,7 @@
                 <MudSelectItem @key="option" T="AccountKind" Value="option">@AccountLabels.Kind(option)</MudSelectItem>
             }
         </MudSelect>
-        <MudAutocomplete T="string" @bind-Text="institution" @bind-Text:after="() => institutionRefused = null" Label="Institución"
+        <MudAutocomplete T="string" @bind-Text="institution" @bind-Text:after="() => (institutionRefused, nameRefused) = (null, null)" Label="Institución"
                          SearchFunc="SearchInstitutionsAsync" Strict="false" CoerceValue="true" MaxLength="Names.MaxLength" Class="account-institution"
                          HelperText="Opcional. Las cuentas de una misma institución se muestran juntas."
                          Error="institutionRefused is not null" ErrorText="@institutionRefused" />
@@ -115,12 +115,13 @@
 
     private string? NameError => nameRefused ?? (tried && string.IsNullOrWhiteSpace(name) ? "Escribe un nombre." : null);
 
-    private string? FixedError => fixedContribution is { } amount
-        ? !Amounts.IsValid(amount) ? RuleTexts.Amount : amount <= 0m ? FixedRule : fixedRefused
-        : fixedRefused;
+    // A fixed contribution, when given, is a valid amount over 0 (AccountRules.FixedContribution).
+    private bool FixedFits => fixedContribution is not { } amount || Amounts.IsValid(amount) && amount > 0m;
 
-    // «Agregar» stays clickable with no name (it says so then); a fixed contribution, when given, must be one to save.
-    private bool CanSave => !sending && (!AccountRules.IsHeld(kind) || fixedContribution is not { } amount || Amounts.IsValid(amount) && amount > 0m);
+    private string? FixedError => FixedFits ? fixedRefused : !Amounts.IsValid(fixedContribution!.Value) ? RuleTexts.Amount : FixedRule;
+
+    // «Agregar» stays clickable with no name (it says so then); a fixed contribution must fit to save.
+    private bool CanSave => !sending && (!AccountRules.IsHeld(kind) || FixedFits);
 
     protected override void OnInitialized() =>
         (name, kind, institution, owner, followsReturn, fixedContribution) = Account is { } a
@@ -128,7 +129,7 @@
             : ("", AccountKind.Bank, null, Guid.Empty, false, null);
 
     // An owner not offered (the members' names didn't load) reads «—», as on the page.
-    private string OwnerName(Guid id) => id == Guid.Empty ? AccountLabels.Family : Owners.FirstOrDefault(o => o.Id == id).Name ?? "—";
+    private string OwnerName(Guid id) => id == Guid.Empty ? AccountLabels.Family : Owners.FirstOrDefault(o => o.Id == id).Name ?? AccountLabels.Unknown;
 
     private Task<IEnumerable<string>> SearchInstitutionsAsync(string typed, CancellationToken cancellationToken) =>
         Task.FromResult<IEnumerable<string>>(string.IsNullOrWhiteSpace(typed)
