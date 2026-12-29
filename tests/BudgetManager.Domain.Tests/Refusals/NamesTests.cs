@@ -80,6 +80,25 @@ public class NamesTests
     [InlineData("Fondora\uFFA0")]
     [InlineData("Fondora\u2800")]
     [InlineData("Fondora\u17B4")]
+    [InlineData("Fondora\u00AD")]  // Unicode's ignorable characters, at the ends of its ranges
+    [InlineData("Fondora\U000E0100")]
+    [InlineData("\U000E0100")]
+    [InlineData("Fondora\u180B")]
+    [InlineData("Fondora\u180F")]
+    [InlineData("Fondora\u2065")]
+    [InlineData("Fondora\uFFF0")]
+    [InlineData("Fondora\uFFF8")]
+    [InlineData("Fondora\U0001BCA0")]
+    [InlineData("Fondora\U0001BCA3")]
+    [InlineData("Fondora\U0001D17A")]
+    [InlineData("Fondora\U000E0FFF")]
+    [InlineData("🐷\uFE0E")]       // the text-style selector
+    [InlineData("Portafolio 1\uFE0F")]  // after a digit, but no keycap
+    [InlineData("Portafolio 1\uFE0F x")]
+    [InlineData("Fondora\uFE0F\u20E3")] // a keycap needs a digit, '#' or '*'
+    [InlineData("Plan A\uFE0F\u20E3")]
+    [InlineData("Fondora °\uFE0F")]     // after a plain symbol
+    [InlineData("©\u200D©")]
     public void A_name_with_a_control_character_is_refused(string typed) =>
         Assert.Equal("name", Assert.Throws<InvalidValueException>(() => Names.Valid(typed, "name", "category name")).Field);
 
@@ -94,6 +113,9 @@ public class NamesTests
     [InlineData("🐕‍🦺 Perro")]       // an emoji first
     [InlineData("❤️‍🔥 Familia")]     // its style selector second
     [InlineData("👩🏻‍💻 👩🏿‍💻")]     // the lightest and darkest skin tones
+    [InlineData("Paz 🏳️‍🌈")]
+    [InlineData("Arriba ↕️")]        // the first symbol taken for an emoji
+    [InlineData("❤️ © 2026 ®")]      // plain symbols, no selector
     public void An_emoji_sequence_is_a_fine_name(string typed) => Assert.Equal(typed, Names.Valid(typed, "name", "rubro name"));
 
     [Theory]
