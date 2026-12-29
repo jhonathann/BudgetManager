@@ -1861,7 +1861,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   whose institution differs only in capitals being one group, and all together; net worth) and
   `GET /api/wealth/accounts/{id}` (one account with its records), for everyone signed in. Archived accounts count: what
   they hold and earned stays the family's. The grouping rule is Domain's (`Institutions`), and each group lists its
-  accounts, so the screens nest them without it.
+  accounts, so the screens nest them without it. The groups go by name letter by letter (the user's choice: the server
+  runs without language data, so an accented first letter sorts after Z).
 - **Rules for the accounts' editing (#178, the user's choices):** only an account the family has can have its return
   followed, never a debt or a card (it would count as money invested; the history import checks it too); and an
   account is archived only once its latest value is 0 (archived accounts leave «Actualizar saldos», so a value left in

@@ -55,7 +55,7 @@ public sealed class WealthOverview(BudgetDbContext db)
     private static AccountResponse Listed(Account account, IEnumerable<AccountRecord> records)
     {
         var history = records.ToList();
-        var latest = NetWorth.Latest(history);
+        var latest = AccountRecord.Latest(history);
         return new AccountResponse(
             account.Id, account.Name, account.Kind, account.Institution, account.OwnerMemberId, account.FollowsReturn,
             account.FixedMonthlyContribution, account.ArchivedAt is not null, latest?.On, latest?.ValueAfter ?? 0m,

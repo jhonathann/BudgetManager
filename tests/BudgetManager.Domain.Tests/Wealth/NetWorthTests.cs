@@ -38,8 +38,8 @@ public class NetWorthTests
     [Fact]
     public void An_account_s_latest_record_is_the_one_with_the_latest_date()
     {
-        Assert.Equal(Record(3, 900m, 100m), NetWorth.Latest([Record(1, 700m, 0m), Record(3, 900m, 100m), Record(2, 800m, 0m)]));
-        Assert.Null(NetWorth.Latest([]));
+        Assert.Equal(Record(3, 900m, 100m), AccountRecord.Latest([Record(1, 700m, 0m), Record(3, 900m, 100m), Record(2, 800m, 0m)]));
+        Assert.Null(AccountRecord.Latest([]));
     }
 
     [Fact]

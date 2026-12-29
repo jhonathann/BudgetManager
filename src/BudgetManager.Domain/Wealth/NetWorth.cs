@@ -15,9 +15,5 @@ public static class NetWorth
     /// <see cref="Returns"/> counts it); an account with no record yet counts nothing.
     /// </summary>
     public static decimal Of(IEnumerable<(AccountKind Kind, IEnumerable<AccountRecord> Records)> accounts) =>
-        accounts.Sum(a => Latest(a.Records) is { } latest ? (IsOwed(a.Kind) ? -latest.ValueAfter : latest.ValueAfter) : 0m); // a null list: ArgumentNullException, from Sum
-
-    /// <summary>An account's latest record by date; null with none.</summary>
-    public static AccountRecord? Latest(IEnumerable<AccountRecord> records) =>
-        records.Select(r => (AccountRecord?)r).MaxBy(r => r!.Value.On);
+        accounts.Sum(a => AccountRecord.Latest(a.Records) is { } latest ? (IsOwed(a.Kind) ? -latest.ValueAfter : latest.ValueAfter) : 0m); // a null list: ArgumentNullException, from Sum
 }

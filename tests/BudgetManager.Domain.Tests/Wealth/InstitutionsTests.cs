@@ -13,7 +13,7 @@ public class InstitutionsTests
 
         var groups = Institutions.Grouped(accounts, a => a.Institution).ToList();
 
-        Assert.Equal([("Ávila", "G"), ("Banco", "E"), ("fondora", "C D"), ("Zeta", "A"), (null, "B F")], // an accent sorts with its letter
+        Assert.Equal([("Banco", "E"), ("fondora", "C D"), ("Zeta", "A"), ("Ávila", "G"), (null, "B F")], // letter by letter: an accented first letter after Z
             groups.Select(g => (g.Key, string.Join(' ', g.Select(a => a.Account)))));
     }
 
