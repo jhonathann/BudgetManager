@@ -44,12 +44,12 @@
     private string Caption()
     {
         var parts = new List<string>();
-        if (Changes.Month is { } month)
+        if (Changes.MonthChange is { } month)
         {
             parts.Add($"{Formats.SignedMoney(month)} este mes");
         }
 
-        if (Changes.Period is { } change)
+        if (Changes.PeriodChange is { } change)
         {
             var over = Changes.Shortened ? $"frente a {Formats.MonthInText(Changes.ComparedWith!.Value)}"
                 : Period == NetWorthPeriod.TwelveMonths ? "en 12 meses"

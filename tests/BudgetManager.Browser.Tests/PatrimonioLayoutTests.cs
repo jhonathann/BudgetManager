@@ -30,6 +30,25 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     [BrowserFact]
+    public async Task The_chart_s_slider_moves_month_by_month_with_the_keys_without_scrolling_the_page()
+    {
+        var tab = await OpenWithAccountsAsync(1280, 900);
+        var months = await tab.Locator(".networth-point").CountAsync();
+        var scrolled = await tab.EvaluateAsync<double>("() => window.scrollY");
+
+        await tab.Locator(".networth-slider").FocusAsync();
+        await Expect(tab.Locator(".networth-tip")).ToBeVisibleAsync(); // the latest month
+        await tab.Keyboard.PressAsync("Home");
+        await Expect(tab.Locator(".networth-point").First).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
+        await tab.Keyboard.PressAsync("ArrowRight");
+        await Expect(tab.Locator(".networth-point").Nth(Math.Min(1, months - 1))).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
+
+        Assert.Equal(scrolled, await tab.EvaluateAsync<double>("() => window.scrollY")); // Home didn't scroll the page
+        await tab.Keyboard.PressAsync("Tab"); // and Tab still leaves
+        await Expect(tab.Locator(".networth-tip")).ToHaveCountAsync(0);
+    }
+
+    [BrowserFact]
     public async Task A_phone_stacks_everything_within_the_screen_with_room_to_tap()
     {
         var tab = await OpenWithAccountsAsync(390, 844);

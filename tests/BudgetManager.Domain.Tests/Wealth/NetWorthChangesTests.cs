@@ -13,7 +13,7 @@ public class NetWorthChangesTests
     {
         var changes = NetWorthChanges.Of(Rising(new(2025, 1, 1), 27), NetWorthPeriod.TwelveMonths); // to March 2027
 
-        Assert.Equal((10m, 120m, (DateOnly?)new DateOnly(2026, 3, 1), false), (changes.Month, changes.Period, changes.ComparedWith, changes.Shortened));
+        Assert.Equal((10m, 120m, (DateOnly?)new DateOnly(2026, 3, 1), false), (changes.MonthChange, changes.PeriodChange, changes.ComparedWith, changes.Shortened));
         Assert.Equal((new DateOnly(2026, 4, 1), new DateOnly(2027, 3, 1), 12), (changes.Chart[0].Month, changes.Chart[^1].Month, changes.Chart.Count));
     }
 
@@ -22,7 +22,7 @@ public class NetWorthChangesTests
     {
         var changes = NetWorthChanges.Of(Rising(new(2025, 1, 1), 27), NetWorthPeriod.ThisYear);
 
-        Assert.Equal((30m, (DateOnly?)new DateOnly(2026, 12, 1), false), (changes.Period, changes.ComparedWith, changes.Shortened));
+        Assert.Equal((30m, (DateOnly?)new DateOnly(2026, 12, 1), false), (changes.PeriodChange, changes.ComparedWith, changes.Shortened));
         Assert.Equal([new DateOnly(2027, 1, 1), new DateOnly(2027, 2, 1), new DateOnly(2027, 3, 1)], changes.Chart.Select(p => p.Month));
     }
 
@@ -31,7 +31,7 @@ public class NetWorthChangesTests
     {
         var changes = NetWorthChanges.Of(Rising(new(2025, 1, 1), 27), NetWorthPeriod.All);
 
-        Assert.Equal((260m, (DateOnly?)new DateOnly(2025, 1, 1), true), (changes.Period, changes.ComparedWith, changes.Shortened));
+        Assert.Equal((260m, (DateOnly?)new DateOnly(2025, 1, 1), true), (changes.PeriodChange, changes.ComparedWith, changes.Shortened));
         Assert.Equal(27, changes.Chart.Count);
         Assert.Equal((null, 10m), (changes.Chart[0].Change, changes.Chart[1].Change)); // the first month has nothing before it
     }
@@ -41,7 +41,7 @@ public class NetWorthChangesTests
     {
         var changes = NetWorthChanges.Of(Rising(new(2026, 3, 1), 10), NetWorthPeriod.TwelveMonths); // March to December
 
-        Assert.Equal((90m, (DateOnly?)new DateOnly(2026, 3, 1), true, 10), (changes.Period, changes.ComparedWith, changes.Shortened, changes.Chart.Count));
+        Assert.Equal((90m, (DateOnly?)new DateOnly(2026, 3, 1), true, 10), (changes.PeriodChange, changes.ComparedWith, changes.Shortened, changes.Chart.Count));
     }
 
     [Fact]
@@ -50,8 +50,8 @@ public class NetWorthChangesTests
         var one = NetWorthChanges.Of([(new DateOnly(2026, 12, 1), 100m)], NetWorthPeriod.TwelveMonths);
         var none = NetWorthChanges.Of([], NetWorthPeriod.All);
 
-        Assert.Equal(((decimal?)null, (decimal?)null, (DateOnly?)null, false, 1), (one.Month, one.Period, one.ComparedWith, one.Shortened, one.Chart.Count));
-        Assert.Equal(((decimal?)null, (decimal?)null, (DateOnly?)null, false, 0), (none.Month, none.Period, none.ComparedWith, none.Shortened, none.Chart.Count));
+        Assert.Equal(((decimal?)null, (decimal?)null, (DateOnly?)null, false, 1), (one.MonthChange, one.PeriodChange, one.ComparedWith, one.Shortened, one.Chart.Count));
+        Assert.Equal(((decimal?)null, (decimal?)null, (DateOnly?)null, false, 0), (none.MonthChange, none.PeriodChange, none.ComparedWith, none.Shortened, none.Chart.Count));
     }
 
     [Fact]

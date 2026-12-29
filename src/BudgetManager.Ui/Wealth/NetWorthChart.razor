@@ -1,14 +1,17 @@
-@* Net worth month by month (D35, #179): a line and the area under it, each month's figures in a box on hover, or on
-   keyboard focus: the chart is one stop for the Tab key, the latest month first, and ← → move month by month (said
-   aloud by screen readers). Drawn in the app's own markup, scaled once to the months shown; with many months, only
-   each January's year is labelled. *@
+@* Net worth month by month (D35, #179): a line and the area under it, each month's figures in a box on hover, or from
+   the keyboard: the chart is a slider (a native range input over it, visually hidden: the user's choice), one stop for
+   the Tab key on the latest month, the arrows, Home and End going month by month, and screen readers (TalkBack's
+   swipes too) reading each month's figures as its value. Drawn in the app's own markup, scaled once to the months
+   shown; with many months, only each January's year is labelled. The month shown is kept by its date, so another
+   period shows it where it is, or not at all. *@
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
 
+@{
+    var current = Shown(); // once per render: every point reads it
+}
 <div class="networth-chart" @onmouseleave="Hide">
-    <svg viewBox="0 0 @Width @Height" tabindex="0" role="group" focusable="true"
-         aria-label="Patrimonio neto mes a mes: las flechas recorren los meses"
-         @onfocus="ShowLatest" @onblur="Hide" @onkeydown="Move">
+    <svg viewBox="0 0 @Width @Height" aria-hidden="true" focusable="false">
         @if (Points.Count > 1)
         {
             <path class="networth-area" d="@area" />
@@ -17,18 +20,20 @@
         @for (var i = 0; i < Points.Count; i++)
         {
             var index = i;
-            <rect class="networth-hit" x="@F(xs[index] - (step / 2))" y="0" width="@F(step)" height="@F(Bottom)" @onmouseenter="() => shown = index" />
-            <circle class="@($"networth-point{(index == shown ? " shown" : "")}")" cx="@F(xs[index])" cy="@F(ys[index])" r="4" />
+            <rect class="networth-hit" x="@F(xs[index] - (step / 2))" y="0" width="@F(step)" height="@F(Bottom)" @onmouseenter="() => Show(index)" />
+            <circle class="@($"networth-point{(index == current ? " shown" : "")}")" cx="@F(xs[index])" cy="@F(ys[index])" r="4" />
         }
     </svg>
-    <p class="visually-hidden" aria-live="polite">@(shown is { } s && s < Points.Count ? Spoken(Points[s]) : "")</p>
+    <input type="range" class="networth-slider" min="0" max="@(Points.Count - 1)" step="1" value="@(current ?? Points.Count - 1)"
+           aria-label="Patrimonio neto mes a mes" aria-valuetext="@Spoken(Points[current ?? Points.Count - 1])"
+           @oninput="Pick" @onfocus="ShowLatest" @onblur="Hide" />
     <div class="networth-months" aria-hidden="true">
         @for (var i = 0; i < Points.Count; i++)
         {
             <span style="@($"left: {CompositionBar.Percent((decimal)(xs[i] / Width))}")">@Label(i)</span>
         }
     </div>
-    @if (shown is { } at && at < Points.Count)
+    @if (current is { } at)
     {
         var point = Points[at];
         <div class="@($"networth-tip{(xs[at] > Width * 0.7 ? " left" : "")}")" style="@($"left: {CompositionBar.Percent((decimal)(xs[at] / Width))}")" aria-hidden="true">
@@ -49,7 +54,7 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<NetWorthPoint> Points { get; set; } = [];
 
-    private int? shown;
+    private DateOnly? shown; // the month shown, by its date
     private double step;
     private double[] xs = [];
     private double[] ys = [];
@@ -67,29 +72,35 @@
         ys = [.. Points.Select(p => span == 0 ? (Top + Bottom) / 2 : Bottom - ((double)((p.NetWorth - low) / span) * (Bottom - Top)))];
         line = string.Join(" ", xs.Select((x, i) => $"{(i == 0 ? "M" : "L")} {F(x)} {F(ys[i])}"));
         area = count > 1 ? $"{line} L {F(xs[^1])} {F(Bottom)} L {F(xs[0])} {F(Bottom)} Z" : "";
-        if (shown >= count)
-        {
-            shown = null; // fewer months now: the one shown is gone
-        }
     }
 
-    private void ShowLatest() => shown ??= Points.Count - 1;
+    /// <summary>The index of the month shown, if it is among the months now.</summary>
+    private int? Shown()
+    {
+        for (var i = 0; i < Points.Count; i++)
+        {
+            if (Points[i].Month == shown)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private void Show(int index) => shown = Points[index].Month;
+
+    private void ShowLatest() => shown ??= Points[^1].Month;
 
     private void Hide() => shown = null;
 
-    private void Move(KeyboardEventArgs key)
+    // The slider moved (arrows, Home, End, a screen reader's swipe): the month at its value.
+    private void Pick(ChangeEventArgs moved)
     {
-        if (shown is not { } at)
+        if (int.TryParse(moved.Value as string, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var at) && at < Points.Count)
         {
-            return;
+            Show(at);
         }
-
-        shown = key.Key switch
-        {
-            "ArrowLeft" => Math.Max(0, at - 1),
-            "ArrowRight" => Math.Min(Points.Count - 1, at + 1),
-            _ => at,
-        };
     }
 
     // Each month's short name, or with many months each January's year (and the first month's, when no January is near).

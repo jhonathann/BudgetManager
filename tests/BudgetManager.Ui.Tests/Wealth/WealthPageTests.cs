@@ -75,30 +75,27 @@ public class WealthPageTests : UiTestContext
     }
 
     [Fact]
-    public void The_chart_is_one_stop_for_the_keyboard_its_arrows_going_month_by_month()
+    public void The_chart_is_a_slider_for_the_keyboard_and_screen_readers_each_month_its_value()
     {
         Api.Answer("api/wealth", Family());
         var page = Open();
-        var chart = page.Find(".networth-chart svg");
+        var slider = page.Find(".networth-chart input[type=range]");
 
-        Assert.Equal("0", chart.GetAttribute("tabindex"));
-        Assert.Empty(page.FindAll(".networth-point[tabindex]")); // the months aren't stops of their own
-        chart.Focus();
+        Assert.Equal(("0", "11", "11", "Patrimonio neto mes a mes"), (slider.GetAttribute("min"), slider.GetAttribute("max"), slider.GetAttribute("value"), slider.GetAttribute("aria-label")));
+        Assert.Equal("Diciembre de 2026: $ 333.900.000, + $ 1.000.000 frente al mes anterior", Spaces(slider.GetAttribute("aria-valuetext")!));
+        Assert.Equal("true", page.Find(".networth-chart svg").GetAttribute("aria-hidden")); // the slider says it all
+        slider.Focus();
 
         Assert.Equal(("Diciembre de 2026", "$ 333.900.000", "+ $ 1.000.000 frente al mes anterior"), Tip(page)); // the latest first
-        Assert.Equal("Diciembre de 2026: $ 333.900.000, + $ 1.000.000 frente al mes anterior", Spaces(page.Find(".networth-chart [aria-live]").TextContent));
 
-        page.Find(".networth-chart svg").KeyDown("ArrowLeft");
+        page.Find(".networth-chart input[type=range]").Input("10"); // an arrow, Home, End or a swipe moves it
         Assert.Equal("Noviembre de 2026", Tip(page).Item1);
-        page.Find(".networth-chart svg").KeyDown("ArrowRight");
-        page.Find(".networth-chart svg").KeyDown("ArrowRight"); // no month after the last
-        page.Find(".networth-chart svg").KeyDown("Enter");
-        Assert.Equal("Diciembre de 2026", Tip(page).Item1);
+        Assert.StartsWith("Noviembre de 2026:", page.Find(".networth-chart input[type=range]").GetAttribute("aria-valuetext"), StringComparison.Ordinal);
+        page.Find(".networth-chart input[type=range]").Input("12"); // past the last: ignored
+        page.Find(".networth-chart input[type=range]").Input("x");
+        Assert.Equal("Noviembre de 2026", Tip(page).Item1);
 
-        page.Find(".networth-chart svg").Blur();
-        Assert.Empty(page.FindAll(".networth-tip"));
-        Assert.Equal("", page.Find(".networth-chart [aria-live]").TextContent);
-        page.Find(".networth-chart svg").KeyDown("ArrowLeft"); // nothing shown: nothing to move
+        page.Find(".networth-chart input[type=range]").Blur();
         Assert.Empty(page.FindAll(".networth-tip"));
     }
 
@@ -116,13 +113,20 @@ public class WealthPageTests : UiTestContext
     }
 
     [Fact]
-    public void A_month_shown_that_a_shorter_period_leaves_out_is_put_away()
+    public void Another_period_keeps_the_month_shown_where_it_is_or_puts_it_away()
     {
         Api.Answer("api/wealth", Wealth(Account("Cuenta", AccountKind.Bank, 126_000_000m, 125_000_000m)) with { Months = Rising(new DateOnly(2025, 1, 1), 27) });
         var page = Open();
         page.FindAll(".networth-hit")[11].MouseEnter(); // March 2027, the 12th
 
-        Period(page, "Este año"); // three months now
+        Period(page, "Este año"); // January to March
+
+        Assert.Equal("Marzo de 2027", Tip(page).Item1); // still March, now the 3rd
+        Assert.Contains("shown", page.FindAll(".networth-point")[2].ClassList);
+
+        Period(page, "12 meses");
+        page.FindAll(".networth-hit")[0].MouseEnter(); // April 2026
+        Period(page, "Este año");
 
         Assert.Empty(page.FindAll(".networth-tip"));
     }
@@ -137,7 +141,7 @@ public class WealthPageTests : UiTestContext
 
         Assert.Equal(["2025", "2026"], page.FindAll(".networth-months span").Select(m => m.TextContent).Where(t => t.Length > 0)); // not 2024: January 2025 is two months on
         page.FindAll(".networth-hit")[0].MouseEnter(); // the first month: nothing before it
-        Assert.Equal("Noviembre de 2024: $ 100.000.000", Spaces(page.Find(".networth-chart [aria-live]").TextContent));
+        Assert.Equal("Noviembre de 2024: $ 100.000.000", Spaces(page.Find(".networth-chart input[type=range]").GetAttribute("aria-valuetext")!));
         Assert.Empty(page.FindAll(".networth-tip-change"));
     }
 
@@ -307,6 +311,8 @@ public class WealthPageTests : UiTestContext
                 Account("Casa", AccountKind.Asset, 0m, 0m, institution: "Notaría", latestOn: new DateOnly(2024, 6, 1)),
                 Account("Pensión", AccountKind.Pension, 0m, 0m),
                 Account("Finca", AccountKind.Asset, 0m, 0m, institution: "Notaría", latestOn: new DateOnly(2026, 12, 1)),
+                Account("Bodega", AccountKind.Asset, 0m, null, institution: "Registro") with { LatestOn = null }, // never valued
+                Account("Local", AccountKind.Asset, 0m, 0m, institution: "Registro", latestOn: new DateOnly(2026, 12, 1)),
             ],
             NoReturns, [], Months));
 
@@ -314,11 +320,29 @@ public class WealthPageTests : UiTestContext
 
         Assert.Contains("danger", page.Find(".wealth-networth").ClassList);
         Assert.Equal(["Pensiones $ 0", "Bienes $ 0", "Deudas -$ 5.000.000"], page.FindAll(".wealth-composition-row").Select(r => Clean(r.TextContent))); // nothing held: no shares
-        Assert.Equal(["Pensión | Familia | $ 0 | 0", "Notaría 2 cuentas | Familia | $ 0 | Jun 2024", "Lote | Familia | $ 0 | —", "Banco 2 cuentas | —, Familia | -$ 5.000.000 | —"],
+        Assert.Equal(["Pensión | Familia | $ 0 | 0", "Notaría 2 cuentas | Familia | $ 0 | Jun 2024", "Registro 2 cuentas | Familia | $ 0 | —", "Lote | Familia | $ 0 | —", "Banco 2 cuentas | —, Familia | -$ 5.000.000 | —"],
             page.FindAll(".wealth-table tbody tr").Select(Row)); // a provider's assets: the least recent review
-        page.FindAll(".wealth-group-toggle")[1].Click();
+        page.FindAll(".wealth-group-toggle")[2].Click();
         Assert.Equal(["Tarjeta | — | -$ 2.000.000 | − $ 500.000", "Préstamo | Familia | -$ 3.000.000 | —"], page.FindAll(".wealth-account").Select(Row));
         Assert.Equal("down", Classes(page.FindAll(".wealth-account")[0], ".wealth-change"));
+    }
+
+    [Fact]
+    public void A_small_debt_reads_less_than_1_percent()
+    {
+        Api.Answer("api/wealth", Wealth(Account("Cuenta", AccountKind.Bank, 300_000_000m, 300_000_000m), Account("Tarjeta", AccountKind.CreditCard, 500_000m, 500_000m)));
+
+        var page = Open();
+
+        Assert.Equal(["Disponible $ 300.000.000 · 100 %", "Deudas -$ 500.000 · < 1 %"], page.FindAll(".wealth-composition-row").Select(r => Clean(r.TextContent)));
+    }
+
+    [Fact]
+    public void A_class_without_a_name_is_a_mistake()
+    {
+        var section = new BudgetManager.Ui.Wealth.WealthSection((BudgetManager.Domain.Wealth.AccountClass)99, 0m, null, 0m, []);
+
+        Assert.Throws<InvalidOperationException>(() => section.Name);
     }
 
     [Fact]

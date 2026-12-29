@@ -2632,7 +2632,19 @@ button.overview-card,
         fill: var(--series-5);
     }
 
-.networth-chart svg:focus-visible {
+/* The chart's slider (the keyboard's and screen readers' way through the months): over the chart, unseen, its focus
+   ring drawn round the chart. */
+.networth-slider {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.networth-chart:has(.networth-slider:focus-visible) svg {
     outline: 2px solid var(--text);
     outline-offset: 4px;
     border-radius: var(--r-8);
@@ -2723,12 +2735,12 @@ button.overview-card,
     font-variant-numeric: tabular-nums;
 }
 
-.wealth-group-available { background: var(--series-income); }
-.wealth-group-savings { background: var(--series-5); }
-.wealth-group-investments { background: var(--series-2); }
-.wealth-group-pensions { background: var(--series-3); }
-.wealth-group-assets { background: var(--series-1); }
-.wealth-group-debts { background: var(--danger); }
+.wealth-class-available { background: var(--series-income); }
+.wealth-class-savings { background: var(--series-5); }
+.wealth-class-investments { background: var(--series-2); }
+.wealth-class-pensions { background: var(--series-3); }
+.wealth-class-assets { background: var(--series-1); }
+.wealth-class-debts { background: var(--danger); }
 
 .wealth-sections {
     display: grid;

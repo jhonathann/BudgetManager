@@ -1901,13 +1901,14 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - Net worth with its change this month and over a period chosen with one control, «12 meses · Este año · Todo» (the
     user's choice: the last 12 months, this calendar year from last December's end, or since the first record), which
     also sets the chart's months.
-  - The chart: each month's figures on hover, or from the keyboard: the chart is one Tab stop and the arrows go month
-    by month (the user's choice). This month is the API's, the family's date, whatever a device's clock says.
-  - «En qué está»: each group's amount and its share of what the family has, the shares adding up to 100 % as the
-    app's do («< 1 %» for a small one); debts, a share of it alone (none when nothing is held). The user's choices.
-  - Every active account by group (Domain's `AccountGroups`: available, savings and funds, investments, pensions,
-    assets, debts), with its owner, its value and its change this month (an asset: when its value was last set; a
-    provider's assets, the least recent); a provider's accounts are one line that opens to them. A change over a
+  - The chart: each month's figures on hover, or from the keyboard and screen readers: the chart is a slider, one Tab
+    stop, its arrows going month by month, each month's figures its value (the user's choices). This month is the API's, the family's date, whatever a device's clock says.
+  - «En qué está»: each class's amount and its share of what the family has, the shares adding up to 100 % as the
+    app's do («< 1 %» for a small one); debts, a share of it alone, a small one «< 1 %» too (none when nothing is held).
+    The user's choices.
+  - Every active account by what it is (Domain's `AccountClasses`: available, savings and funds, investments,
+    pensions, assets, debts; a class, not to be mixed up with a group, an institution's accounts), with its owner, its value and its change this month (an asset: when its value was last set; a
+    provider's assets, the least recent, none if one has no value yet); a provider's accounts are one line that opens to them. A change over a
     period that can't go back as far reads «frente a» the first month noted. The period's rule is Domain's too
     (`NetWorthChanges`).
   - `GET /api/wealth` gained net worth at each month's end, from the first record's month to this one

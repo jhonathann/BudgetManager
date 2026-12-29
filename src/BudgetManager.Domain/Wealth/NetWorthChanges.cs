@@ -17,12 +17,12 @@ public enum NetWorthPeriod
 public sealed record NetWorthPoint(DateOnly Month, decimal NetWorth, decimal? Change);
 
 /// <summary>
-/// Net worth's changes over a period: this month's (from last month's end; null with no month before), the period's
-/// (now minus at <see cref="ComparedWith"/>'s end; null with nothing before), and the months to chart.
+/// Net worth's changes: this month's (from last month's end; null with no month before), the period's (now minus at
+/// <see cref="ComparedWith"/>'s end; null with nothing before), and the months to chart.
 /// <see cref="Shortened"/> is whether <see cref="ComparedWith"/> isn't the month the period asks for (the history is
 /// shorter, or the period is the whole history): then the change is "compared with" that month.
 /// </summary>
-public sealed record NetWorthChanges(decimal? Month, decimal? Period, DateOnly? ComparedWith, bool Shortened, IReadOnlyList<NetWorthPoint> Chart)
+public sealed record NetWorthChanges(decimal? MonthChange, decimal? PeriodChange, DateOnly? ComparedWith, bool Shortened, IReadOnlyList<NetWorthPoint> Chart)
 {
     /// <summary>
     /// Works them out from net worth at each month's end (<see cref="NetWorth.ByMonth"/>, oldest first, this month last:

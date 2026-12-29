@@ -48,7 +48,7 @@
                             <span>@section.Name</span>
                             <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
                         </div>
-                        <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-group-{section.Key}")" style="@CompositionBar.Meter(null, Bar(view, section))"></span></span>
+                        <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
                     </div>
                 }
             </section>
@@ -57,7 +57,7 @@
         <div class="wealth-sections">
             @foreach (var section in view.Sections)
             {
-                <WealthSectionCard @key="section.Group" Section="section" />
+                <WealthSectionCard @key="section.Class" Section="section" />
             }
         </div>
     }
@@ -86,10 +86,4 @@
         }
     }
 
-    // A group's bar: its part of what the family has (a meter shows full past it).
-    private static decimal Bar(WealthView view, WealthSection section)
-    {
-        var held = view.Sections.Where(s => s.Total > 0).Sum(s => s.Total);
-        return held > 0 ? Math.Abs(section.Total) / held : 0m;
-    }
 }
