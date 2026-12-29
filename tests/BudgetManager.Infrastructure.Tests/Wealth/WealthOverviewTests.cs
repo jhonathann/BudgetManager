@@ -4,6 +4,7 @@ using BudgetManager.Domain.Refusals;
 using BudgetManager.Domain.Wealth;
 using BudgetManager.Infrastructure.Persistence;
 using BudgetManager.Infrastructure.Wealth;
+using Microsoft.Extensions.Time.Testing;
 
 namespace BudgetManager.Infrastructure.Tests.Wealth;
 
@@ -11,6 +12,8 @@ namespace BudgetManager.Infrastructure.Tests.Wealth;
 public class WealthOverviewTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 28, 15, 0, 0, TimeSpan.Zero));
 
     [Fact]
     public async Task Every_account_shows_its_latest_value_and_net_worth_takes_what_is_owed_off()
@@ -30,7 +33,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         await TestData.SavedAccountEntryAsync(db, closed, new(2026, 1, 31), 0m, 500m, Ct); // still counts: it holds 500
         await TestData.SavedAccountAsync(db, "Efectivo", AccountKind.Cash, Ct); // no record yet
 
-        var wealth = await new WealthOverview(db).ReadAsync(Ct);
+        var wealth = await Overview(db).ReadAsync(Ct);
 
         Assert.Equal(1_000m - 300m - 5_000m + 200_000m + 500m, wealth.NetWorth);
         Assert.Equal(
@@ -73,7 +76,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
             await TestData.SavedAccountEntryAsync(db, account, record.On, record.ValueBefore, record.Contribution, Ct);
         }
 
-        var wealth = await new WealthOverview(db).ReadAsync(Ct);
+        var wealth = await Overview(db).ReadAsync(Ct);
 
         Assert.Equal(
             [("Banco", 500m, 510m), ("Fondora", 3_000m, 3_150m), ("Zeta", -30m, 0m), (null, 100m, 101m)], // by institution, the ones without one last
@@ -104,7 +107,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         var other = await TestData.SavedAccountAsync(db, "Otro", AccountKind.Bank, Ct);
         await TestData.SavedAccountEntryAsync(db, other, new(2026, 2, 1), 9m, 0m, Ct); // another account's
 
-        var page = await new WealthOverview(db).AccountAsync(fund, Ct);
+        var page = await Overview(db).AccountAsync(fund, Ct);
 
         Assert.Equal(("Fondo", "Fondora", true, (DateOnly?)new DateOnly(2026, 3, 1), 1_500m), (page.Account.Name, page.Account.Institution, page.Account.FollowsReturn, page.Account.LatestOn, page.Account.Value));
         Assert.Equal(
@@ -120,8 +123,46 @@ public class WealthOverviewTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
 
-        await Assert.ThrowsAsync<NotFoundException>(() => new WealthOverview(db).AccountAsync(Guid.CreateVersion7(), Ct));
+        await Assert.ThrowsAsync<NotFoundException>(() => Overview(db).AccountAsync(Guid.CreateVersion7(), Ct));
     }
+
+    [Fact]
+    public async Task Net_worth_is_given_at_each_month_s_end_and_each_account_s_value_at_this_month_s_start()
+    {
+        await using var db = await FreshAsync();
+        var bank = await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
+        var loan = await TestData.SavedAccountAsync(db, "Préstamo", AccountKind.Debt, Ct);
+        var fresh = await TestData.SavedAccountAsync(db, "Nueva", AccountKind.Cash, Ct);
+        var wallet = await TestData.SavedAccountAsync(db, "Billetera", AccountKind.Cash, Ct);
+        await TestData.SavedAccountEntryAsync(db, wallet, new(2026, 3, 20), 500m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, wallet, new(2026, 4, 1), 700m, 0m, Ct); // the 1st is this month's
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 1, 15), 1_000m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, loan, new(2026, 2, 10), 300m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 3, 31), 1_500m, 0m, Ct); // a month's last day counts in it
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 4, 5), 1_550m, 50m, Ct);
+        await TestData.SavedAccountEntryAsync(db, fresh, new(2026, 4, 2), 80m, 0m, Ct);
+        var overview = new WealthOverview(db, new FakeTimeProvider(new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero))); // still 30 April in Bogotá
+
+        var wealth = await overview.ReadAsync(Ct);
+
+        Assert.Equal(
+            [(new DateOnly(2026, 1, 1), 1_000m), (new DateOnly(2026, 2, 1), 700m), (new DateOnly(2026, 3, 1), 1_200m + 500m), (new DateOnly(2026, 4, 1), 1_600m - 300m + 80m + 700m)],
+            wealth.Months.Select(m => (m.Month, m.NetWorth)));
+        var listed = wealth.Accounts.ToDictionary(a => a.Name, a => a.ValueAtMonthStart);
+        Assert.Equal((1_500m, 300m, (decimal?)null, 500m), (listed["Banco"], listed["Préstamo"], listed["Nueva"], listed["Billetera"])); // what each had when April began
+        Assert.Equal(1_500m, (await overview.AccountAsync(bank, Ct)).Account.ValueAtMonthStart);
+    }
+
+    [Fact]
+    public async Task No_record_means_no_months()
+    {
+        await using var db = await FreshAsync();
+        await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
+
+        Assert.Empty((await Overview(db).ReadAsync(Ct)).Months);
+    }
+
+    private WealthOverview Overview(BudgetDbContext db) => new(db, _time);
 
     private static ReturnsResponse Figures(params IEnumerable<AccountRecord>[] accounts)
     {

@@ -46,6 +46,15 @@ public sealed class Formats(TimeProvider time)
         return amount < 0 && text != "0" ? "-" + text : text;
     }
 
+    /// <summary>
+    /// A change with its sign, «+ $ 1.000.000» or «− $ 300.000» (D35): the minus is the typographic one (U+2212), wider
+    /// than <see cref="Money"/>'s hyphen, so a change reads apart from an amount that is owed.
+    /// </summary>
+    public static string SignedMoney(decimal change) => (change < 0 ? "−\u00A0" : "+\u00A0") + Money(Math.Abs(change));
+
+    /// <summary>A change's colour class (budget.css): <c>up</c> (more is better), <c>down</c>, or <c>flat</c> for none.</summary>
+    public static string Tone(decimal? change) => change switch { > 0 => "up", < 0 => "down", _ => "flat" };
+
     /// <summary>A share of 0 to 1 as a whole percentage, e.g. "35 %" (a table's shares, D34).</summary>
     public static string WholePercent(decimal share) => Percent(Math.Round(share, 2, MidpointRounding.AwayFromZero));
 

@@ -1896,6 +1896,24 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - Accepted edge, as for income and movements: a retry after someone deleted the record saves it again.
   - Each write is logged with ids only, as movements are; a day's save lists its accounts (the user's choice: so it
     can be told whose values were replaced).
+- **Implemented (#179, part 1): «Patrimonio» and its «Resumen» tab, read only.** In the sidebar (under «Más» on the
+  phone).
+  - Net worth with its change this month and over a period chosen with one control, «12 meses · Este año · Todo» (the
+    user's choice: the last 12 months, this calendar year from last December's end, or since the first record), which
+    also sets the chart's months.
+  - The chart: each month's figures on hover, or from the keyboard and screen readers: the chart is a slider, one Tab
+    stop, its arrows going month by month, each month's figures its value (the user's choices). This month is the API's, the family's date, whatever a device's clock says.
+  - «En qué está»: each class's amount and its share of what the family has, the shares adding up to 100 % as the
+    app's do («< 1 %» for a small one); debts, a share of it alone, a small one «< 1 %» too (none when nothing is held).
+    The user's choices.
+  - Every active account by what it is (Domain's `AccountClasses`: available, savings and funds, investments,
+    pensions, assets, debts; a class, not to be mixed up with a group, an institution's accounts), with its owner, its value and its change this month (an asset: when its value was last set; a
+    provider's assets, the least recent, none if one has no value yet); a provider's accounts are one line that opens to them. A change over a
+    period that can't go back as far reads «frente a» the first month noted. The period's rule is Domain's too
+    (`NetWorthChanges`).
+  - `GET /api/wealth` gained net worth at each month's end, from the first record's month to this one
+    (`NetWorth.ByMonth`), and each account's value at this month's start (the family's date).
+  - Admins' editing of accounts comes in part 2; «Actualizar saldos» with #181.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

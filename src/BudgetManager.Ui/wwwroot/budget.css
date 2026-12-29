@@ -2546,6 +2546,340 @@ button.overview-card,
     font-weight: 600;
 }
 
+/* ---- Patrimonio (D35, #179; wealth- and networth-): net worth's card with its period and chart, «En qué está», and
+   a card per kind of account, its table's provider lines opening to their accounts. ---- */
+.wealth-top {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.wealth-hero {
+    gap: 12px;
+}
+
+.wealth-hero-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+    .wealth-hero-head > div:first-child {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+.wealth-networth {
+    font-size: clamp(28px, 2vw + 16px, 40px);
+}
+
+.wealth-changes {
+    font-size: 14px;
+}
+
+/* The app's segmented choice (.segmented) on the green card: its track in the card's inset, the radios its own width. */
+.wealth-periods.segmented .mud-radio-group {
+    border-color: transparent;
+    background: var(--on-brand-inset);
+}
+
+.wealth-periods.segmented .mud-radio {
+    padding: 0 12px;
+    color: var(--on-brand-muted);
+}
+
+.wealth-chart-hint {
+    font-size: 12px;
+}
+
+.networth-chart {
+    position: relative;
+}
+
+    .networth-chart svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+    }
+
+.networth-area {
+    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
+}
+
+.networth-line {
+    fill: none;
+    stroke: var(--series-5);
+    stroke-width: 3;
+    stroke-linejoin: round;
+}
+
+.networth-hit {
+    fill: transparent;
+}
+
+.networth-point {
+    fill: var(--brand);
+    stroke: var(--series-5);
+    stroke-width: 2;
+}
+
+    .networth-point.shown {
+        fill: var(--series-5);
+    }
+
+/* The chart's slider (the keyboard's and screen readers' way through the months): over the chart, unseen, its focus
+   ring drawn round the chart. */
+.networth-slider {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.networth-chart:has(.networth-slider:focus-visible) svg {
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
+    border-radius: var(--r-8);
+}
+
+.networth-months {
+    position: relative;
+    height: 16px;
+    color: var(--on-brand-muted);
+    font-size: 11px;
+}
+
+    .networth-months span {
+        position: absolute;
+        transform: translateX(-50%);
+        white-space: nowrap;
+    }
+
+.networth-tip {
+    position: absolute;
+    top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-12);
+    background: var(--bg-page);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+    .networth-tip.left {
+        transform: translateX(calc(-100% - 24px));
+    }
+
+.networth-tip-month {
+    color: var(--on-brand-muted);
+    font-size: 12px;
+}
+
+.networth-tip-value {
+    font-size: 14px;
+}
+
+.networth-tip-change,
+.wealth-change {
+    font-size: 12px;
+}
+
+    .networth-tip-change.up,
+    .wealth-change.up {
+        color: var(--success-text);
+    }
+
+    .networth-tip-change.down,
+    .wealth-change.down {
+        color: var(--danger-text);
+    }
+
+    .wealth-change.flat {
+        color: var(--text-muted);
+    }
+
+.wealth-composition {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+}
+
+.wealth-composition-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.wealth-composition-text {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.wealth-composition-amount {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.wealth-class-available { background: var(--series-income); }
+.wealth-class-savings { background: var(--series-5); }
+.wealth-class-investments { background: var(--series-2); }
+.wealth-class-pensions { background: var(--series-3); }
+.wealth-class-assets { background: var(--series-1); }
+.wealth-class-debts { background: var(--danger); }
+
+.wealth-sections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+}
+
+.wealth-section {
+    overflow: hidden;
+}
+
+.wealth-section-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 14px 16px;
+    font-size: 15px;
+}
+
+.wealth-amount {
+    font-variant-numeric: tabular-nums;
+}
+
+    .wealth-amount.owed {
+        color: var(--danger-text);
+    }
+
+.wealth-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+    .wealth-table th,
+    .wealth-table td {
+        padding: 10px 16px;
+        border-top: 1px solid var(--divider);
+        text-align: left;
+        font-weight: 400;
+    }
+
+    .wealth-table thead th {
+        color: var(--text-muted);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .wealth-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .wealth-table tbody th {
+        font-weight: 500;
+    }
+
+.wealth-detail {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.wealth-group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.wealth-group-name {
+    display: flex;
+    flex-direction: column;
+}
+
+/* A line's owner under its name: only on a phone, where the owner's column gives way to it. */
+.wealth-owner-under {
+    display: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.wealth-table .wealth-account th {
+    padding-left: 40px;
+}
+
+.wealth-account th,
+.wealth-account td {
+    color: var(--text-2);
+}
+
+@media (max-width: 859.98px) {
+    .wealth-top,
+    .wealth-sections {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wealth-table {
+        font-size: 13px;
+    }
+
+        .wealth-table th,
+        .wealth-table td {
+            padding: 10px 8px;
+        }
+
+            .wealth-table th:first-child,
+            .wealth-table td:first-child {
+                padding-left: 16px;
+            }
+
+            .wealth-table th:last-child,
+            .wealth-table td:last-child {
+                padding-right: 16px;
+            }
+
+    .wealth-owner {
+        display: none;
+    }
+
+    .wealth-owner-under {
+        display: block;
+    }
+
+    .wealth-table .wealth-account th:first-child {
+        padding-left: 32px;
+    }
+}
+
 /* ---- Categorías (#91; tree- for the category tree): the levels' legend, a card per category that opens to its
    concepts as cards with their rubros, and the item form. ---- */
 .tree-legend {
