@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
@@ -87,5 +88,28 @@ internal static class TestData
         db.Movements.Add(new Movement { RubroId = rubro, OccurredOn = occurred, Amount = amount, CreatedBy = member, CreatedAt = DateTimeOffset.UtcNow });
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>Saves an account and returns its id.</summary>
+    public static async Task<Guid> SavedAccountAsync(
+        BudgetDbContext db, string name, AccountKind kind, CancellationToken cancellationToken, string? institution = null, bool followed = false, bool archived = false)
+    {
+        var account = new Account { Name = name, Kind = kind, Institution = institution, FollowsReturn = followed, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        db.Accounts.Add(account);
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return account.Id;
+    }
+
+    /// <summary>Saves an account's entry (a record), noted by the first member, made if there is none, and returns its id.</summary>
+    public static async Task<Guid> SavedAccountEntryAsync(
+        BudgetDbContext db, Guid account, DateOnly on, decimal valueBefore, decimal contribution, CancellationToken cancellationToken)
+    {
+        var member = await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(cancellationToken) ?? await SavedMemberAsync(db, cancellationToken);
+        var entry = new AccountEntry { AccountId = account, RecordedOn = on, ValueBefore = valueBefore, Contribution = contribution, CreatedBy = member };
+        db.AccountEntries.Add(entry);
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return entry.Id;
     }
 }

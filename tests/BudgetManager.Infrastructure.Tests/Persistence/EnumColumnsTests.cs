@@ -23,7 +23,7 @@ public class EnumColumnsTests
 
     [Fact]
     public void An_unknown_value_is_rejected() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => EnumColumns.Parse<AccountKind>("savings"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EnumColumns.Parse<AccountKind>("brokerage"));
 
     [Fact]
     public void An_empty_name_is_rejected() =>

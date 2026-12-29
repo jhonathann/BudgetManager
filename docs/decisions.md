@@ -1825,9 +1825,10 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     whatever its kind.
   - Several funds paid with one payment and split by the provider are one account (the user's choice): the account is
     what the family manages.
-- **Records:** every account keeps its value on a date (`valuations`); one whose return is followed also keeps what was
-  put in or taken out (`investment_cash_flows`, + in, − out). On screen they are one record: the date, the value
-  before the contribution, the contribution (or withdrawal) and the value after (calculated). A record with no
+- **Records:** every account keeps its value on a date; one whose return is followed also keeps what was put in or
+  taken out (+ in, − out). One record, on screen and stored (`account_entries`, one row per account a day; #178, the
+  user's choice: one table rather than values and cash flows apart): the date, the value before the contribution, the
+  contribution (or withdrawal) and the value after (calculated). A record with no
   contribution only notes the value; when the provider doesn't show a contribution yet, the value before plus it
   stands until the next record corrects it, as the sheet does by hand. An asset keeps only its value; a debt keeps
   what is owed, which counts against net worth.
@@ -1854,11 +1855,23 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   from `AccountRecord`s (a date, the value before, the contribution). The XIRR is found by bisection, actual days / 365
   as a spreadsheet's XIRR, to six decimals; the search always ends (it stops once its middle can't move). A card counts
   as owed; the debt kind joins with #178.
+- **Implemented (#178, part 1): the records and the reads.** The kinds savings, asset and debt (a debt counts as owed);
+  an account's `follows_return` and `fixed_monthly_contribution`; `account_entries`. `GET /api/wealth` (every account,
+  archived ones too, with its latest value and, when followed, its figures; the followed accounts by group, accounts
+  whose institution differs only in capitals being one group, and all together; net worth) and
+  `GET /api/wealth/accounts/{id}` (one account with its records), for everyone signed in. Archived accounts count: what
+  they hold and earned stays the family's. The grouping rule is Domain's (`Institutions`), and each group lists its
+  accounts, so the screens nest them without it. The groups go by name letter by letter (the user's choice: the server
+  runs without language data, so an accented first letter sorts after Z).
+- **Rules for the accounts' editing (#178, the user's choices):** only an account the family has can have its return
+  followed, never a debt or a card (it would count as money invested; the history import checks it too); and an
+  account is archived only once its latest value is 0 (archived accounts leave «Actualizar saldos», so a value left in
+  one would stay in net worth for good).
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the
   user to confirm or change (the user's choice: never created by itself, so a refund or a mistake doesn't reach the
-  investment).
+  investment). The record keeps only the amount confirmed, no link to the movements (#178, the user's choice).
 - **Repartir el ahorro del mes** (the sheet's allocation helper), the phase's last part: an account can have a fixed
   monthly contribution (paid automatically); what the budget left in savings that month, minus the fixed ones, is
   split across the followed accounts in proportion to their XIRR, as the sheet does (fixed percentages may come

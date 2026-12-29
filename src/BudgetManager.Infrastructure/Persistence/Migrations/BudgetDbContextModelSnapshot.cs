@@ -39,6 +39,15 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<decimal?>("FixedMonthlyContribution")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("fixed_monthly_contribution");
+
+                    b.Property<bool>("FollowsReturn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("follows_return");
+
                     b.Property<string>("Institution")
                         .HasColumnType("text")
                         .HasColumnName("institution");
@@ -65,7 +74,61 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.ToTable("accounts", null, t =>
                         {
-                            t.HasCheckConstraint("ck_accounts_kind", "kind IN ('bank', 'credit_card', 'cash', 'investment', 'pension')");
+                            t.HasCheckConstraint("ck_accounts_fixed_monthly_contribution", "fixed_monthly_contribution > 0");
+
+                            t.HasCheckConstraint("ck_accounts_kind", "kind IN ('bank', 'credit_card', 'cash', 'investment', 'pension', 'savings', 'asset', 'debt')");
+                        });
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.AccountEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Contribution")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("contribution");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("RecordedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("recorded_on");
+
+                    b.Property<decimal>("ValueBefore")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("value_before");
+
+                    b.HasKey("Id")
+                        .HasName("pk_account_entries");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_account_entries_created_by");
+
+                    b.HasIndex("AccountId", "RecordedOn")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_entries_account_id_recorded_on");
+
+                    b.ToTable("account_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_account_entries_value_after", "value_before + contribution >= 0");
+
+                            t.HasCheckConstraint("ck_account_entries_value_before", "value_before >= 0");
                         });
                 });
 
@@ -593,6 +656,23 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasForeignKey("OwnerMemberId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_accounts_members_owner_member_id");
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.AccountEntry", b =>
+                {
+                    b.HasOne("BudgetManager.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_entries_accounts_account_id");
+
+                    b.HasOne("BudgetManager.Domain.Members.Member", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_entries_members_created_by");
                 });
 
             modelBuilder.Entity("BudgetManager.Domain.Budgeting.BudgetAllocation", b =>

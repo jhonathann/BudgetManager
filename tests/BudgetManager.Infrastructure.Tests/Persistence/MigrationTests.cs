@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
 using BudgetManager.Infrastructure.Persistence;
@@ -97,6 +98,21 @@ public class MigrationTests(PostgresFixture postgres)
 
         Assert.Equal([true, false], await db.Database.SqlQuery<bool>($"SELECT is_savings AS \"Value\" FROM categories ORDER BY sort_order").ToListAsync(Ct)); // a fund can't be said: ordinary
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'categories' AND column_name = 'kind'").SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Existing_accounts_are_kept_not_followed_and_without_a_fixed_contribution()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"data_{Guid.NewGuid():N}" };
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(connection.ConnectionString));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("MemberColors", cancellationToken: Ct);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO accounts (id, name, kind) VALUES ({Guid.CreateVersion7()}, 'Tarjeta', 'credit_card')", Ct);
+
+        await migrator.MigrateAsync(cancellationToken: Ct);
+
+        var account = await db.Accounts.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal(("Tarjeta", AccountKind.CreditCard, false, (decimal?)null), (account.Name, account.Kind, account.FollowsReturn, account.FixedMonthlyContribution));
     }
 
     [Fact]

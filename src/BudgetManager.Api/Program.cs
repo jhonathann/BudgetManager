@@ -3,6 +3,7 @@ using BudgetManager.Api.Budgeting;
 using BudgetManager.Api.Categories;
 using BudgetManager.Api.Hosting;
 using BudgetManager.Api.Movements;
+using BudgetManager.Api.Wealth;
 using BudgetManager.Infrastructure;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -59,6 +60,7 @@ api.MapAllocationEndpoints();
 api.MapOverviewEndpoints();
 api.MapSummaryEndpoints();
 api.MapMovementEndpoints();
+api.MapWealthEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();

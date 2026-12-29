@@ -42,9 +42,8 @@ erDiagram
     members ||--o{ income_entries : "earned by"
     accounts ||--o{ movements : "paid from (optional)"
     members |o--o{ accounts : "owned by (optional)"
-    accounts ||--o{ investment_cash_flows : "phase 4"
-    accounts ||--o{ valuations : "phase 4"
-    movements |o--o| investment_cash_flows : "savings contribution (phase 4)"
+    accounts ||--o{ account_entries : "records (phase 4)"
+    members ||--o{ account_entries : "noted by"
 
     members {
         uuid id PK
@@ -136,18 +135,13 @@ erDiagram
         numeric fixed_monthly_contribution "phase 4"
         timestamptz archived_at
     }
-    investment_cash_flows {
+    account_entries {
         uuid id PK
         uuid account_id FK
-        date occurred_on
-        numeric amount "+ in, - out"
-        uuid movement_id FK
-    }
-    valuations {
-        uuid id PK
-        uuid account_id FK
-        date valued_on
-        numeric value
+        date recorded_on
+        numeric value_before
+        numeric contribution "+ in, - out"
+        uuid created_by FK
     }
 ```
 
@@ -296,8 +290,8 @@ control characters other than line breaks and tabs). A mistaken movement is dele
 good, since nothing points at it yet.
 
 A savings contribution is a normal movement in a rubro under a savings category (`kind = savings`, D14). In phase 4,
-it also gets an `investment_cash_flows` row pointing back to it, so one entry feeds both the budget
-and XIRR.
+what the budget logged in a month in a rubro linked to an account is offered as that account's contribution in
+«Actualizar saldos»; the record keeps the amount confirmed, with no link back to the movement (D35).
 
 ### Accounts
 
@@ -313,8 +307,21 @@ the family's own accounts) and phase 4 (investments, net worth).
 | `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen» (D35) |
 | `owner_member_id` | uuid null | FK → members. Null = shared |
 | `follows_return` | bool | Phase 4: its contributions are kept and its gain and XIRR shown in «Inversiones» (D35) |
-| `fixed_monthly_contribution` | numeric(14,2) null | Phase 4: paid automatically each month, left out of the savings split (D35) |
+| `fixed_monthly_contribution` | numeric(14,2) null | Phase 4: paid automatically each month, left out of the savings split (D35); positive when set |
 | `created_at`, `archived_at` | timestamptz | |
+
+**`account_entries`** (phase 4, D35): an account's records, one row per record on screen, at most one per account a
+day (unique `account_id, recorded_on`). Every account notes its value; a followed one its contributions too.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | PK |
+| `account_id` | uuid | FK → accounts |
+| `recorded_on` | date | |
+| `value_before` | numeric(14,2) | The value before that day's contribution, ≥ 0 (a debt's: what is owed) |
+| `contribution` | numeric(14,2) | + put in, − taken out, 0 when the record only notes the value; the value after (`value_before + contribution`) is ≥ 0 and calculated, never stored |
+| `created_by` | uuid | FK → members: who noted it |
+| `created_at` | timestamptz | |
 
 In phase 4 a savings rubro may point at an account (`rubros.account_id`, null otherwise): what the budget logged there
 in a month is offered as that account's contribution in «Actualizar saldos» (D35).
@@ -325,8 +332,6 @@ in a month is offered as that account's contribution in «Actualizar saldos» (D
 | --- | --- | --- |
 | 2 | `captured_movements` | What a parser read from a bank notification (amount, merchant, account or card, bank, when), waiting in the review inbox (#113); the raw text stays on the phone (D7) |
 | 2 | `merchant_rules` | Merchant name → rubro memory for auto-categorization |
-| 4 | `investment_cash_flows` | Contributions (+) and withdrawals (−) per followed account, optionally linked to a movement (D35) |
-| 4 | `valuations` | An account's value on a date, before that date's contribution (an asset's set value, a debt's amount owed; D35) |
 | 4 | `goals` | Money earmarked by purpose (emergency fund, travel, …) across accounts |
 
 ## How the key numbers are calculated

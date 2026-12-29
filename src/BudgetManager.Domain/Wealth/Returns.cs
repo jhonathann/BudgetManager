@@ -1,16 +1,6 @@
 namespace BudgetManager.Domain.Wealth;
 
 /// <summary>
-/// One account's record on a date (D35): its value before that date's contribution, and the contribution (+ put in,
-/// − taken out; 0 when the record only notes the value).
-/// </summary>
-public readonly record struct AccountRecord(DateOnly On, decimal ValueBefore, decimal Contribution)
-{
-    /// <summary>The value once the contribution is in (or the withdrawal out).</summary>
-    public decimal ValueAfter => ValueBefore + Contribution;
-}
-
-/// <summary>
 /// What one account, or several together, earned (D35).
 /// </summary>
 /// <param name="PutIn">What was put in, net of what was taken out (an opening value counts as put in that day).</param>
