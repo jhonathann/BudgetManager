@@ -43,3 +43,13 @@ public sealed record AccountDetailResponse(AccountResponse Account, IReadOnlyLis
 /// </summary>
 public sealed record AccountEntryResponse(
     Guid Id, DateOnly RecordedOn, decimal ValueBefore, decimal Contribution, decimal ValueAfter, Guid CreatedBy, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// A new account, or an account's new settings (admins only; every field is sent, so a missing institution clears it).
+/// <see cref="Institution"/> is its group; <see cref="OwnerMemberId"/> an active member, or null for the family's.
+/// Only an account the family has (not a debt or a card) can have its return followed or a fixed monthly contribution
+/// (more than 0, or null for none). Names are unique among the active accounts of one institution, capitals ignored.
+/// </summary>
+public sealed record AccountRequest(
+    string? Name, AccountKind? Kind, string? Institution = null, Guid? OwnerMemberId = null, bool FollowsReturn = false,
+    decimal? FixedMonthlyContribution = null);

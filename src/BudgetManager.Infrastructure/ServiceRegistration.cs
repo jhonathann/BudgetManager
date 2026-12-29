@@ -45,6 +45,7 @@ public static class ServiceRegistration
         services.AddScoped<Budgeting.YearSummary>();
         services.AddScoped<Movements.MovementLedger>();
         services.AddScoped<Wealth.WealthOverview>();
+        services.AddScoped<Wealth.WealthAccounts>();
         services.AddScoped<Import.HistoryImport>();
         services.AddScoped<DatabaseMigrations>();
         return services;

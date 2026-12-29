@@ -52,7 +52,8 @@ public sealed class WealthOverview(BudgetDbContext db)
     /// <summary>What the rules read from a stored entry.</summary>
     private static AccountRecord Record(AccountEntry entry) => new(entry.RecordedOn, entry.ValueBefore, entry.Contribution);
 
-    private static AccountResponse Listed(Account account, IEnumerable<AccountRecord> records)
+    /// <summary>An account as the screens list it, from its records.</summary>
+    internal static AccountResponse Listed(Account account, IEnumerable<AccountRecord> records)
     {
         var history = records.ToList();
         var latest = AccountRecord.Latest(history);
