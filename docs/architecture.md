@@ -44,7 +44,7 @@
 ```
 src/
   BudgetManager.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
-    Categories/  Budgeting/  Movements/  Members/  Accounts/
+    Categories/  Budgeting/  Movements/  Members/  Accounts/  Wealth/
   BudgetManager.Contracts/       requests/responses (HTTP; import file, D30) ≈ DRF serializers (the shape only)
     Auth/   <feature>/
   BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
