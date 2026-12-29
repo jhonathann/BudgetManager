@@ -46,27 +46,72 @@ public class NamesTests
     [InlineData("Mer\u2060cado")]
     [InlineData("\uFEFFMercado")]
     [InlineData("Merca\u00ADdo")]
-    [InlineData("Fondora\u200E")]  // a direction mark
+    [InlineData("Fondora\u200E")]  // direction marks
+    [InlineData("Fondora\u200F")]
+    [InlineData("Fondora\u061C")]
     [InlineData("\u202EarodnoF")]  // shows reversed
+    [InlineData("\u202AFondora\u202C")]
+    [InlineData("\u202BFondora")]
+    [InlineData("\u202DFondora")]
     [InlineData("Ban\u2066co\u2069")]
+    [InlineData("Ban\u2067co")]
+    [InlineData("Ban\u2068co")]
     [InlineData("Ban\u200Cco")]   // a zero-width non-joiner
     [InlineData("Ban\u200Dco")]   // a zero-width joiner outside an emoji
     [InlineData("\u200DBanco")]
+    [InlineData("Ahorro 🐷\u200D")]  // after an emoji, but not between two
+    [InlineData("Ahorro 🐷\u200D x")]
+    [InlineData("Ahorro\u200D🐷")]   // before an emoji, after a letter
+    [InlineData("Fondora\uFE0F\u200D")] // a style selector with no emoji
+    [InlineData("Fondora\uFE0F")]
+    [InlineData("Fondora\uFE00")]  // the first selector
+    [InlineData("\uFE0FFondora")]  // a selector before anything
+    [InlineData("Fondora\U0001D400\u200D")] // a character outside the BMP that isn't an emoji
+    [InlineData("Fondora\u2063")]  // an invisible operator
+    [InlineData("Fondora\u206A")]
+    [InlineData("Fondora\u180E")]
+    [InlineData("Fondora\uFFF9")]
+    [InlineData("\u0600Fondora")]
+    [InlineData("Fondora\U000E0041")] // a tag
+    [InlineData("Fondora\U0001D173")]
+    [InlineData("Fondora\u034F")]  // blanks
+    [InlineData("\u3164")]         // a name that looks blank
+    [InlineData("\u115F\u1160")]
+    [InlineData("Fondora\uFFA0")]
+    [InlineData("Fondora\u2800")]
+    [InlineData("Fondora\u17B4")]
     public void A_name_with_a_control_character_is_refused(string typed) =>
         Assert.Equal("name", Assert.Throws<InvalidValueException>(() => Names.Valid(typed, "name", "category name")).Field);
 
     [Theory]
     [InlineData("Perro 🐕‍🦺")]
-    [InlineData("Familia ❤️‍🔥")] // a joiner after an emoji-style selector
+    [InlineData("Familia ❤️‍🔥")]   // a joiner after an emoji's style selector
+    [InlineData("Médica 🧑‍⚕️")]     // an emoji and a symbol, with its selector
+    [InlineData("Trabajo 👩🏽‍💻")]  // a joiner after a skin tone
+    [InlineData("Bien 👍🏽")]
+    [InlineData("Día 1️⃣")]          // keycaps
+    [InlineData("0️⃣ 9️⃣ #️⃣ *️⃣")]
+    [InlineData("🐕‍🦺 Perro")]       // an emoji first
+    [InlineData("❤️‍🔥 Familia")]     // its style selector second
+    [InlineData("👩🏻‍💻 👩🏿‍💻")]     // the lightest and darkest skin tones
     public void An_emoji_sequence_is_a_fine_name(string typed) => Assert.Equal(typed, Names.Valid(typed, "name", "rubro name"));
 
     [Theory]
     [InlineData("Banco\u00A0X", "Banco X")]       // a non-breaking space, pasted from a web page
     [InlineData("\u2007Banco\u202FX\u3000", "Banco X")] // other spaces, around it too
-    public void Any_other_space_becomes_a_plain_one(string typed, string kept) =>
+    [InlineData("Fondora\u00A0 Capital", "Fondora Capital")] // a run of spaces becomes one
+    [InlineData("Mi   casa", "Mi casa")]
+    public void Any_other_space_becomes_a_plain_one_and_a_run_of_them_one(string typed, string kept) =>
         Assert.Equal(kept, Names.Valid(typed, "name", "name for an institution"));
 
-    [Fact]
-    public void An_accent_written_as_a_separate_mark_is_kept_as_typed() =>
-        Assert.Equal("A\u0301vila", Names.Valid("A\u0301vila", "name", "name for an institution"));
+    [Theory]
+    [InlineData("A\u0301vila", "Ávila")]
+    [InlineData("Pen\u0303a", "Peña")]
+    [InlineData("PEN\u0303A", "PEÑA")]
+    [InlineData("Gu\u0308ell", "Güell")]
+    [InlineData("U\u0308 a\u0301 e\u0301 i\u0301 o\u0301 u\u0301 E\u0301 I\u0301 O\u0301 U\u0301", "Ü á é í ó ú É Í Ó Ú")]
+    [InlineData("e\u0300", "e\u0300")] // not a Spanish letter: kept as typed
+    [InlineData("\u0301a", "\u0301a")] // an accent with no letter before it
+    public void A_spanish_letter_written_with_a_separate_accent_becomes_the_one_letter(string typed, string kept) =>
+        Assert.Equal(kept, Names.Valid(typed, "name", "name for an institution"));
 }

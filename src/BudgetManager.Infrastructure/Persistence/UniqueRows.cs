@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BudgetManager.Infrastructure.Persistence;
 
-/// <summary>Saving a new row that a unique index may refuse (a name already taken), for the services that add them.</summary>
+/// <summary>Saving a row that a unique index may refuse (a name already taken), for the services that add or rename them.</summary>
 internal static class UniqueRows
 {
     /// <summary>
@@ -25,6 +25,22 @@ internal static class UniqueRows
         finally
         {
             db.Entry(row).State = EntityState.Detached;
+        }
+    }
+
+    /// <summary>
+    /// Runs a change made in the database (an update: a rename, a restore); the refusal that <paramref name="taken"/>
+    /// recognizes becomes <paramref name="refusal"/>. Returns what the change returns (the rows it changed).
+    /// </summary>
+    public static async Task<int> ChangeAsync(Func<Task<int>> change, Func<Exception?, bool> taken, Func<ConflictException> refusal)
+    {
+        try
+        {
+            return await change();
+        }
+        catch (Npgsql.PostgresException error) when (taken(error))
+        {
+            throw refusal();
         }
     }
 }

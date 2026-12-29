@@ -42,7 +42,7 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
         account.CreatedAt = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await HoldActiveOwnerAsync(account.OwnerMemberId, cancellationToken);
-        await UniqueRows.AddAsync(db, account, IsNameTaken, () => NameTaken(account), cancellationToken);
+        await UniqueRows.AddAsync(db, account, error => IsNameTaken(error), () => NameTaken(account), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return WealthOverview.Listed(account, []);
     }
@@ -67,21 +67,17 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
             await HoldActiveOwnerAsync(wanted.OwnerMemberId, cancellationToken);
         }
 
-        try
-        {
-            await db.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(
+        await UniqueRows.ChangeAsync(
+            () => db.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(
                 set => set.SetProperty(a => a.Name, wanted.Name)
                     .SetProperty(a => a.Kind, wanted.Kind)
                     .SetProperty(a => a.Institution, wanted.Institution)
                     .SetProperty(a => a.OwnerMemberId, wanted.OwnerMemberId)
                     .SetProperty(a => a.FollowsReturn, wanted.FollowsReturn)
                     .SetProperty(a => a.FixedMonthlyContribution, wanted.FixedMonthlyContribution),
-                cancellationToken);
-        }
-        catch (PostgresException error) when (IsNameTaken(error))
-        {
-            throw NameTaken(wanted);
-        }
+                cancellationToken),
+            error => IsNameTaken(error),
+            () => NameTaken(wanted));
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -125,15 +121,11 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
             return false;
         }
 
-        try
-        {
-            return await db.Accounts.Where(a => a.Id == id && a.ArchivedAt == archivedAt)
-                .ExecuteUpdateAsync(set => set.SetProperty(a => a.ArchivedAt, (DateTimeOffset?)null), cancellationToken) > 0; // 0: another restore got there first
-        }
-        catch (PostgresException error) when (IsNameTaken(error))
-        {
-            throw new ConflictException($"{Taken(account)}: rename one of them first.");
-        }
+        return await UniqueRows.ChangeAsync(
+            () => db.Accounts.Where(a => a.Id == id && a.ArchivedAt == archivedAt)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.ArchivedAt, (DateTimeOffset?)null), cancellationToken),
+            error => IsNameTaken(error),
+            () => new ConflictException($"{Taken(account)}: rename one of them first.")) > 0; // 0: another restore got there first
     }
 
     /// <summary>The account the values describe, as it is saved, or the refusal of the first value that breaks a rule.</summary>

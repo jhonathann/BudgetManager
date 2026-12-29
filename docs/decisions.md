@@ -1009,9 +1009,11 @@ Budget transfers between categories are planned for after the MVP.
   pairing's one answer for every bad code, and sign-in's refused token). A request gets one refusal: the
   first rule it breaks (screens check their forms before sending). **Implemented (#20, part 1):** `Domain/Refusals` has `NotFoundException` (404), `ConflictException`
   (409) and `InvalidValueException` (400, with the request field, shown like a validation problem), and
-  `Names`, the one rule for typed names (trimmed, 1 to 100 characters, no control or zero-width characters; since #178 any
-  other kind of space becomes a plain one and direction or joining marks are refused too, while an accent written as a
-  separate mark is kept as typed, the server having no language data to join it), which the screens use for their limit
+  `Names`, the one rule for typed names (trimmed, 1 to 100 characters, no control or zero-width characters; since #178,
+  so two names that look the same are the same: any other kind of space becomes a plain one and a run of spaces one,
+  every invisible character is refused by its Unicode kind (an emoji's joiner and selector only inside an emoji), and
+  a Spanish letter written with a separate accent becomes the one letter, other combinations staying as typed since the
+  server has no language data), which the screens use for their limit
   too. A conflict can name the request field that caused it (a name already taken), and then
   carries the message under that field like a 400, so a form shows it there; other conflicts are a plain 409.
   `ErrorResponses` is a small middleware, not ASP.NET's exception handler, which would clear the security and
