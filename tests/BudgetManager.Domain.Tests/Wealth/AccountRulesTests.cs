@@ -125,6 +125,14 @@ public class AccountRulesTests
         Assert.Equal(("contribution", message), (refusal.Field, refusal.Message));
     }
 
+    [Fact]
+    public void An_account_no_longer_followed_may_keep_the_contribution_stored_but_no_other()
+    {
+        Assert.Equal(500m, AccountRules.Contribution(500m, 1_000m, followed: false, "contribution", stored: 500m));
+        Assert.Throws<InvalidValueException>(() => AccountRules.Contribution(400m, 1_000m, followed: false, "contribution", stored: 500m));
+        Assert.Throws<InvalidValueException>(() => AccountRules.Contribution(500m, 1_000m, followed: false, "contribution"));
+    }
+
     private static decimal Amount(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 
     private static AccountRecord Record(int month, decimal valueBefore, decimal contribution) => new(new DateOnly(2026, month, 1), valueBefore, contribution);

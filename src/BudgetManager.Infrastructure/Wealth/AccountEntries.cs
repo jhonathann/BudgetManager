@@ -13,17 +13,19 @@ namespace BudgetManager.Infrastructure.Wealth;
 /// The accounts' records (D35, #178): everyone signed in adds, edits and deletes them (the budget is pooled); who noted
 /// each one is kept. The rules are Domain's (<see cref="AccountRules"/>, <see cref="Dates.ValidUntilToday"/>):
 /// <list type="bullet">
-/// <item>A date from 2000 to today; a value before of 0 or more; a contribution only for an account whose return is
-/// followed, and never more taken out than there was. An account has at most one record a day (the database's unique
-/// index decides).</item>
+/// <item>A date from 2000 to the family's today; a value before of 0 or more; a new contribution only for an account
+/// whose return is followed (an edit may keep one stored before it stopped being followed), and never more taken out
+/// than there was. An account has at most one record a day (the database's unique index decides).</item>
 /// <item>Only an active account's records change (the user's choice: restore it first). The account's row is held
 /// while a record is written and re-checked once held, so an archive at the same moment (which locks the row,
 /// <see cref="WealthAccounts.ArchiveAsync"/>) waits for the record and counts it, or goes first and the record is
-/// refused. The account is always held before a record's row, as a day's save does, so the two never deadlock.</item>
+/// refused. A new record holds it shared, so new records go side by side; an edit, a delete and a day's save hold it
+/// alone, so they take turns with everything else on that account. Each write holds one account, or a day's in one
+/// statement in a fixed order, so none of them deadlock.</item>
 /// <item>A new record comes with its id, made by the app (<see cref="AppMadeIds"/>): sending it again saves nothing
-/// new and answers with the record saved before, even if its account was archived since.</item>
-/// <item>A day's save (<see cref="SaveDayAsync"/>, «Actualizar saldos») holds every account it names more strongly, so
-/// it and a single record on the same accounts take turns: all of it is saved, or none.</item>
+/// new and answers with the record saved before, even if its account was archived since. Accepted edge, as for income
+/// and movements: a retry after someone deleted the record saves it again.</item>
+/// <item>A day's save (<see cref="SaveDayAsync"/>, «Actualizar saldos») is all or none.</item>
 /// </list>
 /// </summary>
 public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
@@ -46,46 +48,46 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         ArgumentNullException.ThrowIfNull(values);
         AppMadeIds.RequireVersion7(id, IdField, "record");
         var v = Checked(values);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        if (await SavedAsync(id, cancellationToken) is { } before)
-        {
-            return Retried(before, accountId, v);
-        }
-
-        var followed = await HoldActiveAsync(accountId, cancellationToken) ?? throw new ConflictException("Choose an active account.", AccountField);
         var entry = new AccountEntry
         {
             Id = id,
             AccountId = accountId,
             RecordedOn = v.RecordedOn,
             ValueBefore = v.ValueBefore,
-            Contribution = AccountRules.Contribution(v.Contribution, v.ValueBefore, followed, ContributionField),
+            Contribution = v.Contribution,
             CreatedBy = createdBy,
             CreatedAt = AppMadeIds.Now(time),
         };
-        db.AccountEntries.Add(entry);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        AccountEntry? saved;
+        bool created;
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            (saved, created) = await AppMadeIds.InsertOnceAsync(
+                db, entry,
+                () => db.AccountEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken),
+                async () =>
+                {
+                    var followed = await HoldActiveAsync(accountId, cancellationToken) ?? throw new ConflictException("Choose an active account.", AccountField);
+                    entry.Contribution = AccountRules.Contribution(v.Contribution, v.ValueBefore, followed, ContributionField);
+                },
+                cancellationToken);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } clash)
+        catch (DbUpdateException error) when (IsDayTaken(error.InnerException))
         {
-            if (IsDayTaken(clash))
-            {
-                throw DayTaken();
-            }
-
-            // Saved meanwhile under the same id, by a retry racing this one (the save's savepoint keeps the transaction usable).
-            db.Entry(entry).State = EntityState.Detached;
-            return Retried(await SavedAsync(id, cancellationToken) ?? throw RetryLost(), accountId, v);
-        }
-        finally
-        {
-            db.Entry(entry).State = EntityState.Detached; // nothing tracked outlives the call
+            throw DayTaken();
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return (Response(entry), true);
+
+        // Never null here: a delete holds the account alone, so it waits for this save to end (unlike a movement's).
+        return saved switch
+        {
+            { } row when created => (WealthResponses.Entry(row), true),
+            { } row when (row.AccountId, row.RecordedOn, row.ValueBefore, row.Contribution) == (accountId, v.RecordedOn, v.ValueBefore, v.Contribution) =>
+                (WealthResponses.Entry(row), false),
+            _ => throw new ConflictException("A record with this id is already saved, with other values.", IdField),
+        };
     }
 
     /// <summary>Replaces a record's date and values; its account stays, and must be active.</summary>
@@ -95,8 +97,10 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         var v = Checked(values);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var followed = await HoldAccountOfAsync(id, cancellationToken);
-        var contribution = AccountRules.Contribution(v.Contribution, v.ValueBefore, followed, ContributionField);
-        var updated = await UniqueRows.ChangeAsync(
+        var stored = await db.AccountEntries.Where(e => e.Id == id).Select(e => (decimal?)e.Contribution).SingleOrDefaultAsync(cancellationToken)
+            ?? throw RecordGone();
+        var contribution = AccountRules.Contribution(v.Contribution, v.ValueBefore, followed, ContributionField, stored);
+        await UniqueRows.ChangeAsync(
             () => db.AccountEntries.Where(e => e.Id == id).ExecuteUpdateAsync(
                 set => set.SetProperty(e => e.RecordedOn, v.RecordedOn)
                     .SetProperty(e => e.ValueBefore, v.ValueBefore)
@@ -104,11 +108,6 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
                 cancellationToken),
             error => IsDayTaken(error),
             DayTaken);
-        if (updated == 0)
-        {
-            throw new NotFoundException("No such record."); // deleted meanwhile
-        }
-
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -119,7 +118,7 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         await HoldAccountOfAsync(id, cancellationToken);
         if (await db.AccountEntries.Where(e => e.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
         {
-            throw new NotFoundException("No such record."); // deleted meanwhile
+            throw RecordGone();
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -127,12 +126,12 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
 
     /// <summary>
     /// Saves several accounts' records on one date, all or none: each account's record that day is added, or its values
-    /// replaced (who noted it first stays). Every account must be active and named once. Returns how many were saved.
+    /// replaced (who noted it first stays). Every account must be active and named once.
     /// </summary>
-    public async Task<int> SaveDayAsync(DateOnly recordedOn, IReadOnlyList<AccountDayValue> accounts, Guid createdBy, CancellationToken cancellationToken)
+    public async Task SaveDayAsync(DateOnly recordedOn, IReadOnlyList<AccountDayValue> accounts, Guid createdBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accounts);
-        var day = Dates.ValidUntilToday(recordedOn, Dates.Today(time), RecordedOnField);
+        var day = Dates.ValidUntilToday(recordedOn, Dates.FamilyToday(time), RecordedOnField);
         if (accounts.Count == 0)
         {
             throw new InvalidValueException(AccountsField, "At least one account's value.");
@@ -145,34 +144,33 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var contributions = new Dictionary<Guid, decimal>();
-        foreach (var a in values.OrderBy(a => a.AccountId)) // always in the same order, so two saves never deadlock
-        {
-            var followed = await HoldActiveForDayAsync(a.AccountId, cancellationToken)
-                ?? throw new ConflictException("Choose an active account.", Field(a.Index, AccountField));
-            contributions[a.AccountId] = AccountRules.Contribution(a.Contribution, a.ValueBefore, followed, Field(a.Index, ContributionField));
-        }
-
-        var ids = contributions.Keys.ToList();
-        var existing = await db.AccountEntries.Where(e => ids.Contains(e.AccountId) && e.RecordedOn == day).ToDictionaryAsync(e => e.AccountId, cancellationToken);
+        var held = await HoldActiveAloneAsync([.. values.Select(a => a.AccountId)], cancellationToken);
+        var existing = await db.AccountEntries.Where(e => held.Keys.Contains(e.AccountId) && e.RecordedOn == day).ToDictionaryAsync(e => e.AccountId, cancellationToken);
         var now = AppMadeIds.Now(time);
         foreach (var a in values)
         {
-            if (existing.TryGetValue(a.AccountId, out var entry))
+            if (!held.TryGetValue(a.AccountId, out var followed))
             {
-                (entry.ValueBefore, entry.Contribution) = (a.ValueBefore, contributions[a.AccountId]);
+                throw new ConflictException("Choose an active account.", Field(a.Index, AccountField));
             }
-            else
+
+            var entry = existing.GetValueOrDefault(a.AccountId);
+            var contribution = AccountRules.Contribution(a.Contribution, a.ValueBefore, followed, Field(a.Index, ContributionField), entry?.Contribution);
+            if (entry is null)
             {
                 db.AccountEntries.Add(new AccountEntry
                 {
                     AccountId = a.AccountId,
                     RecordedOn = day,
                     ValueBefore = a.ValueBefore,
-                    Contribution = contributions[a.AccountId],
+                    Contribution = contribution,
                     CreatedBy = createdBy,
                     CreatedAt = now,
                 });
+            }
+            else
+            {
+                (entry.ValueBefore, entry.Contribution) = (a.ValueBefore, contribution);
             }
         }
 
@@ -185,21 +183,23 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         {
             db.ChangeTracker.Clear(); // nothing tracked outlives the call
         }
-
-        return values.Count;
     }
+
+    /// <summary>Whether <paramref name="error"/> is the one-record-a-day index refusing a record (no other error is).</summary>
+    internal static bool IsDayTaken(Exception? error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: DayIndex };
 
     /// <summary>The values with the rules that need no account (the date, the value, the contribution's amount), or a refusal at the field.</summary>
     private AccountEntryValues Checked(AccountEntryValues values) => values with
     {
-        RecordedOn = Dates.ValidUntilToday(values.RecordedOn, Dates.Today(time), RecordedOnField),
+        RecordedOn = Dates.ValidUntilToday(values.RecordedOn, Dates.FamilyToday(time), RecordedOnField),
         ValueBefore = AccountRules.ValueBefore(values.ValueBefore, ValueBeforeField),
         Contribution = Amounts.Valid(values.Contribution, ContributionField),
     };
 
     /// <summary>
-    /// Holds an active account (until the transaction ends) and says whether its return is followed; null when it isn't
-    /// there or is archived.
+    /// Holds an active account shared (until the transaction ends), so other new records go side by side, and says
+    /// whether its return is followed; null when it isn't there or is archived.
     /// </summary>
     private async Task<bool?> HoldActiveAsync(Guid accountId, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<bool>(
@@ -207,39 +207,30 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
             ? followed
             : null;
 
-    /// <summary>As <see cref="HoldActiveAsync"/>, held so that single records and other days' saves on it wait for this one.</summary>
-    private async Task<bool?> HoldActiveForDayAsync(Guid accountId, CancellationToken cancellationToken) =>
-        (await db.Database.SqlQuery<bool>(
-            $"SELECT follows_return AS \"Value\" FROM accounts WHERE id = {accountId} AND archived_at IS NULL FOR NO KEY UPDATE").ToListAsync(cancellationToken)) is [var followed]
-            ? followed
-            : null;
+    /// <summary>
+    /// Holds the active ones of <paramref name="accountIds"/> alone, in one statement and in id order (so two of these
+    /// never deadlock), and says whether each one's return is followed; the others are missing from the answer.
+    /// </summary>
+    private async Task<Dictionary<Guid, bool>> HoldActiveAloneAsync(Guid[] accountIds, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQuery<HeldAccount>(
+                $"SELECT id, follows_return FROM accounts WHERE id = ANY({accountIds}) AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE")
+            .ToListAsync(cancellationToken)).ToDictionary(a => a.Id, a => a.FollowsReturn);
 
-    /// <summary>Holds the active account of a record (a record never changes account) and says whether its return is followed.</summary>
+    /// <summary>Holds the active account of a record alone (a record never changes account) and says whether its return is followed.</summary>
     private async Task<bool> HoldAccountOfAsync(Guid entryId, CancellationToken cancellationToken)
     {
         var accountId = await db.AccountEntries.Where(e => e.Id == entryId).Select(e => (Guid?)e.AccountId).SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("No such record.");
-        return await HoldActiveAsync(accountId, cancellationToken) ?? throw new ConflictException("That account is archived: restore it first.");
+        return (await HoldActiveAloneAsync([accountId], cancellationToken)).TryGetValue(accountId, out var followed)
+            ? followed
+            : throw new ConflictException("That account is archived: restore it first.");
     }
-
-    private Task<AccountEntry?> SavedAsync(Guid id, CancellationToken cancellationToken) =>
-        db.AccountEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken);
-
-    /// <summary>A retry: the record saved before when the values are the same, a refusal at the id otherwise.</summary>
-    private static (AccountEntryResponse, bool) Retried(AccountEntry saved, Guid accountId, AccountEntryValues values) =>
-        (saved.AccountId, saved.RecordedOn, saved.ValueBefore, saved.Contribution) == (accountId, values.RecordedOn, values.ValueBefore, values.Contribution)
-            ? (Response(saved), false)
-            : throw new ConflictException("A record with this id is already saved, with other values.", IdField);
-
-    /// <summary>Whether <paramref name="error"/> is the one-record-a-day index refusing a record (no other error is).</summary>
-    internal static bool IsDayTaken(Exception? error) =>
-        error is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: DayIndex };
 
     private static string Field(int index, string field) => $"{AccountsField}[{index}].{field}";
 
     private static ConflictException DayTaken() => new("This account already has a record on that day.", RecordedOnField);
 
-    private static ConflictException RetryLost() => new("The record was deleted while this one was being saved; try again.");
+    private static NotFoundException RecordGone() => new("No such record."); // deleted meanwhile
 
-    private static AccountEntryResponse Response(AccountEntry e) => WealthResponses.Entry(e);
+    private sealed record HeldAccount(Guid Id, bool FollowsReturn);
 }

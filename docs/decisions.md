@@ -982,7 +982,7 @@ Budget transfers between categories are planned for after the MVP.
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
   configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
-  movements); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
+  movements, account records); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
   in upper case; a new item takes the first one free), for `CategoryColors` and `MemberColors` (#91); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
@@ -1886,11 +1886,16 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - `DELETE /api/wealth/entries/{id}` (204).
   - `PUT /api/wealth/entries`: «Actualizar saldos», several accounts' values on one date, each account's record that
     day added or replaced, all or none (204).
-  - A date from 2000 to today; a value of 0 or more; a contribution only for a followed account, never more taken
-    out than there was; one record an account a day (a single add on a taken day is a 409).
+  - A date from 2000 to the family's today: Bogotá's date, UTC−5 all year, so an evening can't note tomorrow (the
+    user's choice; movements and income keep their window).
+  - A value of 0 or more; a new contribution only for a followed account, though an edit may keep one stored before
+    it stopped being followed (the user's choice: nothing is rewritten, and following it again brings its figures
+    back); never more taken out than there was; one record an account a day (a single add on a taken day is a 409).
   - Only an active account's records change (restore it first). The account is held while a record is written, so
     an archive at the same moment either waits for it or refuses it.
-  - Each write is logged with ids only, as movements are.
+  - Accepted edge, as for income and movements: a retry after someone deleted the record saves it again.
+  - Each write is logged with ids only, as movements are; a day's save lists its accounts (the user's choice: so it
+    can be told whose values were replaced).
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

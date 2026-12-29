@@ -77,6 +77,38 @@ public class AccountEntriesTests(PostgresFixture postgres)
         Assert.Equal(("recordedOn", "A date from 2000-01-01 to today (2026-12-28)."), (refusal.Field, refusal.Message));
     }
 
+    [Fact]
+    public async Task Today_is_the_family_s_date_so_an_evening_can_t_note_tomorrow()
+    {
+        await using var db = await FreshAsync();
+        var (ana, fund) = await SetUpAsync(db, followed: true);
+        _time.SetUtcNow(new DateTimeOffset(2026, 12, 29, 1, 0, 0, TimeSpan.Zero)); // 28 December, 8 p.m. in Bogotá
+
+        var tomorrow = await Assert.ThrowsAsync<InvalidValueException>(() => Entries(db).AddAsync(Guid.CreateVersion7(), fund, new(new(2026, 12, 29), 1m, 0m), ana, Ct));
+        var day = await Assert.ThrowsAsync<InvalidValueException>(() => Entries(db).SaveDayAsync(new(2026, 12, 29), [new(fund, 1m, 0m)], ana, Ct));
+        await Entries(db).AddAsync(Guid.CreateVersion7(), fund, new(new(2026, 12, 28), 1m, 0m), ana, Ct);
+
+        Assert.Equal(("recordedOn", "recordedOn"), (tomorrow.Field, day.Field));
+    }
+
+    [Fact]
+    public async Task An_account_no_longer_followed_keeps_its_contributions_but_gets_no_new_ones()
+    {
+        await using var db = await FreshAsync();
+        var (ana, fund) = await SetUpAsync(db, followed: true);
+        var (entry, _) = await Entries(db).AddAsync(Guid.CreateVersion7(), fund, new(new(2026, 12, 1), 1_000m, 500m), ana, Ct);
+        await db.Accounts.Where(a => a.Id == fund).ExecuteUpdateAsync(set => set.SetProperty(a => a.FollowsReturn, false), Ct);
+
+        await Entries(db).UpdateAsync(entry.Id, new(new(2026, 12, 1), 1_010m, 500m), Ct); // the value fixed, its contribution kept
+        await Entries(db).SaveDayAsync(new(2026, 12, 1), [new(fund, 1_020m, 500m)], ana, Ct); // the same, from «Actualizar saldos»
+        var changed = await Assert.ThrowsAsync<InvalidValueException>(() => Entries(db).UpdateAsync(entry.Id, new(new(2026, 12, 1), 1_020m, 400m), Ct));
+        var added = await Assert.ThrowsAsync<InvalidValueException>(() => Entries(db).SaveDayAsync(Today, [new(fund, 1_600m, 100m)], ana, Ct));
+
+        Assert.Equal(("contribution", "accounts[0].contribution"), (changed.Field, added.Field));
+        var saved = await db.AccountEntries.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal((1_020m, 500m), (saved.ValueBefore, saved.Contribution));
+    }
+
     [Theory]
     [InlineData(true, "-1", "0", "valueBefore")]
     [InlineData(true, "100", "-100.01", "contribution")]  // more taken out than there was
@@ -119,30 +151,20 @@ public class AccountEntriesTests(PostgresFixture postgres)
         Assert.All(new[] { archived, unknown }, c => Assert.Equal(("Choose an active account.", "accountId"), (c.Message, c.Field)));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_save_racing_another_with_the_same_id_answers_with_that_one_or_asks_to_try_again(bool deletedMeanwhile)
+    [Fact]
+    public async Task A_save_racing_another_with_the_same_id_answers_with_that_one()
     {
-        // Two sends of one record at once: the other saves just before this one, which clashes on the id.
+        // Two sends of one record at once: the other saves just before this one, which clashes on the id. (One deleted
+        // meanwhile can't happen: a delete holds the account alone, so it waits for this save.)
         var database = await postgres.CreateDatabaseAsync();
         await using var other = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var (ana, fund) = await SetUpAsync(other, followed: true);
         var id = Guid.CreateVersion7();
         var values = new AccountEntryValues(Today, 1_000m, 0m);
-        var race = new RaceOnSave(() => Entries(other).AddAsync(id, fund, values, ana, Ct), deletedMeanwhile ? () => Entries(other).DeleteAsync(id, Ct) : null);
+        var race = new RaceOnSave(() => Entries(other).AddAsync(id, fund, values, ana, Ct));
         await using var db = new BudgetDbContext(new DbContextOptionsBuilder<BudgetDbContext>(BudgetDatabase.CreateOptions(database)).AddInterceptors(race).Options);
 
-        if (deletedMeanwhile)
-        {
-            var refusal = await Assert.ThrowsAsync<ConflictException>(() => Entries(db).AddAsync(id, fund, values, ana, Ct));
-            Assert.Equal(("The record was deleted while this one was being saved; try again.", (string?)null), (refusal.Message, refusal.Field));
-        }
-        else
-        {
-            Assert.False((await Entries(db).AddAsync(id, fund, values, ana, Ct)).Created);
-        }
-
+        Assert.False((await Entries(db).AddAsync(id, fund, values, ana, Ct)).Created);
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
@@ -216,9 +238,8 @@ public class AccountEntriesTests(PostgresFixture postgres)
         var cash = await TestData.SavedAccountAsync(db, "Efectivo", AccountKind.Cash, Ct);
         await Entries(db).AddAsync(Guid.CreateVersion7(), fund, new(Today, 1_000m, 0m), ana, Ct); // noted before, by Ana
 
-        var saved = await Entries(db).SaveDayAsync(Today, [new(cash, 50_000m, 0m), new(fund, 1_020m, 300m)], beto, Ct);
+        await Entries(db).SaveDayAsync(Today, [new(cash, 50_000m, 0m), new(fund, 1_020m, 300m)], beto, Ct);
 
-        Assert.Equal(2, saved);
         var day = await db.AccountEntries.AsNoTracking().Where(e => e.RecordedOn == Today).OrderBy(e => e.ValueBefore).ToListAsync(Ct);
         Assert.Equal([(fund, 1_020m, 300m, ana), (cash, 50_000m, 0m, beto)], day.Select(e => (e.AccountId, e.ValueBefore, e.Contribution, e.CreatedBy)));
         Assert.Empty(db.ChangeTracker.Entries());
@@ -231,6 +252,7 @@ public class AccountEntriesTests(PostgresFixture postgres)
         var (ana, fund) = await SetUpAsync(db, followed: true);
         var cash = await TestData.SavedAccountAsync(db, "Efectivo", AccountKind.Cash, Ct);
         var closed = await TestData.SavedAccountAsync(db, "Cerrada", AccountKind.Bank, Ct, archived: true);
+        var closedLater = await TestData.SavedAccountAsync(db, "Otra cerrada", AccountKind.Bank, Ct, archived: true); // a later id
         var entries = Entries(db);
 
         var date = await Assert.ThrowsAsync<InvalidValueException>(() => entries.SaveDayAsync(Today.AddDays(1), [new(fund, 1m, 0m)], ana, Ct));
@@ -240,10 +262,11 @@ public class AccountEntriesTests(PostgresFixture postgres)
         var contribution = await Assert.ThrowsAsync<InvalidValueException>(() => entries.SaveDayAsync(Today, [new(fund, 1m, 0m), new(cash, 1m, 5m)], ana, Ct));
         var archived = await Assert.ThrowsAsync<ConflictException>(() => entries.SaveDayAsync(Today, [new(fund, 1m, 0m), new(closed, 1m, 0m)], ana, Ct));
         var unknown = await Assert.ThrowsAsync<ConflictException>(() => entries.SaveDayAsync(Today, [new(Guid.CreateVersion7(), 1m, 0m)], ana, Ct));
+        var reversed = await Assert.ThrowsAsync<ConflictException>(() => entries.SaveDayAsync(Today, [new(fund, 1m, 0m), new(closedLater, 1m, 0m), new(closed, 1m, 0m)], ana, Ct)); // the first as sent, not by id
 
         Assert.Equal(
-            ["recordedOn", "accounts", "accounts[2].accountId", "accounts[1].valueBefore", "accounts[1].contribution", "accounts[1].accountId", "accounts[0].accountId"],
-            new[] { date.Field, none.Field, twice.Field, value.Field, contribution.Field, archived.Field, unknown.Field });
+            ["recordedOn", "accounts", "accounts[2].accountId", "accounts[1].valueBefore", "accounts[1].contribution", "accounts[1].accountId", "accounts[0].accountId", "accounts[1].accountId"],
+            new[] { date.Field, none.Field, twice.Field, value.Field, contribution.Field, archived.Field, unknown.Field, reversed.Field });
         Assert.False(await db.AccountEntries.AnyAsync(Ct)); // the fund's value wasn't saved either
     }
 
@@ -308,8 +331,32 @@ public class AccountEntriesTests(PostgresFixture postgres)
         var save = Entries(savingDb).SaveDayAsync(Today, [new(fund, 1_200m, 0m)], ana, Ct);
         await WaitUntilBlockedThenCommitAsync(database, "FOR NO KEY UPDATE", noting);
 
-        Assert.Equal(1, await save);
+        await save;
         Assert.Equal(1_200m, (await db.AccountEntries.AsNoTracking().SingleAsync(Ct)).ValueBefore); // the record noted, replaced
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_edit_or_a_delete_waits_for_its_account_being_archived_and_is_refused(bool deleting)
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var (ana, cash) = await SetUpAsync(db, followed: false);
+        var (entry, _) = await Entries(db).AddAsync(Guid.CreateVersion7(), cash, new(Today, 0m, 0m), ana, Ct);
+
+        // An archive in progress: it locks the account (as ArchiveAsync does), its latest value being 0.
+        await using var archivingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var archiving = await archivingDb.Database.BeginTransactionAsync(Ct);
+        await archivingDb.Database.ExecuteSqlAsync($"SELECT 1 FROM accounts WHERE id = {cash} FOR UPDATE", Ct);
+        await archivingDb.Database.ExecuteSqlAsync($"UPDATE accounts SET archived_at = now() WHERE id = {cash}", Ct);
+
+        await using var thisDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var change = deleting ? Entries(thisDb).DeleteAsync(entry.Id, Ct) : Entries(thisDb).UpdateAsync(entry.Id, new(Today, 500m, 0m), Ct);
+        await WaitUntilBlockedThenCommitAsync(database, "FOR NO KEY UPDATE", archiving);
+
+        Assert.Equal("That account is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => change)).Message);
+        Assert.Equal(0m, (await db.AccountEntries.AsNoTracking().SingleAsync(Ct)).ValueBefore); // its closing 0 stays
     }
 
     [Theory]
@@ -322,15 +369,15 @@ public class AccountEntriesTests(PostgresFixture postgres)
         var (ana, fund) = await SetUpAsync(db, followed: true);
         var (entry, _) = await Entries(db).AddAsync(Guid.CreateVersion7(), fund, new(Today, 1m, 0m), ana, Ct);
 
-        // Another member's delete in progress: it holds the account (as DeleteAsync does) and has deleted the row.
+        // Another member's delete in progress: it holds the account alone (as DeleteAsync does) and has deleted the row.
         await using var otherDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         await using var other = await otherDb.Database.BeginTransactionAsync(Ct);
-        await otherDb.Database.ExecuteSqlAsync($"SELECT 1 FROM accounts WHERE id = {fund} FOR SHARE", Ct);
+        await otherDb.Database.ExecuteSqlAsync($"SELECT 1 FROM accounts WHERE id = {fund} FOR NO KEY UPDATE", Ct);
         await otherDb.Database.ExecuteSqlAsync($"DELETE FROM account_entries WHERE id = {entry.Id}", Ct);
 
         await using var thisDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
         var change = deleting ? Entries(thisDb).DeleteAsync(entry.Id, Ct) : Entries(thisDb).UpdateAsync(entry.Id, new(Today, 2m, 0m), Ct);
-        await WaitUntilBlockedThenCommitAsync(database, deleting ? "DELETE" : "UPDATE", other);
+        await WaitUntilBlockedThenCommitAsync(database, "FOR NO KEY UPDATE", other);
 
         Assert.Equal("No such record.", (await Assert.ThrowsAsync<NotFoundException>(() => change)).Message);
     }

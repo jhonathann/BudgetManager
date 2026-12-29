@@ -55,6 +55,19 @@ public class DatesTests
         Assert.Equal(("recordedOn", "A date from 2000-01-01 to today (2026-12-19)."), (refusal.Field, refusal.Message));
     }
 
+    [Theory]
+    [InlineData("2026-12-29T04:59:59Z", "2026-12-28")] // 11:59 p.m. in Bogotá
+    [InlineData("2026-12-29T05:00:00Z", "2026-12-29")] // midnight there
+    public void The_family_s_date_is_bogota_s_utc_minus_5(string utc, string family)
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(DateOnly.Parse(family, System.Globalization.CultureInfo.InvariantCulture), Dates.FamilyToday(time));
+    }
+
+    [Fact]
+    public void The_family_s_date_needs_a_clock() => Assert.Throws<ArgumentNullException>(() => Dates.FamilyToday(null!));
+
     [Fact]
     public void The_latest_date_follows_today() => Assert.Equal(new DateOnly(2027, 12, 19), Dates.Latest(Today));
 

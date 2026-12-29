@@ -311,8 +311,9 @@ the family's own accounts) and phase 4 (investments, net worth).
 | `created_at`, `archived_at` | timestamptz | |
 
 **`account_entries`** (phase 4, D35): an account's records, one row per record on screen, at most one per account a
-day (unique `account_id, recorded_on`). Every account notes its value; only a followed one has contributions (others
-0). `recorded_on` is from 2000 to today; only an active account's records change (#178).
+day (unique `account_id, recorded_on`). Every account notes its value; only a followed one gets new contributions (one
+no longer followed keeps those it had). `recorded_on` is from 2000 to the family's today (UTC−5); only an active
+account's records change (#178).
 
 | Column | Type | Notes |
 | --- | --- | --- |

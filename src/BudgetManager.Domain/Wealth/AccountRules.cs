@@ -28,12 +28,13 @@ public static class AccountRules
             : throw new InvalidValueException(field, "A value is 0 or more (for a debt or a card, what is owed).");
 
     /// <summary>
-    /// A record's contribution (+ put in, − taken out): only an account whose return is followed has them (any other
-    /// notes just its value, the user's choice), and no more is taken out than there was.
+    /// A record's contribution (+ put in, − taken out): only an account whose return is followed gets new ones (any
+    /// other notes just its value, the user's choice), though an edit may keep the one <paramref name="stored"/> from
+    /// when it was followed; and no more is taken out than there was.
     /// </summary>
-    public static decimal Contribution(decimal contribution, decimal valueBefore, bool followed, string field)
+    public static decimal Contribution(decimal contribution, decimal valueBefore, bool followed, string field, decimal? stored = null)
     {
-        if (Amounts.Valid(contribution, field) != 0m && !followed)
+        if (Amounts.Valid(contribution, field) != 0m && !followed && contribution != stored)
         {
             throw new InvalidValueException(field, "Only an account whose return is followed has contributions: note just its value.");
         }

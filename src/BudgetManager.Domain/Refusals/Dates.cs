@@ -1,9 +1,13 @@
 namespace BudgetManager.Domain.Refusals;
 
 /// <summary>
-/// The rule for the dates people type (when an income was received, when a movement happened): from
-/// <see cref="Earliest"/> (old enough for the spreadsheet's history, #27) to a year after today. Anything else is
-/// almost surely a typo (2062 for 2026) that would file the entry where nobody looks.
+/// The rules for the dates people type, from <see cref="Earliest"/> (old enough for the spreadsheet's history, #27).
+/// Anything else is almost surely a typo (2062 for 2026) that would file the entry where nobody looks.
+/// <list type="bullet">
+/// <item>When an income was received or a movement happened: to a year after today (<see cref="Valid"/>).</item>
+/// <item>When something was noted that has happened (an account's value, D35): to the family's today
+/// (<see cref="ValidUntilToday"/>, <see cref="FamilyToday"/>).</item>
+/// </list>
 /// </summary>
 public static class Dates
 {
@@ -17,6 +21,16 @@ public static class Dates
     {
         ArgumentNullException.ThrowIfNull(time);
         return DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+    }
+
+    /// <summary>
+    /// The family's date: Bogotá's, UTC−5 all year (Colombia has no daylight saving), so a value noted in the evening
+    /// can't be dated tomorrow (#178, the user's choice). A fixed offset: the server needs no time-zone data.
+    /// </summary>
+    public static DateOnly FamilyToday(TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        return DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime.AddHours(-5));
     }
 
     /// <summary>The latest date accepted, a year after <paramref name="today"/>.</summary>

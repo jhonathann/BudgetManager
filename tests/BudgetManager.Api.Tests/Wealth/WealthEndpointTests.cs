@@ -20,7 +20,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly CapturingLogger<AdminAudit> _audit = new();
-    private readonly CapturingLogger<Api.Wealth.RecordAudit> _records = new();
+    private readonly CapturingLogger<Api.Wealth.AccountEntryAudit> _records = new();
     private string _database = null!;
     private ApiFactory _api = null!;
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> _factory = null!;
@@ -31,7 +31,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     {
         _database = await postgres.CreateDatabaseAsync();
         _api = new ApiFactory(_database);
-        _factory = _api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(_audit).AddSingleton<ILogger<Api.Wealth.RecordAudit>>(_records)));
+        _factory = _api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(_audit).AddSingleton<ILogger<Api.Wealth.AccountEntryAudit>>(_records)));
         _admin = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Admin, Ct, _database);
         _member = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Member, Ct, _database);
     }
@@ -164,7 +164,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
 
         using var added = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/entries", request);
         using var retried = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/entries", request);
-        using var edited = await SendAsync(_member.Client, HttpMethod.Put, $"/api/wealth/entries/{id}", new AccountEntryEditRequest(today.AddDays(-31), 1_000m, 400m));
+        using var edited = await SendAsync(_member.Client, HttpMethod.Put, $"/api/wealth/entries/{id}", new EditAccountEntryRequest(today.AddDays(-31), 1_000m, 400m));
         using var day = await SendAsync(_member.Client, HttpMethod.Put, "/api/wealth/entries",
             new AccountDayRequest(today, [new(fund, 1_450m, 0m), new(cash, 80_000m)]));
         var entry = (await added.Content.ReadFromJsonAsync<AccountEntryResponse>(ContractJson.Options, Ct))!;
@@ -178,7 +178,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
 
         // Each write is logged once (the retry saved nothing new), with ids only.
-        Assert.Equal([$"added account record {id}.", $"edited account record {id}.", $"saved the records of {today:yyyy-MM-dd} for 2 accounts.", $"deleted account record {id}."],
+        Assert.Equal([$"added account record {id}.", $"edited account record {id}.", $"saved the records of {today:yyyy-MM-dd} for accounts {fund}, {cash}.", $"deleted account record {id}."],
             _records.Entries.Select(e => e.Message[(e.Message.IndexOf(") ", StringComparison.Ordinal) + 2)..]));
         Assert.All(_records.Entries, e => Assert.StartsWith($"Member {_member.MemberId} (device {_member.DeviceId})", e.Message, StringComparison.Ordinal));
     }
@@ -188,7 +188,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     [InlineData("PUT", "/api/wealth/entries/0195f3a2-0000-7000-8000-000000000001", "{}", "recordedOn valueBefore")]
     [InlineData("PUT", "/api/wealth/entries", "{}", "recordedOn accounts")]
     [InlineData("PUT", "/api/wealth/entries", """{"recordedOn":"2026-12-01","accounts":[{"valueBefore":1},null,{"accountId":"0195f3a2-0000-7000-8000-000000000001","valueBefore":1,"contribution":null}]}""",
-        "accounts[0].accountId accounts[1].valueBefore accounts[1].accountId accounts[2].contribution")]
+        "accounts[0].accountId accounts[1] accounts[2].contribution")]
     public async Task A_record_s_required_fields_are_named_when_missing(string method, string path, string body, string fields)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), Uri(path)) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };

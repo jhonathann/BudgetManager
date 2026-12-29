@@ -63,7 +63,7 @@ public sealed record AccountRequest(
 public sealed record AccountEntryRequest(Guid? Id, Guid? AccountId, DateOnly? RecordedOn, decimal? ValueBefore, decimal? Contribution = 0m);
 
 /// <summary>A record's new date and values (its account stays), with the same rules as a new one.</summary>
-public sealed record AccountEntryEditRequest(DateOnly? RecordedOn, decimal? ValueBefore, decimal? Contribution = 0m);
+public sealed record EditAccountEntryRequest(DateOnly? RecordedOn, decimal? ValueBefore, decimal? Contribution = 0m);
 
 /// <summary>
 /// «Actualizar saldos»: several accounts' values on one date, saved all at once or not at all. Each account's record
