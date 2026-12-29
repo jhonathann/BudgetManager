@@ -49,13 +49,13 @@ public static class Returns
         var value = histories.Sum(h => h[^1].ValueAfter);
         var gain = flows.Sum(f => f.Amount); // the flows add up to what is worth less what was put in
         var putIn = value - gain;
-        return new ReturnFigures(putIn, value, gain, putIn > 0m ? gain / putIn : null, Rate(flows));
+        return new ReturnFigures(putIn, value, gain, putIn > 0m ? gain / putIn : null, Rate(histories));
     }
 
     /// <summary>
     /// The XIRR over the last <see cref="RecentMonths"/> months before the latest record of any of the accounts: each
     /// account starts from its value on its latest record on or before then, as if put in that day. Null when no
-    /// account goes back that far (it would be the XIRR since the start).
+    /// account goes back that far with money in it then (it would be the XIRR since the start).
     /// </summary>
     public static decimal? RecentXirr(IEnumerable<IEnumerable<AccountRecord>> accounts)
     {
@@ -66,12 +66,13 @@ public static class Returns
         }
 
         var start = histories.Max(h => h[^1].On).AddMonths(-RecentMonths);
-        if (!histories.Any(h => h[0].On <= start))
+        var windows = histories.Select(h => (GoesBack: h[0].On <= start, Window: Window(h, start))).ToList();
+        if (!windows.Any(w => w.GoesBack && w.Window[0].ValueBefore > 0m))
         {
             return null;
         }
 
-        return Rate([.. histories.SelectMany(h => Flows(Window(h, start)))]);
+        return Rate([.. windows.Select(w => w.Window)]);
     }
 
     // An account's history from the window's start: from its latest record on or before then (its first, for an
@@ -98,10 +99,26 @@ public static class Returns
         yield return (history[^1].On, history[^1].ValueAfter);
     }
 
-    // The rate once the money has been in MinimumDays: from the first flow, always money put in (a record noting no money
-    // makes none), to the latest value.
-    private static decimal? Rate(List<(DateOnly On, decimal Amount)> flows) =>
-        flows.Count == 0 || flows.Max(f => f.On).DayNumber - flows.Min(f => f.On).DayNumber < MinimumDays ? null : Xirr.Of(flows);
+    // The rate once the money has been in MinimumDays (the user's choice): only days with money count, from the first day
+    // money went in (a day's flows together) to the last day any account still held money (a record after one that left
+    // money in). An account noted once or at nothing, or a nothing noted after all was taken out, stretches nothing.
+    private static decimal? Rate(List<List<AccountRecord>> histories)
+    {
+        var days = histories.SelectMany(h => Flows(h)).GroupBy(f => f.On).Select(g => (On: g.Key, Amount: g.Sum(f => f.Amount))).ToList();
+        var firstIn = days.Where(d => d.Amount < 0m).Select(d => (DateOnly?)d.On).Min();
+        if (firstIn is null)
+        {
+            return null; // nothing went in
+        }
+
+        // Money that went in and didn't come back the same day was held until a later record: there is a last day.
+        var lastHeld = histories.Select(HeldUntil).Max()!.Value;
+        return lastHeld.DayNumber - firstIn.Value.DayNumber < MinimumDays ? null : Xirr.Of(days);
+    }
+
+    // The last day an account held money: a record after one that left money in it (none for an account noted once).
+    private static DateOnly? HeldUntil(List<AccountRecord> history) =>
+        Enumerable.Range(1, history.Count - 1).Where(i => history[i - 1].ValueAfter > 0m).Select(i => (DateOnly?)history[i].On).Max();
 
     // The accounts with any record, each checked (a null list, or a null account: ArgumentNullException, from LINQ).
     private static List<List<AccountRecord>> Histories(IEnumerable<IEnumerable<AccountRecord>> accounts) =>

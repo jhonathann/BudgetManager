@@ -65,8 +65,8 @@ public class ReturnsTests
 
     [Theory]
     [InlineData(29, false)]
-    [InlineData(30, true)] // the user's choice: from 30 days of history
-    public void The_rate_shows_once_the_records_span_thirty_days(int days, bool shown)
+    [InlineData(30, true)] // the user's choice: from 30 days of money in
+    public void The_rate_shows_once_the_money_has_been_in_thirty_days(int days, bool shown)
     {
         var start = new DateOnly(2025, 1, 1);
 
@@ -77,7 +77,7 @@ public class ReturnsTests
     }
 
     [Fact]
-    public void Pooled_the_rate_counts_from_the_earliest_record_of_any_account()
+    public void Pooled_the_rate_counts_from_the_first_money_put_in_any_account()
     {
         // The older account spans 59 days: a younger one of 5 days doesn't hold the rate back.
         var older = new[] { Record(2025, 1, 1, 0m, 1_000m), Record(2025, 3, 1, 1_020m, 0m) };
@@ -227,6 +227,51 @@ public class ReturnsTests
     }
 
     [Fact]
+    public void A_final_value_of_nothing_doesn_t_stretch_the_thirty_days()
+    {
+        // In on 1 January, all of it out on 11 January, noted at nothing on 1 March: 10 days of money.
+        Assert.Null(Returns.Of([Record(2026, 1, 1, 0m, 1_000m), Record(2026, 1, 11, 1_010m, -1_010m), Record(2026, 3, 1, 0m, 0m)]).Xirr);
+    }
+
+    [Theory]
+    [InlineData(500)] // noted once with money in it: its money in and its value cancel the same day
+    [InlineData(0)]   // noted empty
+    public void An_account_with_no_money_moving_doesn_t_stretch_a_young_account_s_thirty_days(int noted)
+    {
+        var young = new[] { Record(2026, 2, 20, 0m, 1_000m), Record(2026, 3, 1, 1_010m, 0m) }; // 9 days of money
+
+        Assert.Null(Returns.Pooled([[Record(2026, 1, 1, noted, 0m)], young]).Xirr);
+    }
+
+    [Fact]
+    public void The_thirty_days_run_to_the_last_day_the_money_was_still_in()
+    {
+        // Noted 10 days in, and again 59 days in: the money was still in on the second.
+        Assert.NotNull(Returns.Of([Record(2026, 1, 1, 0m, 1_000m), Record(2026, 1, 11, 1_005m, 0m), Record(2026, 3, 1, 1_020m, 0m)]).Xirr);
+    }
+
+    [Fact]
+    public void A_value_from_nowhere_that_stays_has_no_rate()
+    {
+        // Nothing was put in, though the account held a value for a year.
+        Assert.Null(Returns.Of([Record(2025, 1, 1, 0m, 0m), Record(2025, 6, 1, 100m, 0m), Record(2026, 1, 1, 110m, 0m)]).Xirr);
+    }
+
+    [Fact]
+    public void The_thirty_days_start_with_money_in_not_a_withdrawal()
+    {
+        // A value from nowhere, half taken out on 11 January; the money goes in on 5 February: 10 days of money.
+        var figures = Returns.Of([
+            Record(2026, 1, 1, 0m, 0m),
+            Record(2026, 1, 11, 100m, -50m),
+            Record(2026, 2, 5, 50m, 1_000m),
+            Record(2026, 2, 15, 1_070m, 0m),
+        ]);
+
+        Assert.Null(figures.Xirr);
+    }
+
+    [Fact]
     public void Its_arguments_are_required()
     {
         Assert.Throws<ArgumentNullException>(() => Returns.Of(null!));
@@ -292,6 +337,26 @@ public class ReturnsTests
         var account = new[] { Record(2025, 1, 1, 0m, 1_000m), Record(2025, 7, 1, 1_040m, 0m), Record(2026, 1, 1, 1_100m, 0m) };
 
         Assert.Equal(Returns.RecentXirr([account]), Returns.RecentXirr([[], account]));
+    }
+
+    [Fact]
+    public void Over_the_last_months_an_account_that_goes_back_only_with_nothing_in_it_doesn_t_count()
+    {
+        // Noted empty since 2024; the money arrived in October: the 6-month rate would only repeat the one since then.
+        var empty = new[] { Record(2024, 1, 1, 0m, 0m), Record(2026, 1, 1, 0m, 0m) };
+        var recent = new[] { Record(2025, 10, 1, 0m, 1_000m), Record(2026, 1, 1, 1_030m, 0m) };
+
+        Assert.Null(Returns.RecentXirr([empty, recent]));
+    }
+
+    [Fact]
+    public void Over_the_last_months_a_closed_account_doesn_t_stretch_the_thirty_days()
+    {
+        // Last noted (with money) in 2024: in the window it is one day that cancels; the other has 10 days of money.
+        var closed = new[] { Record(2024, 1, 1, 0m, 2_000m), Record(2024, 6, 1, 2_100m, 0m) };
+        var young = new[] { Record(2026, 1, 1, 0m, 1_000m), Record(2026, 1, 11, 1_010m, 0m) };
+
+        Assert.Null(Returns.RecentXirr([closed, young]));
     }
 
     [Fact]

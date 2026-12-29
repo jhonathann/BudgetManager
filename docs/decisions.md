@@ -1842,8 +1842,11 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - XIRR over the last 6 months: the same, each account starting from its value on its latest record on or before 6
     months before the latest record of any account (an account younger than that, from its first record); «—» when no
     account goes back that far (it would repeat the rate since the start);
-  - the XIRR shows once the money has been in 30 days (from the first money put in, not the first record: over a few
-    days a small gain is a huge yearly rate; the user's choice); −100% when money went in and nothing came back; «—»
+  - the XIRR shows once the money has been in 30 days (the user's choice: over a few days a small gain is a huge yearly
+    rate), counting only days with money: from the first day money went in to the last day any account still held
+    money, so an account noted once or at nothing, or a nothing noted after all was taken out, stretches nothing; for
+    the last 6 months, an account counts as going back that far only with money in it then; −100% when money went in
+    and nothing came back; «—»
     when there is no single rate (none, or two that both fit; the user's choice) or it lies beyond −99.99% to
     1,000,000% a year. A day's flows count together;
   - net worth = Σ the latest value of every account (after that day's contribution) − Σ what is owed.

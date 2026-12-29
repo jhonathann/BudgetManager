@@ -14,18 +14,12 @@ internal static class Xirr
     private const double Precision = 1e-12;
 
     /// <summary>
-    /// The rate, to six decimals; −100% when money went in and nothing came back; null when nothing went in, or there is
-    /// no single rate between the bounds (the sum's sign is the same at both ends: none, or two, the user's choice).
-    /// A day's flows count together, so one put in and taken out the same day cancel.
+    /// The rate of a day's flows each (some money in, from <see cref="Returns"/>), to six decimals; −100% when nothing
+    /// came back; null when there is no single rate between the bounds (the sum's sign is the same at both ends: none,
+    /// or two, the user's choice). A day of nothing adds nothing.
     /// </summary>
-    public static decimal? Of(IReadOnlyList<(DateOnly On, decimal Amount)> flows)
+    public static decimal? Of(IReadOnlyList<(DateOnly On, decimal Amount)> days)
     {
-        var days = flows.GroupBy(f => f.On).Select(g => (On: g.Key, Amount: g.Sum(f => f.Amount))).ToList(); // a day of nothing adds nothing
-        if (!days.Any(f => f.Amount < 0m))
-        {
-            return null;
-        }
-
         if (!days.Any(f => f.Amount > 0m))
         {
             return -1m;
