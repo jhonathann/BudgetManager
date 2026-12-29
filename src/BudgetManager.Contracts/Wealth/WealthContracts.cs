@@ -6,19 +6,28 @@ namespace BudgetManager.Contracts.Wealth;
 /// «Patrimonio» (D35, #178): <see cref="NetWorth"/> (every account's latest value, after that day's contribution, what
 /// is owed counting against it), every account, archived ones too, by name, and what the accounts whose return is
 /// followed earned: all of them together (<see cref="Followed"/>) and by group (<see cref="FollowedGroups"/>, by
-/// institution, the accounts without one last: <c>Institutions</c>). Calculated on every read.
+/// institution, the accounts without one last: <c>Institutions</c>). <see cref="Months"/> is net worth at each month's
+/// end, from the month of the first record to this month (the family's date), for «Resumen»'s chart (#179). Calculated
+/// on every read.
 /// </summary>
 public sealed record WealthResponse(
-    decimal NetWorth, IReadOnlyList<AccountResponse> Accounts, ReturnsResponse Followed, IReadOnlyList<GroupReturnsResponse> FollowedGroups);
+    decimal NetWorth, IReadOnlyList<AccountResponse> Accounts, ReturnsResponse Followed, IReadOnlyList<GroupReturnsResponse> FollowedGroups,
+    IReadOnlyList<NetWorthMonthResponse> Months);
+
+/// <summary>A month (its first day) and net worth at its end, each account's latest record on or before then counting.</summary>
+public sealed record NetWorthMonthResponse(DateOnly Month, decimal NetWorth);
 
 /// <summary>
 /// An account and its latest record: <see cref="LatestOn"/> (null with no record yet) and <see cref="Value"/> (after
 /// that day's contribution; 0 with no record; for a debt or a card, what is owed). <see cref="Returns"/> only when its
-/// return is followed. <see cref="OwnerMemberId"/> is null when the account is the family's.
+/// return is followed. <see cref="OwnerMemberId"/> is null when the account is the family's. <see cref="ValueAtMonthStart"/>
+/// is its value at the end of last month (the family's date), null with no record before this month, for «Resumen»'s
+/// change this month (#179).
 /// </summary>
 public sealed record AccountResponse(
     Guid Id, string Name, AccountKind Kind, string? Institution, Guid? OwnerMemberId, bool FollowsReturn,
-    decimal? FixedMonthlyContribution, bool Archived, DateOnly? LatestOn, decimal Value, ReturnsResponse? Returns);
+    decimal? FixedMonthlyContribution, bool Archived, DateOnly? LatestOn, decimal Value, ReturnsResponse? Returns,
+    decimal? ValueAtMonthStart);
 
 /// <summary>
 /// What was put in (net of what was taken out, an opening value counting as put in that day), the latest value, the

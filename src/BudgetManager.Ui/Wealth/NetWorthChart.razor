@@ -1,0 +1,88 @@
+@* Net worth month by month (D35, #179): a line and the area under it, each month's figures in a box on hover or on
+   keyboard focus (each month is a point the Tab key reaches, its figures also in its label for screen readers).
+   Drawn in the app's own markup, scaled to the months shown; with many months, only each January is labelled. *@
+@using BudgetManager.Ui.Shell
+
+<div class="networth-chart" @onmouseleave="Hide">
+    <svg viewBox="0 0 @Width @Height" role="group" aria-label="Patrimonio neto mes a mes" focusable="false">
+        @if (Points.Count > 1)
+        {
+            <path class="networth-area" d="@Area()" />
+            <path class="networth-line" d="@Line()" />
+        }
+        @for (var i = 0; i < Points.Count; i++)
+        {
+            var index = i;
+            var (x, y) = At(index);
+            <rect class="networth-hit" x="@F(x - Step / 2)" y="0" width="@F(Step)" height="@F(Bottom)" @onmouseenter="() => Show(index)" />
+            <circle class="networth-point" cx="@F(x)" cy="@F(y)" r="4" tabindex="0" aria-label="@Spoken(Points[index])"
+                    @onfocus="() => Show(index)" @onblur="Hide" />
+        }
+    </svg>
+    <div class="networth-months" aria-hidden="true">
+        @for (var i = 0; i < Points.Count; i++)
+        {
+            <span style="@($"left: {CompositionBar.Percent((decimal)(At(i).X / Width))}")">@Label(i)</span>
+        }
+    </div>
+    @if (shown is { } s && s < Points.Count)
+    {
+        var point = Points[s];
+        var (x, _) = At(s);
+        <div class="@($"networth-tip{(x > Width * 0.7 ? " left" : "")}")" style="@($"left: {CompositionBar.Percent((decimal)(x / Width))}")" aria-hidden="true">
+            <span class="networth-tip-month">@Formats.Month(point.Month)</span>
+            <strong class="networth-tip-value">@Formats.Money(point.NetWorth)</strong>
+            @if (point.Change is { } change)
+            {
+                <span class="@($"networth-tip-change {Tone(change)}")">@Signed(change) frente al mes anterior</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const double Width = 640, Height = 150, Top = 10, Bottom = 140;
+
+    /// <summary>The months to draw, oldest first.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<NetWorthPoint> Points { get; set; } = [];
+
+    private int? shown;
+
+    private double Step => Points.Count > 1 ? (Width - 24) / (Points.Count - 1) : Width;
+
+    private (double X, double Y) At(int i)
+    {
+        var low = Points.Min(p => p.NetWorth);
+        var high = Points.Max(p => p.NetWorth);
+        var span = high - low;
+        var x = Points.Count > 1 ? 12 + (i * Step) : Width / 2;
+        var y = span == 0 ? (Top + Bottom) / 2 : Bottom - ((double)((Points[i].NetWorth - low) / span) * (Bottom - Top));
+        return (x, y);
+    }
+
+    private string Line() => string.Join(" ", Points.Select((_, i) => $"{(i == 0 ? "M" : "L")} {F(At(i).X)} {F(At(i).Y)}"));
+
+    private string Area() => $"{Line()} L {F(At(Points.Count - 1).X)} {F(Bottom)} L {F(At(0).X)} {F(Bottom)} Z";
+
+    private void Show(int index) => shown = index;
+
+    private void Hide() => shown = null;
+
+    // Each month's short name, or with many months only each January's year (and the first month's).
+    private string Label(int i) =>
+        Points.Count <= 13 ? Formats.MonthShort(Points[i].Month)
+        : i == 0 || Points[i].Month.Month == 1 ? Points[i].Month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : "";
+
+    private static string Spoken(NetWorthPoint point) =>
+        $"{Formats.Month(point.Month)}: {Formats.Money(point.NetWorth)}" + (point.Change is { } change ? $", {Signed(change)} frente al mes anterior" : "");
+
+    /// <summary>A change with its sign: «+ $ 7.900.000», «− $ 300.000».</summary>
+    public static string Signed(decimal change) => (change < 0 ? "−\u00A0" : "+\u00A0") + Formats.Money(Math.Abs(change));
+
+    /// <summary>A change's colour: up is good, down isn't, nothing is plain.</summary>
+    public static string Tone(decimal change) => change > 0 ? "up" : change < 0 ? "down" : "flat";
+
+    private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

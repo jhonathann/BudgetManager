@@ -44,7 +44,7 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
         await HoldActiveOwnerAsync(account.OwnerMemberId, cancellationToken);
         await UniqueRows.AddAsync(db, account, error => IsNameTaken(error), () => NameTaken(account), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return WealthResponses.Listed(account, []);
+        return WealthResponses.Listed(account, [], WealthResponses.ThisMonth(time));
     }
 
     /// <summary>

@@ -12,4 +12,7 @@ public readonly record struct AccountRecord(DateOnly On, decimal ValueBefore, de
     /// <summary>An account's latest record by date (its current value); null with none.</summary>
     public static AccountRecord? Latest(IEnumerable<AccountRecord> records) =>
         records.Select(r => (AccountRecord?)r).MaxBy(r => r!.Value.On);
+
+    /// <summary>An account's latest record on or before <paramref name="day"/> (its value that day); null with none by then.</summary>
+    public static AccountRecord? LatestBy(IEnumerable<AccountRecord> records, DateOnly day) => Latest(records.Where(r => r.On <= day));
 }

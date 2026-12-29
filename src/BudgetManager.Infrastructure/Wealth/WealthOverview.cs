@@ -14,7 +14,7 @@ namespace BudgetManager.Infrastructure.Wealth;
 /// for a group, <see cref="Institutions"/>, and for all of them) and net worth (<see cref="NetWorth"/>); and one
 /// account with its records. Archived accounts count too: what they held and earned is still the family's history.
 /// </summary>
-public sealed class WealthOverview(BudgetDbContext db)
+public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
 {
     public async Task<WealthResponse> ReadAsync(CancellationToken cancellationToken)
     {
@@ -23,15 +23,17 @@ public sealed class WealthOverview(BudgetDbContext db)
         var entries = await db.AccountEntries.AsNoTracking().ToListAsync(cancellationToken); // a record a month per account: a few thousand rows at most
         var records = entries.ToLookup(e => e.AccountId, e => e.Record);
 
+        var thisMonth = WealthResponses.ThisMonth(time);
         var followed = accounts.Where(a => a.FollowsReturn).ToList();
         var groups = Institutions.Grouped(followed, a => a.Institution)
             .Select(g => new GroupReturnsResponse(g.Key, [.. g.Select(a => a.Id)], WealthResponses.Figures([.. g.Select(a => records[a.Id])])))
             .ToList();
         return new WealthResponse(
             NetWorth.Of(accounts.Select(a => (a.Kind, records[a.Id]))),
-            [.. accounts.Select(a => WealthResponses.Listed(a, records[a.Id]))],
+            [.. accounts.Select(a => WealthResponses.Listed(a, records[a.Id], thisMonth))],
             WealthResponses.Figures([.. followed.Select(a => records[a.Id])]),
-            groups);
+            groups,
+            [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))]);
     }
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
@@ -45,7 +47,7 @@ public sealed class WealthOverview(BudgetDbContext db)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
         return new AccountDetailResponse(
-            WealthResponses.Listed(account, records),
+            WealthResponses.Listed(account, records, WealthResponses.ThisMonth(time)),
             [.. entries.Select(WealthResponses.Entry)]);
     }
 }

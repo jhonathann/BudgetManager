@@ -1896,6 +1896,18 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - Accepted edge, as for income and movements: a retry after someone deleted the record saves it again.
   - Each write is logged with ids only, as movements are; a day's save lists its accounts (the user's choice: so it
     can be told whose values were replaced).
+- **Implemented (#179, part 1): «Patrimonio» and its «Resumen» tab, read only.** In the sidebar (under «Más» on the
+  phone).
+  - Net worth with its change this month and over a period chosen with one control, «12 meses · Este año · Todo» (the
+    user's choice: the last 12 months, this calendar year from last December's end, or since the first record), which
+    also sets the chart's months.
+  - The chart: each month's figures on hover or keyboard focus.
+  - «En qué está»: each kind's amount and its share of what the family has.
+  - Every active account by kind, with its owner, its value and its change this month (an asset: when its value was
+    last set); a provider's accounts are one line that opens to them.
+  - `GET /api/wealth` gained net worth at each month's end, from the first record's month to this one
+    (`NetWorth.ByMonth`), and each account's value at this month's start (the family's date).
+  - Admins' editing of accounts comes in part 2; «Actualizar saldos» with #181.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the
