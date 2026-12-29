@@ -1,6 +1,5 @@
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
-using BudgetManager.Domain.Refusals;
 using BudgetManager.Domain.Wealth;
 
 namespace BudgetManager.Infrastructure.Wealth;
@@ -20,12 +19,6 @@ internal static class WealthResponses
             AccountRecord.LatestBy(history, thisMonth.AddDays(-1))?.ValueAfter);
     }
 
-    /// <summary>This month's first day, by the family's date.</summary>
-    public static DateOnly ThisMonth(TimeProvider time)
-    {
-        var today = Dates.FamilyToday(time);
-        return new DateOnly(today.Year, today.Month, 1);
-    }
 
     public static ReturnsResponse Figures(IReadOnlyList<IEnumerable<AccountRecord>> accounts)
     {

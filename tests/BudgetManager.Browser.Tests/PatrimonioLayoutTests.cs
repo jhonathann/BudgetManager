@@ -22,7 +22,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
         var composition = (await tab.Locator(".wealth-composition").BoundingBoxAsync())!;
         Assert.True(composition.X > hero.X + hero.Width - 1 && Math.Abs(composition.Y - hero.Y) < 1); // side by side
-        var kinds = await tab.Locator(".wealth-kind").AllAsync();
+        var kinds = await tab.Locator(".wealth-section").AllAsync();
         Assert.True((await kinds[1].BoundingBoxAsync())!.X > (await kinds[0].BoundingBoxAsync())!.X); // two columns
 
         await tab.Locator(".networth-hit").Last.HoverAsync();
@@ -36,14 +36,14 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
 
         var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
         Assert.True((await tab.Locator(".wealth-composition").BoundingBoxAsync())!.Y >= hero.Y + hero.Height); // under it
-        var kinds = await tab.Locator(".wealth-kind").AllAsync();
+        var kinds = await tab.Locator(".wealth-section").AllAsync();
         Assert.True((await kinds[1].BoundingBoxAsync())!.Y > (await kinds[0].BoundingBoxAsync())!.Y); // one column
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")); // nothing spills sideways
-        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.wealth-kind')].every(k => k.scrollWidth <= k.clientWidth)")); // each table within its card
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.wealth-section')].every(k => k.scrollWidth <= k.clientWidth)")); // each table within its card
         await Expect(tab.Locator(".wealth-owner").First).ToBeHiddenAsync(); // the owner shows under the name instead
         await Expect(tab.Locator(".wealth-owner-under").First).ToBeVisibleAsync();
         Assert.True((await tab.Locator(".wealth-group-toggle").BoundingBoxAsync())!.Height >= 44); // a finger's room
-        Assert.True((await tab.Locator(".wealth-period").First.BoundingBoxAsync())!.Height >= 32);
+        Assert.True((await tab.Locator(".wealth-periods .mud-radio").First.BoundingBoxAsync())!.Height >= 32);
 
         await tab.Locator(".wealth-group-toggle").ClickAsync();
         await Expect(tab.Locator(".wealth-account")).ToHaveCountAsync(2);

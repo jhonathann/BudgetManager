@@ -1,4 +1,5 @@
 using BudgetManager.Contracts;
+using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Refusals;
@@ -44,7 +45,7 @@ public sealed class WealthAccounts(BudgetDbContext db, TimeProvider time)
         await HoldActiveOwnerAsync(account.OwnerMemberId, cancellationToken);
         await UniqueRows.AddAsync(db, account, error => IsNameTaken(error), () => NameTaken(account), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return WealthResponses.Listed(account, [], WealthResponses.ThisMonth(time));
+        return WealthResponses.Listed(account, [], Months.Of(Dates.FamilyToday(time)));
     }
 
     /// <summary>

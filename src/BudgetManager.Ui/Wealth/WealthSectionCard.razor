@@ -1,0 +1,81 @@
+@* A group of accounts on «Patrimonio · Resumen» (D35, #179): its total, and a row per account with its owner, its value
+   and its change this month (an asset: when its value was last set); a provider's accounts are one row that opens to
+   them. On a phone the owner shows under the name, its column giving way (budget.css). *@
+@using BudgetManager.Ui.Shell
+
+<section class="list-card wealth-section" aria-labelledby="@($"wealth-section-{Section.Key}")">
+    <h2 class="wealth-section-head" id="@($"wealth-section-{Section.Key}")">
+        <span>@Section.Name</span>
+        <span class="@($"wealth-amount{(Section.Total < 0 ? " owed" : "")}")">@Formats.Money(Section.Total)</span>
+    </h2>
+    <table class="wealth-table">
+        <thead>
+            <tr>
+                <th scope="col">@(Section.ShowsReview ? "Bien" : "Cuenta")</th>
+                <th scope="col" class="wealth-owner">Dueño</th>
+                <th scope="col" class="num">@(Section.ShowsReview ? "Valor" : "Saldo")</th>
+                <th scope="col" class="num">@(Section.ShowsReview ? "Revisado" : "Mes")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Section.Lines)
+            {
+                var opened = line.IsGroup && open.Contains(line.Institution!);
+                @Row(line, opened, inner: false)
+                @if (opened)
+                {
+                    foreach (var account in line.Accounts)
+                    {
+                        @Row(account, false, inner: true)
+                    }
+                }
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public WealthSection Section { get; set; } = null!;
+
+    private readonly HashSet<string> open = new(BudgetManager.Domain.Wealth.Institutions.Comparer);
+
+    private void Toggle(string institution)
+    {
+        if (!open.Remove(institution))
+        {
+            open.Add(institution);
+        }
+    }
+
+    // A row: an account's, or a provider's that opens; an opened provider's accounts are indented under it.
+    private RenderFragment Row(WealthLine line, bool opened, bool inner) =>
+        @<tr class="@(inner ? "wealth-account" : line.IsGroup ? "wealth-group" : "")">
+            <th scope="row">
+                @if (line.IsGroup)
+                {
+                    <button type="button" class="wealth-group-toggle" aria-expanded="@(opened ? "true" : "false")" @onclick="() => Toggle(line.Institution!)">
+                        <MudIcon Icon="@(opened ? Icons.Material.Outlined.ExpandMore : Icons.Material.Outlined.ChevronRight)" Size="Size.Small" aria-hidden="true" />
+                        <span class="wealth-group-name"><span>@line.Name</span> <span class="wealth-detail">@Formats.Count(line.Accounts.Count, "cuenta", "cuentas")</span></span>
+                    </button>
+                }
+                else
+                {
+                    <span>@line.Name</span>
+                    @if (line.Detail is { } detail)
+                    {
+                        <span class="wealth-detail"> · @detail</span>
+                    }
+                }
+                <span class="wealth-owner-under"> @line.Owners</span>
+            </th>
+            <td class="wealth-owner">@line.Owners</td>
+            <td class="@($"num wealth-amount{(line.Value < 0 ? " owed" : "")}")">@Formats.Money(line.Value)</td>
+            <td class="@($"num wealth-change {(Section.ShowsReview ? "flat" : Formats.Tone(line.Change))}")">@Last(line)</td>
+        </tr>;
+
+    // The last column: an asset's latest review, else the change this month («—» without a value from before it).
+    private string Last(WealthLine line) =>
+        Section.ShowsReview ? (line.LatestOn is { } on ? $"{Formats.MonthShort(on)} {on.Year}" : "—")
+        : line.Change is { } change ? (change == 0 ? "0" : Formats.SignedMoney(change)) : "—";
+}

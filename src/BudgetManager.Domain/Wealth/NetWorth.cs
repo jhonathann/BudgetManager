@@ -24,7 +24,8 @@ public static class NetWorth
     public static IReadOnlyList<(DateOnly Month, decimal NetWorth)> ByMonth(
         IEnumerable<(AccountKind Kind, IEnumerable<AccountRecord> Records)> accounts, DateOnly through)
     {
-        var histories = accounts.Select(a => (a.Kind, Records: a.Records.ToList())).ToList();
+        // Each account's records by date, walked forward once as the months go by: linear in the records.
+        var histories = accounts.Select(a => (a.Kind, Records: a.Records.OrderBy(r => r.On).ToList(), Next: 0, Latest: (AccountRecord?)null)).ToArray();
         if (histories.SelectMany(h => h.Records).Select(r => (DateOnly?)r.On).Min() is not { } first)
         {
             return [];
@@ -34,13 +35,27 @@ public static class NetWorth
         for (var month = new DateOnly(first.Year, first.Month, 1); month <= through; month = month.AddMonths(1))
         {
             var end = month.AddMonths(1).AddDays(-1);
-            months.Add((month, histories.Sum(h => Counted(h.Kind, AccountRecord.LatestBy(h.Records, end)))));
+            var total = 0m;
+            for (var i = 0; i < histories.Length; i++)
+            {
+                ref var h = ref histories[i];
+                while (h.Next < h.Records.Count && h.Records[h.Next].On <= end)
+                {
+                    h.Latest = h.Records[h.Next++];
+                }
+
+                total += Counted(h.Kind, h.Latest);
+            }
+
+            months.Add((month, total));
         }
 
         return months;
     }
 
+    /// <summary>What a value adds to net worth: itself, or against it when it is owed.</summary>
+    public static decimal Counted(AccountKind kind, decimal value) => IsOwed(kind) ? -value : value;
+
     /// <summary>What a record adds to net worth: its value after, against it when owed; nothing without one.</summary>
-    private static decimal Counted(AccountKind kind, AccountRecord? record) =>
-        record is { } r ? (IsOwed(kind) ? -r.ValueAfter : r.ValueAfter) : 0m;
+    private static decimal Counted(AccountKind kind, AccountRecord? record) => record is { } r ? Counted(kind, r.ValueAfter) : 0m;
 }

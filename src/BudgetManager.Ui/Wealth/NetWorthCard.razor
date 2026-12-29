@@ -1,0 +1,62 @@
+@* Net worth's card on «Patrimonio · Resumen» (D35, #179): the figure, its change this month and over the period chosen
+   («12 meses · Este año · Todo», the user's choice, which also sets the chart's months), and the chart. *@
+@using BudgetManager.Domain.Wealth
+@using BudgetManager.Ui.Shell
+
+<section class="hero-card wealth-hero" aria-labelledby="wealth-networth-label">
+    <div class="wealth-hero-head">
+        <div>
+            <span class="stat-label" id="wealth-networth-label">Patrimonio neto</span>
+            <strong class="@($"stat-amount wealth-networth{(NetWorth < 0 ? " danger" : "")}")">@Formats.Money(NetWorth)</strong>
+            <span class="stat-caption wealth-changes">@Caption()</span>
+        </div>
+        <MudRadioGroup T="NetWorthPeriod" Value="Period" ValueChanged="PeriodChanged" Class="segmented wealth-periods" aria-label="Periodo">
+            @foreach (var (choice, text) in Periods)
+            {
+                <MudRadio @key="choice" T="NetWorthPeriod" Value="choice">@text</MudRadio>
+            }
+        </MudRadioGroup>
+    </div>
+    @if (Changes.Chart.Count > 0)
+    {
+        <NetWorthChart Points="Changes.Chart" />
+        <span class="stat-caption wealth-chart-hint">Pasa el mouse por un mes, o usa Tab y las flechas, para ver sus cifras</span>
+    }
+</section>
+
+@code {
+    private static readonly (NetWorthPeriod Period, string Text)[] Periods =
+        [(NetWorthPeriod.TwelveMonths, "12 meses"), (NetWorthPeriod.ThisYear, "Este año"), (NetWorthPeriod.All, "Todo")];
+
+    [Parameter, EditorRequired]
+    public decimal NetWorth { get; set; }
+
+    [Parameter, EditorRequired]
+    public NetWorthChanges Changes { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public NetWorthPeriod Period { get; set; }
+
+    [Parameter]
+    public EventCallback<NetWorthPeriod> PeriodChanged { get; set; }
+
+    // «+ $ 1.000.000 este mes · + $ 12.000.000 en 12 meses», each part only when there is one.
+    private string Caption()
+    {
+        var parts = new List<string>();
+        if (Changes.Month is { } month)
+        {
+            parts.Add($"{Formats.SignedMoney(month)} este mes");
+        }
+
+        if (Changes.Period is { } change)
+        {
+            var over = Changes.Shortened ? $"frente a {Formats.MonthInText(Changes.ComparedWith!.Value)}"
+                : Period == NetWorthPeriod.TwelveMonths ? "en 12 meses"
+                : "en el año";
+            parts.Add($"{Formats.SignedMoney(change)} {over}");
+        }
+
+        return parts.Count > 0 ? string.Join(" · ", parts) : "Lo que tienes − lo que debes";
+    }
+}

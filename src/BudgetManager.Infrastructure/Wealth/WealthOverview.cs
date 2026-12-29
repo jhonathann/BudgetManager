@@ -1,4 +1,5 @@
 using System.Data;
+using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Refusals;
@@ -23,7 +24,7 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
         var entries = await db.AccountEntries.AsNoTracking().ToListAsync(cancellationToken); // a record a month per account: a few thousand rows at most
         var records = entries.ToLookup(e => e.AccountId, e => e.Record);
 
-        var thisMonth = WealthResponses.ThisMonth(time);
+        var thisMonth = Months.Of(Dates.FamilyToday(time));
         var followed = accounts.Where(a => a.FollowsReturn).ToList();
         var groups = Institutions.Grouped(followed, a => a.Institution)
             .Select(g => new GroupReturnsResponse(g.Key, [.. g.Select(a => a.Id)], WealthResponses.Figures([.. g.Select(a => records[a.Id])])))
@@ -47,7 +48,7 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
         return new AccountDetailResponse(
-            WealthResponses.Listed(account, records, WealthResponses.ThisMonth(time)),
+            WealthResponses.Listed(account, records, Months.Of(Dates.FamilyToday(time))),
             [.. entries.Select(WealthResponses.Entry)]);
     }
 }

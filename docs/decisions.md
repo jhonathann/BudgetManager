@@ -1901,10 +1901,15 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - Net worth with its change this month and over a period chosen with one control, «12 meses · Este año · Todo» (the
     user's choice: the last 12 months, this calendar year from last December's end, or since the first record), which
     also sets the chart's months.
-  - The chart: each month's figures on hover or keyboard focus.
-  - «En qué está»: each kind's amount and its share of what the family has.
-  - Every active account by kind, with its owner, its value and its change this month (an asset: when its value was
-    last set); a provider's accounts are one line that opens to them.
+  - The chart: each month's figures on hover, or from the keyboard: the chart is one Tab stop and the arrows go month
+    by month (the user's choice). This month is the API's, the family's date, whatever a device's clock says.
+  - «En qué está»: each group's amount and its share of what the family has, the shares adding up to 100 % as the
+    app's do («< 1 %» for a small one); debts, a share of it alone (none when nothing is held). The user's choices.
+  - Every active account by group (Domain's `AccountGroups`: available, savings and funds, investments, pensions,
+    assets, debts), with its owner, its value and its change this month (an asset: when its value was last set; a
+    provider's assets, the least recent); a provider's accounts are one line that opens to them. A change over a
+    period that can't go back as far reads «frente a» the first month noted. The period's rule is Domain's too
+    (`NetWorthChanges`).
   - `GET /api/wealth` gained net worth at each month's end, from the first record's month to this one
     (`NetWorth.ByMonth`), and each account's value at this month's start (the family's date).
   - Admins' editing of accounts comes in part 2; «Actualizar saldos» with #181.

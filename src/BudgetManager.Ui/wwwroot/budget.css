@@ -2581,31 +2581,16 @@ button.overview-card,
     font-size: 14px;
 }
 
-.wealth-periods {
-    display: flex;
-    gap: 4px;
-    padding: 3px;
-    border-radius: var(--r-12);
+/* The app's segmented choice (.segmented) on the green card: its track in the card's inset, the radios its own width. */
+.wealth-periods.segmented .mud-radio-group {
+    border-color: transparent;
     background: var(--on-brand-inset);
 }
 
-.wealth-period {
-    min-height: 32px;
-    padding: 4px 12px;
-    border: 0;
-    border-radius: var(--r-8);
-    background: none;
+.wealth-periods.segmented .mud-radio {
+    padding: 0 12px;
     color: var(--on-brand-muted);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
 }
-
-    .wealth-period.chosen {
-        background: var(--on-brand-inset-strong);
-        color: var(--text);
-    }
 
 .wealth-chart-hint {
     font-size: 12px;
@@ -2623,7 +2608,7 @@ button.overview-card,
     }
 
 .networth-area {
-    fill: rgba(166, 235, 174, .18);
+    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
 }
 
 .networth-line {
@@ -2643,11 +2628,15 @@ button.overview-card,
     stroke-width: 2;
 }
 
-    .networth-point:focus-visible {
-        outline: none;
-        stroke: var(--text);
-        stroke-width: 3;
+    .networth-point.shown {
+        fill: var(--series-5);
     }
+
+.networth-chart svg:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
+    border-radius: var(--r-8);
+}
 
 .networth-months {
     position: relative;
@@ -2734,25 +2723,25 @@ button.overview-card,
     font-variant-numeric: tabular-nums;
 }
 
-.wealth-kind-available { background: var(--series-income); }
-.wealth-kind-savings { background: var(--series-5); }
-.wealth-kind-investments { background: var(--series-2); }
-.wealth-kind-pensions { background: var(--series-3); }
-.wealth-kind-assets { background: var(--series-1); }
-.wealth-kind-debts { background: var(--danger); }
+.wealth-group-available { background: var(--series-income); }
+.wealth-group-savings { background: var(--series-5); }
+.wealth-group-investments { background: var(--series-2); }
+.wealth-group-pensions { background: var(--series-3); }
+.wealth-group-assets { background: var(--series-1); }
+.wealth-group-debts { background: var(--danger); }
 
-.wealth-kinds {
+.wealth-sections {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 16px;
 }
 
-.wealth-kind {
+.wealth-section {
     overflow: hidden;
 }
 
-.wealth-kind-head {
+.wealth-section-head {
     display: flex;
     justify-content: space-between;
     gap: 8px;
@@ -2832,8 +2821,8 @@ button.overview-card,
     font-weight: 400;
 }
 
-.wealth-account th {
-    padding-left: 40px !important;
+.wealth-table .wealth-account th {
+    padding-left: 40px;
 }
 
 .wealth-account th,
@@ -2843,7 +2832,7 @@ button.overview-card,
 
 @media (max-width: 859.98px) {
     .wealth-top,
-    .wealth-kinds {
+    .wealth-sections {
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -2874,8 +2863,8 @@ button.overview-card,
         display: block;
     }
 
-    .wealth-account th {
-        padding-left: 32px !important;
+    .wealth-table .wealth-account th:first-child {
+        padding-left: 32px;
     }
 }
 
