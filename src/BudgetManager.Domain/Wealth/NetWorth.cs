@@ -7,8 +7,8 @@ namespace BudgetManager.Domain.Wealth;
 /// </summary>
 public static class NetWorth
 {
-    /// <summary>Whether an account's value is owed, so counts against net worth: a card's balance (and a debt's, #178).</summary>
-    public static bool IsOwed(AccountKind kind) => kind is AccountKind.CreditCard;
+    /// <summary>Whether an account's value is owed, so counts against net worth: a card's balance and a debt's.</summary>
+    public static bool IsOwed(AccountKind kind) => kind is AccountKind.CreditCard or AccountKind.Debt;
 
     /// <summary>
     /// Σ every account's value − Σ what is owed, each from its latest record, after that day's contribution (as

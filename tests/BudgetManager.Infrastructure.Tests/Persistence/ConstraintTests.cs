@@ -1,4 +1,5 @@
 using System.Globalization;
+using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Members;
@@ -319,6 +320,118 @@ public class ConstraintTests(PostgresFixture postgres)
 
         Assert.Equal(DbAssert.CheckViolation, error.SqlState);
         Assert.Equal("ck_categories_kind", error.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("-0.01", "100")]     // a value below nothing, even with money put in after
+    [InlineData("100", "-100.01")]  // more taken out than there was
+    public async Task An_account_record_never_leaves_the_value_below_nothing(string valueBefore, string contribution)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAccountEntry(db, AddAccount(db), new(2026, 3, 1), Amount(valueBefore), Amount(contribution));
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, decimal.Parse(valueBefore, CultureInfo.InvariantCulture) < 0m
+            ? "ck_account_entries_value_before" : "ck_account_entries_value_after");
+    }
+
+    [Theory]
+    [InlineData("0", "0")]         // noted empty
+    [InlineData("0", "500")]       // the first money in
+    [InlineData("100", "-100")]    // everything taken out
+    public async Task An_account_record_may_note_nothing_or_take_everything_out(string valueBefore, string contribution)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAccountEntry(db, AddAccount(db), new(2026, 3, 1), Amount(valueBefore), Amount(contribution));
+
+        Assert.Equal(3, await db.SaveChangesAsync(Ct)); // the member, the account and the record
+    }
+
+    [Fact]
+    public async Task An_account_has_at_most_one_record_a_day()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var account = AddAccount(db);
+        AddAccountEntry(db, account, new(2026, 3, 1), 100m, 0m);
+        AddAccountEntry(db, AddAccount(db), new(2026, 3, 1), 100m, 0m); // another account, the same day
+        await db.SaveChangesAsync(Ct);
+        AddAccountEntry(db, account, new(2026, 3, 1), 200m, 0m);
+
+        await DbAssert.RejectsAsync(db, DbAssert.UniqueViolation, "ix_account_entries_account_id_recorded_on");
+    }
+
+    [Fact]
+    public async Task An_account_with_records_cannot_be_deleted()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var account = AddAccount(db);
+        AddAccountEntry(db, account, new(2026, 3, 1), 100m, 0m);
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync($"DELETE FROM accounts WHERE id = {account.Id}", Ct));
+
+        Assert.Equal(DbAssert.RestrictViolation, error.SqlState);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task A_fixed_monthly_contribution_is_positive_when_there_is_one(string amount)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        AddAccount(db).FixedMonthlyContribution = Amount(amount);
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, "ck_accounts_fixed_monthly_contribution");
+    }
+
+    [Theory]
+    [InlineData(AccountKind.Savings)]
+    [InlineData(AccountKind.Asset)]
+    [InlineData(AccountKind.Debt)]
+    public async Task The_wealth_kinds_are_accepted(AccountKind kind)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        var account = AddAccount(db);
+        account.Kind = kind;
+        account.FixedMonthlyContribution = 0.01m;
+        await db.SaveChangesAsync(Ct);
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(kind, (await db.Accounts.SingleAsync(a => a.Id == account.Id, Ct)).Kind);
+    }
+
+    [Fact]
+    public async Task An_account_s_kind_is_one_of_the_listed_even_from_raw_sql()
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"INSERT INTO accounts (id, name, kind) VALUES ({Guid.CreateVersion7()}, {TestData.Unique("x")}, {"brokerage"})", Ct));
+
+        Assert.Equal(DbAssert.CheckViolation, error.SqlState);
+        Assert.Equal("ck_accounts_kind", error.ConstraintName);
+    }
+
+    private static decimal Amount(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
+
+    private static Account AddAccount(BudgetDbContext db)
+    {
+        var account = new Account { Name = TestData.Unique("Fondo"), Kind = AccountKind.Investment, FollowsReturn = true };
+        db.Accounts.Add(account);
+        return account;
+    }
+
+    private static void AddAccountEntry(BudgetDbContext db, Account account, DateOnly on, decimal valueBefore, decimal contribution)
+    {
+        var member = db.ChangeTracker.Entries<Member>().Select(e => e.Entity).FirstOrDefault() ?? TestData.Member(db);
+        db.AccountEntries.Add(new AccountEntry { AccountId = account.Id, RecordedOn = on, ValueBefore = valueBefore, Contribution = contribution, CreatedBy = member.Id });
     }
 
     private static Movement AddMovement(BudgetDbContext db, decimal amount)

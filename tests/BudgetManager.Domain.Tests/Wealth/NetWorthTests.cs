@@ -7,7 +7,7 @@ public class NetWorthTests
 {
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void A_card_s_balance_is_owed_and_the_rest_is_had(AccountKind kind, bool owed)
+    public void A_card_s_balance_and_a_debt_are_owed_and_the_rest_is_had(AccountKind kind, bool owed)
     {
         Assert.Equal(owed, NetWorth.IsOwed(kind));
     }
@@ -15,7 +15,7 @@ public class NetWorthTests
     [Fact]
     public void Every_kind_is_classed_as_owed_or_had()
     {
-        // A new kind (#178: savings, asset, debt) fails this until someone decides whether it is owed.
+        // A new kind fails this until someone decides whether it is owed.
         Assert.Equal(Enum.GetValues<AccountKind>().Order(), Kinds.Select(row => row.Data.Item1).Order());
     }
 
@@ -46,7 +46,10 @@ public class NetWorthTests
         { AccountKind.Cash, false },
         { AccountKind.Investment, false },
         { AccountKind.Pension, false },
+        { AccountKind.Savings, false },
+        { AccountKind.Asset, false }, // a value the family sets
         { AccountKind.CreditCard, true }, // what is spent on it is owed
+        { AccountKind.Debt, true }, // what is owed
     };
 
     private static AccountRecord Latest(decimal valueBefore, decimal contribution) => new(new DateOnly(2026, 1, 1), valueBefore, contribution);

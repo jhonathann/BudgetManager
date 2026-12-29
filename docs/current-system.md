@@ -68,7 +68,7 @@ A second workbook, based on a common investment-tracker template:
 - **Goals:** money earmarked by purpose, checked against account balances; a planned large purchase
   broken into parts; a small loans section.
 
-→ **App (phase 4):** `accounts` with cash flows and valuations; XIRR computed per account and for
+→ **App (phase 4):** `accounts` with their records (values and contributions, `account_entries`); XIRR computed per account and for
 the true combined portfolio (from all cash flows together); goals; an allocation helper with
 proportional-to-return and fixed-target options. See [data-model.md](data-model.md).
 

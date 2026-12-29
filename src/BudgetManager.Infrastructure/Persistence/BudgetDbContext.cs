@@ -32,6 +32,8 @@ public class BudgetDbContext(DbContextOptions<BudgetDbContext> options) : DbCont
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<AccountEntry> AccountEntries => Set<AccountEntry>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);

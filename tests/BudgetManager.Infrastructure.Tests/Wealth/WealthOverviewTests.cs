@@ -1,0 +1,127 @@
+using BudgetManager.Contracts.Wealth;
+using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Refusals;
+using BudgetManager.Domain.Wealth;
+using BudgetManager.Infrastructure.Persistence;
+using BudgetManager.Infrastructure.Wealth;
+
+namespace BudgetManager.Infrastructure.Tests.Wealth;
+
+/// <summary>«Patrimonio»'s reads (D35, #178), each test on a fresh database. Names and amounts are made up (D12).</summary>
+public class WealthOverviewTests(PostgresFixture postgres)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Every_account_shows_its_latest_value_and_net_worth_takes_what_is_owed_off()
+    {
+        await using var db = await FreshAsync();
+        var bank = await TestData.SavedAccountAsync(db, "Ahorros banco", AccountKind.Bank, Ct, institution: "Banco");
+        await TestData.SavedAccountRecordAsync(db, bank, new(2026, 1, 31), 1_000m, 0m, Ct);
+        await TestData.SavedAccountRecordAsync(db, bank, new(2026, 3, 31), 1_200m, -200m, Ct);
+        await TestData.SavedAccountRecordAsync(db, bank, new(2026, 2, 28), 1_100m, 0m, Ct); // noted last, not the latest
+        var card = await TestData.SavedAccountAsync(db, "Tarjeta", AccountKind.CreditCard, Ct);
+        await TestData.SavedAccountRecordAsync(db, card, new(2026, 3, 31), 300m, 0m, Ct);
+        var loan = await TestData.SavedAccountAsync(db, "Préstamo carro", AccountKind.Debt, Ct);
+        await TestData.SavedAccountRecordAsync(db, loan, new(2026, 3, 31), 5_000m, 0m, Ct);
+        var flat = await TestData.SavedAccountAsync(db, "Apartamento", AccountKind.Asset, Ct);
+        await TestData.SavedAccountRecordAsync(db, flat, new(2026, 3, 15), 200_000m, 0m, Ct);
+        var closed = await TestData.SavedAccountAsync(db, "Fondo cerrado", AccountKind.Savings, Ct, archived: true);
+        await TestData.SavedAccountRecordAsync(db, closed, new(2026, 1, 31), 0m, 500m, Ct); // still counts: it holds 500
+        await TestData.SavedAccountAsync(db, "Efectivo", AccountKind.Cash, Ct); // no record yet
+
+        var wealth = await new WealthOverview(db).ReadAsync(Ct);
+
+        Assert.Equal(1_000m - 300m - 5_000m + 200_000m + 500m, wealth.NetWorth);
+        Assert.Equal(
+            [
+                ("Ahorros banco", AccountKind.Bank, false, (DateOnly?)new DateOnly(2026, 3, 31), 1_000m),
+                ("Apartamento", AccountKind.Asset, false, new DateOnly(2026, 3, 15), 200_000m),
+                ("Efectivo", AccountKind.Cash, false, null, 0m),
+                ("Fondo cerrado", AccountKind.Savings, true, new DateOnly(2026, 1, 31), 500m),
+                ("Préstamo carro", AccountKind.Debt, false, new DateOnly(2026, 3, 31), 5_000m),
+                ("Tarjeta", AccountKind.CreditCard, false, new DateOnly(2026, 3, 31), 300m),
+            ],
+            wealth.Accounts.Select(a => (a.Name, a.Kind, a.Archived, a.LatestOn, a.Value)));
+        Assert.All(wealth.Accounts, a => Assert.Null(a.Returns)); // none is followed
+        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null), wealth.Followed);
+        Assert.Empty(wealth.FollowedGroups);
+    }
+
+    [Fact]
+    public async Task Followed_accounts_show_what_they_earned_alone_by_group_and_all_together()
+    {
+        await using var db = await FreshAsync();
+        var fondora1 = await TestData.SavedAccountAsync(db, "Fondora 1", AccountKind.Investment, Ct, institution: "Fondora", followed: true);
+        var fondora2 = await TestData.SavedAccountAsync(db, "Fondora 2", AccountKind.Pension, Ct, institution: "fondora", followed: true); // the same group
+        var cdt = await TestData.SavedAccountAsync(db, "CDT", AccountKind.Investment, Ct, institution: "Banco", followed: true);
+        var loose = await TestData.SavedAccountAsync(db, "Fondo suelto", AccountKind.Savings, Ct, followed: true);
+        var current = await TestData.SavedAccountAsync(db, "Cuenta", AccountKind.Bank, Ct, institution: "Banco"); // not followed
+        (Guid Account, AccountRecord Record)[] records =
+        [
+            (fondora1, new(new(2025, 6, 1), 0m, 1_000m)), (fondora1, new(new(2026, 1, 1), 1_050m, 0m)), (fondora1, new(new(2026, 7, 1), 1_100m, 0m)),
+            (fondora2, new(new(2026, 1, 1), 0m, 2_000m)), (fondora2, new(new(2026, 7, 1), 2_050m, 0m)),
+            (cdt, new(new(2026, 1, 1), 0m, 500m)), (cdt, new(new(2026, 7, 1), 510m, 0m)),
+            (loose, new(new(2026, 3, 1), 0m, 100m)), (loose, new(new(2026, 7, 1), 101m, 0m)),
+            (current, new(new(2026, 7, 1), 999m, 0m)),
+        ];
+        foreach (var (account, record) in records)
+        {
+            await TestData.SavedAccountRecordAsync(db, account, record.On, record.ValueBefore, record.Contribution, Ct);
+        }
+
+        var wealth = await new WealthOverview(db).ReadAsync(Ct);
+
+        Assert.Equal(
+            [("Banco", 500m, 510m), ("Fondora", 3_000m, 3_150m), (null, 100m, 101m)], // by institution, the ones without one last
+            wealth.FollowedGroups.Select(g => (g.Institution, g.Returns.PutIn, g.Returns.Value)));
+        Assert.Equal(Figures(Of(fondora1), Of(fondora2)), wealth.FollowedGroups[1].Returns);
+        Assert.Equal(Figures(Of(cdt), Of(loose), Of(fondora1), Of(fondora2)), wealth.Followed); // the bank account isn't followed
+        Assert.Equal((3_600m, 3_761m, 161m), (wealth.Followed.PutIn, wealth.Followed.Value, wealth.Followed.Gain));
+        Assert.NotNull(wealth.Followed.Xirr);
+        Assert.NotNull(wealth.Followed.RecentXirr); // Fondora 1 goes back six months with money in it
+        var listed = wealth.Accounts.ToDictionary(a => a.Name);
+        Assert.Equal(Figures(Of(fondora1)), listed["Fondora 1"].Returns);
+        Assert.Null(listed["Cuenta"].Returns);
+        Assert.Equal(1_100m + 2_050m + 510m + 101m + 999m, wealth.NetWorth);
+
+        IEnumerable<AccountRecord> Of(Guid account) => records.Where(r => r.Account == account).Select(r => r.Record);
+    }
+
+    [Fact]
+    public async Task An_account_s_page_has_its_records_oldest_first_and_its_figures()
+    {
+        await using var db = await FreshAsync();
+        var member = await TestData.SavedMemberAsync(db, Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, institution: "Fondora", followed: true);
+        var later = await TestData.SavedAccountRecordAsync(db, fund, new(2026, 3, 1), 1_020m, 480m, Ct);
+        var first = await TestData.SavedAccountRecordAsync(db, fund, new(2026, 1, 1), 0m, 1_000m, Ct);
+        var other = await TestData.SavedAccountAsync(db, "Otro", AccountKind.Bank, Ct);
+        await TestData.SavedAccountRecordAsync(db, other, new(2026, 2, 1), 9m, 0m, Ct); // another account's
+
+        var page = await new WealthOverview(db).AccountAsync(fund, Ct);
+
+        Assert.Equal(("Fondo", "Fondora", true, (DateOnly?)new DateOnly(2026, 3, 1), 1_500m), (page.Account.Name, page.Account.Institution, page.Account.FollowsReturn, page.Account.LatestOn, page.Account.Value));
+        Assert.Equal(
+            [new(first, new(2026, 1, 1), 0m, 1_000m, 1_000m, member), new AccountRecordResponse(later, new(2026, 3, 1), 1_020m, 480m, 1_500m, member)],
+            page.Records);
+        AccountRecord[] history = [new(new(2026, 1, 1), 0m, 1_000m), new(new(2026, 3, 1), 1_020m, 480m)];
+        Assert.Equal(Figures(history), page.Account.Returns);
+    }
+
+    [Fact]
+    public async Task An_account_that_isn_t_there_is_not_found()
+    {
+        await using var db = await FreshAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(() => new WealthOverview(db).AccountAsync(Guid.CreateVersion7(), Ct));
+    }
+
+    private static ReturnsResponse Figures(params IEnumerable<AccountRecord>[] accounts)
+    {
+        var figures = Returns.Pooled(accounts);
+        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts));
+    }
+
+    private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));
+}
