@@ -1,5 +1,5 @@
 @page "/wealth"
-@page "/wealth/investments"
+@attribute [Route("/" + InvestmentsAddress)]
 @* «Patrimonio» (D35, #179, #180): what the family has and what it owes, in two tabs, each its own address. «Resumen»:
    net worth and its chart (NetWorthCard), «En qué está», and every active account by group (WealthSectionCard);
    «Inversiones»: what the followed accounts earned (InvestmentsTab). One period for both tabs' charts.
@@ -54,8 +54,8 @@
     }
     else
     {
-        <SummaryTab View="WealthView.Of(wealth.Value!, names, period)" @bind-Period="period" IsAdmin="Session.IsAdmin"
-                    Menu="@(Session.IsAdmin ? Menu : null)" Busy="changes.Busy" />
+        <SummaryTab Wealth="wealth.Value!" Names="names" @bind-Period="period" @bind-ShowArchived="showArchived" IsAdmin="Session.IsAdmin"
+                    Menu="Menu" Busy="changes.Busy" />
     }
 </Loading>
 </section>
@@ -87,9 +87,10 @@
         @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
                       OnRestore="() => RestoreAsync(account)" />;
 
-    /// <summary>«Inversiones»' address (relative to the app's), for the screens that link to it.</summary>
-    public const string InvestmentsAddress = "wealth/investments";
+    // «Inversiones»' address (relative to the app's): its route, the tab it shows, where its tab goes.
+    private const string InvestmentsAddress = "wealth/investments";
 
+    private bool showArchived; // «Resumen»'s «Mostrar archivadas», kept while «Inversiones» is shown
     private bool investments; // the tab shown, from the address
     private ElementReference summaryTab;
     private ElementReference investmentsTab;
@@ -153,6 +154,11 @@
     {
         var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
+        if (wealth.Value is { } shown && !shown.Accounts.Any(a => a.Archived))
+        {
+            showArchived = false; // the switch went with the last archived account: the next one isn't shown unasked
+        }
+
         if ((await namesLoad).Value is { } family)
         {
             members = family;

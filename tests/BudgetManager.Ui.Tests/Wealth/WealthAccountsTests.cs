@@ -432,6 +432,19 @@ public class WealthAccountsTests : UiTestContext
     }
 
     [Fact]
+    public void The_archived_accounts_stay_shown_while_inversiones_is_looked_at()
+    {
+        var page = Open();
+        page.Find(".wealth-show-archived input").Change(true);
+
+        page.Find("#wealth-tab-investments").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".wealth-show-archived")));
+        page.Find("#wealth-tab-summary").Click();
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".wealth-archived")));
+    }
+
+    [Fact]
     public void Once_the_last_archived_account_is_restored_the_next_one_archived_isn_t_shown_unasked()
     {
         Api.Respond($"api/wealth/accounts/{Old.Id}/restore", HttpStatusCode.NoContent, "POST");
