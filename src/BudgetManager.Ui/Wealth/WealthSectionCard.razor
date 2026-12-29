@@ -1,6 +1,7 @@
 @* A group of accounts on «Patrimonio · Resumen» (D35, #179): its total, and a row per account with its owner, its value
    and its change this month (an asset: when its value was last set); a provider's accounts are one row that opens to
-   them. On a phone the owner shows under the name, its column giving way (budget.css). *@
+   them. On a phone the owner shows under the name, its column giving way (budget.css). Given Actions (an admin's), each
+   account's row ends with them; a provider's row has none, its accounts' rows do. *@
 @using BudgetManager.Ui.Shell
 
 <section class="list-card wealth-section" aria-labelledby="@($"wealth-section-{Section.Key}")">
@@ -15,6 +16,10 @@
                 <th scope="col" class="wealth-owner">Dueño</th>
                 <th scope="col" class="num">@(Section.ShowsReview ? "Valor" : "Saldo")</th>
                 <th scope="col" class="num">@(Section.ShowsReview ? "Revisado" : "Mes")</th>
+                @if (Actions is not null)
+                {
+                    <th scope="col" class="wealth-actions"><span class="visually-hidden">Acciones</span></th>
+                }
             </tr>
         </thead>
         <tbody>
@@ -37,6 +42,10 @@
 @code {
     [Parameter, EditorRequired]
     public WealthSection Section { get; set; } = null!;
+
+    /// <summary>What an account's row offers at its end (an admin's actions); none: no column for them.</summary>
+    [Parameter]
+    public RenderFragment<BudgetManager.Contracts.Wealth.AccountResponse>? Actions { get; set; }
 
     private readonly HashSet<string> open = new(BudgetManager.Domain.Wealth.Institutions.Comparer);
 
@@ -72,6 +81,10 @@
             <td class="wealth-owner">@line.Owners</td>
             <td class="@($"num wealth-amount{(line.Value < 0 ? " owed" : "")}")">@Formats.Money(line.Value)</td>
             <td class="@($"num wealth-change {(Section.ShowsReview ? "flat" : Formats.Tone(line.Change))}")">@Last(line)</td>
+            @if (Actions is not null)
+            {
+                <td class="wealth-actions">@if (line.Account is { } account) { @Actions(account) }</td>
+            }
         </tr>;
 
     // The last column: an asset's latest review, else the change this month («—» without a value from before it).

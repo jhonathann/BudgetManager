@@ -1,0 +1,39 @@
+using BudgetManager.Contracts.Wealth;
+using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Wealth;
+
+namespace BudgetManager.Ui.Wealth;
+
+/// <summary>How accounts read on screen, in Spanish (D28). A new kind fails loudly here.</summary>
+public static class AccountLabels
+{
+    /// <summary>The owner of an account no member owns.</summary>
+    public const string Family = "Familia";
+
+    /// <summary>An owner whose name isn't known (the members' names didn't load).</summary>
+    public const string Unknown = "—";
+
+    /// <summary>The kinds in the order the account form offers them: «Patrimonio»'s classes' order (<see cref="AccountClasses"/>).</summary>
+    public static readonly IReadOnlyList<AccountKind> Offered =
+        [.. AccountClasses.Ordered.SelectMany(c => Enum.GetValues<AccountKind>().Where(k => AccountClasses.Of(k) == c))];
+
+    public static string Kind(AccountKind kind) => kind switch
+    {
+        AccountKind.Bank => "Cuenta bancaria",
+        AccountKind.CreditCard => "Tarjeta de crédito",
+        AccountKind.Cash => "Efectivo",
+        AccountKind.Investment => "Inversión",
+        AccountKind.Pension => "Pensión",
+        AccountKind.Savings => "Ahorro o fondo",
+        AccountKind.Asset => "Bien",
+        AccountKind.Debt => "Deuda",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"No Spanish label for {nameof(AccountKind)}.{kind}."),
+    };
+
+    /// <summary>What an account is, under its name: its kind, and its institution when it has one.</summary>
+    public static string Detail(AccountResponse account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return account.Institution is { } institution ? $"{Kind(account.Kind)} · {institution}" : Kind(account.Kind);
+    }
+}

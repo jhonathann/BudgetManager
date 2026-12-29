@@ -283,7 +283,7 @@ public class WealthPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal("Aún no hay cuentas en Patrimonio.", page.Find(".empty").TextContent);
+        Assert.Equal("Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega.", Clean(page.Find(".empty").TextContent));
         Assert.Empty(page.FindAll(".wealth-hero"));
     }
 

@@ -11,6 +11,9 @@ public static class RuleTexts
 {
     public static readonly string Name = $"El nombre debe tener entre 1 y {Names.MaxLength} caracteres, sin caracteres invisibles.";
 
+    /// <summary><see cref="Names"/> for an optional field, e.g. "La institución tiene hasta 100 caracteres, sin caracteres invisibles.".</summary>
+    public static string NameRule(string field) => $"{field} tiene hasta {Names.MaxLength} caracteres, sin caracteres invisibles.";
+
     /// <summary><see cref="Amounts"/>: 2 decimals, 12 digits before them.</summary>
     public const string Amount = "Hasta 2 decimales y 12 cifras.";
 
