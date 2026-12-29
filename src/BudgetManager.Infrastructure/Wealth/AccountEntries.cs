@@ -80,7 +80,8 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
 
         await transaction.CommitAsync(cancellationToken);
 
-        // Never null here: a delete holds the account alone, so it waits for this save to end (unlike a movement's).
+        // Null only when the id was taken by a record of another account, deleted meanwhile: the id was taken for other
+        // values either way. A record of this account can't be deleted meanwhile: a delete holds the account alone.
         return saved switch
         {
             { } row when created => (WealthResponses.Entry(row), true),
@@ -131,7 +132,7 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
     public async Task SaveDayAsync(DateOnly recordedOn, IReadOnlyList<AccountDayValue> accounts, Guid createdBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accounts);
-        var day = Dates.ValidUntilToday(recordedOn, Dates.FamilyToday(time), RecordedOnField);
+        var day = Dates.ValidUntilToday(recordedOn, time, RecordedOnField);
         if (accounts.Count == 0)
         {
             throw new InvalidValueException(AccountsField, "At least one account's value.");
@@ -192,7 +193,7 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
     /// <summary>The values with the rules that need no account (the date, the value, the contribution's amount), or a refusal at the field.</summary>
     private AccountEntryValues Checked(AccountEntryValues values) => values with
     {
-        RecordedOn = Dates.ValidUntilToday(values.RecordedOn, Dates.FamilyToday(time), RecordedOnField),
+        RecordedOn = Dates.ValidUntilToday(values.RecordedOn, time, RecordedOnField),
         ValueBefore = AccountRules.ValueBefore(values.ValueBefore, ValueBeforeField),
         Contribution = Amounts.Valid(values.Contribution, ContributionField),
     };

@@ -6,6 +6,9 @@ public class DatesTests
 {
     private static readonly DateOnly Today = new(2026, 12, 19);
 
+    /// <summary>19 December, 11 p.m. in Bogotá: already the 20th in UTC, still the 19th for the family.</summary>
+    private static readonly Microsoft.Extensions.Time.Testing.FakeTimeProvider FamilyClock = new(new DateTimeOffset(2026, 12, 20, 4, 0, 0, TimeSpan.Zero));
+
     [Theory]
     [InlineData("2000-01-01")] // the earliest
     [InlineData("2026-12-19")]
@@ -40,7 +43,7 @@ public class DatesTests
     {
         var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
 
-        Assert.Equal(date, Dates.ValidUntilToday(date, Today, "recordedOn"));
+        Assert.Equal(date, Dates.ValidUntilToday(date, FamilyClock, "recordedOn"));
     }
 
     [Theory]
@@ -50,7 +53,7 @@ public class DatesTests
     {
         var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
 
-        var refusal = Assert.Throws<InvalidValueException>(() => Dates.ValidUntilToday(date, Today, "recordedOn"));
+        var refusal = Assert.Throws<InvalidValueException>(() => Dates.ValidUntilToday(date, FamilyClock, "recordedOn"));
 
         Assert.Equal(("recordedOn", "A date from 2000-01-01 to today (2026-12-19)."), (refusal.Field, refusal.Message));
     }
