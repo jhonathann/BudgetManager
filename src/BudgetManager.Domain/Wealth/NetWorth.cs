@@ -10,7 +10,10 @@ public static class NetWorth
     /// <summary>Whether an account's value is owed, so counts against net worth: a card's balance (and a debt's, #178).</summary>
     public static bool IsOwed(AccountKind kind) => kind is AccountKind.CreditCard;
 
-    /// <summary>Σ the latest value of every account − Σ what is owed.</summary>
-    public static decimal Of(IEnumerable<(AccountKind Kind, decimal Value)> accounts) =>
-        accounts.Sum(a => IsOwed(a.Kind) ? -a.Value : a.Value); // a null list: ArgumentNullException, from Sum
+    /// <summary>
+    /// Σ every account's value − Σ what is owed, each from its latest record, after that day's contribution (as
+    /// <see cref="Returns"/> counts it).
+    /// </summary>
+    public static decimal Of(IEnumerable<(AccountKind Kind, AccountRecord Latest)> accounts) =>
+        accounts.Sum(a => IsOwed(a.Kind) ? -a.Latest.ValueAfter : a.Latest.ValueAfter); // a null list: ArgumentNullException, from Sum
 }
