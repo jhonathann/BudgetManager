@@ -53,3 +53,23 @@ public sealed record AccountEntryResponse(
 public sealed record AccountRequest(
     string? Name, AccountKind? Kind, string? Institution = null, Guid? OwnerMemberId = null, bool FollowsReturn = false,
     decimal? FixedMonthlyContribution = null);
+
+/// <summary>
+/// A new record for an account (any member), under the id the app made for it (a UUID v7), so a retry saves nothing
+/// new: the date (2000 to today), the value before that day's contribution (0 or more; for a debt or a card, what is
+/// owed) and the contribution (+ put in, − taken out; 0, the default, when it only notes the value; only for an
+/// account whose return is followed). An account has at most one record a day; only active accounts take records.
+/// </summary>
+public sealed record AccountEntryRequest(Guid? Id, Guid? AccountId, DateOnly? RecordedOn, decimal? ValueBefore, decimal? Contribution = 0m);
+
+/// <summary>A record's new date and values (its account stays), with the same rules as a new one.</summary>
+public sealed record AccountEntryEditRequest(DateOnly? RecordedOn, decimal? ValueBefore, decimal? Contribution = 0m);
+
+/// <summary>
+/// «Actualizar saldos»: several accounts' values on one date, saved all at once or not at all. Each account's record
+/// that day is added, or replaced if it has one; each account once.
+/// </summary>
+public sealed record AccountDayRequest(DateOnly? RecordedOn, IReadOnlyList<AccountDayValueRequest>? Accounts);
+
+/// <summary>One account's value on the day's date, and its contribution (0, the default, when it only notes the value).</summary>
+public sealed record AccountDayValueRequest(Guid? AccountId, decimal? ValueBefore, decimal? Contribution = 0m);

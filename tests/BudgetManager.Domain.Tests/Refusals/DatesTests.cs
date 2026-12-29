@@ -33,6 +33,28 @@ public class DatesTests
         Assert.Equal(("receivedOn", "A date from 2000-01-01 to a year after today (2027-12-19)."), (refusal.Field, refusal.Message));
     }
 
+    [Theory]
+    [InlineData("2000-01-01")]
+    [InlineData("2026-12-19")] // today
+    public void A_date_that_has_happened_is_kept(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(date, Dates.ValidUntilToday(date, Today, "recordedOn"));
+    }
+
+    [Theory]
+    [InlineData("1999-12-31")]
+    [InlineData("2026-12-20")] // tomorrow
+    public void A_date_before_2000_or_after_today_is_refused_for_what_has_happened(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        var refusal = Assert.Throws<InvalidValueException>(() => Dates.ValidUntilToday(date, Today, "recordedOn"));
+
+        Assert.Equal(("recordedOn", "A date from 2000-01-01 to today (2026-12-19)."), (refusal.Field, refusal.Message));
+    }
+
     [Fact]
     public void The_latest_date_follows_today() => Assert.Equal(new DateOnly(2027, 12, 19), Dates.Latest(Today));
 

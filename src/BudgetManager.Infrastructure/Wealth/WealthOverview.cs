@@ -25,12 +25,12 @@ public sealed class WealthOverview(BudgetDbContext db)
 
         var followed = accounts.Where(a => a.FollowsReturn).ToList();
         var groups = Institutions.Grouped(followed, a => a.Institution)
-            .Select(g => new GroupReturnsResponse(g.Key, [.. g.Select(a => a.Id)], Figures([.. g.Select(a => records[a.Id])])))
+            .Select(g => new GroupReturnsResponse(g.Key, [.. g.Select(a => a.Id)], WealthResponses.Figures([.. g.Select(a => records[a.Id])])))
             .ToList();
         return new WealthResponse(
             NetWorth.Of(accounts.Select(a => (a.Kind, records[a.Id]))),
-            [.. accounts.Select(a => Listed(a, records[a.Id]))],
-            Figures([.. followed.Select(a => records[a.Id])]),
+            [.. accounts.Select(a => WealthResponses.Listed(a, records[a.Id]))],
+            WealthResponses.Figures([.. followed.Select(a => records[a.Id])]),
             groups);
     }
 
@@ -45,24 +45,7 @@ public sealed class WealthOverview(BudgetDbContext db)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
         return new AccountDetailResponse(
-            Listed(account, records),
-            [.. entries.Zip(records, (e, r) => new AccountEntryResponse(e.Id, e.RecordedOn, r.ValueBefore, r.Contribution, r.ValueAfter, e.CreatedBy, e.CreatedAt))]);
-    }
-
-    /// <summary>An account as the screens list it, from its records.</summary>
-    internal static AccountResponse Listed(Account account, IEnumerable<AccountRecord> records)
-    {
-        var history = records.ToList();
-        var latest = AccountRecord.Latest(history);
-        return new AccountResponse(
-            account.Id, account.Name, account.Kind, account.Institution, account.OwnerMemberId, account.FollowsReturn,
-            account.FixedMonthlyContribution, account.ArchivedAt is not null, latest?.On, latest?.ValueAfter ?? 0m,
-            account.FollowsReturn ? Figures([history]) : null);
-    }
-
-    private static ReturnsResponse Figures(IReadOnlyList<IEnumerable<AccountRecord>> accounts)
-    {
-        var figures = Returns.Pooled(accounts);
-        return new ReturnsResponse(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts));
+            WealthResponses.Listed(account, records),
+            [.. entries.Select(WealthResponses.Entry)]);
     }
 }

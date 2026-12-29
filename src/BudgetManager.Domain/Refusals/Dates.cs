@@ -27,6 +27,15 @@ public static class Dates
     /// <summary>Whether entries may have dates in <paramref name="year"/>: from the earliest's year to the latest's (a year view's, D34).</summary>
     public static bool IsValidYear(int year, DateOnly today) => year >= Earliest.Year && year <= Latest(today).Year;
 
+    /// <summary>
+    /// A date for something that has happened (an account's value noted on a day, D35): from <see cref="Earliest"/> to
+    /// <paramref name="today"/>, or a refusal naming the request field.
+    /// </summary>
+    public static DateOnly ValidUntilToday(DateOnly date, DateOnly today, string field) =>
+        date >= Earliest && date <= today
+            ? date
+            : throw new InvalidValueException(field, $"A date from {Earliest:yyyy-MM-dd} to today ({today:yyyy-MM-dd}).");
+
     /// <summary>The date as it is, or a refusal naming the request field.</summary>
     public static DateOnly Valid(DateOnly date, DateOnly today, string field) =>
         IsValid(date, today)

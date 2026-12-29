@@ -1879,6 +1879,18 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   log, with ids only (the user's choice: a kind or an owner changes the family's figures). An account's kind may change
   at any time, its history then counting as the new kind (the user's choice). The settings' rules are Domain's
   (`AccountRules`), for the history import to check too.
+- **Implemented (#178, part 3): the records' writes, for everyone signed in** (the user's choices).
+  - `POST /api/wealth/entries`: one record, under the id the app made (201; a retry saves nothing new and answers 200
+    with the record).
+  - `PUT /api/wealth/entries/{id}`: its date and values (204).
+  - `DELETE /api/wealth/entries/{id}` (204).
+  - `PUT /api/wealth/entries`: «Actualizar saldos», several accounts' values on one date, each account's record that
+    day added or replaced, all or none (204).
+  - A date from 2000 to today; a value of 0 or more; a contribution only for a followed account, never more taken
+    out than there was; one record an account a day (a single add on a taken day is a 409).
+  - Only an active account's records change (restore it first). The account is held while a record is written, so
+    an archive at the same moment either waits for it or refuses it.
+  - Each write is logged with ids only, as movements are.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

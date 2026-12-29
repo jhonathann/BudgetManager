@@ -20,6 +20,7 @@ builder.Services.ConfigureHttpJsonOptions(options => BudgetManager.Contracts.Con
 builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Budgeting.IncomeAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Movements.MovementAudit>();
+builder.Services.AddSingleton<BudgetManager.Api.Wealth.RecordAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
