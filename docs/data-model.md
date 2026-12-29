@@ -337,8 +337,8 @@ in a month is offered as that account's contribution in «Actualizar saldos» (D
 | Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`), to the cent, a half cent rounded up (`AllocationShares.Target`) |
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month from the first month with saved shares (D14, #26) |
-| XIRR (phase 4) | Money-weighted: contributions (out), withdrawals (back) and the latest value as the final flow, per account; for a group or everything, all their flows pooled, never an average of rates (D35) |
-| Net worth (phase 4) | Σ every account's latest value − Σ what is owed (debts, cards) (D35) |
+| XIRR (phase 4) | Money-weighted: contributions (out), withdrawals (back) and the latest value as the final flow, per account; for a group or everything, all their flows pooled, never an average of rates (`Returns.Of`, `Returns.Pooled`; the last 6 months: `Returns.RecentXirr`; D35) |
+| Net worth (phase 4) | Σ every account's latest value − Σ what is owed (debts, cards) (`NetWorth.Of`, D35) |
 
 At the family's volume (a few thousand movements a year), computing these on every request is fast. If
 it ever isn't, a cache can be added without changing the tables.

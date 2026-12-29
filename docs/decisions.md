@@ -1832,13 +1832,25 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   stands until the next record corrects it, as the sheet does by hand. An asset keeps only its value; a debt keeps
   what is owed, which counts against net worth.
 - **The numbers** (rules in Domain, so mutation testing covers them; calculated, never stored, data-model principle 2):
-  - what was put in = Σ contributions − Σ withdrawals; gain = the latest value − what was put in;
+  - what was put in = Σ contributions − Σ withdrawals, an account's opening value (its first record's value before)
+    counting as put in that day (the user's choice: an account first noted with money in it, or history that starts
+    midway); gain = the latest value − what was put in;
   - **XIRR** (money-weighted): the yearly rate at which every contribution (out of pocket), every withdrawal (back) and
     the latest value (as if taken out that day) add up to nothing; for a group and for everything together, the same
     with all their accounts' flows pooled, never an average of their rates (the sheet's portfolio figure was a
     value-weighted average; the user's choice: the exact one, checked against the sheet once the history is in);
-  - XIRR over the last 6 months: the same, from the value 6 months ago as the first flow;
-  - net worth = Σ the latest value of every account − Σ what is owed.
+  - XIRR over the last 6 months: the same, each account starting from its value on its latest record on or before 6
+    months before the latest record of any account (an account younger than that, from its first record); «—» when no
+    account goes back that far (it would repeat the rate since the start);
+  - the XIRR shows once the money has been in 30 days (from the first money put in, not the first record: over a few
+    days a small gain is a huge yearly rate; the user's choice); −100% when money went in and nothing came back; «—»
+    when there is no single rate (none, or two that both fit; the user's choice) or it lies beyond −99.99% to
+    1,000,000% a year. A day's flows count together;
+  - net worth = Σ the latest value of every account (after that day's contribution) − Σ what is owed.
+- **Implemented (#177): the numbers.** `Returns` (`Of`, `Pooled`, `RecentXirr`) and `NetWorth` in Domain's `Wealth/`,
+  from `AccountRecord`s (a date, the value before, the contribution). The XIRR is found by bisection, actual days / 365
+  as a spreadsheet's XIRR, to six decimals; the search always ends (it stops once its middle can't move). A card counts
+  as owed; the debt kind joins with #178.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the
