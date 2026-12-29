@@ -10,7 +10,8 @@ namespace BudgetManager.Api.Wealth;
 /// <summary>
 /// «Patrimonio» (D35, #178): everyone signed in reads every account with its figures and net worth, and one account
 /// with its records (<see cref="WealthOverview"/>); only admins add, edit, archive and restore accounts
-/// (<see cref="WealthAccounts"/>), and editing, archiving and restoring are written to the admin audit log. The services'
+/// (<see cref="WealthAccounts"/>), and editing, archiving and restoring are written to the admin audit log. The records
+/// themselves are <see cref="AccountEntryEndpoints"/>. The services'
 /// refusals become problem responses in <see cref="ErrorResponses"/>; these handlers check only the request's shape.
 /// </summary>
 public static class WealthEndpoints

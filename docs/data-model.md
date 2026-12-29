@@ -311,7 +311,9 @@ the family's own accounts) and phase 4 (investments, net worth).
 | `created_at`, `archived_at` | timestamptz | |
 
 **`account_entries`** (phase 4, D35): an account's records, one row per record on screen, at most one per account a
-day (unique `account_id, recorded_on`). Every account notes its value; a followed one its contributions too.
+day (unique `account_id, recorded_on`). Every account notes its value; only a followed one gets new contributions (one
+no longer followed keeps those it had). `recorded_on` is from 2000 to the family's today (UTC−5); only an active
+account's records change (#178).
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -320,7 +322,7 @@ day (unique `account_id, recorded_on`). Every account notes its value; a followe
 | `recorded_on` | date | |
 | `value_before` | numeric(14,2) | The value before that day's contribution, ≥ 0 (a debt's: what is owed) |
 | `contribution` | numeric(14,2) | + put in, − taken out, 0 when the record only notes the value; the value after (`value_before + contribution`) is ≥ 0 and calculated, never stored |
-| `created_by` | uuid | FK → members: who noted it |
+| `created_by` | uuid | FK → members: who noted it (kept when a day's save replaces its values) |
 | `created_at` | timestamptz | |
 
 In phase 4 a savings rubro may point at an account (`rubros.account_id`, null otherwise): what the budget logged there

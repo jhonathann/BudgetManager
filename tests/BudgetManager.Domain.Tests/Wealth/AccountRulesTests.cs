@@ -86,5 +86,54 @@ public class AccountRulesTests
         Assert.Equal(("fixed", message), (refusal.Field, refusal.Message));
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1500.25")]
+    public void A_value_is_0_or_more(string value)
+    {
+        Assert.Equal(Amount(value), AccountRules.ValueBefore(Amount(value), "valueBefore"));
+    }
+
+    [Theory]
+    [InlineData("-0.01", "A value is 0 or more (for a debt or a card, what is owed).")]
+    [InlineData("0.001", "An amount has at most 2 decimals and 12 digits before them.")]
+    public void A_value_below_0_or_with_3_decimals_is_refused(string value, string message)
+    {
+        var refusal = Assert.Throws<InvalidValueException>(() => AccountRules.ValueBefore(Amount(value), "valueBefore"));
+
+        Assert.Equal(("valueBefore", message), (refusal.Field, refusal.Message));
+    }
+
+    [Theory]
+    [InlineData("500", "0", true)]   // put in
+    [InlineData("-100", "100", true)] // everything taken out
+    [InlineData("0", "100", false)]  // not followed: just the value
+    public void A_contribution_is_kept_when_it_follows_the_rules(string contribution, string valueBefore, bool followed)
+    {
+        Assert.Equal(Amount(contribution), AccountRules.Contribution(Amount(contribution), Amount(valueBefore), followed, "contribution"));
+    }
+
+    [Theory]
+    [InlineData("50", "100", false, "Only an account whose return is followed has contributions: note just its value.")]
+    [InlineData("-0.01", "100", false, "Only an account whose return is followed has contributions: note just its value.")]
+    [InlineData("-100.01", "100", true, "No more can be taken out than there was.")]
+    [InlineData("0.001", "100", true, "An amount has at most 2 decimals and 12 digits before them.")]
+    public void A_contribution_breaking_a_rule_is_refused(string contribution, string valueBefore, bool followed, string message)
+    {
+        var refusal = Assert.Throws<InvalidValueException>(() => AccountRules.Contribution(Amount(contribution), Amount(valueBefore), followed, "contribution"));
+
+        Assert.Equal(("contribution", message), (refusal.Field, refusal.Message));
+    }
+
+    [Fact]
+    public void An_account_no_longer_followed_may_keep_the_contribution_stored_but_no_other()
+    {
+        Assert.Equal(500m, AccountRules.Contribution(500m, 1_000m, followed: false, "contribution", stored: 500m));
+        Assert.Throws<InvalidValueException>(() => AccountRules.Contribution(400m, 1_000m, followed: false, "contribution", stored: 500m));
+        Assert.Throws<InvalidValueException>(() => AccountRules.Contribution(500m, 1_000m, followed: false, "contribution"));
+    }
+
+    private static decimal Amount(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
     private static AccountRecord Record(int month, decimal valueBefore, decimal contribution) => new(new DateOnly(2026, month, 1), valueBefore, contribution);
 }

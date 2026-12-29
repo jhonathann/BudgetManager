@@ -6,6 +6,9 @@ public class DatesTests
 {
     private static readonly DateOnly Today = new(2026, 12, 19);
 
+    /// <summary>19 December, 11 p.m. in Bogotá: already the 20th in UTC, still the 19th for the family.</summary>
+    private static readonly Microsoft.Extensions.Time.Testing.FakeTimeProvider FamilyClock = new(new DateTimeOffset(2026, 12, 20, 4, 0, 0, TimeSpan.Zero));
+
     [Theory]
     [InlineData("2000-01-01")] // the earliest
     [InlineData("2026-12-19")]
@@ -32,6 +35,41 @@ public class DatesTests
         var refusal = Assert.Throws<InvalidValueException>(() => Dates.Valid(date, Today, "receivedOn"));
         Assert.Equal(("receivedOn", "A date from 2000-01-01 to a year after today (2027-12-19)."), (refusal.Field, refusal.Message));
     }
+
+    [Theory]
+    [InlineData("2000-01-01")]
+    [InlineData("2026-12-19")] // today
+    public void A_date_that_has_happened_is_kept(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(date, Dates.ValidUntilToday(date, FamilyClock, "recordedOn"));
+    }
+
+    [Theory]
+    [InlineData("1999-12-31")]
+    [InlineData("2026-12-20")] // tomorrow
+    public void A_date_before_2000_or_after_today_is_refused_for_what_has_happened(string typed)
+    {
+        var date = DateOnly.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
+
+        var refusal = Assert.Throws<InvalidValueException>(() => Dates.ValidUntilToday(date, FamilyClock, "recordedOn"));
+
+        Assert.Equal(("recordedOn", "A date from 2000-01-01 to today (2026-12-19)."), (refusal.Field, refusal.Message));
+    }
+
+    [Theory]
+    [InlineData("2026-12-29T04:59:59Z", "2026-12-28")] // 11:59 p.m. in Bogotá
+    [InlineData("2026-12-29T05:00:00Z", "2026-12-29")] // midnight there
+    public void The_family_s_date_is_bogota_s_utc_minus_5(string utc, string family)
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(DateOnly.Parse(family, System.Globalization.CultureInfo.InvariantCulture), Dates.FamilyToday(time));
+    }
+
+    [Fact]
+    public void The_family_s_date_needs_a_clock() => Assert.Throws<ArgumentNullException>(() => Dates.FamilyToday(null!));
 
     [Fact]
     public void The_latest_date_follows_today() => Assert.Equal(new DateOnly(2027, 12, 19), Dates.Latest(Today));

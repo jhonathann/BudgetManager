@@ -21,6 +21,29 @@ public static class AccountRules
     /// </summary>
     public static bool CanArchive(IEnumerable<AccountRecord> records) => AccountRecord.Latest(records) is not { } latest || latest.ValueAfter == 0m;
 
+    /// <summary>A record's value before that day's contribution (for a debt or a card, what is owed): 0 or more.</summary>
+    public static decimal ValueBefore(decimal value, string field) =>
+        Amounts.Valid(value, field) >= 0m
+            ? value
+            : throw new InvalidValueException(field, "A value is 0 or more (for a debt or a card, what is owed).");
+
+    /// <summary>
+    /// A record's contribution (+ put in, − taken out): only an account whose return is followed gets new ones (any
+    /// other notes just its value, the user's choice), though an edit may keep the one <paramref name="stored"/> from
+    /// when it was followed; and no more is taken out than there was.
+    /// </summary>
+    public static decimal Contribution(decimal contribution, decimal valueBefore, bool followed, string field, decimal? stored = null)
+    {
+        if (Amounts.Valid(contribution, field) != 0m && !followed && contribution != stored)
+        {
+            throw new InvalidValueException(field, "Only an account whose return is followed has contributions: note just its value.");
+        }
+
+        return valueBefore + contribution >= 0m
+            ? contribution
+            : throw new InvalidValueException(field, "No more can be taken out than there was.");
+    }
+
     /// <summary>The institution as a name (<see cref="Names"/>); an empty one is none.</summary>
     public static string? Institution(string? institution, string field) =>
         string.IsNullOrWhiteSpace(institution) ? null : Names.Valid(institution, field, what: "name for an institution");
