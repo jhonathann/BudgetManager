@@ -50,7 +50,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Institution")
                         .HasColumnType("text")
-                        .HasColumnName("institution");
+                        .HasColumnName("institution")
+                        .UseCollation("case_insensitive");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -60,7 +61,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("name");
+                        .HasColumnName("name")
+                        .UseCollation("case_insensitive");
 
                     b.Property<Guid?>("OwnerMemberId")
                         .HasColumnType("uuid")
@@ -71,6 +73,13 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OwnerMemberId")
                         .HasDatabaseName("ix_accounts_owner_member_id");
+
+                    b.HasIndex("Institution", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_accounts_institution_name")
+                        .HasFilter("archived_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Institution", "Name"), false);
 
                     b.ToTable("accounts", null, t =>
                         {

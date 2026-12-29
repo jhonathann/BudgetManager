@@ -1009,7 +1009,11 @@ Budget transfers between categories are planned for after the MVP.
   pairing's one answer for every bad code, and sign-in's refused token). A request gets one refusal: the
   first rule it breaks (screens check their forms before sending). **Implemented (#20, part 1):** `Domain/Refusals` has `NotFoundException` (404), `ConflictException`
   (409) and `InvalidValueException` (400, with the request field, shown like a validation problem), and
-  `Names`, the one rule for typed names (trimmed, 1 to 100 characters, no control or zero-width characters), which the screens use for their limit
+  `Names`, the one rule for typed names (trimmed, 1 to 100 characters, no control or zero-width characters; since #178,
+  so two names that look the same are the same: any other kind of space becomes a plain one and a run of spaces one,
+  every invisible character is refused by its Unicode kind (an emoji's joiner and selector only inside an emoji), and
+  a Spanish letter written with a separate accent becomes the one letter, other combinations staying as typed since the
+  server has no language data), which the screens use for their limit
   too. A conflict can name the request field that caused it (a name already taken), and then
   carries the message under that field like a 400, so a form shows it there; other conflicts are a plain 409.
   `ErrorResponses` is a small middleware, not ASP.NET's exception handler, which would clear the security and
@@ -1864,9 +1868,17 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   accounts, so the screens nest them without it. The groups go by name letter by letter (the user's choice: the server
   runs without language data, so an accented first letter sorts after Z).
 - **Rules for the accounts' editing (#178, the user's choices):** only an account the family has can have its return
-  followed, never a debt or a card (it would count as money invested; the history import checks it too); and an
-  account is archived only once its latest value is 0 (archived accounts leave «Actualizar saldos», so a value left in
-  one would stay in net worth for good).
+  followed or a fixed monthly contribution, never a debt or a card (it would count as money invested, and a loan's
+  payment isn't savings; the history import will check it too); an account is archived only once its latest value is 0
+  (archived accounts leave «Actualizar saldos», so a value left in one would stay in net worth for good); and names are
+  unique among the active accounts of one institution, capitals ignored (several providers may each have a
+  «Portafolio 1»).
+- **Implemented (#178, part 2): the accounts' settings, for admins.** `POST /api/wealth/accounts` (201 with the
+  account), `PUT /api/wealth/accounts/{id}` (every setting sent: a missing institution or owner clears it; active
+  accounts only), `POST …/{id}/archive` and `…/{id}/restore`; editing, archiving and restoring go to the admin audit
+  log, with ids only (the user's choice: a kind or an owner changes the family's figures). An account's kind may change
+  at any time, its history then counting as the new kind (the user's choice). The settings' rules are Domain's
+  (`AccountRules`), for the history import to check too.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

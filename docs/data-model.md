@@ -302,10 +302,10 @@ the family's own accounts) and phase 4 (investments, net worth).
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | uuid | PK |
-| `name` | text | e.g. "Debit card", "Portfolio 3" |
+| `name` | text | e.g. "Debit card", "Portfolio 3". Unique among the active accounts of one institution, capitals ignored (the accounts without one count as one institution; #178) |
 | `kind` | text | `bank`, `credit_card`, `cash`, `investment`, `pension`; phase 4 adds `savings`, `asset` and `debt` (D35). How the family uses it, not what it technically is |
-| `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen» (D35) |
-| `owner_member_id` | uuid null | FK → members. Null = shared |
+| `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen» (D35). Trimmed; an empty one is none |
+| `owner_member_id` | uuid null | FK → members. Null = shared. Set to an active member (an edit may keep one deactivated since) |
 | `follows_return` | bool | Phase 4: its contributions are kept and its gain and XIRR shown in «Inversiones» (D35) |
 | `fixed_monthly_contribution` | numeric(14,2) null | Phase 4: paid automatically each month, left out of the savings split (D35); positive when set |
 | `created_at`, `archived_at` | timestamptz | |

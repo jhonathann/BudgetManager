@@ -4,7 +4,8 @@ namespace BudgetManager.Domain.Refusals;
 /// The rule for optional notes people type (an income's description, a movement's merchant and note): surrounding
 /// spaces are dropped, nothing left means no note, and a note has at most <see cref="MaxLength"/> characters. Line
 /// breaks and tabs are fine; other hidden characters aren't (<see cref="HiddenCharacters"/>: some would make a save
-/// fail for good).
+/// fail for good). Unlike names, a note isn't compared or grouped, so it keeps the other invisible characters
+/// (<see cref="HiddenCharacters.InName"/> is for names only).
 /// </summary>
 public static class Notes
 {

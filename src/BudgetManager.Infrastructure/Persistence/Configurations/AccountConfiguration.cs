@@ -14,6 +14,12 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         entity.HasOne<Member>().WithMany().HasForeignKey(a => a.OwnerMemberId);
         entity.IsSnakeCaseEnum(a => a.Kind, "accounts", "kind");
         entity.Property(a => a.FixedMonthlyContribution).HasPrecision(14, 2);
+
+        // Names are unique among the active accounts of one institution, capitals ignored; the accounts without one
+        // count as one institution (nulls not distinct).
+        entity.Property(a => a.Name).UseCollation(Collations.CaseInsensitive);
+        entity.Property(a => a.Institution).UseCollation(Collations.CaseInsensitive);
+        entity.HasIndex(a => new { a.Institution, a.Name }).IsUnique().AreNullsDistinct(false).HasFilter("archived_at IS NULL");
         entity.Property(a => a.CreatedAt).HasDefaultValueSql("now()");
     }
 }

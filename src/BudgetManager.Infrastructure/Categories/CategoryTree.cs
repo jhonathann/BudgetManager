@@ -413,35 +413,12 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
         (await siblingOrders.MaxAsync(cancellationToken) ?? -1) + 1;
 
     /// <summary>Saves a new item; a name already taken among its active siblings is refused, under the name field.</summary>
-    private async Task AddAsync(object item, string taken, CancellationToken cancellationToken)
-    {
-        db.Add(item);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException error) when (IsNameTaken(error.InnerException))
-        {
-            throw new ConflictException(taken, NameField);
-        }
-        finally
-        {
-            db.Entry(item).State = EntityState.Detached; // nothing tracked outlives the call
-        }
-    }
+    private Task AddAsync(object item, string taken, CancellationToken cancellationToken) =>
+        UniqueRows.AddAsync(db, item, error => IsNameTaken(error), () => new ConflictException(taken, NameField), cancellationToken);
 
     /// <summary>Runs a change; a name it makes clash with an active sibling's (the unique index says so) is refused.</summary>
-    private static async Task<int> NamedAsync(Func<Task<int>> change, string taken, string? field)
-    {
-        try
-        {
-            return await change();
-        }
-        catch (PostgresException error) when (IsNameTaken(error))
-        {
-            throw new ConflictException(taken, field);
-        }
-    }
+    private static Task<int> NamedAsync(Func<Task<int>> change, string taken, string? field) =>
+        UniqueRows.ChangeAsync(change, error => IsNameTaken(error), () => new ConflictException(taken, field));
 
     /// <summary>Nothing was changed: the item is unknown (404) or archived (409, only active items change).</summary>
     private static async Task RefuseUnlessChangedAsync(int changed, Func<Task<bool>> exists, string what)
