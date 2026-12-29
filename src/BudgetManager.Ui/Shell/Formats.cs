@@ -55,6 +55,15 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A change's colour class (budget.css): <c>up</c> (more is better), <c>down</c>, or <c>flat</c> for none.</summary>
     public static string Tone(decimal? change) => change switch { > 0 => "up", < 0 => "down", _ => "flat" };
 
+    /// <summary>
+    /// A yearly rate (D35's XIRR, 0.089 = 8,9 %) to one decimal, its minus the typographic one as a change's; «—» with no
+    /// rate (too soon, or none to find).
+    /// </summary>
+    public static string Rate(decimal? rate) => rate is { } r ? (r < 0 ? "−" : "") + OneDecimalPercent(Math.Abs(r)) : "—";
+
+    /// <summary>A gain as a share of what was put in, with its sign, e.g. «+12,4 %» (D35).</summary>
+    public static string SignedRate(decimal share) => (share < 0 ? "−" : "+") + OneDecimalPercent(Math.Abs(share));
+
     /// <summary>A share of 0 to 1 as a whole percentage, e.g. "35 %" (a table's shares, D34).</summary>
     public static string WholePercent(decimal share) => Percent(Math.Round(share, 2, MidpointRounding.AwayFromZero));
 
@@ -78,6 +87,8 @@ public sealed class Formats(TimeProvider time)
 
     /// <summary>A share of 0 to 1 as a percentage, e.g. "35 %" or "12,5 %".</summary>
     public static string Percent(decimal share) => $"{(share * 100).ToString("0.##", Spanish)}\u00A0%";
+
+    private static string OneDecimalPercent(decimal share) => $"{Math.Round(share * 100, 1, MidpointRounding.AwayFromZero).ToString("0.0", Spanish)}\u00A0%";
 
     /// <summary>A day in a month already shown, e.g. "15 dic".</summary>
     public static string Day(DateOnly date) => date.ToString("d MMM", Spanish);

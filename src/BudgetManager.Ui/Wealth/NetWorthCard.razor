@@ -1,5 +1,5 @@
 @* Net worth's card on «Patrimonio · Resumen» (D35, #179): the figure, its change this month and over the period chosen
-   («12 meses · Este año · Todo», the user's choice, which also sets the chart's months), and the chart. *@
+   («12 meses · Este año · Todo», the user's choice, which also sets the chart's months), and the chart (LineChart). *@
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
 
@@ -10,24 +10,25 @@
             <strong class="@($"stat-amount wealth-networth{(NetWorth < 0 ? " danger" : "")}")">@Formats.Money(NetWorth)</strong>
             <span class="stat-caption wealth-changes">@Caption()</span>
         </div>
-        <MudRadioGroup T="NetWorthPeriod" Value="Period" ValueChanged="PeriodChanged" Class="segmented wealth-periods" aria-label="Periodo">
-            @foreach (var (choice, text) in Periods)
-            {
-                <MudRadio @key="choice" T="NetWorthPeriod" Value="choice">@text</MudRadio>
-            }
-        </MudRadioGroup>
+        <PeriodChoice Value="Period" ValueChanged="PeriodChanged" />
     </div>
     @if (Changes.Chart.Count > 0)
     {
-        <NetWorthChart Points="Changes.Chart" />
+        <LineChart Months="@([.. Changes.Chart.Select(p => p.Month)])" Lines="@([new LineSeries("networth", [.. Changes.Chart.Select(p => p.NetWorth)], Area: true)])"
+                   Label="Patrimonio neto mes a mes" Spoken="Spoken">
+            <Tip Context="at">
+                <strong class="line-chart-tip-value">@Formats.Money(Changes.Chart[at].NetWorth)</strong>
+                @if (Changes.Chart[at].Change is { } change)
+                {
+                    <span class="@($"line-chart-tip-change {Formats.Tone(change)}")">@Formats.SignedMoney(change) frente al mes anterior</span>
+                }
+            </Tip>
+        </LineChart>
         <span class="stat-caption wealth-chart-hint">Pasa el mouse por un mes, o usa Tab y las flechas, para ver sus cifras</span>
     }
 </section>
 
 @code {
-    private static readonly (NetWorthPeriod Period, string Text)[] Periods =
-        [(NetWorthPeriod.TwelveMonths, "12 meses"), (NetWorthPeriod.ThisYear, "Este año"), (NetWorthPeriod.All, "Todo")];
-
     [Parameter, EditorRequired]
     public decimal NetWorth { get; set; }
 
@@ -35,10 +36,10 @@
     public NetWorthChanges Changes { get; set; } = null!;
 
     [Parameter, EditorRequired]
-    public NetWorthPeriod Period { get; set; }
+    public WealthPeriod Period { get; set; }
 
     [Parameter]
-    public EventCallback<NetWorthPeriod> PeriodChanged { get; set; }
+    public EventCallback<WealthPeriod> PeriodChanged { get; set; }
 
     // «+ $ 1.000.000 este mes · + $ 12.000.000 en 12 meses», each part only when there is one.
     private string Caption()
@@ -52,11 +53,17 @@
         if (Changes.PeriodChange is { } change)
         {
             var over = Changes.Shortened ? $"frente a {Formats.MonthInText(Changes.ComparedWith!.Value)}"
-                : Period == NetWorthPeriod.TwelveMonths ? "en 12 meses"
+                : Period == WealthPeriod.TwelveMonths ? "en 12 meses"
                 : "en el año";
             parts.Add($"{Formats.SignedMoney(change)} {over}");
         }
 
         return parts.Count > 0 ? string.Join(" · ", parts) : "Lo que tienes − lo que debes";
+    }
+
+    private string Spoken(int at)
+    {
+        var point = Changes.Chart[at];
+        return $"{Formats.Month(point.Month)}: {Formats.Money(point.NetWorth)}" + (point.Change is { } change ? $", {Formats.SignedMoney(change)} frente al mes anterior" : "");
     }
 }

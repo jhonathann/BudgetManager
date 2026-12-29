@@ -30,6 +30,13 @@ public static class AccountLabels
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"No Spanish label for {nameof(AccountKind)}.{kind}."),
     };
 
+    /// <summary>Who an account is: a member by name (from <paramref name="names"/>, by id), or the family.</summary>
+    public static string Owner(Guid? owner, IReadOnlyDictionary<Guid, string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return owner is { } member ? names.GetValueOrDefault(member, Unknown) : Family;
+    }
+
     /// <summary>What an account is, under its name: its kind, and its institution when it has one.</summary>
     public static string Detail(AccountResponse account)
     {

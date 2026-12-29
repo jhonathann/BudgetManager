@@ -7,15 +7,19 @@ namespace BudgetManager.Contracts.Wealth;
 /// is owed counting against it), every account, archived ones too, by name, and what the accounts whose return is
 /// followed earned: all of them together (<see cref="Followed"/>) and by group (<see cref="FollowedGroups"/>, by
 /// institution, the accounts without one last: <c>Institutions</c>). <see cref="Months"/> is net worth at each month's
-/// end, from the month of the first record to this month (the family's date), for «Resumen»'s chart (#179). Calculated
-/// on every read.
+/// end, from the month of the first record to this month (the family's date), for «Resumen»'s chart (#179);
+/// <see cref="FollowedMonths"/>, what the followed accounts had put in and were worth together at each month's end, from
+/// the month of their first record, for «Inversiones»' chart (#180). Calculated on every read.
 /// </summary>
 public sealed record WealthResponse(
     decimal NetWorth, IReadOnlyList<AccountResponse> Accounts, ReturnsResponse Followed, IReadOnlyList<GroupReturnsResponse> FollowedGroups,
-    IReadOnlyList<NetWorthMonthResponse> Months);
+    IReadOnlyList<NetWorthMonthResponse> Months, IReadOnlyList<InvestedMonthResponse> FollowedMonths);
 
 /// <summary>A month (its first day) and net worth at its end, each account's latest record on or before then counting.</summary>
 public sealed record NetWorthMonthResponse(DateOnly Month, decimal NetWorth);
+
+/// <summary>A month (its first day), what was put in by then and the value at its end, each account's records on or before then counting.</summary>
+public sealed record InvestedMonthResponse(DateOnly Month, decimal PutIn, decimal Value);
 
 /// <summary>
 /// An account and its latest record: <see cref="LatestOn"/> (null with no record yet) and <see cref="Value"/> (after

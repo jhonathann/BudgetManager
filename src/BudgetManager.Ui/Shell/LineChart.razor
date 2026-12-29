@@ -1,0 +1,142 @@
+@* A chart of months (D34, D35): one or more lines (a line can have the area under it), each month's figures in a box on
+   hover, or from the keyboard: the chart is a slider (a native range input over it, visually hidden: the user's
+   choice, #179), one stop for the Tab key on the latest month, the arrows, Home and End going month by month, and
+   screen readers (TalkBack's swipes too) reading each month's figures as its value. Drawn in the app's own markup,
+   every line on one scale, set once for the months given; with many months, only each January's year is labelled.
+   The month shown is kept by its date, so other months show it where it is, or not at all. «Patrimonio»'s net worth
+   (#179) and «Inversiones»' value against what was put in (#180). *@
+
+@{
+    var current = Shown(); // once per render: every point reads it
+}
+<div class="line-chart" @onmouseleave="Hide">
+    <svg viewBox="0 0 @Width @Height" aria-hidden="true" focusable="false">
+        @if (Months.Count > 1)
+        {
+            @for (var l = 0; l < Lines.Count; l++)
+            {
+                if (Lines[l].Area)
+                {
+                    <path class="@($"line-chart-area {Lines[l].Class}")" d="@areas[l]" />
+                }
+            }
+
+            @for (var l = 0; l < Lines.Count; l++)
+            {
+                <path class="@($"line-chart-line {Lines[l].Class}")" d="@paths[l]" />
+            }
+        }
+        @for (var i = 0; i < Months.Count; i++)
+        {
+            var index = i;
+            <rect class="line-chart-hit" x="@F(xs[index] - (step / 2))" y="0" width="@F(step)" height="@F(Bottom)" @onmouseenter="() => Show(index)" />
+            @for (var l = 0; l < Lines.Count; l++)
+            {
+                <circle class="@($"line-chart-point {Lines[l].Class}{(index == current ? " shown" : "")}")" cx="@F(xs[index])" cy="@F(ys[l][index])" r="4" />
+            }
+        }
+    </svg>
+    <input type="range" class="line-chart-slider" min="0" max="@(Months.Count - 1)" step="1" value="@(current ?? Months.Count - 1)"
+           aria-label="@Label" aria-valuetext="@Spoken(current ?? Months.Count - 1)"
+           @oninput="Pick" @onfocus="ShowLatest" @onblur="Hide" />
+    <div class="line-chart-months" aria-hidden="true">
+        @for (var i = 0; i < Months.Count; i++)
+        {
+            <span style="@($"left: {CompositionBar.Percent((decimal)(xs[i] / Width))}")">@MonthLabel(i)</span>
+        }
+    </div>
+    @if (current is { } at)
+    {
+        <div class="@($"line-chart-tip{(xs[at] > Width * 0.7 ? " left" : "")}")" style="@($"left: {CompositionBar.Percent((decimal)(xs[at] / Width))}")" aria-hidden="true">
+            <span class="line-chart-tip-month">@Formats.Month(Months[at])</span>
+            @Tip(at)
+        </div>
+    }
+</div>
+
+@code {
+    private const double Width = 640, Height = 150, Top = 10, Bottom = 140, Pad = 12;
+
+    /// <summary>The months to draw (their first days), oldest first: at least one.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DateOnly> Months { get; set; } = [];
+
+    /// <summary>The lines, each a value for every month, drawn in this order (the last on top).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LineSeries> Lines { get; set; } = [];
+
+    /// <summary>What the chart is, for screen readers (the slider's name).</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>A month's figures as screen readers say them (the slider's value), by the month's index.</summary>
+    [Parameter, EditorRequired]
+    public Func<int, string> Spoken { get; set; } = null!;
+
+    /// <summary>A month's figures in the box shown over it, under the month's name, by the month's index.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<int> Tip { get; set; } = null!;
+
+    private DateOnly? shown; // the month shown, by its date
+    private double step;
+    private double[] xs = [];
+    private double[][] ys = [];
+    private string[] paths = [];
+    private string[] areas = [];
+
+    // The scale, once for the months given: every render and hover reads it.
+    protected override void OnParametersSet()
+    {
+        var count = Months.Count;
+        step = count > 1 ? (Width - (2 * Pad)) / (count - 1) : Width;
+        var low = Lines.Min(l => l.Values.Min());
+        var span = Lines.Max(l => l.Values.Max()) - low;
+        xs = [.. Months.Select((_, i) => count > 1 ? Pad + (i * step) : Width / 2)];
+        ys = [.. Lines.Select(l => l.Values.Select(v => span == 0 ? (Top + Bottom) / 2 : Bottom - ((double)((v - low) / span) * (Bottom - Top))).ToArray())];
+        paths = [.. ys.Select(y => string.Join(" ", xs.Select((x, i) => $"{(i == 0 ? "M" : "L")} {F(x)} {F(y[i])}")))];
+        areas = [.. paths.Select(p => $"{p} L {F(xs[^1])} {F(Bottom)} L {F(xs[0])} {F(Bottom)} Z")];
+    }
+
+    /// <summary>The index of the month shown, if it is among the months now.</summary>
+    private int? Shown()
+    {
+        for (var i = 0; i < Months.Count; i++)
+        {
+            if (Months[i] == shown)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private void Show(int index) => shown = Months[index];
+
+    private void ShowLatest() => shown ??= Months[^1];
+
+    private void Hide() => shown = null;
+
+    // The slider moved (arrows, Home, End, a screen reader's swipe): the month at its value.
+    private void Pick(ChangeEventArgs moved)
+    {
+        if (int.TryParse(moved.Value as string, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var at) && at < Months.Count)
+        {
+            Show(at);
+        }
+    }
+
+    // Each month's short name, or with many months each January's year (and the first month's, when no January is near).
+    private string MonthLabel(int i)
+    {
+        if (Months.Count <= 13)
+        {
+            return Formats.MonthShort(Months[i]);
+        }
+
+        var month = Months[i];
+        return month.Month == 1 || (i == 0 && month.Month < 11) ? month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+    }
+
+    private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

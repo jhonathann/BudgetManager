@@ -65,4 +65,25 @@ public class FormatsTests
     [InlineData(-0.4, "0")]           // nothing to sign
     public void A_compact_amount_reads_in_millones_or_mil(double amount, string compact) =>
         Assert.Equal(compact, Formats.Compact((decimal)amount).Replace('\u00A0', ' '));
+
+    [Theory]
+    [InlineData("0.089", "8,9 %")]
+    [InlineData("0.08949", "8,9 %")]
+    [InlineData("0.0895", "9,0 %")]      // half away from zero
+    [InlineData("-0.032", "−3,2 %")]     // the typographic minus, as a change's
+    [InlineData("12.5", "1250,0 %")]
+    [InlineData(null, "—")]
+    public void A_rate_shows_to_one_decimal(string? rate, string shown)
+    {
+        Assert.Equal(shown, Formats.Rate(rate is null ? null : decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
+    }
+
+    [Theory]
+    [InlineData("0.124", "+12,4 %")]
+    [InlineData("0", "+0,0 %")]
+    [InlineData("-0.05", "−5,0 %")]
+    public void A_gain_s_share_shows_with_its_sign(string share, string shown)
+    {
+        Assert.Equal(shown, Formats.SignedRate(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
+    }
 }

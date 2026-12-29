@@ -11,6 +11,9 @@ namespace BudgetManager.Domain.Wealth;
 /// <see cref="Returns.MinimumDays"/> days, or when there is no single rate to find.</param>
 public readonly record struct ReturnFigures(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr);
 
+/// <summary>A month on «Inversiones»' chart (#180): what was put in and the value, at its end.</summary>
+public readonly record struct InvestedMonth(DateOnly Month, decimal PutIn, decimal Value);
+
 /// <summary>
 /// What an account, a group of accounts or all of them earned (D35): what was put in, the gain and the XIRR. For several
 /// accounts the flows are pooled, never an average of their rates. Calculated, never stored.
@@ -40,6 +43,44 @@ public static class Returns
         var gain = flows.Sum(f => f.Amount); // the flows add up to what is worth less what was put in
         var putIn = value - gain;
         return new ReturnFigures(putIn, value, gain, putIn > 0m ? gain / putIn : null, Rate(histories));
+    }
+
+    /// <summary>
+    /// What was put in and the value of the accounts together at the end of each month (each account's records on or
+    /// before that day, as <see cref="Pooled"/> counts them), from the month of the first record of any of them to
+    /// <paramref name="through"/>'s; none without records (#180, «Inversiones»' chart).
+    /// </summary>
+    public static IReadOnlyList<InvestedMonth> ByMonth(IEnumerable<IEnumerable<AccountRecord>> accounts, DateOnly through)
+    {
+        var histories = Histories(accounts);
+        if (histories.Count == 0)
+        {
+            return [];
+        }
+
+        // Each account walked forward once as the months go by, adding what went in and keeping its latest value: linear.
+        var first = histories.Min(h => h[0].On);
+        var next = new int[histories.Count];
+        var putIn = new decimal[histories.Count];
+        var value = new decimal[histories.Count];
+        var months = new List<InvestedMonth>();
+        for (var month = new DateOnly(first.Year, first.Month, 1); month <= through; month = month.AddMonths(1))
+        {
+            var end = month.AddMonths(1).AddDays(-1);
+            for (var i = 0; i < histories.Count; i++)
+            {
+                for (; next[i] < histories[i].Count && histories[i][next[i]].On <= end; next[i]++)
+                {
+                    var record = histories[i][next[i]];
+                    putIn[i] += record.Contribution + (next[i] == 0 ? record.ValueBefore : 0m); // the opening value counts as put in
+                    value[i] = record.ValueAfter;
+                }
+            }
+
+            months.Add(new InvestedMonth(month, putIn.Sum(), value.Sum()));
+        }
+
+        return months;
     }
 
     /// <summary>

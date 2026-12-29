@@ -1,6 +1,8 @@
 @page "/wealth"
-@* «Patrimonio» (D35, #179): what the family has and what it owes, one tab for now, «Resumen» («Inversiones» comes with
-   #180): net worth and its chart (NetWorthCard), «En qué está», and every active account by group (WealthSectionCard).
+@page "/wealth/investments"
+@* «Patrimonio» (D35, #179, #180): what the family has and what it owes, in two tabs, each its own address. «Resumen»:
+   net worth and its chart (NetWorthCard), «En qué está», and every active account by group (WealthSectionCard);
+   «Inversiones»: what the followed accounts earned (InvestmentsTab). One period for both tabs' charts.
    From GET /api/wealth and the members' names, worked out by WealthView; this month is the API's (the family's date),
    whatever the device's clock says. Kept fresh as D29 says (Loads, RefreshButton). An admin adds accounts
    («Nueva cuenta»), edits and archives them from their rows, and, with «Mostrar archivadas», restores archived ones
@@ -15,6 +17,8 @@
 @inject DeviceSession Session
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@implements IDisposable
 
 <ScreenTitle Name="Patrimonio" />
 
@@ -33,71 +37,81 @@
     }
 </div>
 
-<div role="tablist" aria-label="Patrimonio" class="summary-tabs">
-    <button type="button" role="tab" aria-selected="true" id="wealth-tab-summary" aria-controls="wealth-summary" class="summary-tab">Resumen</button>
+@* The tabs (ARIA's): each its own address, so going back lands on the one left; the arrows, Home and End move between
+   them, one Tab stop for both. *@
+<div role="tablist" aria-label="Patrimonio" class="summary-tabs" @onkeydown="TabKey">
+    <button @ref="summaryTab" type="button" role="tab" aria-selected="@(investments ? "false" : "true")" tabindex="@(investments ? -1 : 0)"
+            id="wealth-tab-summary" aria-controls="wealth-panel" class="summary-tab" @onclick="() => Open(investments: false)">Resumen</button>
+    <button @ref="investmentsTab" type="button" role="tab" aria-selected="@(investments ? "true" : "false")" tabindex="@(investments ? 0 : -1)"
+            id="wealth-tab-investments" aria-controls="wealth-panel" class="summary-tab" @onclick="() => Open(investments: true)">Inversiones</button>
 </div>
 
-<section role="tabpanel" id="wealth-summary" aria-labelledby="wealth-tab-summary">
+<section role="tabpanel" id="wealth-panel" aria-labelledby="@(investments ? "wealth-tab-investments" : "wealth-tab-summary")">
 <Loading Loaded="wealth.Value is not null" Failed="wealth.Failed" FailedText="No se pudo cargar el patrimonio." OnRetry="ReloadAsync">
-    @{
-        var view = WealthView.Of(wealth.Value!, names, period);
-    }
-    @if (view.Empty)
+    @if (investments)
     {
-        <EmptyState Screen="ShellLinks.Wealth">
-            @(!Session.IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
-                : view.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
-                : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
-        </EmptyState>
+        <InvestmentsTab Wealth="wealth.Value!" Names="names" @bind-Period="period" IsAdmin="Session.IsAdmin" />
     }
     else
     {
-        <div class="wealth-top">
-            <NetWorthCard NetWorth="view.NetWorth" Changes="view.Changes" @bind-Period="period" />
-            <section class="list-card wealth-composition" aria-labelledby="wealth-composition-title">
-                <MudText Typo="Typo.subtitle2" HtmlTag="h2" id="wealth-composition-title">En qué está</MudText>
+        var view = WealthView.Of(wealth.Value!, names, period);
+        @if (view.Empty)
+        {
+            <EmptyState Screen="ShellLinks.Wealth">
+                @(!Session.IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
+                    : view.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
+                    : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
+            </EmptyState>
+        }
+        else
+        {
+            <div class="wealth-top">
+                <NetWorthCard NetWorth="view.NetWorth" Changes="view.Changes" @bind-Period="period" />
+                <section class="list-card wealth-composition" aria-labelledby="wealth-composition-title">
+                    <MudText Typo="Typo.subtitle2" HtmlTag="h2" id="wealth-composition-title">En qué está</MudText>
+                    @foreach (var section in view.Sections)
+                    {
+                        <div class="wealth-composition-row">
+                            <div class="wealth-composition-text">
+                                <span>@section.Name</span>
+                                <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
+                            </div>
+                            <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
+                        </div>
+                    }
+                </section>
+            </div>
+
+            <div class="wealth-sections">
                 @foreach (var section in view.Sections)
                 {
-                    <div class="wealth-composition-row">
-                        <div class="wealth-composition-text">
-                            <span>@section.Name</span>
-                            <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
-                        </div>
-                        <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
-                    </div>
+                    <WealthSectionCard @key="section.Class" Section="section" Actions="@(Session.IsAdmin ? Menu : null)" />
                 }
-            </section>
-        </div>
+            </div>
+        }
 
-        <div class="wealth-sections">
-            @foreach (var section in view.Sections)
-            {
-                <WealthSectionCard @key="section.Class" Section="section" Actions="@(Session.IsAdmin ? Menu : null)" />
-            }
-        </div>
-    }
-
-    @if (Session.IsAdmin && view.Archived.Count > 0)
-    {
-        <MudSwitch T="bool" @bind-Value="showArchived" Color="Color.Primary" Disabled="changes.Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
-        @if (showArchived)
+        @if (Session.IsAdmin && view.Archived.Count > 0)
         {
-            <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
-                <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
-                <ul class="wealth-archived-list">
-                    @foreach (var account in view.Archived)
-                    {
-                        <li @key="account.Id" class="wealth-archived-row">
-                            <span class="wealth-archived-name">
-                                <span>@account.Name</span>
-                                <span class="wealth-detail">@AccountLabels.Detail(account)</span>
-                            </span>
-                            <ArchivedChip Archived="true" />
-                            @Menu(account)
-                        </li>
-                    }
-                </ul>
-            </section>
+            <MudSwitch T="bool" @bind-Value="showArchived" Color="Color.Primary" Disabled="changes.Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
+            @if (showArchived)
+            {
+                <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
+                    <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
+                    <ul class="wealth-archived-list">
+                        @foreach (var account in view.Archived)
+                        {
+                            <li @key="account.Id" class="wealth-archived-row">
+                                <span class="wealth-archived-name">
+                                    <span>@account.Name</span>
+                                    <span class="wealth-detail">@AccountLabels.Detail(account)</span>
+                                </span>
+                                <ArchivedChip Archived="true" />
+                                @Menu(account)
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
         }
     }
 </Loading>
@@ -122,7 +136,7 @@
     private Loads<WealthResponse> wealth = null!;
     private List<FamilyMemberResponse> members = [];
     private Dictionary<Guid, string> names = [];
-    private NetWorthPeriod period = NetWorthPeriod.TwelveMonths;
+    private WealthPeriod period = WealthPeriod.TwelveMonths;
     private bool showArchived;
     private Changes changes = null!;
 
@@ -131,11 +145,63 @@
         @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
                       OnRestore="() => RestoreAsync(account)" />;
 
+    private bool investments; // the tab shown, from the address
+    private ElementReference summaryTab;
+    private ElementReference investmentsTab;
+    private bool focusTab; // a key moved to the other tab: it takes the focus once shown
+
     protected override async Task OnInitializedAsync()
     {
         wealth = new Loads<WealthResponse>(Snackbar);
         changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        investments = OnInvestments();
+        Navigation.LocationChanged += TabChanged;
         await ReloadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusTab)
+        {
+            focusTab = false;
+            await (investments ? investmentsTab : summaryTab).FocusAsync();
+        }
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= TabChanged;
+
+    private bool OnInvestments() => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("wealth/investments", StringComparison.Ordinal);
+
+    // Going between the tabs keeps this page (and what it loaded): only the tab shown changes.
+    private void TabChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        investments = OnInvestments();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Open(bool investments)
+    {
+        if (investments != this.investments)
+        {
+            Navigation.NavigateTo(investments ? "wealth/investments" : "wealth");
+        }
+    }
+
+    // ←, →, Home and End go to the other tab (there are two) and give it the focus.
+    private void TabKey(KeyboardEventArgs key)
+    {
+        bool? wanted = key.Key switch
+        {
+            "ArrowLeft" or "ArrowRight" => !investments,
+            "Home" => false,
+            "End" => true,
+            _ => null,
+        };
+        if (wanted is { } tab && tab != investments)
+        {
+            focusTab = true;
+            Open(tab);
+        }
     }
 
     private async Task ReloadAsync()

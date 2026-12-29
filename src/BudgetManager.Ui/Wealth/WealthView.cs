@@ -84,7 +84,7 @@ public sealed class WealthView
         [.. Institutions.Grouped(accounts, a => a.Institution).Where(g => g.Key is not null).Select(g => g.Key!)];
 
     /// <param name="names">The members' names by id, for the owners (a missing one reads «—»).</param>
-    public static WealthView Of(WealthResponse wealth, IReadOnlyDictionary<Guid, string> names, NetWorthPeriod period)
+    public static WealthView Of(WealthResponse wealth, IReadOnlyDictionary<Guid, string> names, WealthPeriod period)
     {
         ArgumentNullException.ThrowIfNull(wealth);
         ArgumentNullException.ThrowIfNull(names);
@@ -121,7 +121,7 @@ public sealed class WealthView
 
     private static WealthLine Line(AccountResponse a, IReadOnlyDictionary<Guid, string> names, string? institution) =>
         new(
-            a.Name, institution, a.OwnerMemberId is { } owner ? names.GetValueOrDefault(owner, AccountLabels.Unknown) : AccountLabels.Family,
+            a.Name, institution, AccountLabels.Owner(a.OwnerMemberId, names),
             Domain.Wealth.NetWorth.Counted(a.Kind, a.Value), a.ValueAtMonthStart is { } start ? Domain.Wealth.NetWorth.Counted(a.Kind, a.Value - start) : null,
             a.LatestOn, null, [], a);
 

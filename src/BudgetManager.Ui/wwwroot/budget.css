@@ -2022,6 +2022,17 @@ button.overview-card,
     font-weight: 600;
 }
 
+    /* With two tabs (Patrimonio's, #180), the one not shown: muted, no underline. */
+    .summary-tab[aria-selected="false"] {
+        border-bottom-color: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+
+        .summary-tab[aria-selected="false"]:hover {
+            color: var(--text);
+        }
+
 .summary-cards {
     margin-bottom: 20px;
 }
@@ -2589,6 +2600,7 @@ button.overview-card,
 
 .wealth-periods.segmented .mud-radio {
     padding: 0 12px;
+    white-space: nowrap;
     color: var(--on-brand-muted);
 }
 
@@ -2596,45 +2608,79 @@ button.overview-card,
     font-size: 12px;
 }
 
-.networth-chart {
+/* A chart of months (Shell's LineChart: «Patrimonio»'s net worth, #179, and «Inversiones», #180) on a hero card: its
+   lines, each coloured by its own class, their points, the slider over it, the months' labels and the box over a month. */
+.line-chart {
     position: relative;
 }
 
-    .networth-chart svg {
+    .line-chart svg {
         display: block;
         width: 100%;
         height: auto;
         overflow: visible;
     }
 
-.networth-area {
-    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
-}
-
-.networth-line {
+.line-chart-line {
     fill: none;
-    stroke: var(--series-5);
     stroke-width: 3;
     stroke-linejoin: round;
 }
 
-.networth-hit {
+.line-chart-hit {
     fill: transparent;
 }
 
-.networth-point {
+.line-chart-point {
     fill: var(--brand);
-    stroke: var(--series-5);
     stroke-width: 2;
 }
 
-    .networth-point.shown {
+/* Net worth: a light green line with the area under it. */
+.line-chart-area.networth {
+    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
+}
+
+.line-chart-line.networth,
+.line-chart-point.networth {
+    stroke: var(--series-5);
+}
+
+    .line-chart-point.networth.shown {
         fill: var(--series-5);
+    }
+
+/* «Inversiones»: the value as net worth is drawn, what was put in a dashed line in the card's muted colour. */
+.line-chart-area.invested-value {
+    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
+}
+
+.line-chart-line.invested-value,
+.line-chart-point.invested-value {
+    stroke: var(--series-5);
+}
+
+    .line-chart-point.invested-value.shown {
+        fill: var(--series-5);
+    }
+
+.line-chart-line.invested-putin {
+    stroke: var(--on-brand-muted);
+    stroke-width: 2;
+    stroke-dasharray: 6 5;
+}
+
+.line-chart-point.invested-putin {
+    stroke: var(--on-brand-muted);
+}
+
+    .line-chart-point.invested-putin.shown {
+        fill: var(--on-brand-muted);
     }
 
 /* The chart's slider (the keyboard's and screen readers' way through the months): over the chart, unseen, its focus
    ring drawn round the chart. */
-.networth-slider {
+.line-chart-slider {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -2644,26 +2690,26 @@ button.overview-card,
     pointer-events: none;
 }
 
-.networth-chart:has(.networth-slider:focus-visible) svg {
+.line-chart:has(.line-chart-slider:focus-visible) svg {
     outline: 2px solid var(--text);
     outline-offset: 4px;
     border-radius: var(--r-8);
 }
 
-.networth-months {
+.line-chart-months {
     position: relative;
     height: 16px;
     color: var(--on-brand-muted);
     font-size: 11px;
 }
 
-    .networth-months span {
+    .line-chart-months span {
         position: absolute;
         transform: translateX(-50%);
         white-space: nowrap;
     }
 
-.networth-tip {
+.line-chart-tip {
     position: absolute;
     top: 4px;
     display: flex;
@@ -2678,30 +2724,30 @@ button.overview-card,
     white-space: nowrap;
 }
 
-    .networth-tip.left {
+    .line-chart-tip.left {
         transform: translateX(calc(-100% - 24px));
     }
 
-.networth-tip-month {
+.line-chart-tip-month {
     color: var(--on-brand-muted);
     font-size: 12px;
 }
 
-.networth-tip-value {
+.line-chart-tip-value {
     font-size: 14px;
 }
 
-.networth-tip-change,
+.line-chart-tip-change,
 .wealth-change {
     font-size: 12px;
 }
 
-    .networth-tip-change.up,
+    .line-chart-tip-change.up,
     .wealth-change.up {
         color: var(--success-text);
     }
 
-    .networth-tip-change.down,
+    .line-chart-tip-change.down,
     .wealth-change.down {
         color: var(--danger-text);
     }
@@ -2851,6 +2897,77 @@ button.overview-card,
     white-space: nowrap;
 }
 
+/* «Inversiones» (#180): its card above the groups, each group the width of the screen (six columns), the rates under
+   the value, the chart's legend, a group's figures, an archived account dimmed. */
+.investments-hero {
+    margin-bottom: 20px;
+}
+
+.investments-groups {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.investments-rates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    margin: 12px 0 8px;
+}
+
+    .investments-rates div {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .investments-rates dt {
+        color: var(--on-brand-muted);
+        font-size: 12px;
+    }
+
+    .investments-rates dd {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+.investments-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 4px;
+    color: var(--on-brand-muted);
+    font-size: 12px;
+}
+
+    .investments-legend span::before {
+        content: "";
+        display: inline-block;
+        width: 16px;
+        margin-right: 6px;
+        vertical-align: middle;
+        border-top: 3px solid var(--series-5);
+    }
+
+    .investments-legend .investments-legend-putin::before {
+        border-top: 2px dashed var(--on-brand-muted);
+    }
+
+.investments-group-figures {
+    margin: -6px 16px 10px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.investments-table tr.archived th,
+.investments-table tr.archived td {
+    color: var(--text-muted);
+}
+
+.line-chart-tip-putin {
+    color: var(--on-brand-muted);
+    font-size: 12px;
+}
+
 .account-menu .mud-icon-button {
     min-width: var(--touch-min);
     min-height: var(--touch-min);
@@ -2916,7 +3033,8 @@ button.overview-card,
                 padding-right: 16px;
             }
 
-    .wealth-owner {
+    .wealth-owner,
+    .investments-putin {
         display: none;
     }
 

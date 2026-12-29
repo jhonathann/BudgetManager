@@ -1925,6 +1925,19 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     hidden and sent as none. An edit sends every setting, as the API asks.
   - Archiving asks first and says it is done only at a latest value of 0; until a record can be written from a screen
     (#180, #181), an account holding a value can't be archived from here (the API says why).
+- **Implemented (#180, part 1): the «Inversiones» tab.** The two tabs each have their own address (`/wealth`,
+  `/wealth/investments`), so going back lands on the one left; the arrows, Home and End move between them.
+  - What every followed account is worth together, what was put in, the gain (and its share of what was put in), and
+    the XIRR since the start and over the last 6 months; a chart of the value against what was put in, over the same
+    period control as «Resumen»'s (the user's choice), one period for both tabs. `GET /api/wealth` gained the followed
+    accounts' figures at each month's end (`Returns.ByMonth`, one linear walk, the user's choice); the period's months
+    are Domain's (`WealthPeriods`), «Resumen»'s too.
+  - The followed accounts by group, each group with what it earned together (its XIRR from the pooled flows), and
+    each account with its owner, what was put in, its value, its gain and its XIRR; archived ones too, dimmed, so the
+    rows add up to the group (the user's choice). On a phone, what each account put in gives way (the group's line
+    still says it).
+  - Both tabs' charts are one component (`LineChart`), a slider for the keyboard and screen readers as «Resumen»'s.
+  - An account's page, with its records, comes in part 2.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

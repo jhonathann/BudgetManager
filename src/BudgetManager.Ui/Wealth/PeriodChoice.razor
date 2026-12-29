@@ -1,0 +1,21 @@
+@* The period «Patrimonio»'s charts look over (#179, #180, the user's choice): «12 meses · Este año · Todo», the app's
+   segmented control, on a hero card. *@
+@using BudgetManager.Domain.Wealth
+
+<MudRadioGroup T="WealthPeriod" Value="Value" ValueChanged="ValueChanged" Class="segmented wealth-periods" aria-label="Periodo">
+    @foreach (var (choice, text) in Periods)
+    {
+        <MudRadio @key="choice" T="WealthPeriod" Value="choice">@text</MudRadio>
+    }
+</MudRadioGroup>
+
+@code {
+    private static readonly (WealthPeriod Period, string Text)[] Periods =
+        [(WealthPeriod.TwelveMonths, "12 meses"), (WealthPeriod.ThisYear, "Este año"), (WealthPeriod.All, "Todo")];
+
+    [Parameter, EditorRequired]
+    public WealthPeriod Value { get; set; }
+
+    [Parameter]
+    public EventCallback<WealthPeriod> ValueChanged { get; set; }
+}

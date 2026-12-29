@@ -368,4 +368,43 @@ public class ReturnsTests
         Assert.Null(Returns.RecentXirr([account]));
         Assert.Null(Returns.RecentXirr([[]]));
     }
+
+    // ---- Month by month (#180, «Inversiones»' chart)
+
+    [Fact]
+    public void Month_by_month_what_was_put_in_and_the_value_add_up_at_each_month_s_end()
+    {
+        // One opened with 1.000 in January and topped up in March; another opened with 400 already in it in February.
+        var first = new[] { Record(2026, 1, 10, 0m, 1_000m), Record(2026, 3, 5, 1_050m, 200m) };
+        var second = new[] { Record(2026, 2, 20, 400m, 0m), Record(2026, 3, 31, 420m, 0m) };
+
+        var months = Returns.ByMonth([first, second], new DateOnly(2026, 4, 1));
+
+        Assert.Equal(
+            [
+                new InvestedMonth(new(2026, 1, 1), 1_000m, 1_000m),
+                new InvestedMonth(new(2026, 2, 1), 1_400m, 1_400m), // an opening value counts as put in
+                new InvestedMonth(new(2026, 3, 1), 1_600m, 1_670m), // a record on the month's last day counts in it
+                new InvestedMonth(new(2026, 4, 1), 1_600m, 1_670m), // nothing noted: the latest values stand
+            ],
+            months);
+        Assert.Equal((Returns.Pooled([first, second]).PutIn, Returns.Pooled([first, second]).Value), (months[^1].PutIn, months[^1].Value));
+    }
+
+    [Fact]
+    public void Month_by_month_a_withdrawal_takes_from_what_was_put_in_and_records_count_by_date()
+    {
+        var account = new[] { Record(2026, 2, 1, 1_100m, -300m), Record(2026, 1, 1, 0m, 1_000m) };
+
+        Assert.Equal(
+            [new InvestedMonth(new(2026, 1, 1), 1_000m, 1_000m), new InvestedMonth(new(2026, 2, 1), 700m, 800m)],
+            Returns.ByMonth([account], new DateOnly(2026, 2, 1)));
+    }
+
+    [Fact]
+    public void Month_by_month_there_are_no_months_without_records()
+    {
+        Assert.Empty(Returns.ByMonth([], new DateOnly(2026, 5, 1)));
+        Assert.Empty(Returns.ByMonth([[]], new DateOnly(2026, 5, 1)));
+    }
 }

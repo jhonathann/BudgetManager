@@ -20,7 +20,7 @@ public class WealthPageTests : UiTestContext
     private static AccountResponse Account(string name, AccountKind kind, decimal value, decimal? atMonthStart, string? institution = null, Guid? owner = null, DateOnly? latestOn = null, bool archived = false) =>
         new(Guid.CreateVersion7(), name, kind, institution, owner, false, null, archived, latestOn ?? new DateOnly(2026, 12, 1), value, null, atMonthStart);
 
-    private static WealthResponse Wealth(params AccountResponse[] accounts) => new(333_900_000m, accounts, NoReturns, [], Months);
+    private static WealthResponse Wealth(params AccountResponse[] accounts) => new(333_900_000m, accounts, NoReturns, [], Months, []);
 
     // From March 2026 to March 2027, $ 1.000.000 more each month.
     private static NetWorthMonthResponse[] Rising(DateOnly first, int count, decimal start = 100_000_000m) =>
@@ -52,7 +52,7 @@ public class WealthPageTests : UiTestContext
         Assert.Equal("+ $ 1.000.000 este mes · + $ 12.000.000 en 12 meses", Text(page.Find(".wealth-hero"), ".wealth-changes"));
         Assert.Equal(["12 meses", "Este año", "Todo"], page.FindAll(".wealth-periods .mud-radio").Select(r => r.TextContent.Trim()));
         Assert.Equal("12 meses", Chosen(page));
-        Assert.Equal(12, page.FindAll(".networth-point").Count);
+        Assert.Equal(12, page.FindAll(".line-chart-point").Count);
     }
 
     [Fact]
@@ -63,15 +63,15 @@ public class WealthPageTests : UiTestContext
 
         Period(page, "Todo");
 
-        Assert.Equal(24, page.FindAll(".networth-point").Count);
+        Assert.Equal(24, page.FindAll(".line-chart-point").Count);
         Assert.Equal("+ $ 1.000.000 este mes · + $ 23.000.000 frente a enero de 2025", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Equal(["2025", "2026"], page.FindAll(".networth-months span").Select(s => s.TextContent).Where(t => t.Length > 0));
+        Assert.Equal(["2025", "2026"], page.FindAll(".line-chart-months span").Select(s => s.TextContent).Where(t => t.Length > 0));
 
         Period(page, "Este año");
 
-        Assert.Equal(12, page.FindAll(".networth-point").Count); // January to December 2026
+        Assert.Equal(12, page.FindAll(".line-chart-point").Count); // January to December 2026
         Assert.Equal("+ $ 1.000.000 este mes · + $ 12.000.000 en el año", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Equal("Ene", page.FindAll(".networth-months span")[0].TextContent);
+        Assert.Equal("Ene", page.FindAll(".line-chart-months span")[0].TextContent);
     }
 
     [Fact]
@@ -79,24 +79,24 @@ public class WealthPageTests : UiTestContext
     {
         Api.Answer("api/wealth", Family());
         var page = Open();
-        var slider = page.Find(".networth-chart input[type=range]");
+        var slider = page.Find(".line-chart input[type=range]");
 
         Assert.Equal(("0", "11", "11", "Patrimonio neto mes a mes"), (slider.GetAttribute("min"), slider.GetAttribute("max"), slider.GetAttribute("value"), slider.GetAttribute("aria-label")));
         Assert.Equal("Diciembre de 2026: $ 333.900.000, + $ 1.000.000 frente al mes anterior", Spaces(slider.GetAttribute("aria-valuetext")!));
-        Assert.Equal("true", page.Find(".networth-chart svg").GetAttribute("aria-hidden")); // the slider says it all
+        Assert.Equal("true", page.Find(".line-chart svg").GetAttribute("aria-hidden")); // the slider says it all
         slider.Focus();
 
         Assert.Equal(("Diciembre de 2026", "$ 333.900.000", "+ $ 1.000.000 frente al mes anterior"), Tip(page)); // the latest first
 
-        page.Find(".networth-chart input[type=range]").Input("10"); // an arrow, Home, End or a swipe moves it
+        page.Find(".line-chart input[type=range]").Input("10"); // an arrow, Home, End or a swipe moves it
         Assert.Equal("Noviembre de 2026", Tip(page).Item1);
-        Assert.StartsWith("Noviembre de 2026:", page.Find(".networth-chart input[type=range]").GetAttribute("aria-valuetext"), StringComparison.Ordinal);
-        page.Find(".networth-chart input[type=range]").Input("12"); // past the last: ignored
-        page.Find(".networth-chart input[type=range]").Input("x");
+        Assert.StartsWith("Noviembre de 2026:", page.Find(".line-chart input[type=range]").GetAttribute("aria-valuetext"), StringComparison.Ordinal);
+        page.Find(".line-chart input[type=range]").Input("12"); // past the last: ignored
+        page.Find(".line-chart input[type=range]").Input("x");
         Assert.Equal("Noviembre de 2026", Tip(page).Item1);
 
-        page.Find(".networth-chart input[type=range]").Blur();
-        Assert.Empty(page.FindAll(".networth-tip"));
+        page.Find(".line-chart input[type=range]").Blur();
+        Assert.Empty(page.FindAll(".line-chart-tip"));
     }
 
     [Fact]
@@ -105,11 +105,11 @@ public class WealthPageTests : UiTestContext
         Api.Answer("api/wealth", Family());
         var page = Open();
 
-        page.FindAll(".networth-hit")[0].MouseEnter(); // January 2026, the first of the 12
+        page.FindAll(".line-chart-hit")[0].MouseEnter(); // January 2026, the first of the 12
         Assert.Equal(("Enero de 2026", "$ 322.900.000", "+ $ 1.000.000 frente al mes anterior"), Tip(page));
-        Assert.Contains("shown", page.FindAll(".networth-point")[0].ClassList);
-        page.Find(".networth-chart").MouseLeave();
-        Assert.Empty(page.FindAll(".networth-tip"));
+        Assert.Contains("shown", page.FindAll(".line-chart-point")[0].ClassList);
+        page.Find(".line-chart").MouseLeave();
+        Assert.Empty(page.FindAll(".line-chart-tip"));
     }
 
     [Fact]
@@ -117,18 +117,18 @@ public class WealthPageTests : UiTestContext
     {
         Api.Answer("api/wealth", Wealth(Account("Cuenta", AccountKind.Bank, 126_000_000m, 125_000_000m)) with { Months = Rising(new DateOnly(2025, 1, 1), 27) });
         var page = Open();
-        page.FindAll(".networth-hit")[11].MouseEnter(); // March 2027, the 12th
+        page.FindAll(".line-chart-hit")[11].MouseEnter(); // March 2027, the 12th
 
         Period(page, "Este año"); // January to March
 
         Assert.Equal("Marzo de 2027", Tip(page).Item1); // still March, now the 3rd
-        Assert.Contains("shown", page.FindAll(".networth-point")[2].ClassList);
+        Assert.Contains("shown", page.FindAll(".line-chart-point")[2].ClassList);
 
         Period(page, "12 meses");
-        page.FindAll(".networth-hit")[0].MouseEnter(); // April 2026
+        page.FindAll(".line-chart-hit")[0].MouseEnter(); // April 2026
         Period(page, "Este año");
 
-        Assert.Empty(page.FindAll(".networth-tip"));
+        Assert.Empty(page.FindAll(".line-chart-tip"));
     }
 
     [Fact]
@@ -139,10 +139,10 @@ public class WealthPageTests : UiTestContext
 
         Period(page, "Todo");
 
-        Assert.Equal(["2025", "2026"], page.FindAll(".networth-months span").Select(m => m.TextContent).Where(t => t.Length > 0)); // not 2024: January 2025 is two months on
-        page.FindAll(".networth-hit")[0].MouseEnter(); // the first month: nothing before it
-        Assert.Equal("Noviembre de 2024: $ 100.000.000", Spaces(page.Find(".networth-chart input[type=range]").GetAttribute("aria-valuetext")!));
-        Assert.Empty(page.FindAll(".networth-tip-change"));
+        Assert.Equal(["2025", "2026"], page.FindAll(".line-chart-months span").Select(m => m.TextContent).Where(t => t.Length > 0)); // not 2024: January 2025 is two months on
+        page.FindAll(".line-chart-hit")[0].MouseEnter(); // the first month: nothing before it
+        Assert.Equal("Noviembre de 2024: $ 100.000.000", Spaces(page.Find(".line-chart input[type=range]").GetAttribute("aria-valuetext")!));
+        Assert.Empty(page.FindAll(".line-chart-tip-change"));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class WealthPageTests : UiTestContext
 
         Period(page, "Todo");
 
-        Assert.Equal(["2024", "2025", "2026"], page.FindAll(".networth-months span").Select(m => m.TextContent).Where(t => t.Length > 0));
+        Assert.Equal(["2024", "2025", "2026"], page.FindAll(".line-chart-months span").Select(m => m.TextContent).Where(t => t.Length > 0));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class WealthPageTests : UiTestContext
         Api.Answer("api/wealth", Family());
         var page = Open();
 
-        var points = page.FindAll(".networth-point");
+        var points = page.FindAll(".line-chart-point");
         Assert.Equal(("140", "10"), (points[0].GetAttribute("cy"), points[^1].GetAttribute("cy")));
         Assert.Equal(("12", "628"), (points[0].GetAttribute("cx"), points[^1].GetAttribute("cx")));
     }
@@ -171,12 +171,12 @@ public class WealthPageTests : UiTestContext
     public void Months_of_equal_value_draw_a_line_across_the_middle()
     {
         Api.Answer("api/wealth", new WealthResponse(5_000_000m, [Account("Cuenta", AccountKind.Bank, 5_000_000m, 5_000_000m)], NoReturns, [],
-            [.. Enumerable.Range(0, 3).Select(i => new NetWorthMonthResponse(new DateOnly(2026, 10, 1).AddMonths(i), 5_000_000m))]));
+            [.. Enumerable.Range(0, 3).Select(i => new NetWorthMonthResponse(new DateOnly(2026, 10, 1).AddMonths(i), 5_000_000m))], []));
 
         var page = Open();
 
-        Assert.All(page.FindAll(".networth-point"), p => Assert.Equal("75", p.GetAttribute("cy")));
-        Assert.NotEmpty(page.FindAll(".networth-line"));
+        Assert.All(page.FindAll(".line-chart-point"), p => Assert.Equal("75", p.GetAttribute("cy")));
+        Assert.NotEmpty(page.FindAll(".line-chart-line"));
         Assert.Equal("+ $ 0 este mes · + $ 0 frente a octubre de 2026", Text(page.Find(".wealth-hero"), ".wealth-changes"));
     }
 
@@ -189,7 +189,7 @@ public class WealthPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("+ $ 1.000.000 este mes · + $ 12.000.000 en 12 meses", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Equal(12, page.FindAll(".networth-point").Count);
+        Assert.Equal(12, page.FindAll(".line-chart-point").Count);
     }
 
     [Fact]
@@ -200,12 +200,12 @@ public class WealthPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("+ $ 1.000.000 este mes · + $ 12.000.000 en 12 meses", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Equal(["Abr", "Mar"], new[] { page.FindAll(".networth-months span")[0].TextContent, page.FindAll(".networth-months span")[^1].TextContent });
+        Assert.Equal(["Abr", "Mar"], new[] { page.FindAll(".line-chart-months span")[0].TextContent, page.FindAll(".line-chart-months span")[^1].TextContent });
 
         Period(page, "Este año");
 
         Assert.Equal("+ $ 1.000.000 este mes · + $ 3.000.000 en el año", Text(page.Find(".wealth-hero"), ".wealth-changes")); // from December 2026
-        Assert.Equal(["Ene", "Feb", "Mar"], page.FindAll(".networth-months span").Select(m => m.TextContent));
+        Assert.Equal(["Ene", "Feb", "Mar"], page.FindAll(".line-chart-months span").Select(m => m.TextContent));
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public class WealthPageTests : UiTestContext
         var page = Open();
 
         Assert.Equal("+ $ 1.000.000 este mes · + $ 9.000.000 frente a marzo de 2026", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Equal(10, page.FindAll(".networth-point").Count);
+        Assert.Equal(10, page.FindAll(".line-chart-point").Count);
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public class WealthPageTests : UiTestContext
     [Fact]
     public void With_no_active_account_it_says_there_are_none_yet()
     {
-        Api.Answer("api/wealth", new WealthResponse(0m, [Account("Vieja", AccountKind.Bank, 0m, 0m, archived: true)], NoReturns, [], []));
+        Api.Answer("api/wealth", new WealthResponse(0m, [Account("Vieja", AccountKind.Bank, 0m, 0m, archived: true)], NoReturns, [], [], []));
 
         var page = Open();
 
@@ -291,13 +291,13 @@ public class WealthPageTests : UiTestContext
     public void Without_a_month_before_it_shows_no_change_and_no_chart_for_one_month()
     {
         Api.Answer("api/wealth", new WealthResponse(9_200_000m, [Account("Cuenta", AccountKind.Bank, 9_200_000m, null)], NoReturns, [],
-            [new NetWorthMonthResponse(new DateOnly(2026, 12, 1), 9_200_000m)]));
+            [new NetWorthMonthResponse(new DateOnly(2026, 12, 1), 9_200_000m)], []));
 
         var page = Open();
 
         Assert.Equal("Lo que tienes − lo que debes", Text(page.Find(".wealth-hero"), ".wealth-changes"));
-        Assert.Single(page.FindAll(".networth-point")); // one month: a point, no line
-        Assert.Empty(page.FindAll(".networth-line"));
+        Assert.Single(page.FindAll(".line-chart-point")); // one month: a point, no line
+        Assert.Empty(page.FindAll(".line-chart-line"));
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class WealthPageTests : UiTestContext
                 Account("Bodega", AccountKind.Asset, 0m, null, institution: "Registro") with { LatestOn = null }, // never valued
                 Account("Local", AccountKind.Asset, 0m, 0m, institution: "Registro", latestOn: new DateOnly(2026, 12, 1)),
             ],
-            NoReturns, [], Months));
+            NoReturns, [], Months, []));
 
         var page = Open();
 
@@ -367,8 +367,8 @@ public class WealthPageTests : UiTestContext
 
     private static (string, string, string) Tip(IRenderedComponent<Routes> page)
     {
-        var tip = page.Find(".networth-tip");
-        return (Text(tip, ".networth-tip-month"), Text(tip, ".networth-tip-value"), Text(tip, ".networth-tip-change"));
+        var tip = page.Find(".line-chart-tip");
+        return (Text(tip, ".line-chart-tip-month"), Text(tip, ".line-chart-tip-value"), Text(tip, ".line-chart-tip-change"));
     }
 
     private static void Period(IRenderedComponent<Routes> page, string text) =>
