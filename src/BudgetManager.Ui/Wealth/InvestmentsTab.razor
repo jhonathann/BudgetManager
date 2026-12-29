@@ -25,7 +25,7 @@ else
             <div>
                 <span class="stat-label" id="investments-value-label">Valor de las inversiones</span>
                 <strong class="stat-amount investments-value">@Formats.Money(total.Value)</strong>
-                <span class="stat-caption investments-gain">Aportado @Formats.Money(total.PutIn) · Ganancia @InvestmentsView.Gain(total)</span>
+                <span class="stat-caption investments-gain">Aportado @Formats.Money(total.PutIn) · Ganancia @AccountLabels.Gain(total)</span>
             </div>
             <PeriodChoice Value="Period" ValueChanged="PeriodChanged" />
         </div>
@@ -41,20 +41,12 @@ else
         </dl>
         @if (view.Chart.Count > 0)
         {
-            var chart = view.Chart;
-            <LineChart Months="@([.. chart.Select(m => m.Month)])"
-                       Lines="@([new LineSeries("invested-value", [.. chart.Select(m => m.Value)], Area: true), new LineSeries("invested-putin", [.. chart.Select(m => m.PutIn)])])"
-                       Label="Valor y aportado mes a mes" Spoken="at => Spoken(chart[at])">
-                <Tip Context="at">
-                    <strong class="line-chart-tip-value">Valor @Formats.Money(chart[at].Value)</strong>
-                    <span class="line-chart-tip-putin">Aportado @Formats.Money(chart[at].PutIn)</span>
+            <LineChart TPoint="InvestedMonthResponse" Points="view.Chart" Month="m => m.Month" Lines="ValueAndPutIn" Label="Valor y aportado mes a mes" Spoken="Spoken">
+                <Tip Context="month">
+                    <strong class="line-chart-tip-value">Valor @Formats.Money(month.Value)</strong>
+                    <span class="line-chart-tip-reference">Aportado @Formats.Money(month.PutIn)</span>
                 </Tip>
             </LineChart>
-            <div class="investments-legend" aria-hidden="true">
-                <span class="investments-legend-value">Valor</span>
-                <span class="investments-legend-putin">Aportado</span>
-            </div>
-            <span class="stat-caption wealth-chart-hint">Pasa el mouse por un mes, o usa Tab y las flechas, para ver sus cifras</span>
         }
     </section>
 
@@ -83,6 +75,9 @@ else
     /// <summary>Whether the person is an admin (the empty tab says how to follow an account's return).</summary>
     [Parameter]
     public bool IsAdmin { get; set; }
+
+    private static readonly LineSeries<InvestedMonthResponse>[] ValueAndPutIn =
+        [new("Valor", m => m.Value), new("Aportado", m => m.PutIn, LineLook.Reference)];
 
     private static string Spoken(InvestedMonthResponse month) =>
         $"{Formats.Month(month.Month)}: valor {Formats.Money(month.Value)}, aportado {Formats.Money(month.PutIn)}";

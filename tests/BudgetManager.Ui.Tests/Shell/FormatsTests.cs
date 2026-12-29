@@ -71,6 +71,7 @@ public class FormatsTests
     [InlineData("0.08949", "8,9 %")]
     [InlineData("0.0895", "9,0 %")]      // half away from zero
     [InlineData("-0.032", "−3,2 %")]     // the typographic minus, as a change's
+    [InlineData("-0.0004", "0,0 %")]     // the sign of the figure shown
     [InlineData("12.5", "1250,0 %")]
     [InlineData(null, "—")]
     public void A_rate_shows_to_one_decimal(string? rate, string shown)
@@ -82,6 +83,7 @@ public class FormatsTests
     [InlineData("0.124", "+12,4 %")]
     [InlineData("0", "+0,0 %")]
     [InlineData("-0.05", "−5,0 %")]
+    [InlineData("-0.0003", "+0,0 %")]
     public void A_gain_s_share_shows_with_its_sign(string share, string shown)
     {
         Assert.Equal(shown, Formats.SignedRate(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));

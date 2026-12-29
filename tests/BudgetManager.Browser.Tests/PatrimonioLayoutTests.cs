@@ -79,7 +79,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-group')].every(k => k.scrollWidth <= k.clientWidth)"));
         await Expect(tab.Locator(".investments-putin").First).ToBeHiddenAsync(); // what was put in gives way; the group's line still says it
-        await Expect(tab.Locator(".line-chart-line.invested-putin")).ToHaveCountAsync(1); // flat here (nothing put in since): no height to be "visible"
+        await Expect(tab.Locator(".line-chart-line.line-chart-reference")).ToHaveCountAsync(1); // flat here (nothing put in since): no height to be "visible"
     }
 
     [BrowserFact]

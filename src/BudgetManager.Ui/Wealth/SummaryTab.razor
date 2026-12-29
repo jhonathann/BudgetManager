@@ -1,0 +1,99 @@
+@* «Patrimonio · Resumen» (D35, #179): net worth and its chart (NetWorthCard), «En qué está», and every active account
+   by class (WealthSectionCard); for an admin, each account's actions and, with «Mostrar archivadas», the archived
+   accounts to restore (the page sends the changes). From WealthView. *@
+@using BudgetManager.Contracts.Wealth
+@using BudgetManager.Domain.Wealth
+@using BudgetManager.Ui.Shell
+
+@if (View.Empty)
+{
+    <EmptyState Screen="ShellLinks.Wealth">
+        @(!IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
+            : View.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
+            : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
+    </EmptyState>
+}
+else
+{
+    <div class="wealth-top">
+        <NetWorthCard NetWorth="View.NetWorth" Changes="View.Changes" Period="Period" PeriodChanged="PeriodChanged" />
+        <section class="list-card wealth-composition" aria-labelledby="wealth-composition-title">
+            <MudText Typo="Typo.subtitle2" HtmlTag="h2" id="wealth-composition-title">En qué está</MudText>
+            @foreach (var section in View.Sections)
+            {
+                <div class="wealth-composition-row">
+                    <div class="wealth-composition-text">
+                        <span>@section.Name</span>
+                        <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
+                    </div>
+                    <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
+                </div>
+            }
+        </section>
+    </div>
+
+    <div class="wealth-sections">
+        @foreach (var section in View.Sections)
+        {
+            <WealthSectionCard @key="section.Class" Section="section" Actions="Menu" />
+        }
+    </div>
+}
+
+@if (Menu is { } menu && View.Archived.Count > 0)
+{
+    <MudSwitch T="bool" @bind-Value="showArchived" Color="Color.Primary" Disabled="Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
+    @if (showArchived)
+    {
+        <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
+            <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
+            <ul class="wealth-archived-list">
+                @foreach (var account in View.Archived)
+                {
+                    <li @key="account.Id" class="wealth-archived-row">
+                        <span class="wealth-archived-name">
+                            <span>@account.Name</span>
+                            <span class="wealth-detail">@AccountLabels.Detail(account)</span>
+                        </span>
+                        <ArchivedChip Archived="true" />
+                        @menu(account)
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private bool showArchived;
+
+    [Parameter, EditorRequired]
+    public WealthView View { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public WealthPeriod Period { get; set; }
+
+    [Parameter]
+    public EventCallback<WealthPeriod> PeriodChanged { get; set; }
+
+    /// <summary>Whether the person is an admin (with no account, the screen says what they can do).</summary>
+    [Parameter]
+    public bool IsAdmin { get; set; }
+
+    /// <summary>An account's actions (an admin's; null for a member), on its row and on an archived one: the archived accounts show only with them.</summary>
+    [Parameter]
+    public RenderFragment<AccountResponse>? Menu { get; set; }
+
+    /// <summary>Whether a change is being sent (the switch waits).</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    // The switch goes with the last archived account: the next one archived isn't shown unasked.
+    protected override void OnParametersSet()
+    {
+        if (View.Archived.Count == 0)
+        {
+            showArchived = false;
+        }
+    }
+}

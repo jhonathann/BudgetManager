@@ -14,17 +14,15 @@
     </div>
     @if (Changes.Chart.Count > 0)
     {
-        <LineChart Months="@([.. Changes.Chart.Select(p => p.Month)])" Lines="@([new LineSeries("networth", [.. Changes.Chart.Select(p => p.NetWorth)], Area: true)])"
-                   Label="Patrimonio neto mes a mes" Spoken="Spoken">
-            <Tip Context="at">
-                <strong class="line-chart-tip-value">@Formats.Money(Changes.Chart[at].NetWorth)</strong>
-                @if (Changes.Chart[at].Change is { } change)
+        <LineChart TPoint="NetWorthPoint" Points="Changes.Chart" Month="p => p.Month" Lines="Line" Label="Patrimonio neto mes a mes" Spoken="Spoken">
+            <Tip Context="point">
+                <strong class="line-chart-tip-value">@Formats.Money(point.NetWorth)</strong>
+                @if (point.Change is { } change)
                 {
                     <span class="@($"line-chart-tip-change {Formats.Tone(change)}")">@Formats.SignedMoney(change) frente al mes anterior</span>
                 }
             </Tip>
         </LineChart>
-        <span class="stat-caption wealth-chart-hint">Pasa el mouse por un mes, o usa Tab y las flechas, para ver sus cifras</span>
     }
 </section>
 
@@ -61,9 +59,8 @@
         return parts.Count > 0 ? string.Join(" · ", parts) : "Lo que tienes − lo que debes";
     }
 
-    private string Spoken(int at)
-    {
-        var point = Changes.Chart[at];
-        return $"{Formats.Month(point.Month)}: {Formats.Money(point.NetWorth)}" + (point.Change is { } change ? $", {Formats.SignedMoney(change)} frente al mes anterior" : "");
-    }
+    private static readonly LineSeries<NetWorthPoint>[] Line = [new("Patrimonio neto", p => p.NetWorth)];
+
+    private static string Spoken(NetWorthPoint point) =>
+        $"{Formats.Month(point.Month)}: {Formats.Money(point.NetWorth)}" + (point.Change is { } change ? $", {Formats.SignedMoney(change)} frente al mes anterior" : "");
 }

@@ -3,6 +3,7 @@ using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Wealth;
@@ -370,6 +371,89 @@ public class WealthPageTests : UiTestContext
         var tip = page.Find(".line-chart-tip");
         return (Text(tip, ".line-chart-tip-month"), Text(tip, ".line-chart-tip-value"), Text(tip, ".line-chart-tip-change"));
     }
+
+    // ---- The tabs (#180)
+
+    private const string Focus = "Blazor._internal.domWrapper.focus";
+    private const string NoneFollowed = "Aún no hay cuentas que sigan su rentabilidad. Quien administra el presupuesto lo activa en cada cuenta.";
+
+    [Fact]
+    public void The_page_opens_on_resumen_and_inversiones_has_its_own_address()
+    {
+        Api.Answer("api/wealth", Family());
+        var page = Open();
+        Assert.Equal(("true", "false"), Selected(page));
+
+        Tab(page, "Inversiones").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(("false", "true"), Selected(page)));
+        Assert.EndsWith("/wealth/investments", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
+        Assert.Equal(NoneFollowed, Clean(page.Find(".empty").TextContent));
+        Assert.Equal("wealth-tab-investments", page.Find("[role=tabpanel]").GetAttribute("aria-labelledby"));
+        Assert.Single(Api.To("api/wealth")); // the same page: nothing loaded again
+        Tab(page, "Resumen").Click();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".wealth-hero")));
+    }
+
+    [Theory]
+    [InlineData("/wealth/investments")]
+    [InlineData("/Wealth/Investments")] // routes match whatever the capitals: so does the tab
+    public void Its_address_opens_on_inversiones_and_clicking_the_tab_shown_changes_nothing(string address)
+    {
+        Api.Answer("api/wealth", Family());
+        var page = Open(address);
+        var shown = Services.GetRequiredService<NavigationManager>().Uri;
+
+        Tab(page, "Inversiones").Click();
+
+        Assert.Equal(("false", "true"), Selected(page));
+        Assert.Equal(shown, Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Equal(["-1", "0"], page.FindAll("[role=tab]").Select(t => t.GetAttribute("tabindex"))); // one Tab stop: the tab shown
+    }
+
+    [Theory]
+    [InlineData("ArrowRight", true)]
+    [InlineData("ArrowLeft", true)]
+    [InlineData("End", true)]
+    [InlineData("Home", false)] // already on the first
+    [InlineData("a", false)]
+    public void The_keys_move_to_the_other_tab_and_give_it_the_focus(string key, bool moves)
+    {
+        Api.Answer("api/wealth", Family());
+        var page = Open();
+
+        page.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = key });
+
+        page.WaitForAssertion(() => Assert.Equal(moves ? ("false", "true") : ("true", "false"), Selected(page)));
+        Assert.Equal(moves ? 1 : 0, Calls(Focus));
+        if (moves)
+        {
+            page.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "Home" });
+            page.WaitForAssertion(() => Assert.Equal(("true", "false"), Selected(page)));
+            Assert.Equal(2, Calls(Focus));
+        }
+    }
+
+    [Fact]
+    public void Coming_back_to_inversiones_opens_a_new_page_on_it()
+    {
+        Api.Answer("api/wealth", Family());
+        var page = Open();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        navigation.NavigateTo("/");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("[role=tablist]")));
+        navigation.NavigateTo("/wealth/investments");
+
+        page.WaitForAssertion(() => Assert.Equal(("false", "true"), Selected(page)));
+        Assert.Equal(2, Api.To("api/wealth").Count());
+    }
+
+    private static (string?, string?) Selected(IRenderedComponent<Routes> page) =>
+        (Tab(page, "Resumen").GetAttribute("aria-selected"), Tab(page, "Inversiones").GetAttribute("aria-selected"));
+
+    private static AngleSharp.Dom.IElement Tab(IRenderedComponent<Routes> page, string name) =>
+        page.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == name);
 
     private static void Period(IRenderedComponent<Routes> page, string text) =>
         page.FindAll(".wealth-periods .mud-radio").Single(r => r.TextContent.Trim() == text).QuerySelector("input")!.Click();

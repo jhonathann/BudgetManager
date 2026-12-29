@@ -1,6 +1,7 @@
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Wealth;
+using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Wealth;
 
@@ -35,6 +36,13 @@ public static class AccountLabels
     {
         ArgumentNullException.ThrowIfNull(names);
         return owner is { } member ? names.GetValueOrDefault(member, Unknown) : Family;
+    }
+
+    /// <summary>A gain with its sign, and its share of what was put in when there is one: «+ $ 150.000 (+12,4 %)».</summary>
+    public static string Gain(ReturnsResponse returns)
+    {
+        ArgumentNullException.ThrowIfNull(returns);
+        return Formats.SignedMoney(returns.Gain) + (returns.GainShare is { } share ? $" ({Formats.SignedRate(share)})" : "");
     }
 
     /// <summary>What an account is, under its name: its kind, and its institution when it has one.</summary>

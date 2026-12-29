@@ -4,15 +4,13 @@ using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Members;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BudgetManager.Ui.Tests.Wealth;
 
-/// <summary>«Patrimonio · Inversiones» (D35, #180) and the page's two tabs. Today is 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
+/// <summary>«Patrimonio · Inversiones» (D35, #180). Today is 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
 public class InvestmentsTabTests : UiTestContext
 {
-    private const string Focus = "Blazor._internal.domWrapper.focus";
     private static readonly Guid Luis = Guid.CreateVersion7();
     private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null);
 
@@ -43,74 +41,6 @@ public class InvestmentsTabTests : UiTestContext
         Api.Answer("api/wealth", Wealth());
     }
 
-    // ---- The tabs
-
-    [Fact]
-    public void The_page_opens_on_resumen_and_inversiones_has_its_own_address()
-    {
-        var page = Open("/wealth");
-        Assert.Equal(("true", "false"), Selected(page));
-        Assert.Empty(page.FindAll(".investments-hero"));
-
-        Tab(page, "Inversiones").Click();
-
-        page.WaitForAssertion(() => Assert.Equal(("false", "true"), Selected(page)));
-        Assert.EndsWith("/wealth/investments", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
-        Assert.NotNull(page.Find(".investments-hero"));
-        Assert.Equal("wealth-tab-investments", page.Find("[role=tabpanel]").GetAttribute("aria-labelledby"));
-        Assert.Single(Api.To("api/wealth")); // the same page: nothing loaded again
-        Tab(page, "Resumen").Click();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".wealth-hero:not(.investments-hero)")));
-    }
-
-    [Fact]
-    public void Its_address_opens_on_inversiones_and_clicking_the_tab_shown_changes_nothing()
-    {
-        var page = Open("/wealth/investments");
-        var address = Services.GetRequiredService<NavigationManager>().Uri;
-
-        Tab(page, "Inversiones").Click();
-
-        Assert.Equal(("false", "true"), Selected(page));
-        Assert.Equal(address, Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(["-1", "0"], page.FindAll("[role=tab]").Select(t => t.GetAttribute("tabindex"))); // one Tab stop: the tab shown
-    }
-
-    [Theory]
-    [InlineData("ArrowRight", true)]
-    [InlineData("ArrowLeft", true)]
-    [InlineData("End", true)]
-    [InlineData("Home", false)] // already on the first
-    [InlineData("a", false)]
-    public void The_keys_move_to_the_other_tab_and_give_it_the_focus(string key, bool moves)
-    {
-        var page = Open("/wealth");
-
-        page.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = key });
-
-        page.WaitForAssertion(() => Assert.Equal(moves ? ("false", "true") : ("true", "false"), Selected(page)));
-        Assert.Equal(moves ? 1 : 0, Calls(Focus));
-        if (moves)
-        {
-            page.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "Home" });
-            page.WaitForAssertion(() => Assert.Equal(("true", "false"), Selected(page)));
-            Assert.Equal(2, Calls(Focus));
-        }
-    }
-
-    [Fact]
-    public void Leaving_the_page_stops_following_its_address()
-    {
-        var page = Open("/wealth");
-        var navigation = Services.GetRequiredService<NavigationManager>();
-
-        navigation.NavigateTo("/");
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll("[role=tablist]")));
-
-        navigation.NavigateTo("/wealth/investments"); // a new page, on its own tab
-        page.WaitForAssertion(() => Assert.Equal(("false", "true"), Selected(page)));
-    }
-
     // ---- What the followed accounts earned
 
     [Fact]
@@ -130,16 +60,15 @@ public class InvestmentsTabTests : UiTestContext
     {
         var page = Open("/wealth/investments");
 
-        Assert.Equal(12, page.FindAll(".line-chart-point.invested-value").Count); // 12 months to start with
-        Assert.Equal(12, page.FindAll(".line-chart-point.invested-putin").Count);
-        Assert.Single(page.FindAll(".line-chart-area.invested-value"));
-        Assert.Empty(page.FindAll(".line-chart-area.invested-putin")); // only the value has its area
+        Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-main").Count); // 12 months to start with
+        Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-reference").Count);
+        Assert.Single(page.FindAll(".line-chart-area"));
         Assert.Equal("Diciembre de 2026: valor $ 35.400.000, aportado $ 34.000.000", Spaces(page.Find(".line-chart-slider").GetAttribute("aria-valuetext")!));
         Assert.Equal("Valor y aportado mes a mes", page.Find(".line-chart-slider").GetAttribute("aria-label"));
 
         page.FindAll(".wealth-periods .mud-radio").Single(r => r.TextContent.Trim() == "Todo").QuerySelector("input")!.Click();
 
-        page.WaitForAssertion(() => Assert.Equal(15, page.FindAll(".line-chart-point.invested-value").Count));
+        page.WaitForAssertion(() => Assert.Equal(15, page.FindAll(".line-chart-point.line-chart-main").Count));
         page.FindAll(".line-chart-hit")[0].MouseEnter(); // October 2025
         Assert.Equal("Octubre de 2025 Valor $ 20.000.000 Aportado $ 20.000.000", Clean(page.Find(".line-chart-tip").TextContent));
     }
@@ -150,9 +79,9 @@ public class InvestmentsTabTests : UiTestContext
         var page = Open("/wealth");
         page.FindAll(".wealth-periods .mud-radio").Single(r => r.TextContent.Trim() == "Este año").QuerySelector("input")!.Click();
 
-        Tab(page, "Inversiones").Click();
+        page.Find("#wealth-tab-investments").Click();
 
-        page.WaitForAssertion(() => Assert.Equal(12, page.FindAll(".line-chart-point.invested-value").Count)); // January to December 2026
+        page.WaitForAssertion(() => Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-main").Count)); // January to December 2026
         Assert.Equal("Ene", page.FindAll(".line-chart-months span")[0].TextContent);
     }
 
@@ -164,7 +93,7 @@ public class InvestmentsTabTests : UiTestContext
         var page = Open("/wealth/investments");
 
         Assert.NotNull(page.Find(".investments-hero"));
-        Assert.Empty(page.FindAll(".line-chart, .investments-legend"));
+        Assert.Empty(page.FindAll(".line-chart, .line-chart-legend"));
     }
 
     // ---- The accounts by group
@@ -216,12 +145,6 @@ public class InvestmentsTabTests : UiTestContext
     }
 
     // ---- Helpers
-
-    private static (string?, string?) Selected(IRenderedComponent<Routes> page) =>
-        (Tab(page, "Resumen").GetAttribute("aria-selected"), Tab(page, "Inversiones").GetAttribute("aria-selected"));
-
-    private static AngleSharp.Dom.IElement Tab(IRenderedComponent<Routes> page, string name) =>
-        page.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == name);
 
     // A row's cells as read on a wide screen: the owner's column, not the copy under the name a phone shows.
     private static string Row(AngleSharp.Dom.IElement row)

@@ -54,65 +54,8 @@
     }
     else
     {
-        var view = WealthView.Of(wealth.Value!, names, period);
-        @if (view.Empty)
-        {
-            <EmptyState Screen="ShellLinks.Wealth">
-                @(!Session.IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
-                    : view.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
-                    : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
-            </EmptyState>
-        }
-        else
-        {
-            <div class="wealth-top">
-                <NetWorthCard NetWorth="view.NetWorth" Changes="view.Changes" @bind-Period="period" />
-                <section class="list-card wealth-composition" aria-labelledby="wealth-composition-title">
-                    <MudText Typo="Typo.subtitle2" HtmlTag="h2" id="wealth-composition-title">En qué está</MudText>
-                    @foreach (var section in view.Sections)
-                    {
-                        <div class="wealth-composition-row">
-                            <div class="wealth-composition-text">
-                                <span>@section.Name</span>
-                                <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
-                            </div>
-                            <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
-                        </div>
-                    }
-                </section>
-            </div>
-
-            <div class="wealth-sections">
-                @foreach (var section in view.Sections)
-                {
-                    <WealthSectionCard @key="section.Class" Section="section" Actions="@(Session.IsAdmin ? Menu : null)" />
-                }
-            </div>
-        }
-
-        @if (Session.IsAdmin && view.Archived.Count > 0)
-        {
-            <MudSwitch T="bool" @bind-Value="showArchived" Color="Color.Primary" Disabled="changes.Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
-            @if (showArchived)
-            {
-                <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
-                    <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
-                    <ul class="wealth-archived-list">
-                        @foreach (var account in view.Archived)
-                        {
-                            <li @key="account.Id" class="wealth-archived-row">
-                                <span class="wealth-archived-name">
-                                    <span>@account.Name</span>
-                                    <span class="wealth-detail">@AccountLabels.Detail(account)</span>
-                                </span>
-                                <ArchivedChip Archived="true" />
-                                @Menu(account)
-                            </li>
-                        }
-                    </ul>
-                </section>
-            }
-        }
+        <SummaryTab View="WealthView.Of(wealth.Value!, names, period)" @bind-Period="period" IsAdmin="Session.IsAdmin"
+                    Menu="@(Session.IsAdmin ? Menu : null)" Busy="changes.Busy" />
     }
 </Loading>
 </section>
@@ -137,13 +80,15 @@
     private List<FamilyMemberResponse> members = [];
     private Dictionary<Guid, string> names = [];
     private WealthPeriod period = WealthPeriod.TwelveMonths;
-    private bool showArchived;
     private Changes changes = null!;
 
     // An account's actions (admins only): the rows' and the archived list's.
     private RenderFragment<AccountResponse> Menu => account =>
         @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
                       OnRestore="() => RestoreAsync(account)" />;
+
+    /// <summary>«Inversiones»' address (relative to the app's), for the screens that link to it.</summary>
+    public const string InvestmentsAddress = "wealth/investments";
 
     private bool investments; // the tab shown, from the address
     private ElementReference summaryTab;
@@ -170,7 +115,7 @@
 
     public void Dispose() => Navigation.LocationChanged -= TabChanged;
 
-    private bool OnInvestments() => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("wealth/investments", StringComparison.Ordinal);
+    private bool OnInvestments() => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith(InvestmentsAddress, StringComparison.OrdinalIgnoreCase); // as routes match
 
     // Going between the tabs keeps this page (and what it loaded): only the tab shown changes.
     private void TabChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
@@ -183,7 +128,7 @@
     {
         if (investments != this.investments)
         {
-            Navigation.NavigateTo(investments ? "wealth/investments" : "wealth");
+            Navigation.NavigateTo(investments ? InvestmentsAddress : "wealth");
         }
     }
 
@@ -208,11 +153,6 @@
     {
         var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
-        if (wealth.Value is { } shown && !shown.Accounts.Any(a => a.Archived))
-        {
-            showArchived = false; // the switch went with the last archived account: the next one isn't shown unasked
-        }
-
         if ((await namesLoad).Value is { } family)
         {
             members = family;

@@ -1,6 +1,5 @@
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Wealth;
-using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Wealth;
 
@@ -47,13 +46,6 @@ public sealed class InvestmentsView
             .Select(g => new InvestmentGroup(g.Institution, g.Returns, [.. g.AccountIds.Select(id => Line(accounts[id], names))]))
             .ToList();
         return new InvestmentsView(wealth.Followed, WealthPeriods.Charted(wealth.FollowedMonths, m => m.Month, period), groups);
-    }
-
-    /// <summary>A gain with its sign, and its share of what was put in when there is one: «+ $ 150.000 (+12,4 %)».</summary>
-    public static string Gain(ReturnsResponse returns)
-    {
-        ArgumentNullException.ThrowIfNull(returns);
-        return Formats.SignedMoney(returns.Gain) + (returns.GainShare is { } share ? $" ({Formats.SignedRate(share)})" : "");
     }
 
     // A followed account always has its figures (the API's rule).

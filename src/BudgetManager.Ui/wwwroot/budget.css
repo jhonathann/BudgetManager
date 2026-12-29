@@ -2604,12 +2604,10 @@ button.overview-card,
     color: var(--on-brand-muted);
 }
 
-.wealth-chart-hint {
-    font-size: 12px;
-}
 
-/* A chart of months (Shell's LineChart: «Patrimonio»'s net worth, #179, and «Inversiones», #180) on a hero card: its
-   lines, each coloured by its own class, their points, the slider over it, the months' labels and the box over a month. */
+/* A chart of months on a «Patrimonio» hero card (LineChart: net worth, #179, and «Inversiones», #180): its main line,
+   solid with the area under it, one to compare it with, dashed, their points, the slider over it, the months' labels,
+   the box over a month, the legend and how to use it. */
 .line-chart {
     position: relative;
 }
@@ -2636,45 +2634,30 @@ button.overview-card,
     stroke-width: 2;
 }
 
-/* Net worth: a light green line with the area under it. */
-.line-chart-area.networth {
+.line-chart-area {
     fill: color-mix(in srgb, var(--series-5) 18%, transparent);
 }
 
-.line-chart-line.networth,
-.line-chart-point.networth {
+.line-chart-line.line-chart-main,
+.line-chart-point.line-chart-main {
     stroke: var(--series-5);
 }
 
-    .line-chart-point.networth.shown {
+    .line-chart-point.line-chart-main.shown {
         fill: var(--series-5);
     }
 
-/* «Inversiones»: the value as net worth is drawn, what was put in a dashed line in the card's muted colour. */
-.line-chart-area.invested-value {
-    fill: color-mix(in srgb, var(--series-5) 18%, transparent);
-}
-
-.line-chart-line.invested-value,
-.line-chart-point.invested-value {
-    stroke: var(--series-5);
-}
-
-    .line-chart-point.invested-value.shown {
-        fill: var(--series-5);
-    }
-
-.line-chart-line.invested-putin {
+.line-chart-line.line-chart-reference {
     stroke: var(--on-brand-muted);
     stroke-width: 2;
     stroke-dasharray: 6 5;
 }
 
-.line-chart-point.invested-putin {
+.line-chart-point.line-chart-reference {
     stroke: var(--on-brand-muted);
 }
 
-    .line-chart-point.invested-putin.shown {
+    .line-chart-point.line-chart-reference.shown {
         fill: var(--on-brand-muted);
     }
 
@@ -2735,6 +2718,36 @@ button.overview-card,
 
 .line-chart-tip-value {
     font-size: 14px;
+}
+
+.line-chart-tip-reference {
+    color: var(--on-brand-muted);
+    font-size: 12px;
+}
+
+.line-chart-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 4px;
+    color: var(--on-brand-muted);
+    font-size: 12px;
+}
+
+    .line-chart-legend span::before {
+        content: "";
+        display: inline-block;
+        width: 16px;
+        margin-right: 6px;
+        vertical-align: middle;
+        border-top: 3px solid var(--series-5);
+    }
+
+    .line-chart-legend .line-chart-reference::before {
+        border-top: 2px dashed var(--on-brand-muted);
+    }
+
+.line-chart-hint {
+    font-size: 12px;
 }
 
 .line-chart-tip-change,
@@ -2898,7 +2911,7 @@ button.overview-card,
 }
 
 /* «Inversiones» (#180): its card above the groups, each group the width of the screen (six columns), the rates under
-   the value, the chart's legend, a group's figures, an archived account dimmed. */
+   the value, a group's figures, an archived account dimmed. */
 .investments-hero {
     margin-bottom: 20px;
 }
@@ -2931,27 +2944,6 @@ button.overview-card,
         font-variant-numeric: tabular-nums;
     }
 
-.investments-legend {
-    display: flex;
-    gap: 16px;
-    margin-top: 4px;
-    color: var(--on-brand-muted);
-    font-size: 12px;
-}
-
-    .investments-legend span::before {
-        content: "";
-        display: inline-block;
-        width: 16px;
-        margin-right: 6px;
-        vertical-align: middle;
-        border-top: 3px solid var(--series-5);
-    }
-
-    .investments-legend .investments-legend-putin::before {
-        border-top: 2px dashed var(--on-brand-muted);
-    }
-
 .investments-group-figures {
     margin: -6px 16px 10px;
     color: var(--text-muted);
@@ -2961,11 +2953,6 @@ button.overview-card,
 .investments-table tr.archived th,
 .investments-table tr.archived td {
     color: var(--text-muted);
-}
-
-.line-chart-tip-putin {
-    color: var(--on-brand-muted);
-    font-size: 12px;
 }
 
 .account-menu .mud-icon-button {

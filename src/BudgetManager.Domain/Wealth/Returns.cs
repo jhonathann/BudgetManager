@@ -71,9 +71,8 @@ public static class Returns
             {
                 for (; next[i] < histories[i].Count && histories[i][next[i]].On <= end; next[i]++)
                 {
-                    var record = histories[i][next[i]];
-                    putIn[i] += record.Contribution + (next[i] == 0 ? record.ValueBefore : 0m); // the opening value counts as put in
-                    value[i] = record.ValueAfter;
+                    putIn[i] += PutIn(histories[i], next[i]);
+                    value[i] = histories[i][next[i]].ValueAfter;
                 }
             }
 
@@ -120,7 +119,7 @@ public static class Returns
     {
         for (var i = 0; i < history.Count; i++)
         {
-            var putIn = history[i].Contribution + (i == 0 ? history[i].ValueBefore : 0m);
+            var putIn = PutIn(history, i);
             if (putIn != 0m)
             {
                 yield return (history[i].On, -putIn);
@@ -129,6 +128,10 @@ public static class Returns
 
         yield return (history[^1].On, history[^1].ValueAfter);
     }
+
+    // What a record put in (− taken out): its contribution, and for the first its value before too (the user's choice: an
+    // account first noted with money in it, or history that starts midway).
+    private static decimal PutIn(List<AccountRecord> history, int i) => history[i].Contribution + (i == 0 ? history[i].ValueBefore : 0m);
 
     // The rate once the money has been in MinimumDays (the user's choice): only days with money count, from the first day
     // money went in (a day's flows together) to the last day any account still held money (a record after one that left
