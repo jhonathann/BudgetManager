@@ -1799,6 +1799,63 @@ D12).
 - **Not now:** comparing years waits for a second year of data (the import brought 2026 only, D30); per-member views
   and longer trends are later tabs.
 
+## D35 — «Patrimonio»: what the family has, and what its investments earn · Decided (2026-12-28)
+
+Phase 4, designed with the user from mock-ups that stay outside the repository (made-up data, D12). It replaces the
+sheets' net-worth tab, the monthly savings snapshots and the investments workbook (current-system.md).
+
+- **One section, two tabs:** «Patrimonio», one item in the sidebar (under «Más» on the phone).
+  - **«Resumen»** (the net-worth statement): net worth (what the family has − what it owes) with its change this
+    month and this year, a chart of it month by month, what it is made of, and every account grouped by what it is
+    (available money, savings and funds, investments, pensions, assets, debts).
+  - **«Inversiones»** (the tracker): every account whose return is followed, by group, with what was put in, its
+    value, its gain and its XIRR; a chart of value against what was put in; each account's own page with its records
+    and its own chart.
+  - Each chart shows a month's figures on hover or keyboard focus (as «Resumen»'s, D34).
+  - **«Metas»** (money earmarked by purpose, an emergency fund of N months of spending, a planned purchase) comes later:
+    there is more to think through first (the user's choice).
+- **One account per thing the family keeps, at its finest level** (each portfolio of a provider is an account), entered
+  once: both tabs read the same accounts and the same records.
+  - Each account has a **kind**, how the family uses it rather than what it technically is: a pension fund used as
+    an investment is an investment. The kinds are the data model's (D17: bank, card, cash, investment, pension) plus
+    a savings fund, an asset (a property, a vehicle: a value the family sets) and a debt (a loan: what is owed).
+  - A **group** (its institution or provider) gathers accounts: «Resumen» shows a group as one line that opens to its
+    accounts; «Inversiones» shows each account and the group's total.
+  - An **owner** (a member, or the family) and a mark that **its return is followed**, which puts it in «Inversiones»
+    whatever its kind.
+  - Several funds paid with one payment and split by the provider are one account (the user's choice): the account is
+    what the family manages.
+- **Records:** every account keeps its value on a date (`valuations`); one whose return is followed also keeps what was
+  put in or taken out (`investment_cash_flows`, + in, − out). On screen they are one record: the date, the value
+  before the contribution, the contribution (or withdrawal) and the value after (calculated). A record with no
+  contribution only notes the value; when the provider doesn't show a contribution yet, the value before plus it
+  stands until the next record corrects it, as the sheet does by hand. An asset keeps only its value; a debt keeps
+  what is owed, which counts against net worth.
+- **The numbers** (rules in Domain, so mutation testing covers them; calculated, never stored, data-model principle 2):
+  - what was put in = Σ contributions − Σ withdrawals; gain = the latest value − what was put in;
+  - **XIRR** (money-weighted): the yearly rate at which every contribution (out of pocket), every withdrawal (back) and
+    the latest value (as if taken out that day) add up to nothing; for a group and for everything together, the same
+    with all their accounts' flows pooled, never an average of their rates (the sheet's portfolio figure was a
+    value-weighted average; the user's choice: the exact one, checked against the sheet once the history is in);
+  - XIRR over the last 6 months: the same, from the value 6 months ago as the first flow;
+  - net worth = Σ the latest value of every account − Σ what is owed.
+- **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
+  its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
+  account: what the budget logged there that month (D14) is already written as that account's contribution, for the
+  user to confirm or change (the user's choice: never created by itself, so a refund or a mistake doesn't reach the
+  investment).
+- **Repartir el ahorro del mes** (the sheet's allocation helper), the phase's last part: an account can have a fixed
+  monthly contribution (paid automatically); what the budget left in savings that month, minus the fixed ones, is
+  split across the followed accounts in proportion to their XIRR, as the sheet does (fixed percentages may come
+  later), and written as their contributions in «Actualizar saldos».
+- **The history:** imported from the investments workbook and the savings and net-worth tabs with the admin tool, as
+  D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
+  years of data.
+- **Who sees it:** everyone signed in sees every account (the budget is pooled, D1); any member notes values; only
+  admins create, edit or archive accounts.
+- **Not now:** a chart per group, a mark for money that can be taken out quickly, fixed-percentage allocation, and the
+  time-weighted return fund managers publish (the user's choice).
+
 ## Open
 
 (none)

@@ -129,9 +129,11 @@ erDiagram
     accounts {
         uuid id PK
         text name
-        text kind "bank | credit_card | cash | investment | pension"
-        text institution
+        text kind "bank | credit_card | cash | savings | investment | pension | asset | debt"
+        text institution "its group (phase 4)"
         uuid owner_member_id FK
+        bool follows_return "phase 4"
+        numeric fixed_monthly_contribution "phase 4"
         timestamptz archived_at
     }
     investment_cash_flows {
@@ -307,10 +309,15 @@ the family's own accounts) and phase 4 (investments, net worth).
 | --- | --- | --- |
 | `id` | uuid | PK |
 | `name` | text | e.g. "Debit card", "Portfolio 3" |
-| `kind` | text | `bank`, `credit_card`, `cash`, `investment`, `pension` |
-| `institution` | text null | The bank or provider |
+| `kind` | text | `bank`, `credit_card`, `cash`, `investment`, `pension`; phase 4 adds `savings`, `asset` and `debt` (D35). How the family uses it, not what it technically is |
+| `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen» (D35) |
 | `owner_member_id` | uuid null | FK → members. Null = shared |
+| `follows_return` | bool | Phase 4: its contributions are kept and its gain and XIRR shown in «Inversiones» (D35) |
+| `fixed_monthly_contribution` | numeric(14,2) null | Phase 4: paid automatically each month, left out of the savings split (D35) |
 | `created_at`, `archived_at` | timestamptz | |
+
+In phase 4 a savings rubro may point at an account (`rubros.account_id`, null otherwise): what the budget logged there
+in a month is offered as that account's contribution in «Actualizar saldos» (D35).
 
 ### Reserved for later phases (not created yet)
 
@@ -318,8 +325,8 @@ the family's own accounts) and phase 4 (investments, net worth).
 | --- | --- | --- |
 | 2 | `captured_movements` | What a parser read from a bank notification (amount, merchant, account or card, bank, when), waiting in the review inbox (#113); the raw text stays on the phone (D7) |
 | 2 | `merchant_rules` | Merchant name → rubro memory for auto-categorization |
-| 4 | `investment_cash_flows` | Contributions (+) and withdrawals (−) per account, optionally linked to a movement |
-| 4 | `valuations` | Account value on a date (the "value check" rows of the investments workbook) |
+| 4 | `investment_cash_flows` | Contributions (+) and withdrawals (−) per followed account, optionally linked to a movement (D35) |
+| 4 | `valuations` | An account's value on a date, before that date's contribution (an asset's set value, a debt's amount owed; D35) |
 | 4 | `goals` | Money earmarked by purpose (emergency fund, travel, …) across accounts |
 
 ## How the key numbers are calculated
@@ -330,7 +337,8 @@ the family's own accounts) and phase 4 (investments, net worth).
 | Category target | Month income × the category's share in force (the month's own, or the last saved month's before it: `AllocationShares.InForce`), to the cent, a half cent rounded up (`AllocationShares.Target`) |
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month from the first month with saved shares (D14, #26) |
-| XIRR (phase 4) | Cash flows + latest valuation as the final flow, per account and for all accounts together |
+| XIRR (phase 4) | Money-weighted: contributions (out), withdrawals (back) and the latest value as the final flow, per account; for a group or everything, all their flows pooled, never an average of rates (D35) |
+| Net worth (phase 4) | Σ every account's latest value − Σ what is owed (debts, cards) (D35) |
 
 At the family's volume (a few thousand movements a year), computing these on every request is fast. If
 it ever isn't, a cache can be added without changing the tables.

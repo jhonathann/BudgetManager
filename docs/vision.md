@@ -44,4 +44,5 @@ An app that:
 | **5. Smarts** | Fast text classifier for categorization (trained on own data), optional self-hosted LLM, insights and alerts |
 
 Phases 3–5 are intentionally loose and will be refined once the MVP is in daily use. Phase 3 starts with
-«Resumen» and its year view (D34).
+«Resumen» and its year view (D34). Phase 4 is «Patrimonio» (D35): the net-worth statement and the investments tracker
+first, the savings allocation helper last, goals after it.
