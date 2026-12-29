@@ -101,8 +101,8 @@ internal static class TestData
         return account.Id;
     }
 
-    /// <summary>Saves an account's record, noted by the first member, made if there is none, and returns its id.</summary>
-    public static async Task<Guid> SavedAccountRecordAsync(
+    /// <summary>Saves an account's entry (a record), noted by the first member, made if there is none, and returns its id.</summary>
+    public static async Task<Guid> SavedAccountEntryAsync(
         BudgetDbContext db, Guid account, DateOnly on, decimal valueBefore, decimal contribution, CancellationToken cancellationToken)
     {
         var member = await db.Members.Select(m => (Guid?)m.Id).FirstOrDefaultAsync(cancellationToken) ?? await SavedMemberAsync(db, cancellationToken);

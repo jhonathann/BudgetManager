@@ -6,7 +6,7 @@ namespace BudgetManager.Contracts.Wealth;
 /// «Patrimonio» (D35, #178): <see cref="NetWorth"/> (every account's latest value, after that day's contribution, what
 /// is owed counting against it), every account, archived ones too, by name, and what the accounts whose return is
 /// followed earned: all of them together (<see cref="Followed"/>) and by group (<see cref="FollowedGroups"/>, by
-/// institution, the accounts without one last). Calculated on every read.
+/// institution, the accounts without one last: <c>Institutions</c>). Calculated on every read.
 /// </summary>
 public sealed record WealthResponse(
     decimal NetWorth, IReadOnlyList<AccountResponse> Accounts, ReturnsResponse Followed, IReadOnlyList<GroupReturnsResponse> FollowedGroups);
@@ -28,14 +28,18 @@ public sealed record AccountResponse(
 /// </summary>
 public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr);
 
-/// <summary>A group's followed accounts together: those with this institution (null: the ones without one).</summary>
-public sealed record GroupReturnsResponse(string? Institution, ReturnsResponse Returns);
+/// <summary>
+/// A group's followed accounts together: those with this institution, however it is capitalized, named as its first
+/// account writes it (null: the ones without one), and their ids in the accounts' order, for the screens to nest them.
+/// </summary>
+public sealed record GroupReturnsResponse(string? Institution, IReadOnlyList<Guid> AccountIds, ReturnsResponse Returns);
 
-/// <summary>An account's own page: the account and every record, oldest first.</summary>
-public sealed record AccountDetailResponse(AccountResponse Account, IReadOnlyList<AccountRecordResponse> Records);
+/// <summary>An account's own page: the account and every record (stored as an entry), oldest first.</summary>
+public sealed record AccountDetailResponse(AccountResponse Account, IReadOnlyList<AccountEntryResponse> Entries);
 
 /// <summary>
-/// A record: its date, the value before that day's contribution, the contribution (+ put in, − taken out, 0 when it
-/// only notes the value), the value after (calculated), and who noted it.
+/// A record (an account's entry on a date): the value before that day's contribution, the contribution (+ put in,
+/// − taken out, 0 when it only notes the value), the value after (calculated), and who noted it and when.
 /// </summary>
-public sealed record AccountRecordResponse(Guid Id, DateOnly On, decimal ValueBefore, decimal Contribution, decimal ValueAfter, Guid CreatedBy);
+public sealed record AccountEntryResponse(
+    Guid Id, DateOnly RecordedOn, decimal ValueBefore, decimal Contribution, decimal ValueAfter, Guid CreatedBy, DateTimeOffset CreatedAt);

@@ -22,10 +22,24 @@ public class NetWorthTests
     [Fact]
     public void Net_worth_is_what_the_family_has_minus_what_it_owes()
     {
-        // Made-up amounts (D12), each account's latest record after that day's contribution.
-        (AccountKind, AccountRecord)[] accounts = [(AccountKind.Bank, Latest(900m, 100m)), (AccountKind.Investment, Latest(500m, 0m)), (AccountKind.CreditCard, Latest(200m, 0m))];
+        // Made-up amounts (D12), each account's latest record by date, after that day's contribution.
+        (AccountKind, IEnumerable<AccountRecord>)[] accounts =
+        [
+            (AccountKind.Bank, [Record(1, 700m, 0m), Record(3, 900m, 100m), Record(2, 800m, 0m)]), // the latest isn't the last listed
+            (AccountKind.Investment, [Record(1, 500m, 0m)]),
+            (AccountKind.CreditCard, [Record(3, 200m, 0m)]),
+            (AccountKind.Debt, [Record(2, 60m, -10m)]),
+            (AccountKind.Cash, []), // no record yet: nothing
+        ];
 
-        Assert.Equal(1_300m, NetWorth.Of(accounts));
+        Assert.Equal(1_000m + 500m - 200m - 50m, NetWorth.Of(accounts));
+    }
+
+    [Fact]
+    public void An_account_s_latest_record_is_the_one_with_the_latest_date()
+    {
+        Assert.Equal(Record(3, 900m, 100m), NetWorth.Latest([Record(1, 700m, 0m), Record(3, 900m, 100m), Record(2, 800m, 0m)]));
+        Assert.Null(NetWorth.Latest([]));
     }
 
     [Fact]
@@ -52,5 +66,5 @@ public class NetWorthTests
         { AccountKind.Debt, true }, // what is owed
     };
 
-    private static AccountRecord Latest(decimal valueBefore, decimal contribution) => new(new DateOnly(2026, 1, 1), valueBefore, contribution);
+    private static AccountRecord Record(int month, decimal valueBefore, decimal contribution) => new(new DateOnly(2026, month, 1), valueBefore, contribution);
 }

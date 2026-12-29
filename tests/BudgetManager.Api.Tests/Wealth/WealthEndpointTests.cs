@@ -44,13 +44,25 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal([("Fondo", AccountKind.Investment, 1_030m, true), ("Préstamo", AccountKind.Debt, 400m, false)],
             wealth.Accounts.Select(a => (a.Name, a.Kind, a.Value, a.Returns is not null)));
         Assert.Equal((1_000m, 1_030m, 30m), (wealth.Followed.PutIn, wealth.Followed.Value, wealth.Followed.Gain));
-        Assert.Equal([("Fondora", 1_030m)], wealth.FollowedGroups.Select(g => (g.Institution, g.Returns.Value)));
+        Assert.Equal([("Fondora", fund, 1_030m)], wealth.FollowedGroups.Select(g => (g.Institution, Assert.Single(g.AccountIds), g.Returns.Value)));
 
         var page = await _member.Client.GetFromJsonAsync<AccountDetailResponse>(Uri($"/api/wealth/accounts/{fund}"), ContractJson.Options, Ct);
 
         Assert.Equal("Fondo", page!.Account.Name);
         Assert.Equal([(new DateOnly(2026, 1, 1), 1_000m, _member.MemberId), (new DateOnly(2026, 3, 1), 1_030m, _member.MemberId)],
-            page.Records.Select(r => (r.On, r.ValueAfter, r.CreatedBy)));
+            page.Entries.Select(e => (e.RecordedOn, e.ValueAfter, e.CreatedBy)));
+    }
+
+    [Theory]
+    [InlineData("/api/wealth")]
+    [InlineData("/api/wealth/accounts/0195f3a2-0000-7000-8000-000000000001")]
+    public async Task Only_a_signed_in_device_reads_the_family_s_wealth(string path)
+    {
+        using var anonymous = _api.CreateClient();
+
+        using var read = await anonymous.GetAsync(Uri(path), Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, read.StatusCode);
     }
 
     [Fact]

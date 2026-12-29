@@ -86,6 +86,8 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Rolling back fails once an account is a savings fund, an asset or a debt: the old kinds have no faithful
+            // place for them, so the check refuses them rather than relabel them (and the records go with the table).
             migrationBuilder.DropTable(
                 name: "account_entries");
 

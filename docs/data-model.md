@@ -43,6 +43,7 @@ erDiagram
     accounts ||--o{ movements : "paid from (optional)"
     members |o--o{ accounts : "owned by (optional)"
     accounts ||--o{ account_entries : "records (phase 4)"
+    members ||--o{ account_entries : "noted by"
 
     members {
         uuid id PK
