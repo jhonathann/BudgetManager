@@ -56,7 +56,7 @@
 
     private static string Chevron(bool opened) => opened ? Icons.Material.Outlined.ExpandMore : Icons.Material.Outlined.ChevronRight;
 
-    private static string Name(IReadOnlyDictionary<Guid, string> names, Guid id) => names.GetValueOrDefault(id, "—");
+    private static string Name(IReadOnlyDictionary<Guid, string> names, Guid id) => names.GetValueOrDefault(id, AccountLabels.Unknown);
 
     private RenderFragment Head(SplitCalculationResponse calculation, string label) =>
         @<button type="button" class="split-history-toggle split-history-one" aria-expanded="@(open.Contains(calculation.Id) ? "true" : "false")" @onclick="() => Toggle(calculation.Id)">

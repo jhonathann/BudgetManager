@@ -1,9 +1,9 @@
 @* «Repartir el ahorro» (D35, #183), on «Actualizar saldos»: the month's savings budget with what it carried, the fixed
    contributions taken out of it, and the amount to split, which can be changed. «Calcular» has the API split it and keep
    the parts, which stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the
-   returns, and so the parts). Each account's part is offered at its row, to use with a tap. Under it, the month's
-   calculations (SplitHistory). *@
-@using BudgetManager.Contracts.Wealth
+   returns, and so the parts). Each account's part is offered at its row, to use with a tap. Until it is known whether the
+   month has a calculation it can't be split (the user's choice: another one would replace the parts the other member may
+   be investing by). *@
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
@@ -38,16 +38,10 @@
             <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
                         Error="Refused is not null" ErrorText="@Refused" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="balances-split-button" OnClick="OnCalculate"
-                       Disabled="View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Calculations.Count == 0 ? "Calcular" : "Recalcular")</MudButton>
+                       Disabled="Calculated is null || View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Calculated == true ? "Recalcular" : "Calcular")</MudButton>
         </div>
     </div>
-    @if (HistoryFailed)
-    {
-        <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block balances-split-unread" role="alert">
-            No se pudieron leer los cálculos del mes: vuelve a elegir la fecha para intentarlo.
-        </MudText>
-    }
-    <SplitHistory Calculations="Calculations" Members="Members" Accounts="Accounts" />
+    @ChildContent
 </section>
 
 @code {
@@ -67,21 +61,13 @@
     [Parameter]
     public EventCallback<decimal?> AmountChanged { get; set; }
 
-    /// <summary>The month's calculations, the last one first (none until they are read).</summary>
+    /// <summary>Whether the month has a calculation already; null while that isn't known.</summary>
     [Parameter, EditorRequired]
-    public IReadOnlyList<SplitCalculationResponse> Calculations { get; set; } = [];
+    public bool? Calculated { get; set; }
 
-    /// <summary>Whether they couldn't be read.</summary>
+    /// <summary>What goes under it: the month's calculations.</summary>
     [Parameter]
-    public bool HistoryFailed { get; set; }
-
-    /// <summary>The members' names, by id, for who calculated.</summary>
-    [Parameter, EditorRequired]
-    public IReadOnlyDictionary<Guid, string> Members { get; set; } = null!;
-
-    /// <summary>The accounts' names, by id, for what each got.</summary>
-    [Parameter, EditorRequired]
-    public IReadOnlyDictionary<Guid, string> Accounts { get; set; } = null!;
+    public RenderFragment? ChildContent { get; set; }
 
     [Parameter]
     public EventCallback OnCalculate { get; set; }

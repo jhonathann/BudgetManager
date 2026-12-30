@@ -1988,7 +1988,7 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     for the split, or fixed percentages, can come later. The accounts without an institution are one group.
   - The XIRR is the one since the start, as on «Inversiones»: a change in how an account does moves its part slowly.
   - **The amount** is the month's budget for the savings categories with what they carried, whatever was already logged,
-    less the fixed contributions of the active accounts; it can be changed, and isn't saved. An account with a fixed
+    less the fixed contributions of the active accounts; it can be changed (one typed and not calculated isn't saved). An account with a fixed
     contribution gets no part (if its return is followed, it is offered the fixed one), and doesn't count in its
     institution's average.
   - **An XIRR of 0, negative or not known yet** gets nothing; its part goes to the others. In its institution's average a
@@ -2006,10 +2006,13 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     `GET /api/wealth/splits/{month}` lists the month's, the last first, for the short history (the user's choice: date, who
     and amount, and what each account got; only the last one is offered).
   - **A part already noted isn't offered again** (the user's choice): any contribution noted in the account that month
-    marks its part as done, whatever its amount or date, even from before the calculation; a second one is typed by hand.
+    marks its part as done, whatever its amount or date, even from before the calculation; a second one is typed by hand. The same
+    amount from the budget isn't offered then either: it would note the same money twice.
   - **On the screen:** «Calcular» sends the amount, and under the card are the month's calculations: the last one, and the
     earlier ones behind «Cálculos anteriores», each opening to what each account got. A part noted already says «Aporte
     anotado el 12 dic» instead of «Usar». A calculation sent again after no answer is kept once.
+    Until the month's calculations are read, «Calcular» can't be used (the user's choice): it would replace the parts
+    the other member may be investing by.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.

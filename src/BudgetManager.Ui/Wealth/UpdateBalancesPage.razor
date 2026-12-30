@@ -56,12 +56,23 @@
     {
         var month = Months.Of(chosen);
         var split = SplitOf(month);
+        var calculations = CalculationsOf(month);
         var amount = typedToSplit.TryGetValue(month, out var typed) ? typed : split.Proposed;
         @if (split.Sharing.Count > 0)
         {
             <SavingsSplitCard Month="month" View="split" Failed="budget.Failed" Amount="amount" AmountChanged="a => typedToSplit[month] = a"
-                              Calculations="CalculationsOf(month)" HistoryFailed="splits.Failed" Members="memberNames"
-                              Accounts="wealth.Value!.Accounts.ToDictionary(a => a.Id, a => a.Name)" OnCalculate="() => CalculateAsync(month, amount!.Value)" />
+                              Calculated="calculations is null ? null : calculations.Count > 0" OnCalculate="() => CalculateAsync(month, amount!.Value)">
+                @if (splits.Failed)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block balances-split-unread" role="alert">
+                        No se pudieron leer los cálculos del mes: vuelve a elegir la fecha para intentarlo.
+                    </MudText>
+                }
+                @if (calculations is not null)
+                {
+                    <SplitHistory Calculations="calculations" Members="memberNames" Accounts="wealth.Value!.Accounts.ToDictionary(a => a.Id, a => a.Name)" />
+                }
+            </SavingsSplitCard>
         }
     }
     @foreach (var (accountClass, accounts) in classes)
@@ -131,11 +142,10 @@
     public const string Address = "wealth/update";
 
     private static readonly string RecordedOnField = ContractJson.FieldName(nameof(AccountDayRequest.RecordedOn));
+    private static readonly string AccountsField = ContractJson.FieldName(nameof(AccountDayRequest.Accounts));
     private static readonly ChangeTexts CalculateTexts = new(
         "No se pudo calcular el reparto.", "Ya no puedes calcular el reparto.", new Dictionary<(HttpStatusCode, string), string>(),
         "Ninguna cuenta tiene una rentabilidad positiva: no hay entre quiénes repartir.");
-
-    private static readonly string AccountsField = ContractJson.FieldName(nameof(AccountDayRequest.Accounts));
 
     private Loads<WealthResponse> wealth = null!;
     private Changes changes = null!;
@@ -145,7 +155,7 @@
     private readonly ByDate<MonthOverviewResponse> budget = new(); // its month's budget, for its savings
     private readonly Dictionary<DateOnly, decimal?> typedToSplit = []; // the amount to split typed for a month (null: emptied)
     private readonly ByDate<List<SplitCalculationResponse>> splits = new(); // its month's kept calculations, the last one first
-    private (decimal Amount, Guid Id)? sentSplit; // the last calculation sent for the date: trying it again keeps it once
+    private (decimal Amount, Guid Id)? sentSplit; // the last calculation sent, until its month's are read again: trying it again keeps it once
     private Dictionary<Guid, string> memberNames = [];
     private DateOnly? rowsFor; // the date whose records the rows hold
     private DateOnly today;
@@ -313,7 +323,6 @@
     // the month's budget and its calculations, for the date chosen (none while it can't be read).
     private async Task ReadDayAsync()
     {
-        sentSplit = null; // another date, or read again: the next calculation is a new one
         if (recordedOn is not { } day)
         {
             return;
@@ -324,7 +333,11 @@
             ShownAsync(ApplyDay, dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}"))),
             ShownAsync(null, logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}"))),
             ShownAsync(null, budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}"))),
-            ShownAsync(null, splits.LoadAsync(month, () => Api.GetAsync<List<SplitCalculationResponse>>($"api/wealth/splits/{Months.Format(month)}"))));
+            ShownAsync(null, splits.LoadAsync(month, () =>
+            {
+                sentSplit = null; // if it was kept, it shows once read: the next one is new, by the returns now
+                return Api.GetAsync<List<SplitCalculationResponse>>($"api/wealth/splits/{Months.Format(month)}");
+            })));
 
         async Task ShownAsync(Action? apply, Task read)
         {
@@ -394,8 +407,8 @@
     // What the month's split starts from; its savings unknown until that month's budget is read.
     private SavingsSplitView SplitOf(DateOnly month) => SavingsSplitView.Of(Active(), budget.For == month ? budget.Value : null);
 
-    // A month's kept calculations, the last one first: none until they are read.
-    private IReadOnlyList<SplitCalculationResponse> CalculationsOf(DateOnly month) => splits.For == month ? splits.Value! : [];
+    // A month's kept calculations, the last one first; null until they are read.
+    private List<SplitCalculationResponse>? CalculationsOf(DateOnly month) => splits.For == month ? splits.Value : null;
 
     // The API splits the amount by the returns saved, and keeps the parts for both members until calculated again (the
     // user's choice). Sent again after no answer, it is kept once: the same id for the same amount.
@@ -409,7 +422,7 @@
 
     // The contributions offered for a followed account: what the budget logged for it, and its fixed one or its part of
     // the month's savings; the same amount once, and not the one it already has. A part whose contribution was noted
-    // already that month isn't offered again (the user's choice): it says when.
+    // already that month isn't offered again, nor the same amount from the budget (the user's choices): it says when.
     private IEnumerable<Offer> Offers(AccountResponse account, Row row)
     {
         if (!account.FollowsReturn || recordedOn is not { } day)
@@ -427,12 +440,13 @@
         {
             offers.Add(new("balances-fixed", "Aporte fijo mensual", monthly));
         }
-        else if (CalculationsOf(Months.Of(day)).Take(1).SelectMany(c => c.Parts).FirstOrDefault(p => p.AccountId == account.Id) is { } part)
+        else if (CalculationsOf(Months.Of(day))?.FirstOrDefault()?.Parts.FirstOrDefault(p => p.AccountId == account.Id) is { } part)
         {
             offers.Add(new("balances-part", "Del reparto del ahorro", part.Amount, part.NotedOn));
         }
 
-        return offers.DistinctBy(o => (o.Amount, o.NotedOn)).Where(o => o.NotedOn is not null || o.Amount != row.Contribution);
+        return offers.GroupBy(o => o.Amount).Select(same => same.MinBy(o => o.NotedOn is null)) // the noted one first
+            .Where(o => o.NotedOn is not null || o.Amount != row.Contribution);
     }
 
     private static string ValueLabel(AccountResponse account) => $"{AccountLabels.ValueLabel(NetWorth.IsOwed(account.Kind))} hoy";
