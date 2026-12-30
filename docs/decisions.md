@@ -1949,6 +1949,20 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     followed account the contribution or withdrawal, with the value after shown as it is typed), or edits or deletes
     one (asked first) from its row (the user's choices). An archived account's records stay as they are.
   - So a closing 0 can now be noted, and an account that held money archived from the screens.
+- **Implemented (#181): «Actualizar saldos»** (`/wealth/update`), from «Patrimonio»'s header, for any member, phone
+  first (the user's choices).
+  - One date for the whole screen: the family's today, or «Fin del mes pasado», or another day until today.
+  - Every active account by class, as on «Resumen», with its latest value and date: its value today (what is owed,
+    for a debt or a card), and for a followed account the part of it put in (+) or taken out (−), its value before
+    worked out (the user's choice: the value as the statement shows it, contributions included).
+  - Only the accounts typed in get a record that day (the user's choice: an untouched one keeps its latest as it is,
+    so an asset's «Revisado» stays true); «Guardar» sends them at once (`PUT /api/wealth/entries`), all or none.
+  - A savings rubro feeds an account (`rubros.account_id`), set in the rubro's dialog in Categorías (admins): only a
+    rubro under a savings category, an active account whose return is followed (one linked before may stay as it
+    is); several rubros may feed one account. The rubro's edit sends every field, so a rename sends the link as it is.
+  - What the budget logged in the date's month in an account's rubros (`GET /api/wealth/budgeted?month=`, net of
+    refunds, archived rubros too) is offered under its contribution, «Del presupuesto en noviembre: $ 700.000 ·
+    Usar», used with a tap (the user's choice: never by itself).
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the

@@ -43,6 +43,7 @@ erDiagram
     accounts ||--o{ movements : "paid from (optional)"
     members |o--o{ accounts : "owned by (optional)"
     accounts ||--o{ account_entries : "records (phase 4)"
+    accounts |o--o{ rubros : "fed by (savings rubros)"
     members ||--o{ account_entries : "noted by"
 
     members {
@@ -100,6 +101,7 @@ erDiagram
         text name
         int sort_order
         timestamptz archived_at
+        uuid account_id FK
     }
     budget_allocations {
         date month PK "first day of month"
@@ -210,7 +212,7 @@ Three tables, one per level: **`categories` → `concepts` → `rubros`**.
 | --- | --- | --- |
 | `categories` | `opening_balance numeric(14,2) default 0`: carry-over balance when tracking starts (the spreadsheet's "previous year's final balances"); `color varchar(7)`: its colour on the screens, `#RRGGBB` in upper case (a check), one of the palette's (`CategoryColors`, checked by the app: colours can be added or reordered without a migration; removing one needs a migration that moves its categories to another); `kind text default 'spending'` (`spending`, `fund`, `savings`, a check: «Del mes», «Fondo», «Ahorro»): what its money is for, spent each month, a fund that builds up, or savings whose target reached is a goal met (#91) | `name` |
 | `concepts` | `category_id` FK | (`category_id`, `name`) |
-| `rubros` | `concept_id` FK | (`concept_id`, `name`) |
+| `rubros` | `concept_id` FK; `account_id` FK null: the account a savings rubro feeds (D35, #181) | (`concept_id`, `name`) |
 
 - Budgets attach to **categories** (D14). Movements attach to **rubros**. Foreign keys enforce both,
   so a movement can't point at a category by mistake.
@@ -325,8 +327,10 @@ account's records change (#178).
 | `created_by` | uuid | FK → members: who noted it (kept when a day's save replaces its values) |
 | `created_at` | timestamptz | |
 
-In phase 4 a savings rubro may point at an account (`rubros.account_id`, null otherwise): what the budget logged there
-in a month is offered as that account's contribution in «Actualizar saldos» (D35).
+A savings rubro may point at an account (`rubros.account_id`, null otherwise; #181): what the budget logged there in a
+month is offered as that account's contribution in «Actualizar saldos», to use with a tap (D35). Only a rubro under a
+savings category points at one, an active account whose return is followed when the link is set; an account a rubro
+points at can't be deleted (accounts are archived, never deleted).
 
 ### Reserved for later phases (not created yet)
 

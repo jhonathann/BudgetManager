@@ -62,11 +62,12 @@ internal static class TestData
 
     /// <summary>Saves a rubro under a concept of the category (the concept made if it isn't there) and returns its id.</summary>
     public static async Task<Guid> SavedRubroAsync(
-        BudgetDbContext db, Guid category, string concept, string name, CancellationToken cancellationToken, int conceptOrder = 0, int order = 0, bool archived = false)
+        BudgetDbContext db, Guid category, string concept, string name, CancellationToken cancellationToken, int conceptOrder = 0, int order = 0, bool archived = false,
+        Guid? account = null)
     {
         var parent = await db.Concepts.SingleOrDefaultAsync(c => c.CategoryId == category && c.Name == concept, cancellationToken)
             ?? db.Concepts.Add(new Concept { CategoryId = category, Name = concept, SortOrder = conceptOrder }).Entity;
-        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null, AccountId = account };
         db.Rubros.Add(rubro);
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();

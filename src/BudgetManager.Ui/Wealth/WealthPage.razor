@@ -30,6 +30,8 @@
     </div>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.EditNote" Href="@UpdateBalancesPage.Address"
+               Class="wealth-update-balances" aria-label="Actualizar saldos"><span class="wide-only">Actualizar saldos</span></MudButton>
     @if (Session.IsAdmin)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || wealth.Value is null"

@@ -34,6 +34,7 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static readonly string ColorField = ContractJson.FieldName(nameof(CategoryRequest.Color));
     private static readonly string CategoryIdField = ContractJson.FieldName(nameof(EditConceptRequest.CategoryId));
     private static readonly string ConceptIdField = ContractJson.FieldName(nameof(EditRubroRequest.ConceptId));
+    private static readonly string AccountIdField = ContractJson.FieldName(nameof(EditRubroRequest.AccountId));
 
     /// <summary>The unique indexes that keep names apart (data-model.md), and the level each guards; no other unique index is a name taken.</summary>
     private static readonly Dictionary<string, string> NameIndexes = new(StringComparer.Ordinal)
@@ -283,21 +284,28 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     }
 
     /// <summary>
-    /// Renames an active rubro and moves it under another active concept (last there), in one edit. The target
-    /// concept is held even when it's the rubro's own, so a rename can't land under a concept archived meanwhile.
-    /// The target is checked first: a missing target is refused (409) even when the rubro is missing too.
+    /// Renames an active rubro, moves it under another active concept (last there) and sets the account it feeds, in
+    /// one edit. The target concept is held even when it's the rubro's own, so a rename can't land under a concept
+    /// archived meanwhile. The target is checked first: a missing target is refused (409) even when the rubro is
+    /// missing too.
     /// </summary>
-    public async Task UpdateRubroAsync(Guid id, string? name, Guid conceptId, CancellationToken cancellationToken)
+    public async Task UpdateRubroAsync(Guid id, string? name, Guid conceptId, Guid? accountId, CancellationToken cancellationToken)
     {
         var newName = Names.Valid(name, field: NameField, what: "rubro name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await HoldConceptAsync(conceptId, targetField: ConceptIdField, cancellationToken);
+        if (accountId is { } account)
+        {
+            await HoldFedAccountAsync(id, conceptId, account, cancellationToken);
+        }
+
         var last = await NextRubroOrderAsync(conceptId, cancellationToken);
         var updated = await NamedAsync(
             () => db.Rubros.Where(r => r.Id == id && r.ArchivedAt == null).ExecuteUpdateAsync(
                 set => set.SetProperty(r => r.Name, newName)
                     .SetProperty(r => r.SortOrder, r => r.ConceptId == conceptId ? r.SortOrder : last) // moved: last there
-                    .SetProperty(r => r.ConceptId, conceptId),
+                    .SetProperty(r => r.ConceptId, conceptId)
+                    .SetProperty(r => r.AccountId, accountId),
                 cancellationToken),
             $"That concept already has a rubro named '{newName}'.", NameField);
         await RefuseUnlessChangedAsync(updated, () => db.Rubros.AnyAsync(r => r.Id == id, cancellationToken), "rubro");
@@ -356,6 +364,31 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
             () => db.Categories.AnyAsync(c => c.Id == id, cancellationToken), "category", targetField, cancellationToken);
 
     /// <inheritdoc cref="HoldCategoryAsync"/>
+    /// <summary>
+    /// Only a rubro under a savings category feeds an account (D35, #181), an active one whose return is followed, held
+    /// until saved so an archive at the same moment waits; the account it already feeds may stay as it is (it may
+    /// have stopped being followed since).
+    /// </summary>
+    private async Task HoldFedAccountAsync(Guid rubroId, Guid conceptId, Guid accountId, CancellationToken cancellationToken)
+    {
+        if (await db.Concepts.Where(c => c.Id == conceptId).Select(c => c.Category.Kind).SingleAsync(cancellationToken) != CategoryKind.Savings)
+        {
+            throw new InvalidValueException(AccountIdField, "Only a rubro under a savings category feeds an account.");
+        }
+
+        if (await db.Rubros.Where(r => r.Id == rubroId).Select(r => r.AccountId).SingleOrDefaultAsync(cancellationToken) == accountId)
+        {
+            return; // as it was
+        }
+
+        var fed = await db.Database.SqlQuery<bool>(
+            $"SELECT follows_return AND archived_at IS NULL AS \"Value\" FROM accounts WHERE id = {accountId} FOR SHARE").ToListAsync(cancellationToken);
+        if (fed is not [true])
+        {
+            throw new ConflictException("Choose an active account whose return is followed.", AccountIdField);
+        }
+    }
+
     private Task HoldConceptAsync(Guid id, string? targetField, CancellationToken cancellationToken) =>
         HoldAsync(
             db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM concepts WHERE id = {id} AND archived_at IS NULL FOR SHARE"),
@@ -457,5 +490,5 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     private static ConceptResponse Response(Concept c, IEnumerable<RubroResponse> rubros) =>
         new(c.Id, c.CategoryId, c.Name, c.ArchivedAt, [.. rubros]);
 
-    private static RubroResponse Response(Rubro r) => new(r.Id, r.ConceptId, r.Name, r.ArchivedAt);
+    private static RubroResponse Response(Rubro r) => new(r.Id, r.ConceptId, r.Name, r.ArchivedAt, r.AccountId);
 }

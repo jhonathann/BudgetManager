@@ -115,13 +115,30 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(tab.Locator("#wealth-tab-investments")).ToHaveAttributeAsync("aria-selected", "true"); // a followed account goes back to «Inversiones»
     }
 
-    private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth")
+    [BrowserFact]
+    public async Task Actualizar_saldos_fits_a_phone_and_saves_the_accounts_typed_in()
+    {
+        var tab = await OpenWithAccountsAsync(390, 844, "/wealth/update", ".balances-date");
+
+        await Expect(tab.Locator(".balances-row")).ToHaveCountAsync(6);
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.balances-class')].every(k => k.scrollWidth <= k.clientWidth)"));
+        var row = tab.Locator(".balances-row", new() { HasText = "Conservador" });
+        await row.Locator(".balances-value input").FillAsync("15000000");
+        await row.Locator(".balances-contribution input").FillAsync("500000");
+        Assert.True((await tab.Locator(".balances-save").BoundingBoxAsync())!.Height >= 44);
+        await tab.Locator(".balances-save").ClickAsync();
+
+        await Expect(tab.Locator(".balances-row", new() { HasText = "Conservador" }).Locator(".wealth-detail")).ToContainTextAsync("15.000.000");
+    }
+
+    private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth", string shown = ".wealth-hero")
     {
         var tab = await PairAnaAsync();
         await tab.SetViewportSizeAsync(width, height);
         await AccountsAsync();
         await tab.GotoAsync(address);
-        await Expect(tab.Locator(".wealth-hero")).ToBeVisibleAsync();
+        await Expect(tab.Locator(shown)).ToBeVisibleAsync();
         return tab;
     }
 

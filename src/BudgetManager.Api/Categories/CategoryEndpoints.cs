@@ -112,7 +112,7 @@ public static class CategoryEndpoints
         Guid rubroId, EditRubroRequest request, CategoryTree tree, CancellationToken cancellationToken) =>
         request.ConceptId is not { } conceptId
             ? Missing(nameof(EditRubroRequest.ConceptId), "The concept is required (the rubro's own, to only rename it).")
-            : await DoneAsync(tree.UpdateRubroAsync(rubroId, request.Name, conceptId, cancellationToken));
+            : await DoneAsync(tree.UpdateRubroAsync(rubroId, request.Name, conceptId, request.AccountId, cancellationToken));
 
     private static async Task<Results<NoContent, ValidationProblem>> ReorderRubrosAsync(
         Guid conceptId, TreeOrderRequest request, CategoryTree tree, CancellationToken cancellationToken) =>

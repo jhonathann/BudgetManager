@@ -1,0 +1,325 @@
+using System.Net;
+using BudgetManager.Contracts.Wealth;
+using BudgetManager.Domain.Accounts;
+using BudgetManager.Ui.Shell;
+using BudgetManager.Ui.Wealth;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BudgetManager.Ui.Tests.Wealth;
+
+/// <summary>«Actualizar saldos» (D35, #181). Today is 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
+public class UpdateBalancesPageTests : UiTestContext
+{
+    private static readonly ReturnsResponse Returns = new(1_000_000m, 1_100_000m, 100_000m, 0.1m, null, null);
+
+    private static readonly AccountResponse Bank = Account("Cuenta de ahorros", AccountKind.Bank, 9_200_000m);
+    private static readonly AccountResponse Fund = Account("Conservador", AccountKind.Investment, 1_100_000m) with { FollowsReturn = true, Returns = Returns };
+    private static readonly AccountResponse Loan = Account("Crédito del carro", AccountKind.Debt, 10_000_000m);
+    private static readonly AccountResponse Fresh = Account("CDT", AccountKind.Investment, 0m) with { LatestOn = null };
+    private static readonly AccountResponse Old = Account("Vieja", AccountKind.Bank, 0m) with { Archived = true };
+
+    private static AccountResponse Account(string name, AccountKind kind, decimal value) =>
+        new(Guid.CreateVersion7(), name, kind, null, null, false, null, false, new DateOnly(2026, 11, 30), value, null, value);
+
+    private static WealthResponse Wealth(params AccountResponse[] accounts) => new(0m, accounts, Returns, [], [], []);
+
+    public UpdateBalancesPageTests()
+    {
+        Api.Answer("api/wealth", Wealth(Bank, Fund, Loan, Fresh, Old));
+        Api.Answer("api/wealth/budgeted?month=2026-12", new List<BudgetedContributionResponse>());
+        Api.Answer("api/wealth/budgeted?month=2026-11", new List<BudgetedContributionResponse> { new(Fund.Id, 700_000m) });
+    }
+
+    // ---- What it shows
+
+    [Fact]
+    public void Every_active_account_shows_by_class_with_its_latest_value()
+    {
+        var page = Open();
+
+        Assert.Equal(["Disponible", "Inversiones", "Deudas"], page.FindAll(".balances-class h2").Select(h => h.TextContent));
+        Assert.Equal(
+            ["Cuenta de ahorros Último: $ 9.200.000 · 30/11/2026", "Conservador Último: $ 1.100.000 · 30/11/2026", "CDT Aún sin registros", "Crédito del carro Último: $ 10.000.000 · 30/11/2026"],
+            page.FindAll(".balances-account").Select(a => Clean(string.Join(" ", a.Children.Select(c => c.TextContent)))));
+        Assert.Equal(["Valor hoy", "Valor hoy", "Valor hoy", "Lo que se debe hoy"], page.FindAll(".balances-value label").Select(l => Clean(l.TextContent)));
+        Assert.Single(page.FindAll(".balances-contribution")); // only the followed one
+        Assert.Equal("Guardar", Clean(SaveButton(page).TextContent));
+        Assert.True(SaveButton(page).HasAttribute("disabled")); // nothing typed yet
+        Assert.Equal("wealth", page.Find(".account-back").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void It_starts_on_the_family_s_today_and_offers_last_month_s_end()
+    {
+        Clock.SetUtcNow(new DateTimeOffset(2026, 12, 14, 3, 0, 0, TimeSpan.Zero)); // still 13 December in Bogotá
+        var page = Open();
+
+        Assert.Contains("Domingo 13/12/2026", page.Find(".day-choice-shown").TextContent, StringComparison.Ordinal);
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Lunes 30/11/2026", page.Find(".day-choice-shown").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void With_no_active_account_it_says_so()
+    {
+        Api.Answer("api/wealth", Wealth(Old));
+
+        var page = Open();
+
+        Assert.Equal("Aún no hay cuentas activas.", Clean(page.Find(".empty").TextContent));
+        Assert.Empty(page.FindAll(".balances-save"));
+    }
+
+    [Fact]
+    public void Accounts_that_can_t_be_loaded_offer_to_retry()
+    {
+        Api.Respond("api/wealth", HttpStatusCode.InternalServerError);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/wealth/update");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudieron cargar las cuentas.", page.Markup, StringComparison.Ordinal));
+        Api.Answer("api/wealth", Wealth(Bank));
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Reintentar").Click();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".balances-row")));
+    }
+
+    [Fact]
+    public void Patrimonio_opens_it_for_any_member()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/wealth");
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal("wealth/update", page.Find(".wealth-update-balances").GetAttribute("href")));
+    }
+
+    // ---- Saving
+
+    [Fact]
+    public void Only_the_accounts_typed_in_are_saved_each_value_before_worked_out()
+    {
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Value(page, Bank, "9500000");
+        Value(page, Fund, "1900000");
+        Contribution(page, "700000");
+        page.WaitForAssertion(() => Assert.Contains("Antes del aporte: $ 1.200.000", Spaces(page.Find(".balances-contribution").TextContent), StringComparison.Ordinal));
+        Assert.Equal("Guardar 2 cuentas", Clean(SaveButton(page).TextContent));
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/wealth/entries", "PUT")));
+        var sent = Api.Body<AccountDayRequest>(Api.To("api/wealth/entries", "PUT").Single());
+        Assert.Equal(new DateOnly(2026, 12, 13), sent.RecordedOn);
+        Assert.Equal([(Bank.Id, 9_500_000m, 0m), (Fund.Id, 1_200_000m, 700_000m)], sent.Accounts!.Select(a => (a.AccountId!.Value, a.ValueBefore!.Value, a.Contribution!.Value)));
+        page.WaitForAssertion(() => Assert.Contains("Se guardaron 2 cuentas.", page.Markup, StringComparison.Ordinal));
+        Assert.Equal(2, Api.To("api/wealth").Count()); // reloaded: the latest values show
+        Assert.All(page.FindAll(".balances-value input"), i => Assert.Equal("", i.GetAttribute("value") ?? ""));
+    }
+
+    [Fact]
+    public void One_account_saved_says_so()
+    {
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Value(page, Loan, "9800000");
+        Assert.Equal("Guardar 1 cuenta", Clean(SaveButton(page).TextContent));
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Se guardó 1 cuenta.", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_withdrawal_leaves_more_before()
+    {
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        Value(page, Fund, "800000");
+        Contribution(page, "-300000");
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/wealth/entries", "PUT")));
+        var sent = Api.Body<AccountDayRequest>(Api.To("api/wealth/entries", "PUT").Single()).Accounts!.Single();
+        Assert.Equal((1_100_000m, -300_000m), (sent.ValueBefore!.Value, sent.Contribution!.Value));
+    }
+
+    // ---- The budget's amount
+
+    [Fact]
+    public void The_budget_s_amount_for_the_date_s_month_is_offered_and_used_with_a_tap()
+    {
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Assert.Empty(page.FindAll(".balances-budgeted")); // nothing logged in December
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("Del presupuesto en noviembre: $ 700.000 Usar", Clean(page.Find(".balances-budgeted").TextContent)));
+        page.Find(".balances-use").Click();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-budgeted"))); // used: nothing more to offer
+        Assert.Equal("700.000", page.Find(".balances-contribution input").GetAttribute("value"));
+        Assert.True(SaveButton(page).HasAttribute("disabled")); // never saved by itself: the value today is still to type
+        Value(page, Fund, "1900000");
+        SaveButton(page).Click();
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/wealth/entries", "PUT")));
+        Assert.Equal(new DateOnly(2026, 11, 30), Api.Body<AccountDayRequest>(Api.To("api/wealth/entries", "PUT").Single()).RecordedOn);
+    }
+
+    [Fact]
+    public void Without_the_budget_s_amounts_nothing_is_offered_and_they_are_asked_again_for_another_day()
+    {
+        Api.Respond("api/wealth/budgeted?month=2026-12", HttpStatusCode.InternalServerError);
+        var page = Open();
+        Assert.Empty(page.FindAll(".balances-budgeted"));
+        Api.Answer("api/wealth/budgeted?month=2026-12", new List<BudgetedContributionResponse> { new(Fund.Id, 50_000m) });
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".balances-budgeted")));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Del presupuesto en diciembre: $ 50.000", Spaces(page.Find(".balances-budgeted").TextContent), StringComparison.Ordinal));
+        Assert.Equal(2, Api.To("api/wealth/budgeted?month=2026-12").Count());
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // the same month: not asked again
+        Assert.Equal(2, Api.To("api/wealth/budgeted?month=2026-12").Count());
+    }
+
+    // ---- What it checks itself
+
+    [Theory]
+    [InlineData(null, "700000", UpdateBalancesPage.ValueMissing)]
+    [InlineData("500000", "700000", UpdateBalancesPage.ContributionRule)]
+    [InlineData("500000", "1000000000000", "Hasta 2 decimales y 12 cifras.")]
+    public void A_contribution_that_can_t_be_one_says_why_and_can_t_be_saved(string? value, string contribution, string message)
+    {
+        var page = Open();
+        if (value is not null)
+        {
+            Value(page, Fund, value);
+        }
+
+        Contribution(page, contribution);
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Find(".balances-contribution").TextContent, StringComparison.Ordinal));
+        Assert.DoesNotContain("Antes del aporte", page.Find(".balances-contribution").TextContent, StringComparison.Ordinal);
+        Assert.True(SaveButton(page).HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_value_that_can_t_be_one_says_why_and_can_t_be_saved()
+    {
+        var page = Open();
+
+        Value(page, Bank, "1000000000000");
+
+        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.FindAll(".balances-value")[0].TextContent, StringComparison.Ordinal));
+        Assert.True(SaveButton(page).HasAttribute("disabled"));
+    }
+
+    // ---- When saving is refused
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "accounts[1].valueBefore", 1, "Un valor es 0 o más. Hasta 2 decimales y 12 cifras.", false)]
+    [InlineData(HttpStatusCode.BadRequest, "accounts[1].contribution", 1, "Solo una cuenta que sigue su rentabilidad recibe aportes.", false)]
+    [InlineData(HttpStatusCode.Conflict, "accounts[0].accountId", 0, "Esta cuenta se archivó: restáurala para cambiar sus registros.", true)]
+    public void A_refusal_about_an_account_shows_at_its_row_until_it_changes(HttpStatusCode status, string field, int row, string message, bool reloads)
+    {
+        Api.Raw("api/wealth/entries", status, FakeApi.Problem(field), "PUT");
+        var page = Open();
+        Value(page, Bank, "9500000");
+        Value(page, Fund, "1900000");
+
+        SaveButton(page).Click();
+
+        var sent = new[] { Bank, Fund }[row];
+        page.WaitForAssertion(() => Assert.Contains(message, RowOf(page, sent).QuerySelector(".balances-refused")!.TextContent, StringComparison.Ordinal));
+        Assert.Single(page.FindAll(".balances-refused"));
+        Assert.Equal(reloads ? 2 : 1, Api.To("api/wealth").Count());
+        Value(page, sent, "100");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-refused")));
+    }
+
+    [Fact]
+    public void A_refused_contribution_goes_once_it_changes()
+    {
+        Api.Raw("api/wealth/entries", HttpStatusCode.BadRequest, FakeApi.Problem("accounts[0].contribution"), "PUT");
+        var page = Open();
+        Value(page, Fund, "1900000");
+        Contribution(page, "700000");
+        SaveButton(page).Click();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".balances-refused")));
+
+        Contribution(page, "600000");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-refused")));
+    }
+
+    [Fact]
+    public void A_refused_date_shows_at_the_date_until_it_changes()
+    {
+        Api.Raw("api/wealth/entries", HttpStatusCode.BadRequest, FakeApi.Problem("recordedOn"), "PUT");
+        var page = Open();
+        Value(page, Bank, "9500000");
+
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Contains(RuleTexts.DateUntilToday, page.Find(".balances-date-field").TextContent, StringComparison.Ordinal));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-date-field .mud-input-error")));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudieron guardar los saldos. Inténtalo de nuevo.")]
+    [InlineData(HttpStatusCode.Forbidden, "Ya no puedes cambiar los registros.")]
+    [InlineData(HttpStatusCode.Conflict, "Esta cuenta se archivó: restáurala para cambiar sus registros.")]
+    public void Another_refusal_says_why_and_keeps_what_was_typed(HttpStatusCode status, string message)
+    {
+        Api.Raw("api/wealth/entries", status, FakeApi.Problem(null), "PUT");
+        var page = Open();
+        Value(page, Bank, "9500000");
+
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        Assert.Equal("9.500.000", page.FindAll(".balances-value input")[0].GetAttribute("value"));
+    }
+
+    [Fact]
+    public void While_saving_it_can_t_save_twice()
+    {
+        var release = Api.Hold("api/wealth/entries", "PUT");
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Value(page, Bank, "9500000");
+
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.True(SaveButton(page).HasAttribute("disabled")));
+        release.SetResult();
+        page.WaitForAssertion(() => Assert.Contains("Se guardó 1 cuenta.", page.Markup, StringComparison.Ordinal));
+        Assert.Single(Api.To("api/wealth/entries", "PUT"));
+    }
+
+    // ---- Helpers
+
+    private static AngleSharp.Dom.IElement SaveButton(IRenderedComponent<Routes> page) => page.Find(".balances-save");
+
+    private static AngleSharp.Dom.IElement RowOf(IRenderedComponent<Routes> page, AccountResponse account) =>
+        page.FindAll(".balances-row").Single(r => r.QuerySelector(".balances-name")!.TextContent == account.Name);
+
+    private static void Value(IRenderedComponent<Routes> page, AccountResponse account, string typed) =>
+        RowOf(page, account).QuerySelector(".balances-value input")!.Input(typed);
+
+    private static void Contribution(IRenderedComponent<Routes> page, string typed) => page.Find(".balances-contribution input").Input(typed);
+
+    private IRenderedComponent<Routes> Open()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/wealth/update");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".balances-date")));
+        return page;
+    }
+}

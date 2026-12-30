@@ -4,6 +4,7 @@ using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Refusals;
 using BudgetManager.Domain.Wealth;
+using BudgetManager.Infrastructure.Movements;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,6 +38,19 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))],
             WealthResponses.Months(Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth)));
     }
+
+    /// <summary>
+    /// What the budget logged in the month starting <paramref name="month"/> in the rubros feeding each account (#181),
+    /// archived rubros' movements too: each account once, the movements of its rubros added up.
+    /// </summary>
+    public async Task<IReadOnlyList<BudgetedContributionResponse>> BudgetedAsync(DateOnly month, CancellationToken cancellationToken) =>
+        [.. (await db.Movements.AsNoTracking().OccurredIn(month)
+                .Join(db.Rubros.Where(r => r.AccountId != null), m => m.RubroId, r => r.Id, (m, r) => new { r.AccountId, m.Amount })
+                .GroupBy(x => x.AccountId)
+                .Select(g => new { AccountId = g.Key!.Value, Amount = g.Sum(x => x.Amount) })
+                .OrderBy(g => g.AccountId)
+                .ToListAsync(cancellationToken))
+            .Select(g => new BudgetedContributionResponse(g.AccountId, g.Amount))];
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
     {

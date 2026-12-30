@@ -337,6 +337,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_at");
@@ -363,6 +367,9 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_rubros");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_rubros_account_id");
 
                     b.HasIndex("ConceptId", "Name")
                         .IsUnique()
@@ -724,6 +731,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BudgetManager.Domain.Categories.Rubro", b =>
                 {
+                    b.HasOne("BudgetManager.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rubros_accounts_account_id");
+
                     b.HasOne("BudgetManager.Domain.Categories.Concept", "Concept")
                         .WithMany("Rubros")
                         .HasForeignKey("ConceptId")
