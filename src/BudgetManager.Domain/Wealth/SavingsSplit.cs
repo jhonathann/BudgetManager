@@ -22,7 +22,7 @@ public static class SavingsSplit
     public static bool Shares(bool followsReturn, decimal? fixedContribution) => followsReturn && fixedContribution is null;
 
     /// <summary>The least that can be split: a peso.</summary>
-    public const decimal Least = 1m;
+    public static readonly decimal Least = 1m;
 
     /// <summary>What is split of an amount: its whole pesos.</summary>
     public static decimal Whole(decimal amount) => decimal.Floor(amount);
