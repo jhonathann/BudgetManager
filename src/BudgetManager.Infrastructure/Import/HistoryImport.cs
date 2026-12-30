@@ -6,7 +6,6 @@ using BudgetManager.Domain.Refusals;
 using BudgetManager.Infrastructure.Categories;
 using BudgetManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace BudgetManager.Infrastructure.Import;
 
@@ -38,103 +37,67 @@ public sealed record ImportSummary(
 /// top-down as the sheet had them: income in the file's order (Ingresos lists the oldest first), movements in reverse
 /// (Movimientos lists the newest first). Movements are marked as imported (<see cref="MovementSource.Import"/>).</item>
 /// <item>While it runs (about a second), nothing else can write to the tree, the budget, income or movements, nor change
-/// a member: the tables are locked (reads go on), so its check still holds when it saves. It waits at most 5 seconds
-/// for each lock; that, or a deadlock with an admin's edit at the same moment, is refused as "busy, run it again", with
-/// nothing imported (the edit may fail once too). A dry run does everything, then rolls back.</item>
+/// a member (<see cref="ImportTransaction"/>, which also refuses when the app is busy, and rolls a dry run back).</item>
 /// </list>
 /// </summary>
 public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
 {
-    /// <summary>Where a refusal about the member it's logged by points: the admin tool's option.</summary>
-    private const string LoggedByField = "--by";
-
     /// <summary>Applies the file, logged by the member named <paramref name="loggedBy"/>; a dry run then rolls back.</summary>
     public async Task<ImportSummary> ApplyAsync(ImportRequest request, string? loggedBy, bool dryRun, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var file = ImportFile.Checked(request, Dates.Today(time));
-        var byName = Names.Valid(loggedBy, LoggedByField, "member name");
-        var now = AppMadeIds.Now(time);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await db.Database.ExecuteSqlAsync($"SET LOCAL lock_timeout = '5s'", cancellationToken);
-            // Members first, then the rest, always in this order.
-            await db.Database.ExecuteSqlAsync($"LOCK TABLE members IN SHARE MODE", cancellationToken);
-            await db.Database.ExecuteSqlAsync(
-                $"LOCK TABLE categories, concepts, rubros, budget_allocations, income_entries, movements IN SHARE ROW EXCLUSIVE MODE",
+            return await ImportTransaction.RunAsync(
+                db, $"LOCK TABLE categories, concepts, rubros, budget_allocations, income_entries, movements IN SHARE ROW EXCLUSIVE MODE", loggedBy, dryRun,
+                async members =>
+                {
+                    var tree = await SaveAsync(file, members, cancellationToken);
+                    return new ImportSummary(
+                        file.FirstMonth, file.LastMonth, members.LoggedByName, tree.CategoryTally, tree.ConceptTally, tree.RubroTally, tree.Changes,
+                        file.Income.Count, file.Income.Sum(i => i.Amount), file.Allocations.Count, file.Movements.Count, file.Movements.Sum(m => m.Amount),
+                        Saved: !dryRun);
+                },
                 cancellationToken);
-
-            var members = await db.Members.AsNoTracking().Where(m => m.DeactivatedAt == null)
-                .ToDictionaryAsync(m => m.DisplayName, m => m.Id, StringComparer.Ordinal, cancellationToken);
-            if (!members.TryGetValue(byName, out var by))
-            {
-                throw new InvalidValueException(LoggedByField, $"No active member is named '{byName}'.");
-            }
-
-            if (file.Income.FirstOrDefault(i => i.Earner is not null && !members.ContainsKey(i.Earner)) is { } unknown)
-            {
-                throw new InvalidValueException(unknown.EarnerField, $"No active member is named '{unknown.Earner}'.");
-            }
-
-            await RefuseIfHistoryAsync(file, cancellationToken);
-            var tree = await ArrangeTreeAsync(file, now, cancellationToken);
-            db.BudgetAllocations.AddRange(file.Allocations.Select(a => new BudgetAllocation { Month = a.Month, CategoryId = tree.Categories[a.Category].Id, Share = a.Share }));
-            db.IncomeEntries.AddRange(file.Income.Select((i, row) => new IncomeEntry
-            {
-                MemberId = i.Earner is null ? null : members[i.Earner],
-                Kind = i.Kind,
-                ReceivedOn = i.ReceivedOn,
-                Amount = i.Amount,
-                CreatedBy = by,
-                CreatedAt = InFileOrder(now, row),
-            }));
-            db.Movements.AddRange(file.Movements.Select((m, row) => new Movement
-            {
-                RubroId = tree.RubroIds[(m.Category, m.Concept, m.Rubro)],
-                OccurredOn = m.OccurredOn,
-                Amount = m.Amount,
-                Source = MovementSource.Import,
-                CreatedBy = by,
-                CreatedAt = InFileOrder(now, file.Movements.Count - 1 - row), // Movimientos lists a day's newest first
-            }));
-            await db.SaveChangesAsync(cancellationToken);
-
-            if (!dryRun)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-
-            return new ImportSummary(
-                file.FirstMonth, file.LastMonth, byName, tree.CategoryTally, tree.ConceptTally, tree.RubroTally, tree.Changes,
-                file.Income.Count, file.Income.Sum(i => i.Amount), file.Allocations.Count, file.Movements.Count, file.Movements.Sum(m => m.Amount),
-                Saved: !dryRun);
         }
-        catch (Exception exception) when (Failure(exception) is { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected } busy)
-        {
-            throw new ConflictException("The app was busy (someone was saving at that moment), so nothing could be imported. Run it again.", inner: busy);
-        }
-        catch (Exception exception) when (Failure(exception) is { } clash && CategoryTree.NameTaken(clash) is { } level)
+        catch (Exception exception) when (ImportTransaction.Failure(exception) is { } clash && CategoryTree.NameTaken(clash) is { } level)
         {
             throw new ConflictException(
                 $"A {level} name in the file clashes with another one under the same parent, in the file or already in the app, that looks " +
                 "the same but is written differently (an accent typed as a separate mark, say): rename one of them.",
                 inner: clash); // the database's error only, not the save's tracked rows (the file's names and amounts)
         }
-        finally
-        {
-            db.ChangeTracker.Clear(); // nothing tracked outlives the call; a dry run's transaction rolls back when disposed
-        }
     }
 
-    /// <summary>The failure PostgreSQL reported, directly or wrapped (by EF Core's save, and its execution strategy around it).</summary>
-    private static PostgresException? Failure(Exception? exception) => exception switch
+    private async Task<ArrangedTree> SaveAsync(ImportFile file, ImportMembers members, CancellationToken cancellationToken)
     {
-        null => null,
-        PostgresException failure => failure,
-        _ => Failure(exception.InnerException),
-    };
+        var earners = file.Income.Select(i => members.IdOrNone(i.Earner, i.EarnerField)).ToList();
+        await RefuseIfHistoryAsync(file, cancellationToken);
+        var now = AppMadeIds.Now(time);
+        var tree = await ArrangeTreeAsync(file, now, cancellationToken);
+        db.BudgetAllocations.AddRange(file.Allocations.Select(a => new BudgetAllocation { Month = a.Month, CategoryId = tree.Categories[a.Category].Id, Share = a.Share }));
+        db.IncomeEntries.AddRange(file.Income.Select((i, row) => new IncomeEntry
+        {
+            MemberId = earners[row],
+            Kind = i.Kind,
+            ReceivedOn = i.ReceivedOn,
+            Amount = i.Amount,
+            CreatedBy = members.LoggedBy,
+            CreatedAt = InFileOrder(now, row),
+        }));
+        db.Movements.AddRange(file.Movements.Select((m, row) => new Movement
+        {
+            RubroId = tree.RubroIds[(m.Category, m.Concept, m.Rubro)],
+            OccurredOn = m.OccurredOn,
+            Amount = m.Amount,
+            Source = MovementSource.Import,
+            CreatedBy = members.LoggedBy,
+            CreatedAt = InFileOrder(now, file.Movements.Count - 1 - row), // Movimientos lists a day's newest first
+        }));
+        await db.SaveChangesAsync(cancellationToken);
+        return tree;
+    }
 
     /// <summary>Now, plus a microsecond per step (PostgreSQL keeps microseconds).</summary>
     private static DateTimeOffset InFileOrder(DateTimeOffset now, int step) => now.AddTicks(10L * step);

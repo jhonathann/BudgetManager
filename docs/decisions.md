@@ -1999,7 +1999,15 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     out by the user's choice.
   - The report puts each followed account's figures next to its tab's (put in, value, XIRR), and all of them together,
     pooled, next to the sheet's average weighted by value.
-  - Applying it is part 2; it refuses if the app has any account yet (the user's choice: nothing was entered by hand).
+- **Implemented (#182, part 2): applying it**, `import-wealth --by "<member>" [--dry-run]` in the admin tool, with the
+  file piped in, as D30's `import`: the same transaction, locks, "busy" refusal and dry run.
+  - It refuses if the app has any account yet, archived ones included (the user's choice: nothing was entered by hand),
+    so running it twice can't double anything.
+  - The file isn't trusted: every setting and record is checked again with the app's own rules, and the first problem
+    is refused by its place in the file (`accounts[2].records[7].contribution`). A misspelled setting is refused too,
+    and an account needs at least one record.
+  - It prints each account's figures as the app calculates them: a followed one's to compare with the reader's report,
+    which has the sheet's, and any other's value with the net-worth tab. The steps are in `docs/deployment.md`.
 - **Who sees it:** everyone signed in sees every account (the budget is pooled, D1); any member notes values; only
   admins create, edit or archive accounts.
 - **Not now:** a chart per group, a mark for money that can be taken out quickly, fixed-percentage allocation, and the

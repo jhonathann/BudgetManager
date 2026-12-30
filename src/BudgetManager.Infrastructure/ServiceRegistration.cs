@@ -48,6 +48,7 @@ public static class ServiceRegistration
         services.AddScoped<Wealth.WealthAccounts>();
         services.AddScoped<Wealth.AccountEntries>();
         services.AddScoped<Import.HistoryImport>();
+        services.AddScoped<Import.WealthImport>();
         services.AddScoped<DatabaseMigrations>();
         return services;
     }

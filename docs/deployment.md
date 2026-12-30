@@ -549,6 +549,11 @@ migration added, or nothing changes at all. Then it deploys the image the snapsh
 code and the schema match. To move forward again, deploy the newer version afterwards; its migrations run
 as usual.
 
+The devices go back to the snapshot too. One that signed in since (opening the app is enough) has to be paired
+again (`sudo docker compose run --rm admin pair-device "<name>"`), and loses the movements it still had waiting to be
+sent. So before a restore you choose to do, open the app on each device with a connection until nothing is waiting,
+and write down what was logged since the snapshot. Afterwards, revoke again any device revoked since then.
+
 If a future migration ever needs a superuser (for example `CREATE EXTENSION`), the restore, which runs as
 the schema owner, has to be revisited.
 
@@ -630,6 +635,50 @@ file holds real names and amounts: keep it out of any git repository, and delete
 
    ```sh
    rm ~/2026.import.json
+   ```
+
+## Importing the wealth history (once)
+
+The accounts and all their records (D35, #182) go in once, before any account is added in the app: it refuses if there
+is one, archived ones included. The files hold real names and amounts: keep them out of any git repository, and
+delete the import file from the server afterwards.
+
+1. **Export both workbooks again**, so nothing noted since the last export is missing.
+2. **On your PC**, write the accounts file: which account each tab of the investments workbook and each row of the
+   net-worth tab is, its owners named exactly as the app shows them (`BudgetManager.Import wealth`, alone, shows the
+   format). Then run the reader:
+
+   ```sh
+   dotnet run --project src/BudgetManager.Import -- wealth "<investments>.xlsx" "<budget>.xlsx" --year 2026 \
+     --accounts "<folder outside the repo>/wealth.accounts.json" \
+     --out "<folder outside the repo>/wealth.import.json"
+   ```
+
+   Read its report: what it left out, and each account's figures next to the sheet's.
+3. **Copy it to the server and take a backup**, as steps 2 and 3 of the spreadsheet history's import (above), with this
+   file's name. The backup is the only way to import again: once there are accounts it refuses, and they can only be
+   archived, not deleted.
+4. **Dry run.** It checks everything against the live database, prints each account with its figures, and saves
+   nothing. A followed account's figures should be the reader's; the others' value, the last month filled in on the
+   net-worth tab. Check each one's owner and institution too:
+
+   ```sh
+   sudo docker compose run --rm -T admin import-wealth --by "<your name>" --dry-run < ~/wealth.import.json
+   ```
+
+5. **Import**, the same command without `--dry-run`: everything in one transaction, or nothing. If it says the app was
+   busy, run it again.
+
+   ```sh
+   sudo docker compose run --rm -T admin import-wealth --by "<your name>" < ~/wealth.import.json
+   ```
+
+6. **Delete the file**, whatever happened, and look at «Patrimonio» in the app before anyone notes anything there. A
+   small mistake (a kind, an owner, a value) is edited in the app; to import again, restore step 3's backup, which
+   loses whatever was saved in the app since and has the devices paired again ("Restore", above):
+
+   ```sh
+   rm ~/wealth.import.json
    ```
 
 ## Everyday operations

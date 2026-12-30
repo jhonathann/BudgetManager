@@ -1,9 +1,9 @@
-using BudgetManager.Contracts;
 using BudgetManager.Contracts.Import;
 using BudgetManager.Domain.Budgeting;
 using BudgetManager.Domain.Categories;
 using BudgetManager.Domain.Movements;
 using BudgetManager.Domain.Refusals;
+using static BudgetManager.Infrastructure.Import.FileFields;
 
 namespace BudgetManager.Infrastructure.Import;
 
@@ -215,23 +215,6 @@ internal sealed record ImportFile(
                 : throw new InvalidValueException(field, $"Another {what} here is named '{valid}' (upper and lower case count as the same).");
         };
     }
-
-    /// <summary>A list's items, each with its place in the file; a missing list or item is refused there.</summary>
-    private static List<(T Item, string Field)> Items<T>(IReadOnlyList<T?>? items, string field)
-        where T : class =>
-        [.. Required(items, field).Select((item, i) => (Required(item, $"{field}[{i}]"), $"{field}[{i}]"))];
-
-    private static T Required<T>(T? value, string field)
-        where T : class =>
-        value ?? throw Missing(field);
-
-    private static T Required<T>(T? value, string field)
-        where T : struct =>
-        value ?? throw Missing(field);
-
-    private static InvalidValueException Missing(string field) => new(field, "Missing.");
-
-    private static string Field(string property) => ContractJson.FieldName(property);
 
     /// <summary>The months imported, from the first's first day to the last's last day.</summary>
     private sealed record Span(DateOnly First, DateOnly Last)

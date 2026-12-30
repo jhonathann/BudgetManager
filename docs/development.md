@@ -131,7 +131,7 @@ production, and the production settings, are in [deployment.md](deployment.md).
 
 ```
 src/
-  BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes, the import
+  BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes, the imports
   BudgetManager.Import/           local reader for the spreadsheet imports (D30, D35): never in the image
   BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
   BudgetManager.Contracts/        requests and responses (HTTP, and the import files, D30), shared with the apps (D25)

@@ -133,6 +133,10 @@ public class AdminCliTests(PostgresFixture postgres)
     [InlineData("import", "Ana")]
     [InlineData("import", "--by", "Ana", "--now")]
     [InlineData("import", "--dry-run", "--by", "Ana")]
+    [InlineData("import-wealth")]
+    [InlineData("import-wealth", "Ana", "--by")]
+    [InlineData("import-wealth", "--by", "Ana", "--now")]
+    [InlineData("import-wealth", "--dry-run", "--by", "Ana")]
     public async Task Wrong_usage_prints_help(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(postgres.ConnectionString, args);
