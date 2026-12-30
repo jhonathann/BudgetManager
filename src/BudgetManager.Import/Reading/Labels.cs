@@ -53,7 +53,8 @@ public static class Labels
         return matched;
     }
 
-    private static string Key(string text) =>
+    /// <summary>What <see cref="Same"/> compares: two labels with the same key are the same.</summary>
+    public static string Key(string text) =>
         new string([.. text.Trim().Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)])
             .ToUpperInvariant();
 }

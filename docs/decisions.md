@@ -969,13 +969,13 @@ Budget transfers between categories are planned for after the MVP.
 ## D25 — Code structure: layers × features · Decided (2026-12-12)
 
 - **Layers, dependencies point inward:** `Domain` (entities and rules) ← `Contracts` (the requests and responses:
-  HTTP, and the import file, D30) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
+  HTTP, and the import files, D30) ← `Infrastructure` (EF Core, Postgres, and the services that use them) ← `Api` and `Admin`
   (HTTP and the server tool). Domain and Contracts use nothing but
   .NET itself, so the apps (D4, D5) can share them; the apps (`Ui`, the shared screens, and `Web`, the
   browser app, D28) reference Contracts and Domain, never Infrastructure or Api; the architecture tests check it.
   The Android app (`Mobile`, D32) references only `Ui`.
   The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only. Contracts also
-  holds the import request it writes, which the admin tool reads (#27), so the admin tool references Contracts too.
+  holds the import requests it writes, which the admin tool reads (#27), so the admin tool references Contracts too.
 - **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
   `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
@@ -1979,9 +1979,26 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   monthly contribution (paid automatically); what the budget left in savings that month, minus the fixed ones, is
   split across the followed accounts in proportion to their XIRR, as the sheet does (fixed percentages may come
   later), and written as their contributions in «Actualizar saldos».
-- **The history:** imported from the investments workbook and the savings and net-worth tabs with the admin tool, as
+- **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.
+- **Implemented (#182, part 1): the history's local reader**, `BudgetManager.Import wealth`, with D30's rules for the
+  file it writes (outside any git repository, its name ending in `.import.json`).
+  - What the sheets don't say (which account each tab or row is, its kind, institution and owner) comes from a JSON file
+    that is never committed (it names the members). A tab or row left out of it isn't imported, and is noted; a
+    misspelled setting is refused.
+  - **The investments workbook:** one followed account a tab. The sheet's value is the one after the contribution, so a
+    day's rows (the value, then the contribution) are one record: the contribution their sum, the value before what the
+    last row says less that. A first row worth more than was put in keeps the difference as its value before, which
+    counts as put in (above): that account's XIRR comes out a little under the sheet's.
+  - **The net-worth tab:** only the accounts the investments workbook doesn't have (banks, cash, assets), each month's
+    value noted on its 1st. An asset's first value can also be noted on an earlier day (`heldSince`): the tab only has
+    one year, and net worth would jump the month it starts (the user's choice).
+  - **Not read:** the savings tab, which repeats the investments workbook's values; an old account already closed, left
+    out by the user's choice.
+  - The report puts each followed account's figures next to its tab's (put in, value, XIRR), and all of them together,
+    pooled, next to the sheet's average weighted by value.
+  - Applying it is part 2; it refuses if the app has any account yet (the user's choice: nothing was entered by hand).
 - **Who sees it:** everyone signed in sees every account (the budget is pooled, D1); any member notes values; only
   admins create, edit or archive accounts.
 - **Not now:** a chart per group, a mark for money that can be taken out quickly, fixed-percentage allocation, and the

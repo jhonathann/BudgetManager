@@ -8,9 +8,6 @@ using BudgetManager.Import.Workbooks;
 
 namespace BudgetManager.Import.Reading;
 
-/// <summary>Something the reader noticed: an error stops the import file from being written; a note is for reading.</summary>
-public sealed record Finding(bool IsError, string Where, string What);
-
 /// <summary>
 /// What the reader made of the workbook: the import request (null when there were errors), its findings, the summary
 /// tab's figures and the months read, for the check (<see cref="Check"/>).
@@ -144,8 +141,8 @@ public static class BudgetWorkbook
 
                 foreach (var amount in amounts.Values)
                 {
-                    var cents = Cents(amount, where, findings);
-                    if (Valid(() => MovementAmounts.Valid(cents, "amount"), where, findings))
+                    var cents = Cells.Cents(amount, where, findings);
+                    if (Finding.Passes(() => MovementAmounts.Valid(cents, "amount"), where, findings))
                     {
                         yield return new ImportMovementRequest(named.Category, named.Concept, named.Rubro, month.AddDays(day - 1), cents);
                     }
@@ -210,8 +207,8 @@ public static class BudgetWorkbook
                     continue;
                 }
 
-                var cents = Cents(value, where, findings);
-                if (!Valid(() => IncomeAmounts.Valid(cents, "amount"), where, findings))
+                var cents = Cells.Cents(value, where, findings);
+                if (!Finding.Passes(() => IncomeAmounts.Valid(cents, "amount"), where, findings))
                 {
                     continue;
                 }
@@ -252,7 +249,7 @@ public static class BudgetWorkbook
                 }
 
                 var share = decimal.Round(read, 10); // a float's noise, e.g. 0.35000000000000003
-                if (Valid(() => AllocationShares.Valid(share, "share"), where, findings))
+                if (Finding.Passes(() => AllocationShares.Valid(share, "share"), where, findings))
                 {
                     monthShares.Add(share);
                     shares.Add(new ImportAllocationRequest(month, category, share));
@@ -274,36 +271,9 @@ public static class BudgetWorkbook
     private static decimal Opening(SummaryTab summary, string category, List<Finding> findings)
     {
         var where = $"PPTO. MES, opening balance of {category}";
-        var cents = Cents(summary.OpeningBalances.GetValueOrDefault(category), where, findings);
-        return Valid(() => Amounts.Valid(cents, "openingBalance"), where, findings) ? cents : 0;
+        var cents = Cells.Cents(summary.OpeningBalances.GetValueOrDefault(category), where, findings);
+        return Finding.Passes(() => Amounts.Valid(cents, "openingBalance"), where, findings) ? cents : 0;
     }
 
     // ---- Values and the app's rules
-
-    /// <summary>An amount to the cent, as the app rounds money (half a cent up); a change is noted.</summary>
-    private static decimal Cents(decimal value, string where, List<Finding> findings)
-    {
-        var cents = decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-        if (cents != value)
-        {
-            findings.Add(new Finding(false, where, $"Rounded to the cent: {Cells.Amount(cents)}."));
-        }
-
-        return cents;
-    }
-
-    /// <summary>Whether a value passes one of the app's rules; when not, an error with the rule's own message.</summary>
-    private static bool Valid(Func<decimal> rule, string where, List<Finding> findings)
-    {
-        try
-        {
-            rule();
-            return true;
-        }
-        catch (InvalidValueException refused)
-        {
-            findings.Add(new Finding(true, where, refused.Message));
-            return false;
-        }
-    }
 }
