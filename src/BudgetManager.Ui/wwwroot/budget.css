@@ -2984,6 +2984,81 @@ button.overview-card,
     color: var(--text-muted);
 }
 
+/* «Actualizar saldos» (#181): the date, then a card per class with a row per account (its name and latest value, its
+   value today, a followed one's contribution and the budget's amount to use); on wide screens the fields beside the
+   name, on a phone under it. */
+.balances-date {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+}
+
+.balances-class {
+    margin-bottom: 16px;
+}
+
+.balances-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 4px 16px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--divider);
+}
+
+.balances-account {
+    display: flex;
+    flex-direction: column;
+    padding-top: 12px;
+}
+
+.balances-name {
+    font-weight: 600;
+}
+
+.balances-same-day {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.balances-logged {
+    display: flex;
+    grid-column: 3;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.balances-refused {
+    grid-column: 1 / -1;
+}
+
+.balances-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 24px;
+}
+
+@media (max-width: 859.98px) {
+    .balances-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .balances-account {
+        padding-top: 0;
+    }
+
+    .balances-logged {
+        grid-column: 1;
+    }
+
+    .balances-actions .balances-save {
+        width: 100%;
+        min-height: var(--touch-min);
+    }
+}
+
 .account-menu .mud-icon-button {
     min-width: var(--touch-min);
     min-height: var(--touch-min);

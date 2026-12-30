@@ -156,4 +156,14 @@ public class AccountRulesTests
     {
         Assert.Equal(fits, AccountRules.TakesOutNoMore(valueBefore, contribution));
     }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)] // its return not followed
+    [InlineData(true, true, false)]   // archived
+    [InlineData(false, true, false)]
+    public void A_rubro_can_be_linked_to_an_active_followed_account_only(bool followed, bool archived, bool may)
+    {
+        Assert.Equal(may, AccountRules.MayBeFed(followed, archived));
+    }
 }

@@ -1,3 +1,4 @@
+using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Categories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -48,5 +49,7 @@ internal sealed class RubroConfiguration : IEntityTypeConfiguration<Rubro>
         entity.HasOne(r => r.Concept).WithMany(c => c.Rubros).HasForeignKey(r => r.ConceptId);
         entity.HasIndex(r => new { r.ConceptId, r.Name }).IsUnique().HasFilter("archived_at IS NULL");
         entity.Property(r => r.CreatedAt).HasDefaultValueSql("now()");
+        entity.Property(r => r.FedAccountId).HasColumnName("account_id"); // the data model's name
+        entity.HasOne<Account>().WithMany().HasForeignKey(r => r.FedAccountId).OnDelete(DeleteBehavior.Restrict);
     }
 }

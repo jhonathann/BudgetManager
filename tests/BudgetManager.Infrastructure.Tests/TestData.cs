@@ -42,9 +42,10 @@ internal static class TestData
 
     /// <summary>Saves a top-level category and returns its id.</summary>
     public static async Task<Guid> SavedCategoryAsync(
-        BudgetDbContext db, string name, int order, CancellationToken cancellationToken, decimal opening = 0m, bool archived = false)
+        BudgetDbContext db, string name, int order, CancellationToken cancellationToken, decimal opening = 0m, bool archived = false,
+        CategoryKind kind = CategoryKind.Spending)
     {
-        var category = new Category { Name = name, SortOrder = order, OpeningBalance = opening, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        var category = new Category { Name = name, SortOrder = order, OpeningBalance = opening, ArchivedAt = archived ? DateTimeOffset.UtcNow : null, Kind = kind };
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
@@ -62,11 +63,12 @@ internal static class TestData
 
     /// <summary>Saves a rubro under a concept of the category (the concept made if it isn't there) and returns its id.</summary>
     public static async Task<Guid> SavedRubroAsync(
-        BudgetDbContext db, Guid category, string concept, string name, CancellationToken cancellationToken, int conceptOrder = 0, int order = 0, bool archived = false)
+        BudgetDbContext db, Guid category, string concept, string name, CancellationToken cancellationToken, int conceptOrder = 0, int order = 0, bool archived = false,
+        Guid? account = null)
     {
         var parent = await db.Concepts.SingleOrDefaultAsync(c => c.CategoryId == category && c.Name == concept, cancellationToken)
             ?? db.Concepts.Add(new Concept { CategoryId = category, Name = concept, SortOrder = conceptOrder }).Entity;
-        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        var rubro = new Rubro { Concept = parent, Name = name, SortOrder = order, ArchivedAt = archived ? DateTimeOffset.UtcNow : null, FedAccountId = account };
         db.Rubros.Add(rubro);
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();

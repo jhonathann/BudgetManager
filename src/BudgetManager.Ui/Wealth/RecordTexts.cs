@@ -9,6 +9,12 @@ namespace BudgetManager.Ui.Wealth;
 /// </summary>
 public static class RecordTexts
 {
+    /// <summary>«Actualizar saldos»: a contribution larger than the value today, its value before below 0 (<see cref="AccountRules.IsValueBefore"/>).</summary>
+    public const string ContributionOverValue = "El aporte no puede ser mayor que el valor de hoy.";
+
+    /// <summary>«Actualizar saldos»: a contribution typed for an account whose value today isn't.</summary>
+    public const string ValueMissing = "Escribe el valor de hoy.";
+
     /// <summary>A record's value (<see cref="AccountRules.ValueBefore"/>).</summary>
     public const string ValueBefore = "Un valor es 0 o más. " + RuleTexts.Amount;
 

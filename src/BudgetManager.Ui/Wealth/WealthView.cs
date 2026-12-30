@@ -26,16 +26,19 @@ public sealed record WealthLine(
 public sealed record WealthSection(AccountClass Class, decimal Total, string? Share, decimal Part, IReadOnlyList<WealthLine> Lines)
 {
     /// <summary>The Spanish name D35 gives it.</summary>
-    public string Name => Names().Name;
+    public string Name => NameOf(Class);
 
     /// <summary>Its key in the markup and budget.css: <c>wealth-class-available</c>, …</summary>
-    public string Key => Names().Key;
+    public string Key => Names(Class).Key;
+
+    /// <summary>The Spanish name D35 gives a class («Actualizar saldos» lists the accounts by class too).</summary>
+    public static string NameOf(AccountClass accountClass) => Names(accountClass).Name;
 
     /// <summary>Whether its last column says when a value was last set (an asset's value is set, not earned).</summary>
     public bool ShowsReview => Class == AccountClass.Assets;
 
     // Written out for each class, so a class renamed or added can't change a screen's name or colour unseen.
-    private (string Name, string Key) Names() => Class switch
+    private static (string Name, string Key) Names(AccountClass accountClass) => accountClass switch
     {
         AccountClass.Available => ("Disponible", "available"),
         AccountClass.Savings => ("Ahorro y fondos", "savings"),
@@ -43,7 +46,7 @@ public sealed record WealthSection(AccountClass Class, decimal Total, string? Sh
         AccountClass.Pensions => ("Pensiones", "pensions"),
         AccountClass.Assets => ("Bienes", "assets"),
         AccountClass.Debts => ("Deudas", "debts"),
-        _ => throw new InvalidOperationException($"No name for {Class}."),
+        _ => throw new InvalidOperationException($"No name for {accountClass}."),
     };
 }
 

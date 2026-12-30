@@ -210,10 +210,10 @@ public class CategoryTreeTests(PostgresFixture postgres)
 
         Assert.Equal("No such category.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateCategoryAsync(Guid.CreateVersion7(), new("X", 0m), Ct))).Message);
         Assert.Equal("No such concept.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateConceptAsync(Guid.CreateVersion7(), "X", home.Id, Ct))).Message);
-        Assert.Equal("No such rubro.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateRubroAsync(Guid.CreateVersion7(), "X", other.Id, Ct))).Message);
+        Assert.Equal("No such rubro.", (await Assert.ThrowsAsync<NotFoundException>(() => tree.UpdateRubroAsync(Guid.CreateVersion7(), "X", other.Id, fedAccountId: null, Ct))).Message);
         Assert.Equal("That category is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateCategoryAsync(food.Id, new("X", 0m), Ct))).Message);
         Assert.Equal("That concept is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "X", home.Id, Ct))).Message);
-        Assert.Equal("That rubro is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "X", other.Id, Ct))).Message);
+        Assert.Equal("That rubro is archived: restore it first.", (await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "X", other.Id, fedAccountId: null, Ct))).Message);
     }
 
     [Fact]
@@ -248,12 +248,213 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.AddRubroAsync(market.Id, "Carnes", Ct);
 
         await tree.UpdateConceptAsync(market.Id, "Supermercado", food.Id, Ct);
-        await tree.UpdateRubroAsync(fruit.Id, "Frutas y verduras", market.Id, Ct);
+        await tree.UpdateRubroAsync(fruit.Id, "Frutas y verduras", market.Id, fedAccountId: null, Ct);
 
         var concepts = (await tree.ListAsync(false, Ct))[0].Concepts;
         Assert.Equal(["Supermercado", "Restaurantes"], concepts.Select(c => c.Name));
         Assert.Equal(["Frutas y verduras", "Carnes"], concepts[0].Rubros.Select(r => r.Name));
     }
+
+    // ---- A savings rubro feeds an account (D35, #181)
+
+    [Fact]
+    public async Task A_savings_rubro_feeds_an_active_followed_account_and_a_missing_one_clears_it()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+
+        Assert.Equal(fund, Rubro(await tree.ListAsync(false, Ct)).FedAccountId);
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte", funds.Id, fedAccountId: null, Ct);
+        Assert.Null(Rubro(await tree.ListAsync(false, Ct)).FedAccountId);
+    }
+
+    [Fact]
+    public async Task Only_a_savings_rubro_feeds_an_account_and_only_an_active_followed_one()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
+        var fruit = await tree.AddRubroAsync(market.Id, "Frutas", Ct);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+        var bank = await TestData.SavedAccountAsync(db, "Banco", Domain.Accounts.AccountKind.Bank, Ct); // not followed
+        var closed = await TestData.SavedAccountAsync(db, "Cerrado", Domain.Accounts.AccountKind.Investment, Ct, followed: true, archived: true);
+
+        var notSavings = await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", market.Id, fund, Ct));
+        var notFollowed = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, bank, Ct));
+        var archived = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, closed, Ct));
+        var unknown = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, Guid.CreateVersion7(), Ct));
+
+        Assert.Equal(["fedAccountId"], new[] { notSavings.Field, notFollowed.Field, archived.Field, unknown.Field }.Distinct());
+        Assert.Null(Rubro(await tree.ListAsync(false, Ct), "Aporte mensual").FedAccountId);
+    }
+
+    [Fact]
+    public async Task A_rubro_keeps_the_account_it_feeds_after_it_stops_being_followed()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await db.Accounts.Where(a => a.Id == fund).ExecuteUpdateAsync(set => set.SetProperty(a => a.FollowsReturn, false), Ct);
+
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte", funds.Id, fund, Ct); // a rename keeps it
+
+        Assert.Equal(fund, Rubro(await tree.ListAsync(false, Ct)).FedAccountId);
+    }
+
+    [Fact]
+    public async Task A_category_that_stops_being_savings_and_a_concept_moved_out_of_one_leave_their_rubros_feeding_none()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var pensions = await tree.AddConceptAsync(savings.Id, "Pensiones", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var voluntary = await tree.AddRubroAsync(pensions.Id, "Voluntaria", Ct);
+        var spending = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await tree.UpdateRubroAsync(voluntary.Id, "Voluntaria", pensions.Id, fund, Ct);
+
+        await tree.UpdateConceptAsync(pensions.Id, "Pensiones", spending.Id, Ct); // moved out: its rubro feeds none
+        Assert.Equal((fund, (Guid?)null), (Rubro(await tree.ListAsync(false, Ct), "Aporte mensual").FedAccountId, Rubro(await tree.ListAsync(false, Ct), "Voluntaria").FedAccountId));
+        await tree.UpdateCategoryAsync(savings.Id, new("Ahorro", 0m), Ct); // no kind sent: still savings
+        Assert.Equal(fund, Rubro(await tree.ListAsync(false, Ct), "Aporte mensual").FedAccountId);
+        await tree.UpdateConceptAsync(funds.Id, "Fondos", savings.Id, Ct); // renamed in place: still savings
+        Assert.Equal(fund, Rubro(await tree.ListAsync(false, Ct), "Aporte mensual").FedAccountId);
+        await tree.UpdateCategoryAsync(savings.Id, new("Ahorro", 0m, Kind: CategoryKind.Fund), Ct);
+
+        Assert.Null(Rubro(await tree.ListAsync(false, Ct), "Aporte mensual").FedAccountId);
+    }
+
+    [Fact]
+    public async Task A_linked_rubro_moved_out_of_savings_keeping_its_account_is_refused()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var food = await tree.AddCategoryAsync(new("Comida", 0m), Ct);
+        var market = await tree.AddConceptAsync(food.Id, "Mercado", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+        await tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+
+        var refusal = await Assert.ThrowsAsync<InvalidValueException>(() => tree.UpdateRubroAsync(monthly.Id, "Aporte mensual", market.Id, fund, Ct)); // the link as it was: still refused
+
+        Assert.Equal("fedAccountId", refusal.Field);
+    }
+
+    [Fact]
+    public async Task Linking_to_an_account_being_archived_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await using var archiving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var archive = await archiving.Database.BeginTransactionAsync(Ct);
+        await archiving.Database.ExecuteSqlAsync($"UPDATE accounts SET archived_at = now() WHERE id = {fund}", Ct);
+
+        await using var linkingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var link = Tree(linkingDb).UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FROM accounts", Ct);
+        await archive.CommitAsync(Ct);
+
+        await Assert.ThrowsAsync<ConflictException>(() => link);
+    }
+
+    [Fact]
+    public async Task Linking_under_a_category_whose_kind_is_changing_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await using var changing = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var change = await changing.Database.BeginTransactionAsync(Ct);
+        await changing.Database.ExecuteSqlAsync($"UPDATE categories SET kind = 'fund' WHERE id = {savings.Id}", Ct);
+
+        await using var linkingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var link = Tree(linkingDb).UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FROM categories", Ct);
+        await change.CommitAsync(Ct);
+
+        Assert.Equal("fedAccountId", (await Assert.ThrowsAsync<InvalidValueException>(() => link)).Field); // no longer savings once it can read it
+    }
+
+    [Fact]
+    public async Task Linking_under_a_concept_moving_to_another_category_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var other = await tree.AddCategoryAsync(new("Otro ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await using var moving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var move = await moving.Database.BeginTransactionAsync(Ct);
+        await moving.Database.ExecuteSqlAsync($"UPDATE concepts SET category_id = {other.Id} WHERE id = {funds.Id}", Ct);
+
+        await using var linkingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var link = Tree(linkingDb).UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FROM concepts", Ct);
+        await move.CommitAsync(Ct);
+
+        Assert.Equal("conceptId", (await Assert.ThrowsAsync<ConflictException>(() => link)).Field); // its category, held, isn't the concept's any more
+    }
+
+    [Fact]
+    public async Task The_accounts_a_rubro_can_feed_are_the_active_followed_ones_and_the_one_it_feeds()
+    {
+        await using var db = await FreshAsync();
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+        var bank = await TestData.SavedAccountAsync(db, "Banco", Domain.Accounts.AccountKind.Bank, Ct);
+        await TestData.SavedAccountAsync(db, "Cerrado", Domain.Accounts.AccountKind.Investment, Ct, followed: true, archived: true);
+        await TestData.SavedAccountAsync(db, "Aaa pensión", Domain.Accounts.AccountKind.Pension, Ct, followed: true);
+        await db.Rubros.Where(r => r.Id == monthly.Id).ExecuteUpdateAsync(set => set.SetProperty(r => r.FedAccountId, bank), Ct); // linked before it stopped being followed
+
+        var feedable = await tree.FeedableAccountsAsync(monthly.Id, Ct);
+
+        Assert.Equal(["Aaa pensión", "Banco", "Fondo"], feedable.Accounts.Select(a => a.Name)); // by name
+        Assert.Equal(bank, feedable.FedAccountId);
+        Assert.Contains(feedable.Accounts, a => a.Id == fund);
+        var unlinked = await tree.AddRubroAsync(funds.Id, "Extra", Ct);
+        Assert.Equal(["Aaa pensión", "Fondo"], (await tree.FeedableAccountsAsync(unlinked.Id, Ct)).Accounts.Select(a => a.Name)); // feeding none: only the ones it can
+        await Assert.ThrowsAsync<NotFoundException>(() => tree.FeedableAccountsAsync(Guid.CreateVersion7(), Ct));
+    }
+
+    private static RubroResponse Rubro(IReadOnlyList<CategoryResponse> tree, string? name = null) =>
+        tree.SelectMany(c => c.Concepts).SelectMany(c => c.Rubros).Single(r => name is null || r.Name == name); // the only one, or this one
 
     [Fact]
     public async Task Moving_a_rubro_puts_it_last_under_its_new_concept()
@@ -267,7 +468,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.AddRubroAsync(outside.Id, "Almuerzos", Ct);
         await tree.AddRubroAsync(outside.Id, "Cenas", Ct);
 
-        await tree.UpdateRubroAsync(snacks.Id, "Onces", outside.Id, Ct);
+        await tree.UpdateRubroAsync(snacks.Id, "Onces", outside.Id, fedAccountId: null, Ct);
 
         var concepts = (await tree.ListAsync(false, Ct))[0].Concepts;
         Assert.Empty(concepts[0].Rubros);
@@ -291,11 +492,11 @@ public class CategoryTreeTests(PostgresFixture postgres)
         await tree.ArchiveCategoryAsync(travel.Id, Ct);
 
         var archivedCategory = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", travel.Id, Ct));
-        var archivedConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", hotels.Id, Ct));
+        var archivedConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", hotels.Id, fedAccountId: null, Ct));
         var unknownCategory = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", Guid.CreateVersion7(), Ct));
-        var unknownConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", Guid.CreateVersion7(), Ct));
+        var unknownConcept = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", Guid.CreateVersion7(), fedAccountId: null, Ct));
         var conceptTaken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateConceptAsync(market.Id, "Mercado", home.Id, Ct));
-        var rubroTaken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", cleaning.Id, Ct));
+        var rubroTaken = await Assert.ThrowsAsync<ConflictException>(() => tree.UpdateRubroAsync(fruit.Id, "Frutas", cleaning.Id, fedAccountId: null, Ct));
 
         // The target the form picked is the problem: a conflict at that field, not "this item is gone" (404).
         Assert.Equal(("That category is archived: restore it first.", "categoryId"), (archivedCategory.Message, archivedCategory.Field));
@@ -586,7 +787,7 @@ public class CategoryTreeTests(PostgresFixture postgres)
         {
             "restore a concept" => changing.RestoreConceptAsync(archivedConcept.Id, Ct),
             "move a concept in" => changing.UpdateConceptAsync(cleaning.Id, "Aseo", food.Id, Ct),
-            _ => changing.UpdateRubroAsync(fruit.Id, "Frutas y verduras", market.Id, Ct),
+            _ => changing.UpdateRubroAsync(fruit.Id, "Frutas y verduras", market.Id, fedAccountId: null, Ct),
         };
         await PostgresFixture.WaitUntilBlockedAsync(database, "FOR SHARE", Ct);
         await archive.CommitAsync(Ct);

@@ -367,7 +367,7 @@ public class CategoriesPageTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/rubros/{FruitId}", "PUT")));
-        Assert.Equal(new EditRubroRequest("Frutas y verduras", CleaningId), Api.Body<EditRubroRequest>(Api.To($"api/rubros/{FruitId}", "PUT").Single()));
+        Assert.Equal(new EditRubroRequest("Frutas y verduras", CleaningId, FedAccountId: null), Api.Body<EditRubroRequest>(Api.To($"api/rubros/{FruitId}", "PUT").Single()));
     }
 
     // ---- Order, archive, restore

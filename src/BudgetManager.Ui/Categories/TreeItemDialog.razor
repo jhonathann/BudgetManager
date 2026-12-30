@@ -53,6 +53,18 @@
                 }
             </MudSelect>
         }
+        @if (AccountShown)
+        {
+            <MudSelect T="Guid" @bind-Value="accountId" @bind-Value:after="() => accountRefused = null" Label="Cuenta que alimenta" ToStringFunc="AccountName"
+                       Class="tree-item-account" Error="accountRefused is not null" ErrorText="@accountRefused"
+                       HelperText="Lo que registres aquí en un mes se sugiere como su aporte en «Actualizar saldos».">
+                <MudSelectItem T="Guid" Value="Guid.Empty">Ninguna</MudSelectItem>
+                @foreach (var (id, name) in Account!.Options)
+                {
+                    <MudSelectItem @key="id" T="Guid" Value="id">@name</MudSelectItem>
+                }
+            </MudSelect>
+        }
     </DialogContent>
     <DialogActions>
         <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
@@ -63,6 +75,7 @@
 @code {
     private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
     private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
+    private static readonly string AccountField = ContractJson.FieldName(nameof(EditRubroRequest.FedAccountId));
 
     private string name = "";
     private decimal? balance; // null: empty
@@ -72,6 +85,8 @@
     private CategoryKind kind;
     private string? nameRefused;
     private string? balanceRefused;
+    private Guid accountId; // Guid.Empty: none
+    private string? accountRefused;
     private string? generalError;
     private bool sending;
 
@@ -99,6 +114,10 @@
     [Parameter]
     public ParentChoice? Parent { get; set; }
 
+    /// <summary>The accounts a rubro can feed (a rubro's edit, #181); null to not ask.</summary>
+    [Parameter]
+    public AccountChoice? Account { get; set; }
+
     /// <summary>Sends the values; the dialog reads the answer.</summary>
     [Parameter, EditorRequired]
     public Func<TreeItemValues, Task<ApiResult>> Send { get; set; } = null!;
@@ -117,9 +136,18 @@
     // «Agregar» stays clickable with no name (it says so then); a category's balance must be one to save.
     private bool CanSave => !sending && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
+    // Only a rubro under a savings category feeds an account: the link is kept for its place, chosen or as it is,
+    // and the field shows there when the accounts could be read (else the link stays as it is).
+    private bool FeedsAccount => Account is { } choice && choice.SavingsPlaces.Contains(parentId);
+
+    private bool AccountShown => FeedsAccount && Account!.Options.Count > 0;
+
+    // The account it feeds now is always among the options when they show (the server adds it, whatever it is now).
+    private string AccountName(Guid id) => id == Guid.Empty ? "Ninguna" : Account!.Options.First(o => o.Id == id).Name;
+
     protected override void OnInitialized() =>
-        (name, balance, parentId, color, kind) =
-            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Spending);
+        (name, balance, parentId, color, kind, accountId) =
+            (Name, Category?.Balance ?? 0m, Parent?.Current ?? Guid.Empty, Category?.Color ?? "", Category?.Kind ?? CategoryKind.Spending, Account?.Current ?? Guid.Empty);
 
     private async Task SaveAsync()
     {
@@ -129,11 +157,12 @@
             return; // pointed out at the field
         }
 
-        (sending, nameRefused, balanceRefused, generalError) = (true, null, null, null);
+        (sending, nameRefused, balanceRefused, accountRefused, generalError) = (true, null, null, null, null);
         try
         {
             var values = new TreeItemValues(
-                name, Category is null ? null : new CategoryFields(balance!.Value, color, kind), Parent is null ? null : parentId);
+                name, Category is null ? null : new CategoryFields(balance!.Value, color, kind), Parent is null ? null : parentId,
+                FeedsAccount && accountId != Guid.Empty ? accountId : null); // moved out of savings: it feeds none
             var result = await Dialog.SendHeldOpenAsync(() => Send(values));
             if (result.Succeeded)
             {
@@ -159,6 +188,10 @@
         else if (refusal.Field == BalanceField)
         {
             balanceRefused = refusal.Message;
+        }
+        else if (refusal.Field == AccountField && AccountShown)
+        {
+            accountRefused = refusal.Message;
         }
         else
         {

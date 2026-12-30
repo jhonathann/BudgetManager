@@ -68,7 +68,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         [
             (HttpMethod.Put, $"/api/categories/{food.Id}", new CategoryRequest("Alimentación", 10_000m)),
             (HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Supermercado", home.Id)),
-            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas y verduras", market.Id)),
+            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas y verduras", market.Id, FedAccountId: null)),
             (HttpMethod.Put, "/api/categories/order", new TreeOrderRequest([home.Id, food.Id])),
             (HttpMethod.Put, $"/api/categories/{home.Id}/concepts/order", new TreeOrderRequest([market.Id])),
             (HttpMethod.Put, $"/api/concepts/{market.Id}/rubros/order", new TreeOrderRequest([fruit.Id])),
@@ -165,11 +165,26 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         var fruit = await CreatedAsync<RubroResponse>($"/api/concepts/{market.Id}/rubros", new AddTreeItemRequest("Frutas"));
 
         using var concept = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Mercado", Guid.CreateVersion7()));
-        using var rubro = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas", Guid.CreateVersion7()));
+        using var rubro = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas", Guid.CreateVersion7(), FedAccountId: null));
 
         Assert.Equal(HttpStatusCode.Conflict, concept.StatusCode);
         Assert.Equal(["categoryId"], (await concept.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
         Assert.Equal(["conceptId"], (await rubro.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task Admins_read_the_accounts_a_rubro_can_feed()
+    {
+        var savings = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Ahorro", 0m, Kind: CategoryKind.Savings));
+        var funds = await CreatedAsync<ConceptResponse>($"/api/categories/{savings.Id}/concepts", new AddTreeItemRequest("Fondos"));
+        var monthly = await CreatedAsync<RubroResponse>($"/api/concepts/{funds.Id}/rubros", new AddTreeItemRequest("Aporte mensual"));
+
+        var accounts = await _admin.Client.GetFromJsonAsync<RubroAccountsResponse>(Uri($"/api/rubros/{monthly.Id}/accounts"), ContractJson.Options, Ct);
+        using var byMember = await _member.Client.GetAsync(Uri($"/api/rubros/{monthly.Id}/accounts"), Ct);
+        using var unknown = await _admin.Client.GetAsync(Uri($"/api/rubros/{Guid.CreateVersion7()}/accounts"), Ct);
+
+        Assert.Equal((null, 0), (accounts!.FedAccountId, accounts.Accounts.Count)); // no account yet, and it feeds none
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.NotFound), (byMember.StatusCode, unknown.StatusCode)); // the rubro's dialog is an admin's
     }
 
     [Fact]

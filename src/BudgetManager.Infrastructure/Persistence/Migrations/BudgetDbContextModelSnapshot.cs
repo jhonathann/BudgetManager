@@ -351,6 +351,10 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<Guid?>("FedAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -363,6 +367,9 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_rubros");
+
+                    b.HasIndex("FedAccountId")
+                        .HasDatabaseName("ix_rubros_account_id");
 
                     b.HasIndex("ConceptId", "Name")
                         .IsUnique()
@@ -730,6 +737,12 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_rubros_concepts_concept_id");
+
+                    b.HasOne("BudgetManager.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("FedAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rubros_accounts_account_id");
 
                     b.Navigation("Concept");
                 });

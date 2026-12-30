@@ -198,6 +198,35 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(fields.Split(' ').Order(), (await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Order());
     }
 
+    [Fact]
+    public async Task A_savings_rubro_feeds_an_account_and_any_member_reads_what_the_budget_logged_there()
+    {
+        var fund = await SavedAccountAsync("Fondo", AccountKind.Investment, followed: true);
+        using var category = await SendAsync(_admin.Client, HttpMethod.Post, "/api/categories", new Contracts.Categories.CategoryRequest("Ahorro", 0m, Kind: Domain.Categories.CategoryKind.Savings));
+        var savings = (await category.Content.ReadFromJsonAsync<Contracts.Categories.CategoryResponse>(ContractJson.Options, Ct))!;
+        using var concept = await SendAsync(_admin.Client, HttpMethod.Post, $"/api/categories/{savings.Id}/concepts", new Contracts.Categories.AddTreeItemRequest("Fondos"));
+        var funds = (await concept.Content.ReadFromJsonAsync<Contracts.Categories.ConceptResponse>(ContractJson.Options, Ct))!;
+        using var added = await SendAsync(_admin.Client, HttpMethod.Post, $"/api/concepts/{funds.Id}/rubros", new Contracts.Categories.AddTreeItemRequest("Aporte mensual"));
+        var monthly = (await added.Content.ReadFromJsonAsync<Contracts.Categories.RubroResponse>(ContractJson.Options, Ct))!;
+
+        using var linked = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{monthly.Id}", new Contracts.Categories.EditRubroRequest("Aporte mensual", funds.Id, fund));
+        using var byMember = await SendAsync(_member.Client, HttpMethod.Put, $"/api/rubros/{monthly.Id}", new Contracts.Categories.EditRubroRequest("Aporte mensual", funds.Id, null));
+        using var saved = await SendAsync(_member.Client, HttpMethod.Post, "/api/movements",
+            new Contracts.Movements.MovementRequest(Guid.CreateVersion7(), monthly.Id, new DateOnly(2026, 11, 3), 700_000m, null, null));
+        var november = await _member.Client.GetFromJsonAsync<List<LoggedContributionResponse>>(Uri("/api/wealth/logged-contributions?month=2026-11"), ContractJson.Options, Ct);
+        using var badMonth = await _member.Client.GetAsync(Uri("/api/wealth/logged-contributions?month=noviembre"), Ct);
+
+        var day = await _member.Client.GetFromJsonAsync<List<AccountDayRecordResponse>>(Uri($"/api/wealth/entries?on={DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}"), ContractJson.Options, Ct);
+        using var badDay = await _member.Client.GetAsync(Uri("/api/wealth/entries?on=30/11/2026"), Ct);
+
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.Forbidden, HttpStatusCode.Created), (linked.StatusCode, byMember.StatusCode, saved.StatusCode));
+        Assert.Empty(day!);
+        Assert.Equal("on", (await badDay.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
+        Assert.Equal([new LoggedContributionResponse(fund, 700_000m)], november);
+        Assert.Equal(HttpStatusCode.BadRequest, badMonth.StatusCode);
+        Assert.Equal("month", (await badMonth.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
+    }
+
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)
     {
         using var request = new HttpRequestMessage(method, Uri(path))

@@ -68,7 +68,7 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
                 () => db.AccountEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken),
                 async () =>
                 {
-                    var followed = await HoldActiveAsync(accountId, cancellationToken) ?? throw new ConflictException("Choose an active account.", AccountField);
+                    var followed = await AccountHolds.HoldActiveAsync(db, accountId, cancellationToken) ?? throw new ConflictException("Choose an active account.", AccountField);
                     entry.Contribution = AccountRules.Contribution(v.Contribution, v.ValueBefore, followed, ContributionField);
                 },
                 cancellationToken);
@@ -197,16 +197,6 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
         ValueBefore = AccountRules.ValueBefore(values.ValueBefore, ValueBeforeField),
         Contribution = Amounts.Valid(values.Contribution, ContributionField),
     };
-
-    /// <summary>
-    /// Holds an active account shared (until the transaction ends), so other new records go side by side, and says
-    /// whether its return is followed; null when it isn't there or is archived.
-    /// </summary>
-    private async Task<bool?> HoldActiveAsync(Guid accountId, CancellationToken cancellationToken) =>
-        (await db.Database.SqlQuery<bool>(
-            $"SELECT follows_return AS \"Value\" FROM accounts WHERE id = {accountId} AND archived_at IS NULL FOR SHARE").ToListAsync(cancellationToken)) is [var followed]
-            ? followed
-            : null;
 
     /// <summary>
     /// Holds the active ones of <paramref name="accountIds"/> alone, in one statement and in id order (so two of these

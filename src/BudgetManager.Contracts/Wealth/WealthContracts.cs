@@ -56,6 +56,18 @@ public sealed record AccountDetailResponse(
     AccountResponse Account, IReadOnlyList<AccountEntryFiguresResponse> Entries, IReadOnlyList<InvestedMonthResponse> Months);
 
 /// <summary>
+/// An account's record on a day (#181): «Actualizar saldos» starts that day's rows from them, saying a save replaces
+/// them, so a contribution noted that day isn't lost.
+/// </summary>
+public sealed record AccountDayRecordResponse(Guid AccountId, decimal ValueBefore, decimal Contribution);
+
+/// <summary>
+/// What was logged in a month in the savings rubros that feed an account (D35, #181), net of refunds: offered as its
+/// contribution in «Actualizar saldos», never saved by itself. Only accounts with such movements that month.
+/// </summary>
+public sealed record LoggedContributionResponse(Guid AccountId, decimal Amount);
+
+/// <summary>
 /// A record with the account's gain and XIRR from its first record to this one (#180); none for an account whose return
 /// isn't followed. The XIRR is null too until the money has been in 30 days, or with no single rate to find (D35).
 /// </summary>

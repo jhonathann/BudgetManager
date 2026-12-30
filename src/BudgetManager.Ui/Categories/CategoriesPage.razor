@@ -167,6 +167,8 @@
         [(HttpStatusCode.Conflict, Field(nameof(CategoryRequest.Name)))] = "Ya hay uno activo con ese nombre en el mismo lugar.",
         [(HttpStatusCode.Conflict, Field(nameof(EditConceptRequest.CategoryId)))] = PlaceGone,
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
+        [(HttpStatusCode.BadRequest, Field(nameof(EditRubroRequest.FedAccountId)))] = "Solo un rubro de una categoría de ahorro alimenta una cuenta.",
+        [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.FedAccountId)))] = "Esa cuenta ya no está activa o ya no sigue su rentabilidad: elige otra, o ninguna.",
     };
 
     private Loads<ShownTree> tree = null!;
@@ -250,12 +252,20 @@
         AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el rubro.",
             async v => await Api.PostAsync<RubroResponse>(Path(Concepts, concept.Id, Rubros), new AddTreeItemRequest(v.Name)));
 
-    private Task EditRubroAsync(RubroResponse rubro)
+    // A rubro under a savings category can feed an account (#181): the accounts it can feed, and the one it feeds now,
+    // are read as the dialog opens. If they can't be, the field doesn't show and the dialog keeps the link it knows
+    // (every field is sent: none would clear it).
+    private async Task EditRubroAsync(RubroResponse rubro)
     {
-        var places = tree.Value!.Categories.Where(c => c.ArchivedAt is null)
-            .SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
-        return AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, category: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
-            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId)));
+        var active = tree.Value!.Categories.Where(c => c.ArchivedAt is null).ToList();
+        var places = active.SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
+        var savings = active.Where(c => CategoryKinds.FeedsAccounts(c.Kind)).SelectMany(c => c.Concepts).Select(k => k.Id).ToHashSet();
+        var account = (await Api.GetAsync<RubroAccountsResponse>($"api/rubros/{rubro.Id}/accounts")).Value is { } feedable
+            ? new AccountChoice([.. feedable.Accounts.Select(a => (a.Id, a.Name))], feedable.FedAccountId, savings)
+            : new AccountChoice([], rubro.FedAccountId, savings);
+        await AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, category: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
+            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId, v.AccountId)),
+            account: account);
     }
 
     /// <summary>
@@ -264,7 +274,7 @@
     /// </summary>
     private async Task AskAsync(
         string title, string save, string name, CategoryFields? category, ParentChoice? parent, string failure, Func<TreeItemValues, Task<ApiResult>> send,
-        IReadOnlyList<string>? colors = null)
+        IReadOnlyList<string>? colors = null, AccountChoice? account = null)
     {
         var parameters = new DialogParameters<TreeItemDialog>
         {
@@ -274,6 +284,7 @@
             { d => d.Category, category },
             { d => d.Colors, colors ?? CategoryColors.Palette },
             { d => d.Parent, parent },
+            { d => d.Account, account },
             { d => d.Send, send },
             { d => d.Texts, Texts(failure) },
             { d => d.Reload, ReloadAsync },

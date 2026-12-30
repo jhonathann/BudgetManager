@@ -200,6 +200,48 @@ public class WealthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_budget_s_month_is_added_up_for_each_account_its_rubros_feed()
+    {
+        await using var db = await FreshAsync();
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
+        var pension = await TestData.SavedAccountAsync(db, "Pensión", AccountKind.Pension, Ct, followed: true);
+        var savings = await TestData.SavedCategoryAsync(db, "Ahorro", 0, Ct, kind: Domain.Categories.CategoryKind.Savings);
+        var monthly = await TestData.SavedRubroAsync(db, savings, "Fondos", "Aporte mensual", Ct, account: fund);
+        var extra = await TestData.SavedRubroAsync(db, savings, "Fondos", "Extra", Ct, order: 1, archived: true, account: fund); // archived: its movements still count
+        var retirement = await TestData.SavedRubroAsync(db, savings, "Fondos", "Retiro", Ct, order: 2, account: pension);
+        var loose = await TestData.SavedRubroAsync(db, savings, "Fondos", "Suelto", Ct, order: 3); // feeds no account
+        await TestData.SavedMovementAsync(db, monthly, new(2026, 11, 1), 700_000m, Ct);
+        await TestData.SavedMovementAsync(db, monthly, new(2026, 11, 30), -50_000m, Ct); // a refund
+        await TestData.SavedMovementAsync(db, extra, new(2026, 11, 15), 200_000m, Ct);
+        await TestData.SavedMovementAsync(db, monthly, new(2026, 12, 1), 700_000m, Ct); // another month
+        await TestData.SavedMovementAsync(db, retirement, new(2026, 10, 31), 300_000m, Ct); // another month
+        await TestData.SavedMovementAsync(db, retirement, new(2026, 11, 20), 100_000m, Ct);
+        await TestData.SavedMovementAsync(db, loose, new(2026, 11, 5), 90_000m, Ct);
+
+        var november = await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 11, 1), Ct);
+
+        Assert.Equal(new[] { new LoggedContributionResponse(fund, 850_000m), new LoggedContributionResponse(pension, 100_000m) }.OrderBy(c => c.AccountId), november); // each once, by id
+        Assert.Equal([new LoggedContributionResponse(pension, 300_000m)], await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 10, 1), Ct));
+        Assert.Empty(await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 9, 1), Ct));
+    }
+
+    [Fact]
+    public async Task A_day_s_records_are_every_account_s_on_that_day()
+    {
+        await using var db = await FreshAsync();
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
+        var bank = await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
+        await TestData.SavedAccountEntryAsync(db, fund, new(2026, 11, 30), 1_000m, 500m, Ct);
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 11, 30), 9_000m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, fund, new(2026, 12, 10), 1_600m, 0m, Ct); // another day
+
+        var day = await Overview(db).DayAsync(new DateOnly(2026, 11, 30), Ct);
+
+        Assert.Equal(new[] { new AccountDayRecordResponse(fund, 1_000m, 500m), new AccountDayRecordResponse(bank, 9_000m, 0m) }.OrderBy(r => r.AccountId), day);
+        Assert.Empty(await Overview(db).DayAsync(new DateOnly(2026, 12, 1), Ct));
+    }
+
+    [Fact]
     public async Task No_record_means_no_months()
     {
         await using var db = await FreshAsync();

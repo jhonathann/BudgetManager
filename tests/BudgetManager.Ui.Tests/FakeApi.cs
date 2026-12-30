@@ -54,6 +54,9 @@ public sealed class FakeApi : HttpMessageHandler
     /// <summary>The paths of the requests whose caller gave up (cancelled) while they were held.</summary>
     public List<string> Cancelled { get; } = [];
 
+    /// <summary>The requests answered so far (with their query), in order: a held one shows here once released and answered.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Answered { get; } = new();
+
     /// <summary>Holds the answers to this path until the returned source is completed (to see a loading state).</summary>
     public TaskCompletionSource Hold(string path, string method = "GET") => _held[Key(method, path)] = new TaskCompletionSource();
 
@@ -88,14 +91,21 @@ public sealed class FakeApi : HttpMessageHandler
             }
         }
 
-        if (keys.Select(k => _next.GetValueOrDefault(k)).FirstOrDefault(q => q is { Count: > 0 }) is { } next)
+        try
         {
-            return next.Dequeue()();
-        }
+            if (keys.Select(k => _next.GetValueOrDefault(k)).FirstOrDefault(q => q is { Count: > 0 }) is { } next)
+            {
+                return next.Dequeue()();
+            }
 
-        return keys.Select(k => _answers.GetValueOrDefault(k)).FirstOrDefault(a => a is not null) is { } answer
-            ? answer()
-            : new HttpResponseMessage(HttpStatusCode.NotFound);
+            return keys.Select(k => _answers.GetValueOrDefault(k)).FirstOrDefault(a => a is not null) is { } answer
+                ? answer()
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            Answered.Enqueue(request.RequestUri.PathAndQuery.TrimStart('/'));
+        }
     }
 
     private static string Key(string method, string path) => $"{method} {path}";

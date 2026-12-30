@@ -23,7 +23,7 @@ public static class AccountRules
 
     /// <summary>A record's value before that day's contribution (for a debt or a card, what is owed): 0 or more.</summary>
     public static decimal ValueBefore(decimal value, string field) =>
-        Amounts.Valid(value, field) >= 0m
+        IsValueBefore(Amounts.Valid(value, field))
             ? value
             : throw new InvalidValueException(field, "A value is 0 or more (for a debt or a card, what is owed).");
 
@@ -43,6 +43,12 @@ public static class AccountRules
             ? contribution
             : throw new InvalidValueException(field, "No more can be taken out than there was.");
     }
+
+    /// <summary>Whether a value can be a record's value before (<see cref="ValueBefore"/>; a form checks it too).</summary>
+    public static bool IsValueBefore(decimal value) => value >= 0m;
+
+    /// <summary>Whether a savings rubro may be linked to the account now (#181): an active one whose return is followed.</summary>
+    public static bool MayBeFed(bool followsReturn, bool archived) => followsReturn && !archived;
 
     /// <summary>
     /// Whether a record may have this contribution: none, or any for an account whose return is followed, or the one
