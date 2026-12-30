@@ -11,7 +11,7 @@
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
-@inject TimeProvider Time
+@inject Formats Formats
 
 <MudDialog Class="account-entry-dialog sheet-dialog">
     <TitleContent>
@@ -40,12 +40,6 @@
 </MudDialog>
 
 @code {
-    /// <summary>The rule for a withdrawal (<see cref="AccountRules.TakesOutNoMore"/>).</summary>
-    public const string WithdrawalRule = "No se puede retirar más de lo que había.";
-
-    /// <summary>The rule for a contribution on an account no longer followed (<see cref="AccountRules.MayContribute"/>).</summary>
-    public const string NotFollowedRule = "Esta cuenta ya no sigue su rentabilidad: deja el aporte que tenía, o bórralo.";
-
     private static readonly string RecordedOnField = ContractJson.FieldName(nameof(AccountEntryRequest.RecordedOn));
     private static readonly string ValueBeforeField = ContractJson.FieldName(nameof(AccountEntryRequest.ValueBefore));
     private static readonly string ContributionField = ContractJson.FieldName(nameof(AccountEntryRequest.Contribution));
@@ -105,8 +99,8 @@
     // withdrawal's limit waits for the value before.
     private string? ContributionProblem => contribution is { } amount
         ? !Amounts.IsValid(amount) ? RuleTexts.Amount
-        : !AccountRules.MayContribute(amount, Followed, Entry?.Contribution) ? NotFollowedRule
-        : valueBefore is { } value && !AccountRules.TakesOutNoMore(value, amount) ? WithdrawalRule
+        : !AccountRules.MayContribute(amount, Followed, Entry?.Contribution) ? RecordTexts.NotFollowed
+        : valueBefore is { } value && !AccountRules.TakesOutNoMore(value, amount) ? RecordTexts.Withdrawal
         : null
         : null;
 
@@ -123,7 +117,7 @@
 
     protected override void OnInitialized()
     {
-        today = Dates.FamilyToday(Time); // the API's today: a device elsewhere can't note the family's tomorrow
+        today = Formats.FamilyToday(); // the API's today: a device elsewhere can't note the family's tomorrow
         (recordedOn, valueBefore, contribution) = Entry is { } e
             ? (e.RecordedOn, e.ValueBefore, e.Contribution == 0m ? null : e.Contribution)
             : ((DateOnly?)today, (decimal?)null, (decimal?)null);

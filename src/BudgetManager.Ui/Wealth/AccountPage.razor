@@ -136,15 +136,12 @@
     private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
     {
         [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.RecordedOn)))] = RuleTexts.DateUntilToday,
-        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.RecordedOn)))] = "Esta cuenta ya tiene un registro ese día: elige otro día, o edita ese registro.",
-        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.ValueBefore)))] = "Un valor es 0 o más. " + RuleTexts.Amount,
-        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.Contribution)))] =
-            "Solo una cuenta que sigue su rentabilidad recibe aportes, y no se puede retirar más de lo que había. " + RuleTexts.Amount,
-        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.Id)))] = "Este registro ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.",
-        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.AccountId)))] = Archived,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.RecordedOn)))] = RecordTexts.DayTaken,
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.ValueBefore)))] = RecordTexts.ValueBefore,
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.Contribution)))] = RecordTexts.Contribution,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.Id)))] = RecordTexts.AlreadySaved,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.AccountId)))] = RecordTexts.Archived,
     };
-
-    private const string Archived = "Esta cuenta se archivó: restáurala para cambiar sus registros.";
 
     [Parameter]
     public Guid AccountId { get; set; }
@@ -156,7 +153,7 @@
     public static string Address(Guid accountId) => AddressPrefix + accountId;
 
     private Loads<AccountDetailResponse> detail = null!;
-    private Guid shown; // the account whose page this is
+    private Guid? shown; // the account whose page this is (none before the first: the all-zero id is an address too)
     private Dictionary<Guid, string> names = [];
     private WealthPeriod period = WealthPeriod.TwelveMonths;
     private Changes changes = null!;
@@ -229,7 +226,7 @@
         }
     }
 
-    private static ChangeTexts Texts(string failure) => new(failure, "Ya no puedes cambiar los registros.", FieldTexts, Archived);
+    private static ChangeTexts Texts(string failure) => new(failure, "Ya no puedes cambiar los registros.", FieldTexts, RecordTexts.Archived);
 
     private static string Field(string property) => ContractJson.FieldName(property);
 }

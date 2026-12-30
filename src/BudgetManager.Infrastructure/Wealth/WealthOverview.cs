@@ -50,11 +50,11 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
         var records = entries.Select(e => e.Record).ToList();
         var thisMonth = Months.Of(Dates.FamilyToday(time));
 
-        // What it had earned by each record, only for a followed account; the entries are in date order, as ByRecord's figures.
-        IReadOnlyList<ReturnFigures?> byRecord = account.FollowsReturn ? [.. Returns.ByRecord(records).Select(f => (ReturnFigures?)f)] : [.. entries.Select(_ => (ReturnFigures?)null)];
+        // What it had earned by each record, only for a followed account: in date order, as the entries are.
+        var byRecord = account.FollowsReturn ? Returns.ByRecord(records) : null;
         return new AccountDetailResponse(
             WealthResponses.Listed(account, records, thisMonth),
-            [.. entries.Zip(byRecord, WealthResponses.EntryFigures)],
+            [.. entries.Select((e, i) => WealthResponses.EntryFigures(e, byRecord?[i]))],
             WealthResponses.Months(Returns.ByMonth([records], thisMonth)));
     }
 }

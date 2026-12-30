@@ -132,6 +132,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
 
         var page = await overview.AccountAsync(bank, Ct);
 
+        Assert.Equal([new DateOnly(2026, 2, 10), new DateOnly(2026, 3, 31)], page.Entries.Select(e => e.Entry.RecordedOn)); // every record, still
         Assert.All(page.Entries, e => Assert.Equal((null, null), (e.Gain, e.Xirr)));
         Assert.Equal(
             [new InvestedMonthResponse(new(2026, 2, 1), 300m, 300m), new InvestedMonthResponse(new(2026, 3, 1), 300m, 450m), new InvestedMonthResponse(new(2026, 4, 1), 300m, 450m)],

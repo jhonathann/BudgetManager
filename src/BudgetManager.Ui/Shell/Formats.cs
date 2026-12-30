@@ -5,7 +5,8 @@ namespace BudgetManager.Ui.Shell;
 /// <summary>
 /// How moments, dates and amounts read on screen, in Spanish (D28): moments in the device's own time zone (the
 /// browser's, through the app's TimeProvider, so tests can fix it), amounts in pesos. It also gives the device's date
-/// (<see cref="Today"/>), which forms start from.
+/// (<see cref="Today"/>), which forms start from, and the family's (<see cref="FamilyToday"/>), for what must have
+/// happened by the API's today (an account's record, D35).
 /// </summary>
 public sealed class Formats(TimeProvider time)
 {
@@ -107,6 +108,9 @@ public sealed class Formats(TimeProvider time)
 
     /// <summary>Today's date where the device is.</summary>
     public DateOnly Today() => DateOnly.FromDateTime(Local(time.GetUtcNow()).DateTime);
+
+    /// <summary>Today's date for the family (Bogotá's, <c>Dates.FamilyToday</c>), whatever the device's: the API's limit for a record.</summary>
+    public DateOnly FamilyToday() => BudgetManager.Domain.Refusals.Dates.FamilyToday(time);
 
     /// <summary>A time of day, e.g. "10:15 a. m.".</summary>
     public string Time(DateTimeOffset moment) => Local(moment).ToString("h:mm tt", Spanish);

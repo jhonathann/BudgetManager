@@ -1944,7 +1944,7 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     records, newest first, a followed account's with each one's contribution and what the account had earned by then
     (its gain and XIRR to date).
   - `GET /api/wealth/accounts/{id}` gained the account's months (`Returns.ByMonth`) and, on each record, its gain and
-    XIRR to date (`Returns.ToDate`; none for an account not followed), the user's choice.
+    XIRR to date (`Returns.ByRecord`; none for an account not followed), the user's choice.
   - Any member adds a record («Nuevo registro»: the date, today by default and never after today, the value, and for a
     followed account the contribution or withdrawal, with the value after shown as it is typed), or edits or deletes
     one (asked first) from its row (the user's choices). An archived account's records stay as they are.

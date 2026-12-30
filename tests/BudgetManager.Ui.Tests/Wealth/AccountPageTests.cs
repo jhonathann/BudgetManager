@@ -172,6 +172,17 @@ public class AccountPageTests : UiTestContext
     }
 
     [Fact]
+    public void The_all_zero_id_is_an_account_that_can_t_be_loaded_too()
+    {
+        Api.Respond($"api/wealth/accounts/{Guid.Empty}", HttpStatusCode.NotFound);
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/wealth/accounts/{Guid.Empty}");
+
+        var page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Contains("No se pudo cargar la cuenta.", page.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_account_that_can_t_be_loaded_says_so()
     {
         Api.Respond(Path, HttpStatusCode.NotFound);
@@ -392,7 +403,7 @@ public class AccountPageTests : UiTestContext
 
         page.Find(".mud-dialog .account-entry-contribution input").Input("400000");
 
-        page.WaitForAssertion(() => Assert.Contains(AccountEntryDialog.NotFollowedRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(RecordTexts.NotFollowed, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
         page.Find(".mud-dialog .account-entry-contribution input").Input("");
         page.WaitForAssertion(() => Assert.False(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
@@ -407,9 +418,9 @@ public class AccountPageTests : UiTestContext
 
         page.Find(".mud-dialog .account-entry-contribution input").Input("-50000");
 
-        Assert.DoesNotContain(AccountEntryDialog.WithdrawalRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain(RecordTexts.Withdrawal, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal);
         page.Find(".mud-dialog .account-entry-value input").Input("10000");
-        page.WaitForAssertion(() => Assert.Contains(AccountEntryDialog.WithdrawalRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(RecordTexts.Withdrawal, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -431,7 +442,7 @@ public class AccountPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("1700000", "-1800000", AccountEntryDialog.WithdrawalRule)]
+    [InlineData("1700000", "-1800000", RecordTexts.Withdrawal)]
     [InlineData("1700000", "1000000000000", "Hasta 2 decimales y 12 cifras.")]
     public void A_contribution_that_can_t_be_one_says_why_and_can_t_be_saved(string before, string contribution, string message)
     {
@@ -467,7 +478,7 @@ public class AccountPageTests : UiTestContext
     [InlineData(HttpStatusCode.BadRequest, "recordedOn", ".account-entry-date", "Una fecha desde el 1 de enero de 2000 hasta hoy.", false)]
     [InlineData(HttpStatusCode.Conflict, "recordedOn", ".account-entry-date", "Esta cuenta ya tiene un registro ese día: elige otro día, o edita ese registro.", true)]
     [InlineData(HttpStatusCode.BadRequest, "valueBefore", ".account-entry-value", "Un valor es 0 o más. Hasta 2 decimales y 12 cifras.", false)]
-    [InlineData(HttpStatusCode.BadRequest, "contribution", ".account-entry-contribution", "Solo una cuenta que sigue su rentabilidad recibe aportes, y no se puede retirar más de lo que había. Hasta 2 decimales y 12 cifras.", false)]
+    [InlineData(HttpStatusCode.BadRequest, "contribution", ".account-entry-contribution", "Solo una cuenta que sigue su rentabilidad recibe aportes. No se puede retirar más de lo que había. Hasta 2 decimales y 12 cifras.", false)]
     [InlineData(HttpStatusCode.InternalServerError, null, ".general-error", "No se pudo guardar. Inténtalo de nuevo.", false)]
     public void A_refusal_about_what_was_typed_keeps_the_dialog_open_with_the_text(HttpStatusCode status, string? field, string where, string message, bool reloads)
     {

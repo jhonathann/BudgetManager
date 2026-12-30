@@ -46,7 +46,10 @@
     [Parameter, EditorRequired]
     public DateOnly Today { get; set; }
 
-    /// <summary>Whether the day is of something that has happened: until today, not a year ahead (an account's record, D35).</summary>
+    /// <summary>
+    /// Whether the day is of something that has happened: until today, not a year ahead (an account's record, D35).
+    /// <see cref="Today"/> must then be the family's (<c>Formats.FamilyToday</c>), as the API's limit is.
+    /// </summary>
     [Parameter]
     public bool UntilToday { get; set; }
 
