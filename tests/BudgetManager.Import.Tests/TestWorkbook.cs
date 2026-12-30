@@ -22,6 +22,9 @@ internal sealed class TestWorkbook
     /// <summary>A cell with no value (an export writes one for a formatted empty cell).</summary>
     internal sealed record Blank;
 
+    /// <summary>A formula whose result wasn't saved (a tool that doesn't calculate).</summary>
+    internal sealed record Unsaved(string Formula);
+
     /// <summary>An error cell, like #N/A, or a TRUE/FALSE one (<paramref name="Boolean"/>).</summary>
     internal sealed record NotANumber(string Value, bool Boolean = false);
 
@@ -109,6 +112,7 @@ internal sealed class TestWorkbook
     private static Cell Cell(string reference, object value, List<string> shared) => value switch
     {
         string text => new Cell { CellReference = reference, DataType = CellValues.SharedString, CellValue = new CellValue(Index(shared, text)) },
+        Unsaved unsaved => new Cell { CellReference = reference, CellFormula = new CellFormula(unsaved.Formula) },
         Blank => new Cell { CellReference = reference },
         SharedIndex index => new Cell { CellReference = reference, DataType = CellValues.SharedString, CellValue = new CellValue(index.Index) },
         Malformed malformed => new Cell { CellReference = malformed.Reference, CellValue = new CellValue("1") },

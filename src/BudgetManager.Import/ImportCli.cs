@@ -1,7 +1,8 @@
-using System.Text.Json;
-using BudgetManager.Contracts;
 using BudgetManager.Contracts.Budgeting;
+using BudgetManager.Contracts.Import;
+using BudgetManager.Import.Files;
 using BudgetManager.Import.Reading;
+using BudgetManager.Import.Wealth;
 using BudgetManager.Import.Workbooks;
 
 namespace BudgetManager.Import;
@@ -9,17 +10,11 @@ namespace BudgetManager.Import;
 /// <summary>
 /// The import's local reader (#27, D30): reads the workbook, prints what it found and the check against the sheet's own
 /// summary, and writes the import file for the admin tool's <c>import</c> command, unless something couldn't be read.
-/// The file holds real names and amounts, so it must end in <see cref="FileSuffix"/> (gitignored, left out of the
-/// image's build), be outside any git repository, and not replace a file already there.
+/// Where the file may go is <see cref="ImportFileWriter"/>'s. The wealth history has its own command
+/// (<see cref="WealthCli"/>, #182).
 /// </summary>
 public static class ImportCli
 {
-    public const int Success = 0;
-    public const int Refused = 1;
-    public const int UsageError = 2;
-
-    public const string FileSuffix = ".import.json";
-
     public const string Usage = """
         Usage: BudgetManager.Import <workbook.xlsx> --through <yyyy-MM> --out <file.import.json> --earner "<row>=<member>" ...
 
@@ -28,6 +23,8 @@ public static class ImportCli
                       (it holds real names and amounts).
           --earner    A BUDGET tab income row and the member it is in the app, e.g. --earner "SALARIO A=Ana".
                       One per earner row; "OTROS INGRESOS" is the household's.
+
+        The wealth history has its own command: BudgetManager.Import wealth (alone, it shows how).
 
         Nothing is written to any database: the admin tool applies the file on the server.
         Exit codes: 0 written, 1 refused (something couldn't be read, or the output path), 2 usage.
@@ -38,43 +35,40 @@ public static class ImportCli
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        if (args is [WealthCli.Command, .. var rest])
+        {
+            return WealthCli.Run(rest, output, error, TimeProvider.System);
+        }
+
         if (Options.Parse(args) is not { } options)
         {
             error.WriteLine(Usage);
-            return UsageError;
+            return ExitCodes.UsageError;
         }
 
-        if (OutputProblem(options.Out) is { } problem)
+        if (ImportFileWriter.Problem(options.Out) is { } problem)
         {
             error.WriteLine(problem);
-            return Refused;
+            return ExitCodes.Refused;
         }
 
-        Workbook workbook;
-        try
+        if (Workbook.TryOpen(options.Workbook, error) is not { } workbook)
         {
-            workbook = Workbook.Open(options.Workbook);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
-                                      or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
-        {
-            error.WriteLine($"Couldn't open the workbook: {e.Message}");
-            return Refused;
+            return ExitCodes.Refused;
         }
 
         var result = BudgetWorkbook.Read(workbook, options.Through, options.Earners);
-        foreach (var finding in result.Findings)
+        Finding.Print(result.Findings, output);
+        if (result.Request is { } request)
         {
-            output.WriteLine($"{(finding.IsError ? "ERROR" : "note ")}  {finding.Where}: {finding.What}");
+            PrintCheck(request, Check.Compare(request, result.Summary, result.Months), output);
         }
 
-        if (result.Request is not { } request)
-        {
-            error.WriteLine("Nothing written: fix the errors above and run it again.");
-            return Refused;
-        }
+        return ImportFileWriter.Save(result.Request, options.Out, output, error);
+    }
 
-        var check = Check.Compare(request, result.Summary, result.Months);
+    private static void PrintCheck(ImportRequest request, IReadOnlyList<CheckLine> check, TextWriter output)
+    {
         foreach (var line in check.Where(l => !l.Matches))
         {
             output.WriteLine($"DIFFERS  {line.Category} {Months.Format(line.Month)} {Figure(line.Figure)}: read {Cells.Amount(line.Read)}, the sheet says {Cells.Amount(line.Sheet)}");
@@ -87,67 +81,9 @@ public static class ImportCli
             (check.All(l => l.Matches)
                 ? "Everything matches PPTO. MES (spent and remaining, per category and month)."
                 : $"{check.Count(l => !l.Matches)} figures differ from PPTO. MES: review them before applying."));
-        // Written whole under a temporary name first (a new file, never over one, still matching the ignore rule), then
-        // moved into place (never over a file): a failure leaves no half file with real data under the final name.
-        var partial = string.Concat(options.Out.AsSpan(0, options.Out.Length - FileSuffix.Length), ".partial", FileSuffix);
-        FileStream stream;
-        try
-        {
-            stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            error.WriteLine($"Couldn't write {options.Out}: {e.Message}"); // the temporary name is taken, or the folder isn't there: nothing of ours to remove
-            return Refused;
-        }
-
-        try
-        {
-            using (stream)
-            {
-                stream.Write(JsonSerializer.SerializeToUtf8Bytes(request, ContractJson.Options));
-            }
-
-            File.Move(partial, options.Out, overwrite: false);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            File.Delete(partial); // ours: just written
-            error.WriteLine($"Couldn't write {options.Out}: {e.Message}");
-            return Refused;
-        }
-
-        output.WriteLine($"Written: {options.Out}");
-        return Success;
-    }
-
-    /// <summary>Why the import file can't go where asked; null when it can.</summary>
-    private static string? OutputProblem(string path)
-    {
-        var full = Path.GetFullPath(path);
-        if (!full.EndsWith(FileSuffix, StringComparison.Ordinal)) // exactly, as the ignore rules match it
-        {
-            return $"The import file's name must end in \"{FileSuffix}\" (gitignored: it holds real names and amounts).";
-        }
-
-        if (File.Exists(full))
-        {
-            return $"{full} already exists: choose a new name, or delete it first.";
-        }
-
-        for (var folder = Path.GetDirectoryName(full); folder is not null; folder = Path.GetDirectoryName(folder))
-        {
-            if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git")))
-            {
-                return $"{full} is inside a git repository ({folder}): write the import file outside it.";
-            }
-        }
-
-        return null;
     }
 
     private static string Figure(CheckFigure figure) => figure == CheckFigure.Spent ? "spent" : "remaining";
-
 
     private sealed record Options(string Workbook, DateOnly Through, string Out, IReadOnlyDictionary<string, string> Earners)
     {
@@ -172,7 +108,7 @@ public static class ImportCli
                     case ("--through", var month) when Months.Parse(month) is { } parsed:
                         through = parsed;
                         break;
-                    case ("--out", var path):
+                    case ("--out", var path) when !string.IsNullOrWhiteSpace(path):
                         output = path;
                         break;
                     case ("--earner", var pair) when pair.Split('=', 2) is [var row, var member] && row.Trim().Length > 0 && member.Trim().Length > 0:

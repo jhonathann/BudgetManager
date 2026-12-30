@@ -128,6 +128,20 @@ public class BudgetWorkbookTests
     // ---- Amounts
 
     [Fact]
+    public void A_day_whose_formulas_result_wasnt_saved_is_an_error_unless_its_a_plain_sum()
+    {
+        var book = Family.Workbook();
+        book.Tab("FEBRERO")[(Family.Day(4), 7)] = new TestWorkbook.Unsaved("10000+5000");
+        Assert.Contains(Read(book).Request!.Movements!, m => m.Rubro == "Mercado" && m.OccurredOn == new DateOnly(2026, 2, 4) && m.Amount == 5_000m);
+
+        book.Tab("FEBRERO")[(Family.Day(4), 7)] = new TestWorkbook.Unsaved("3*15000");
+        var result = Read(book);
+
+        Assert.Null(result.Request);
+        Assert.Contains(result.Findings, f => f.IsError && f.Where == $"FEBRERO!{Family.Day(4)}7" && f.What.Contains("wasn't saved", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_formula_that_isnt_a_plain_sum_is_kept_as_one_movement_and_noted()
     {
         var book = Family.Workbook();

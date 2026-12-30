@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BudgetManager.Contracts;
 using BudgetManager.Contracts.Import;
+using BudgetManager.Import.Files;
 
 namespace BudgetManager.Import.Tests;
 
@@ -23,7 +24,7 @@ public sealed class ImportCliTests : IDisposable
 
         var code = Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", " SALARIO B = Luis ");
 
-        Assert.Equal(ImportCli.Success, code);
+        Assert.Equal(ExitCodes.Success, code);
         Assert.Contains("note ", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("2026-01 to 2026-02: 2 categories, 4 rubros, 6 movements, 4 income entries, 4 shares. Everything matches PPTO. MES", _output.ToString(), StringComparison.Ordinal);
         var file = JsonSerializer.Deserialize<ImportRequest>(File.ReadAllText(output), ContractJson.Options)!;
@@ -41,7 +42,7 @@ public sealed class ImportCliTests : IDisposable
 
         var code = Run(book.Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis");
 
-        Assert.Equal(ImportCli.Success, code);
+        Assert.Equal(ExitCodes.Success, code);
         Assert.Contains("DIFFERS  Ahorros 2026-02 remaining: read 3,180,000, the sheet says 3,000,000", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("DIFFERS  Hogar 2026-01 spent: read 1,130,000, the sheet says 1,000,000", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("2 figures differ from PPTO. MES: review them before applying.", _output.ToString(), StringComparison.Ordinal);
@@ -55,7 +56,7 @@ public sealed class ImportCliTests : IDisposable
 
         var code = Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana");
 
-        Assert.Equal(ImportCli.Refused, code);
+        Assert.Equal(ExitCodes.Refused, code);
         Assert.Contains("ERROR  BUDGET!C6", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("Nothing written", _error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(output));
@@ -67,8 +68,8 @@ public sealed class ImportCliTests : IDisposable
         var notAWorkbook = Path.Combine(Path.GetTempPath(), $"budget-{Guid.NewGuid():N}.xlsx");
         File.WriteAllText(notAWorkbook, "not a workbook");
 
-        Assert.Equal(ImportCli.Refused, Run(notAWorkbook, "--through", "2026-02", "--out", OutsideTheRepo()));
-        Assert.Equal(ImportCli.Refused, Run(Path.Combine(Path.GetTempPath(), "missing.xlsx"), "--through", "2026-02", "--out", OutsideTheRepo()));
+        Assert.Equal(ExitCodes.Refused, Run(notAWorkbook, "--through", "2026-02", "--out", OutsideTheRepo()));
+        Assert.Equal(ExitCodes.Refused, Run(Path.Combine(Path.GetTempPath(), "missing.xlsx"), "--through", "2026-02", "--out", OutsideTheRepo()));
         Assert.Contains("Couldn't open the workbook", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -83,16 +84,17 @@ public sealed class ImportCliTests : IDisposable
     [InlineData("book.xlsx", "--through", "2026-02", "--out", "x.json", "--earner", "SALARIO A= ")]
     [InlineData("book.xlsx", "--through", "2026-02", "--out")]
     [InlineData("book.xlsx", "--other", "value")]
+    [InlineData("book.xlsx", "--through", "2026-02", "--out", " ")]
     public void Anything_else_shows_how_to_use_it(params string[] args)
     {
-        Assert.Equal(ImportCli.UsageError, ImportCli.Run(args, _output, _error));
+        Assert.Equal(ExitCodes.UsageError, ImportCli.Run(args, _output, _error));
         Assert.Contains("Usage: BudgetManager.Import", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_file_must_end_in_import_json()
     {
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", Path.Combine(Path.GetTempPath(), "import.json")));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", Path.Combine(Path.GetTempPath(), "import.json")));
         Assert.Contains("must end in \".import.json\"", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -102,7 +104,7 @@ public sealed class ImportCliTests : IDisposable
         var output = OutsideTheRepo();
         File.WriteAllText(output, "{}");
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("already exists: choose a new name", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal("{}", File.ReadAllText(output));
     }
@@ -124,7 +126,7 @@ public sealed class ImportCliTests : IDisposable
 
         var output = Path.Combine(repository.CreateSubdirectory("data").FullName, "family.import.json");
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output));
         Assert.Contains("inside a git repository", _error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(output));
     }
@@ -134,14 +136,14 @@ public sealed class ImportCliTests : IDisposable
     {
         var output = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "family.import.json"); // no such folder
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_suffix_must_be_exactly_lowercase_as_the_ignore_rules_match_it()
     {
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", Path.Combine(Path.GetTempPath(), $"x-{Guid.NewGuid():N}.IMPORT.JSON")));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", Path.Combine(Path.GetTempPath(), $"x-{Guid.NewGuid():N}.IMPORT.JSON")));
         Assert.Contains("must end in", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -151,7 +153,7 @@ public sealed class ImportCliTests : IDisposable
         var output = OutsideTheRepo();
         Directory.CreateDirectory(Partial(output)); // the temporary name can't be written
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(output));
     }
@@ -162,7 +164,7 @@ public sealed class ImportCliTests : IDisposable
         var output = OutsideTheRepo();
         using var locked = new FileStream(Partial(output), FileMode.CreateNew, FileAccess.Write, FileShare.None); // another program has it open
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(output));
     }
@@ -172,7 +174,7 @@ public sealed class ImportCliTests : IDisposable
     {
         var output = OutsideTheRepo();
 
-        Assert.Equal(ImportCli.Success, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Success, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.True(File.Exists(output));
         Assert.False(File.Exists(Partial(output)));
     }
@@ -194,7 +196,7 @@ public sealed class ImportCliTests : IDisposable
             _ => new TestWorkbook.Malformed(kind),
         };
 
-        Assert.Equal(ImportCli.Refused, Run(book.Save(), "--through", "2026-02", "--out", OutsideTheRepo()));
+        Assert.Equal(ExitCodes.Refused, Run(book.Save(), "--through", "2026-02", "--out", OutsideTheRepo()));
         Assert.Contains(kind switch
         {
             "shared" => "shared text 999, which isn't there",
@@ -208,7 +210,7 @@ public sealed class ImportCliTests : IDisposable
         var output = OutsideTheRepo();
         Directory.CreateDirectory(output); // a folder already has the name: the finished file can't be moved there
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Contains("Couldn't write", _error.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(Partial(output)));
     }
@@ -219,7 +221,7 @@ public sealed class ImportCliTests : IDisposable
         var output = OutsideTheRepo();
         File.WriteAllText(Partial(output), "someone else's");
 
-        Assert.Equal(ImportCli.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
+        Assert.Equal(ExitCodes.Refused, Run(Family.Workbook().Save(), "--through", "2026-02", "--out", output, "--earner", "SALARIO A=Ana", "--earner", "SALARIO B=Luis"));
         Assert.Equal("someone else's", File.ReadAllText(Partial(output)));
         Assert.False(File.Exists(output));
     }

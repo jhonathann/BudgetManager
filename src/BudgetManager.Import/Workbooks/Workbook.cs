@@ -19,6 +19,9 @@ public enum CellKind
 public sealed record Cell(string? Formula, string? Value, CellKind Kind)
 {
     public bool IsText => Kind == CellKind.Text;
+
+    /// <summary>A formula whose result wasn't saved (a tool that doesn't calculate): it isn't empty, but its value can't be read.</summary>
+    public bool IsUnsaved => Kind == CellKind.Number && Formula is not null && string.IsNullOrWhiteSpace(Value);
 }
 
 /// <summary>One tab's cells, by column letters and row number (e.g. "E", 5).</summary>
@@ -31,6 +34,10 @@ public sealed class Sheet(string name, IReadOnlyDictionary<(string Column, int R
 
     /// <summary>The cell's text, trimmed, when it holds text; otherwise null.</summary>
     public string? Text(string column, int row) => this[column, row] is { IsText: true, Value: { } text } ? text.Trim() : null;
+
+    /// <summary>Whether a cell holds nothing; a formula whose result wasn't saved isn't blank (<see cref="Cell.IsUnsaved"/>).</summary>
+    public bool IsBlank(string column, int row) =>
+        this[column, row] is not { } cell || (string.IsNullOrWhiteSpace(cell.Value) && !cell.IsUnsaved);
 
     /// <summary>The rows that have any cell, in order.</summary>
     public IEnumerable<int> Rows => cells.Keys.Select(k => k.Row).Distinct().Order();
@@ -51,6 +58,24 @@ public sealed class Workbook(IReadOnlyDictionary<string, Sheet> sheets)
 
     /// <summary>The tab with this name (ignoring spaces around it), if there is one.</summary>
     public Sheet? this[string name] => sheets.Values.FirstOrDefault(s => s.Name == name);
+
+    /// <summary>Every tab, in no particular order.</summary>
+    public IEnumerable<Sheet> Sheets => sheets.Values;
+
+    /// <summary>The workbook at <paramref name="path"/>, or null, saying why on <paramref name="error"/>, when it can't be opened as one.</summary>
+    public static Workbook? TryOpen(string path, TextWriter error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        try
+        {
+            return Open(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or OpenXmlPackageException)
+        {
+            error.WriteLine($"Couldn't open the workbook {path}: {e.Message}");
+            return null;
+        }
+    }
 
     public static Workbook Open(string path)
     {
