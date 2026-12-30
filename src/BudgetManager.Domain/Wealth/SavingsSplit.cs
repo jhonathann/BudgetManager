@@ -21,8 +21,14 @@ public static class SavingsSplit
     /// <summary>Whether an account shares the savings: its return is followed, and it has no fixed monthly contribution.</summary>
     public static bool Shares(bool followsReturn, decimal? fixedContribution) => followsReturn && fixedContribution is null;
 
+    /// <summary>The least that can be split: a peso.</summary>
+    public const decimal Least = 1m;
+
+    /// <summary>What is split of an amount: its whole pesos.</summary>
+    public static decimal Whole(decimal amount) => decimal.Floor(amount);
+
     /// <summary>What there is to split, in whole pesos: the month's savings less the fixed contributions, 0 when they take it all.</summary>
-    public static decimal ToSplit(decimal savings, decimal fixedContributions) => Math.Max(0m, decimal.Floor(savings - fixedContributions));
+    public static decimal ToSplit(decimal savings, decimal fixedContributions) => Math.Max(0m, Whole(savings - fixedContributions));
 
     /// <summary>Whether any of the accounts can get a part.</summary>
     public static bool AnyEarning(IEnumerable<SplitAccount> accounts) => Earning(accounts).Count > 0;
@@ -31,20 +37,18 @@ public static class SavingsSplit
     public static IReadOnlyDictionary<Guid, decimal> Of(decimal amount, IEnumerable<SplitAccount> accounts)
     {
         var earning = Earning(accounts);
-        var parts = WholeParts.Of(Math.Max(0m, decimal.Floor(amount)), [.. earning.Select(e => e.Weight)]);
+        var parts = WholeParts.Of(Math.Max(0m, Whole(amount)), [.. earning.Select(e => e.Weight)]);
         return earning.Select((e, i) => (e.Id, Part: parts[i])).Where(p => p.Part > 0m).ToDictionary(p => p.Id, p => p.Part);
     }
 
     /// <summary>
-    /// The day an account's part was noted (the user's choice: it isn't offered again): its first contribution in the
-    /// month (its first day) from the day of the calculation on. A split calculated once its month is over counts those on
-    /// the month's last day, where they are noted then. Null when there is none yet.
+    /// The day an account's part was noted, so it isn't offered again: its first contribution of the month (its first
+    /// day), whatever its amount and even from before the split was calculated (the user's choice). Null when there is none yet.
     /// </summary>
-    public static DateOnly? NotedOn(DateOnly month, DateOnly calculatedOn, IEnumerable<AccountRecord> records)
+    public static DateOnly? NotedOn(DateOnly month, IEnumerable<AccountRecord> records)
     {
-        var lastDay = month.AddMonths(1).AddDays(-1);
-        var from = calculatedOn < lastDay ? calculatedOn : lastDay;
-        return records.Where(r => r.Contribution > 0m && r.On >= from && r.On >= month && r.On <= lastDay).Min(r => (DateOnly?)r.On);
+        var next = month.AddMonths(1);
+        return records.Where(r => r.Contribution > 0m && r.On >= month && r.On < next).Min(r => (DateOnly?)r.On);
     }
 
     // The accounts that get a part, each weighing its share of its institution's average.

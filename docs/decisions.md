@@ -2005,9 +2005,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     does it (`POST /api/wealth/splits/{month}` with the amount, under an id the app makes), by the returns saved then.
     `GET /api/wealth/splits/{month}` lists the month's, the last first, for the short history (the user's choice: date, who
     and amount, and what each account got; only the last one is offered).
-  - **A part already noted isn't offered again** (the user's choice): the account's first contribution of the month from
-    the day of the calculation on is its part's, whatever its amount; a second one is typed by hand. A split
-    calculated once its month is over counts what is noted on the month's last day.
+  - **A part already noted isn't offered again** (the user's choice): any contribution noted in the account that month
+    marks its part as done, whatever its amount or date, even from before the calculation; a second one is typed by hand.
   - The screen still calculates by itself, and keeps the last one only while it is open: using these comes next.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with

@@ -14,7 +14,7 @@ public sealed record SplitCalculationRequest(Guid? Id, decimal? Amount);
 public sealed record SplitCalculationResponse(Guid Id, Guid CalculatedBy, DateTimeOffset CalculatedAt, IReadOnlyList<SplitPartResponse> Parts);
 
 /// <summary>
-/// An account's part, and the day its contribution was noted: its first one in the month from the day of the calculation on
-/// (null: not yet, so its part is still to be used).
+/// An account's part, and the day it was noted: the account's first contribution of the month, even from before the
+/// calculation (null: none yet, so its part is still to be used).
 /// </summary>
 public sealed record SplitPartResponse(Guid AccountId, decimal Amount, DateOnly? NotedOn);

@@ -33,8 +33,9 @@ internal static class AppMadeIds
     /// <summary>
     /// Inserts <paramref name="row"/> unless a row with its id is saved already. A retry gets that row back
     /// (<c>Created</c> false), and so does a save racing another with the same id; null when it was deleted between
-    /// the clash and reading it back. <paramref name="checkNew"/> holds the rules only a new row must meet. Nothing
-    /// tracked outlives the call. Call it outside a transaction, or inside one: EF Core saves inside a savepoint, so
+    /// the clash and reading it back. <paramref name="checkNew"/> holds the rules only a new row must meet, and may
+    /// fill the row in. The row isn't tracked after the call; a caller whose row has children (a split's parts) clears the
+    /// tracker, as they are. Call it outside a transaction, or inside one: EF Core saves inside a savepoint, so
     /// after the clash the transaction is still usable for reading the row back (account records hold their account
     /// meanwhile, #178).
     /// </summary>

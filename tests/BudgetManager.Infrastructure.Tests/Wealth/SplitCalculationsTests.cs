@@ -14,7 +14,7 @@ public class SplitCalculationsTests(PostgresFixture postgres)
     private static readonly DateOnly December = new(2026, 12, 1);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero)); // still the 11th for the family
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero));
 
     [Fact]
     public async Task A_calculation_splits_by_the_returns_of_the_accounts_that_share_and_is_kept()
@@ -66,15 +66,19 @@ public class SplitCalculationsTests(PostgresFixture postgres)
     {
         await using var db = await FreshAsync();
         var ana = await TestData.SavedMemberAsync(db, Ct);
-        var before = await SavedFundAsync(db, "Antes", 1_100m);
+        var missing = await SavedFundAsync(db, "Falta", 1_100m);
         var noted = await SavedFundAsync(db, "Hecho", 1_100m, "Banco");
-        await TestData.SavedAccountEntryAsync(db, before, new(2026, 12, 10), 1_100m, 50m, Ct); // before the calculation
-        await TestData.SavedAccountEntryAsync(db, before, new(2027, 1, 1), 1_150m, 50m, Ct); // another month
-        await TestData.SavedAccountEntryAsync(db, noted, new(2026, 12, 11), 1_100m, 400m, Ct); // the family's day of it
+        await TestData.SavedAccountEntryAsync(db, missing, new(2026, 11, 30), 1_050m, 50m, Ct); // another month's
+        await TestData.SavedAccountEntryAsync(db, missing, new(2027, 1, 1), 1_100m, 50m, Ct);
 
         var (calculated, _) = await Splits(db).CalculateAsync(Guid.CreateVersion7(), December, 1_000m, ana, Ct);
 
-        Assert.Equal(new Dictionary<Guid, DateOnly?> { [before] = null, [noted] = new(2026, 12, 11) }, calculated.Parts.ToDictionary(p => p.AccountId, p => p.NotedOn));
+        Assert.All(calculated.Parts, p => Assert.Null(p.NotedOn));
+
+        await TestData.SavedAccountEntryAsync(db, noted, new(2026, 12, 9), 1_100m, 400m, Ct); // dated before the calculation: counts too
+        var month = Assert.Single(await Splits(db).MonthAsync(December, Ct));
+
+        Assert.Equal(new Dictionary<Guid, DateOnly?> { [missing] = null, [noted] = new(2026, 12, 9) }, month.Parts.ToDictionary(p => p.AccountId, p => p.NotedOn));
     }
 
     [Fact]

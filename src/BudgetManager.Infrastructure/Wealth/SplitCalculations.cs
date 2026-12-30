@@ -33,14 +33,14 @@ public sealed class SplitCalculations(BudgetDbContext db, TimeProvider time)
     /// <summary>
     /// Splits <paramref name="amount"/> for the month by the accounts' returns now, and keeps it under the id the app made
     /// for it. Sending it again answers with the one kept before (<c>Created</c> false), whatever the returns are by then; the
-    /// id with another month or amount is refused at the id.
+    /// id with another month, or another amount in whole pesos, is refused at the id.
     /// </summary>
     public async Task<(SplitCalculationResponse Calculation, bool Created)> CalculateAsync(
         Guid id, DateOnly month, decimal amount, Guid calculatedBy, CancellationToken cancellationToken)
     {
         MonthArguments.RequireFirstDay(month);
         AppMadeIds.RequireVersion7(id, IdField, "calculation");
-        if (Amounts.Valid(amount, AmountField) < 1m)
+        if (Amounts.Valid(amount, AmountField) < SavingsSplit.Least)
         {
             throw new InvalidValueException(AmountField, "The amount to split is at least 1 peso.");
         }
@@ -66,7 +66,7 @@ public sealed class SplitCalculations(BudgetDbContext db, TimeProvider time)
                 cancellationToken);
 
             // Never null: a calculation is never deleted.
-            return (saved!.Month, saved.Parts.Sum(p => p.Amount)) == (month, decimal.Floor(amount))
+            return (saved!.Month, saved.Parts.Sum(p => p.Amount)) == (month, SavingsSplit.Whole(amount))
                 ? ((await ResponsesAsync(month, [saved], cancellationToken))[0], created)
                 : throw new ConflictException("A calculation with this id is already saved, with another month or amount.", IdField);
         }
@@ -99,7 +99,7 @@ public sealed class SplitCalculations(BudgetDbContext db, TimeProvider time)
             .. calculations.Select(c => new SplitCalculationResponse(c.Id, c.CalculatedBy, c.CalculatedAt,
             [
                 .. c.Parts.OrderBy(p => p.AccountId)
-                    .Select(p => new SplitPartResponse(p.AccountId, p.Amount, SavingsSplit.NotedOn(month, Dates.FamilyDate(c.CalculatedAt), records[p.AccountId]))),
+                    .Select(p => new SplitPartResponse(p.AccountId, p.Amount, SavingsSplit.NotedOn(month, records[p.AccountId]))),
             ])),
         ];
     }

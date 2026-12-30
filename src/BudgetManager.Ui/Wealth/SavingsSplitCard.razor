@@ -3,6 +3,7 @@
    stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the returns, and so the
    parts). Each account's part is offered at its row, to use with a tap; nothing is saved from here. *@
 @using BudgetManager.Domain.Refusals
+@using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
 @inject Formats Formats
 
@@ -35,7 +36,7 @@
             <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
                         Error="Refused is not null" ErrorText="@Refused" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="balances-split-button" OnClick="OnCalculate"
-                       Disabled="View.Nobody || Refused is not null || Amount is not >= 1m">@(Last is null ? "Calcular" : "Recalcular")</MudButton>
+                       Disabled="View.Nobody || Refused is not null || Amount is not >= SavingsSplit.Least">@(Last is null ? "Calcular" : "Recalcular")</MudButton>
             @if (Last is { } last)
             {
                 <span class="wealth-detail balances-split-last" role="status">Último cálculo: @Formats.When(last.At) · @Formats.Money(last.Total)</span>
