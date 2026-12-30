@@ -34,7 +34,8 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             [.. accounts.Select(a => WealthResponses.Listed(a, records[a.Id], thisMonth))],
             WealthResponses.Figures([.. followed.Select(a => records[a.Id])]),
             groups,
-            [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))]);
+            [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))],
+            [.. Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth).Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))]);
     }
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)

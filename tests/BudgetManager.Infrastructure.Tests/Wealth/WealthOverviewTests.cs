@@ -154,12 +154,39 @@ public class WealthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_followed_accounts_put_in_and_value_are_given_at_each_month_s_end_archived_ones_too()
+    {
+        await using var db = await FreshAsync();
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
+        var closed = await TestData.SavedAccountAsync(db, "Cerrado", AccountKind.Investment, Ct, followed: true, archived: true);
+        var bank = await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct); // not followed: not counted
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 1, 5), 9_000m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, closed, new(2026, 2, 1), 0m, 300m, Ct);
+        await TestData.SavedAccountEntryAsync(db, closed, new(2026, 3, 1), 310m, -310m, Ct); // all taken out
+        await TestData.SavedAccountEntryAsync(db, fund, new(2026, 3, 10), 0m, 1_000m, Ct);
+        var overview = new WealthOverview(db, new FakeTimeProvider(new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero))); // still 30 April in Bogotá
+
+        var wealth = await overview.ReadAsync(Ct);
+
+        Assert.Equal(
+            [
+                new InvestedMonthResponse(new(2026, 2, 1), 300m, 300m),
+                new InvestedMonthResponse(new(2026, 3, 1), 300m - 310m + 1_000m, 1_000m),
+                new InvestedMonthResponse(new(2026, 4, 1), 990m, 1_000m),
+            ],
+            wealth.FollowedMonths);
+    }
+
+    [Fact]
     public async Task No_record_means_no_months()
     {
         await using var db = await FreshAsync();
         await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
 
-        Assert.Empty((await Overview(db).ReadAsync(Ct)).Months);
+        var wealth = await Overview(db).ReadAsync(Ct);
+
+        Assert.Empty(wealth.Months);
+        Assert.Empty(wealth.FollowedMonths);
     }
 
     private WealthOverview Overview(BudgetDbContext db) => new(db, _time);

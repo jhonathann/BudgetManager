@@ -25,27 +25,27 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var kinds = await tab.Locator(".wealth-section").AllAsync();
         Assert.True((await kinds[1].BoundingBoxAsync())!.X > (await kinds[0].BoundingBoxAsync())!.X); // two columns
 
-        await tab.Locator(".networth-hit").Last.HoverAsync();
-        await Expect(tab.Locator(".networth-tip")).ToBeVisibleAsync();
+        await tab.Locator(".line-chart-hit").Last.HoverAsync();
+        await Expect(tab.Locator(".line-chart-tip")).ToBeVisibleAsync();
     }
 
     [BrowserFact]
     public async Task The_chart_s_slider_moves_month_by_month_with_the_keys_without_scrolling_the_page()
     {
         var tab = await OpenWithAccountsAsync(1280, 900);
-        var months = await tab.Locator(".networth-point").CountAsync();
+        var months = await tab.Locator(".line-chart-point").CountAsync();
         var scrolled = await tab.EvaluateAsync<double>("() => window.scrollY");
 
-        await tab.Locator(".networth-slider").FocusAsync();
-        await Expect(tab.Locator(".networth-tip")).ToBeVisibleAsync(); // the latest month
+        await tab.Locator(".line-chart-slider").FocusAsync();
+        await Expect(tab.Locator(".line-chart-tip")).ToBeVisibleAsync(); // the latest month
         await tab.Keyboard.PressAsync("Home");
-        await Expect(tab.Locator(".networth-point").First).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
+        await Expect(tab.Locator(".line-chart-point").First).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
         await tab.Keyboard.PressAsync("ArrowRight");
-        await Expect(tab.Locator(".networth-point").Nth(Math.Min(1, months - 1))).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
+        await Expect(tab.Locator(".line-chart-point").Nth(Math.Min(1, months - 1))).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("shown"));
 
         Assert.Equal(scrolled, await tab.EvaluateAsync<double>("() => window.scrollY")); // Home didn't scroll the page
         await tab.Keyboard.PressAsync("Tab"); // and Tab still leaves
-        await Expect(tab.Locator(".networth-tip")).ToHaveCountAsync(0);
+        await Expect(tab.Locator(".line-chart-tip")).ToHaveCountAsync(0);
     }
 
     [BrowserFact]
@@ -70,17 +70,46 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(tab.Locator(".wealth-account")).ToHaveCountAsync(2);
     }
 
-    private async Task<IPage> OpenWithAccountsAsync(int width, int height)
+    [BrowserFact]
+    public async Task On_a_phone_inversiones_keeps_each_table_within_its_card()
+    {
+        var tab = await OpenWithAccountsAsync(390, 844, "/wealth/investments");
+
+        await Expect(tab.Locator(".investments-group")).ToHaveCountAsync(2); // Fondora, and the pension without an institution
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-group')].every(k => k.scrollWidth <= k.clientWidth)"));
+        await Expect(tab.Locator(".investments-putin").First).ToBeHiddenAsync(); // what was put in gives way; the group's line still says it
+        await Expect(tab.Locator(".line-chart-line.line-chart-reference")).ToHaveCountAsync(1); // flat here (nothing put in since): no height to be "visible"
+    }
+
+    [BrowserFact]
+    public async Task The_arrows_move_between_the_tabs_and_the_address_follows()
+    {
+        var tab = await OpenWithAccountsAsync(1280, 900);
+
+        await tab.Locator("#wealth-tab-summary").FocusAsync();
+        await tab.Keyboard.PressAsync("ArrowRight");
+
+        await Expect(tab.Locator("#wealth-tab-investments")).ToBeFocusedAsync();
+        await Expect(tab.Locator(".investments-hero")).ToBeVisibleAsync();
+        Assert.EndsWith("/wealth/investments", tab.Url, StringComparison.Ordinal);
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-group')].every(k => k.scrollWidth <= k.clientWidth)")); // six columns: each group the width
+        await tab.GoBackAsync();
+        await Expect(tab.Locator("#wealth-tab-summary")).ToHaveAttributeAsync("aria-selected", "true");
+    }
+
+    private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth")
     {
         var tab = await PairAnaAsync();
         await tab.SetViewportSizeAsync(width, height);
         await AccountsAsync();
-        await tab.GotoAsync("/wealth");
+        await tab.GotoAsync(address);
         await Expect(tab.Locator(".wealth-hero")).ToBeVisibleAsync();
         return tab;
     }
 
-    // A bank account, two portfolios at one provider, a pension, a flat and a loan, each noted last month and today.
+    // A bank account, two portfolios at one provider and a pension (their returns followed), a flat and a loan, each
+    // noted last month and today.
     private async Task AccountsAsync()
     {
         await using var scope = App.Services.CreateAsyncScope();
@@ -91,17 +120,17 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var ana = (await db.Members.SingleAsync(Ct)).Id;
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)); // the family's date
         var lastMonth = new DateOnly(today.Year, today.Month, 1).AddDays(-1);
-        foreach (var (name, kind, institution, value) in new (string, AccountKind, string?, decimal)[]
+        foreach (var (name, kind, institution, value, followed) in new (string, AccountKind, string?, decimal, bool)[]
                  {
-                     ("Cuenta de ahorros", AccountKind.Bank, null, 9_200_000m),
-                     ("Conservador", AccountKind.Investment, "Fondora", 14_100_000m),
-                     ("Moderado", AccountKind.Investment, "Fondora", 21_700_000m),
-                     ("Pensión voluntaria", AccountKind.Pension, null, 21_000_000m),
-                     ("Apartamento", AccountKind.Asset, null, 230_000_000m),
-                     ("Crédito del carro", AccountKind.Debt, null, 10_000_000m),
+                     ("Cuenta de ahorros", AccountKind.Bank, null, 9_200_000m, false),
+                     ("Conservador", AccountKind.Investment, "Fondora", 14_100_000m, true),
+                     ("Moderado", AccountKind.Investment, "Fondora", 21_700_000m, true),
+                     ("Pensión voluntaria", AccountKind.Pension, null, 21_000_000m, true),
+                     ("Apartamento", AccountKind.Asset, null, 230_000_000m, false),
+                     ("Crédito del carro", AccountKind.Debt, null, 10_000_000m, false),
                  })
         {
-            var account = await accounts.AddAsync(new(name, kind, institution, null, false, null), Ct);
+            var account = await accounts.AddAsync(new(name, kind, institution, null, followed, null), Ct);
             await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(lastMonth, value - 500_000m, 0m), ana, Ct);
             await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(today, value, 0m), ana, Ct);
         }

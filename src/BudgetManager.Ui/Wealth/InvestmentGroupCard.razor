@@ -1,0 +1,53 @@
+@* A group on «Patrimonio · Inversiones» (D35, #180): an institution's followed accounts (or those without one), what
+   they earned together (their XIRR from their flows pooled, never an average), and a row per account with its owner,
+   what was put in, its value, its gain and its XIRR; an archived one dimmed, so the rows add up to the group. On a phone
+   the owner shows under the name and what was put in gives way (budget.css). *@
+@using BudgetManager.Ui.Shell
+
+<section class="list-card wealth-section investments-group" aria-labelledby="@($"investments-group-{Index}")">
+    <h2 class="wealth-section-head" id="@($"investments-group-{Index}")">
+        <span>@(Group.Name ?? "Sin institución")</span>
+        <span class="wealth-amount">@Formats.Money(Group.Returns.Value)</span>
+    </h2>
+    <p class="investments-group-figures">
+        Aportado @Formats.Money(Group.Returns.PutIn) · Ganancia @AccountLabels.Gain(Group.Returns) · XIRR @Formats.Rate(Group.Returns.Xirr)
+    </p>
+    <table class="wealth-table investments-table">
+        <thead>
+            <tr>
+                <th scope="col">Cuenta</th>
+                <th scope="col" class="wealth-owner">Dueño</th>
+                <th scope="col" class="num investments-putin">Aportado</th>
+                <th scope="col" class="num">Valor</th>
+                <th scope="col" class="num">Ganancia</th>
+                <th scope="col" class="num">XIRR</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Group.Accounts)
+            {
+                <tr @key="line.Account.Id" class="@(line.Account.Archived ? "archived" : "")">
+                    <th scope="row">
+                        <span>@line.Account.Name</span>
+                        <ArchivedChip Archived="line.Account.Archived" />
+                        <span class="wealth-owner-under"> @line.Owner</span>
+                    </th>
+                    <td class="wealth-owner">@line.Owner</td>
+                    <td class="num investments-putin">@Formats.Money(line.Returns.PutIn)</td>
+                    <td class="num wealth-amount">@Formats.Money(line.Returns.Value)</td>
+                    <td class="@($"num wealth-change {Formats.Tone(line.Returns.Gain)}")">@Formats.SignedMoney(line.Returns.Gain)</td>
+                    <td class="num">@Formats.Rate(line.Returns.Xirr)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public InvestmentGroup Group { get; set; } = null!;
+
+    /// <summary>Its place among the groups, for its heading's id.</summary>
+    [Parameter, EditorRequired]
+    public int Index { get; set; }
+}

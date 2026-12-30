@@ -1,6 +1,7 @@
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
 using BudgetManager.Domain.Wealth;
+using BudgetManager.Ui.Shell;
 
 namespace BudgetManager.Ui.Wealth;
 
@@ -29,6 +30,20 @@ public static class AccountLabels
         AccountKind.Debt => "Deuda",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"No Spanish label for {nameof(AccountKind)}.{kind}."),
     };
+
+    /// <summary>Who an account is: a member by name (from <paramref name="names"/>, by id), or the family.</summary>
+    public static string Owner(Guid? owner, IReadOnlyDictionary<Guid, string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return owner is { } member ? names.GetValueOrDefault(member, Unknown) : Family;
+    }
+
+    /// <summary>A gain with its sign, and its share of what was put in when there is one: «+ $ 150.000 (+12,4 %)».</summary>
+    public static string Gain(ReturnsResponse returns)
+    {
+        ArgumentNullException.ThrowIfNull(returns);
+        return Formats.SignedMoney(returns.Gain) + (returns.GainShare is { } share ? $" ({Formats.SignedRate(share)})" : "");
+    }
 
     /// <summary>What an account is, under its name: its kind, and its institution when it has one.</summary>
     public static string Detail(AccountResponse account)

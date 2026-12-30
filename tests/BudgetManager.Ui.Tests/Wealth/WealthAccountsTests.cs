@@ -27,7 +27,7 @@ public class WealthAccountsTests : UiTestContext
         new(Guid.CreateVersion7(), name, kind, institution, owner, false, null, false, new DateOnly(2026, 12, 1), value, null, value);
 
     private static WealthResponse Wealth(params AccountResponse[] accounts) =>
-        new(accounts.Sum(a => a.Value), accounts, NoReturns, [], [new NetWorthMonthResponse(new DateOnly(2026, 12, 1), accounts.Sum(a => a.Value))]);
+        new(accounts.Sum(a => a.Value), accounts, NoReturns, [], [new NetWorthMonthResponse(new DateOnly(2026, 12, 1), accounts.Sum(a => a.Value))], []);
 
     public WealthAccountsTests()
     {
@@ -429,6 +429,19 @@ public class WealthAccountsTests : UiTestContext
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/wealth/accounts/{Old.Id}/restore", "POST")));
         page.Find(".wealth-show-archived input").Change(false);
         Assert.Empty(page.FindAll(".wealth-archived"));
+    }
+
+    [Fact]
+    public void The_archived_accounts_stay_shown_while_inversiones_is_looked_at()
+    {
+        var page = Open();
+        page.Find(".wealth-show-archived input").Change(true);
+
+        page.Find("#wealth-tab-investments").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".wealth-show-archived")));
+        page.Find("#wealth-tab-summary").Click();
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(".wealth-archived")));
     }
 
     [Fact]
