@@ -36,7 +36,7 @@ public static class WealthWorkbooks
         findings.AddRange(investments.Sheets.Where(s => s.Name != WealthCheck.Summary && !(map.Tabs ?? []).Any(t => t?.Tab?.Trim() == s.Name))
             .Select(s => new Finding(false, s.Name, $"{(AccountTab.IsOne(s) ? "An account's tab" : "A tab without an account's table")} that isn't in the accounts file: left out.")));
         findings.AddRange(balance?.LeftOut((map.Rows ?? []).Select(r => r?.Row)) ?? []);
-        findings.AddRange(accounts.GroupBy(a => (a.Name!.ToUpperInvariant(), a.Institution?.ToUpperInvariant())).Where(g => g.Count() > 1)
+        findings.AddRange(accounts.GroupBy(a => (a.Institution, a.Name!), AccountNames.Comparer).Where(g => g.Count() > 1)
             .Select(g => new Finding(true, g.First().Name!, "Two accounts of one institution have this name.")));
         if (accounts.Count == 0)
         {
