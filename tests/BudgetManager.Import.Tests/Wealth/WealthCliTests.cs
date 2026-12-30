@@ -76,14 +76,29 @@ public sealed class WealthCliTests : IDisposable
         Assert.Contains(message, _error.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(".json")]
+    [InlineData(".Accounts.json")] // the ignore rule wouldn't match it on the server or in CI
+    public void An_accounts_file_whose_name_isnt_ignored_is_refused(string extension)
+    {
+        var map = Temporary("family", extension);
+        File.WriteAllText(map, Map);
+
+        Assert.Equal(ExitCodes.Refused, Run(FamilyWealth.Investments().Save(), FamilyWealth.Budget().Save(), map, _out));
+        Assert.Contains("must end in \".accounts.json\"", _error.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_out));
+    }
+
     [Fact]
     public void Files_that_arent_there_are_refused()
     {
         var (missing, map) = (Temporary("missing", ".xlsx"), MapFile(Map));
+        var missingMap = Temporary("missing", ".accounts.json");
 
         Assert.Equal(ExitCodes.Refused, Run(missing, FamilyWealth.Budget().Save(), map, _out));
         Assert.Equal(ExitCodes.Refused, Run(FamilyWealth.Investments().Save(), missing, map, _out));
-        Assert.Equal(ExitCodes.Refused, Run(FamilyWealth.Investments().Save(), FamilyWealth.Budget().Save(), missing, _out));
+        Assert.Equal(ExitCodes.Refused, Run(FamilyWealth.Investments().Save(), FamilyWealth.Budget().Save(), missingMap, _out));
+        Assert.Contains($"Couldn't read the accounts file {missingMap}", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, _error.ToString().Split($"Couldn't open the workbook {missing}").Length - 1); // which of the two it was
         Assert.False(File.Exists(_out));
     }
@@ -125,7 +140,7 @@ public sealed class WealthCliTests : IDisposable
 
     private static string MapFile(string map)
     {
-        var path = Temporary("accounts", ".json");
+        var path = Temporary("family", ".accounts.json");
         File.WriteAllText(path, map);
         return path;
     }

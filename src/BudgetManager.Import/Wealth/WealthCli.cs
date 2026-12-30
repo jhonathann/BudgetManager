@@ -16,10 +16,11 @@ public static class WealthCli
     public const string Command = "wealth";
 
     public const string Usage = """
-        Usage: BudgetManager.Import wealth <investments.xlsx> <budget.xlsx> --year <yyyy> --accounts <accounts.json> --out <file.import.json>
+        Usage: BudgetManager.Import wealth <investments.xlsx> <budget.xlsx> --year <yyyy> --accounts <file.accounts.json> --out <file.import.json>
 
           --year      The year of the budget workbook's net-worth tab (BALANCE PERSONAL).
-          --accounts  Which account each tab and row is. It names the members: never commit it. E.g.
+          --accounts  Which account each tab and row is. Its name must end in ".accounts.json"
+                      (gitignored: it names the members). E.g.
                       { "tabs": [ { "tab": "Fund 1", "kind": "investment", "institution": "Some Bank", "owner": "Ana" } ],
                         "rows": [ { "row": "HOUSE", "kind": "asset", "name": "Casa", "heldSince": "2020-01-01" } ] }
                       Without a name, the tab's or row's; without an owner, the family's. heldSince notes the row's first

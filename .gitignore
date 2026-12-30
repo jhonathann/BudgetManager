@@ -9,6 +9,8 @@
 *.csv
 # The spreadsheet import's file (#27, D30): real names and amounts.
 *.import.json
+# The wealth import's accounts file (#182, D35): names the members and their institutions.
+*.accounts.json
 *.xlsm
 *.xlsb
 *.ods

@@ -20,6 +20,7 @@
 **/*.key
 **/*.csv
 **/*.import.json
+**/*.accounts.json
 **/*.tsv
 **/*.xls*
 **/*.ods

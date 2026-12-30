@@ -1985,7 +1985,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
 - **Implemented (#182, part 1): the history's local reader**, `BudgetManager.Import wealth`, with D30's rules for the
   file it writes (outside any git repository, its name ending in `.import.json`).
   - What the sheets don't say (which account each tab or row is, its kind, institution and owner) comes from a JSON file
-    that is never committed (it names the members). A tab or row left out of it isn't imported, and is noted; a
+    that is never committed: it names the members, so its name must end in `.accounts.json` (gitignored, and left out of
+    the image's build; the user's choice). A tab or row left out of it isn't imported, and is noted; a
     misspelled setting is refused.
   - **The investments workbook:** one followed account a tab. The sheet's value is the one after the contribution, so a
     day's rows (the value, then the contribution) are one record: the contribution their sum, the value before what the

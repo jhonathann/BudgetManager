@@ -14,13 +14,23 @@ namespace BudgetManager.Import.Wealth;
 /// <param name="Rows">The net-worth tab's rows: accounts that only note their value.</param>
 public sealed record AccountMap(IReadOnlyList<TabAccount>? Tabs, IReadOnlyList<RowAccount>? Rows)
 {
+    /// <summary>How the file's name must end: gitignored, so a file saved in the repository by mistake is never committed.</summary>
+    public const string Suffix = ".accounts.json";
+
     // A misspelled or repeated setting is refused rather than silently left out.
     private static readonly JsonSerializerOptions Strict = new(ContractJson.Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false };
 
     /// <summary>The map in the file at <paramref name="path"/>, or null, saying why on <paramref name="error"/>, when it can't be read.</summary>
     public static AccountMap? TryRead(string path, TextWriter error)
     {
+        ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(error);
+        if (!path.EndsWith(Suffix, StringComparison.Ordinal)) // exactly, as the ignore rules match it
+        {
+            error.WriteLine($"The accounts file's name must end in \"{Suffix}\" (gitignored: it names the members and their institutions).");
+            return null;
+        }
+
         try
         {
             if (JsonSerializer.Deserialize<AccountMap>(File.ReadAllText(path), Strict) is { } map)
