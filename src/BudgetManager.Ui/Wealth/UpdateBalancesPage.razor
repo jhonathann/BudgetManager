@@ -35,6 +35,8 @@
     @{
         var classes = Classes();
     }
+    @* While a save is sent nothing can be typed or used: it would be lost (the user's choice). *@
+    <fieldset class="balances-fields" disabled="@changes.Busy">
     <section class="list-card balances-date" aria-label="Fecha">
         <DayChoice @bind-Value="recordedOn" @bind-Value:after="DayChangedAsync" Quick="QuickDays" Today="today" UntilToday="true" Refused="@dateRefused"
                    Class="balances-day" PickerClass="balances-date-field" />
@@ -50,12 +52,16 @@
     {
         <EmptyState Screen="ShellLinks.Wealth">Aún no hay cuentas activas.</EmptyState>
     }
-    @if (recordedOn is { } chosen && SplitOf(Months.Of(chosen)) is { Sharing.Count: > 0 } split)
+    @if (recordedOn is { } chosen)
     {
         var month = Months.Of(chosen);
+        var split = SplitOf(month);
         var amount = typedToSplit.TryGetValue(month, out var typed) ? typed : split.Proposed;
-        <SavingsSplitCard Month="month" View="split" Failed="budget.Failed" Amount="amount" AmountChanged="a => typedToSplit[month] = a"
-                          Last="calculated.GetValueOrDefault(month)" OnCalculate="() => Calculate(month, amount!.Value, split)" />
+        @if (split.Sharing.Count > 0)
+        {
+            <SavingsSplitCard Month="month" View="split" Failed="budget.Failed" Amount="amount" AmountChanged="a => typedToSplit[month] = a"
+                              Last="calculated.GetValueOrDefault(month)" OnCalculate="() => Calculate(month, amount!.Value, split)" />
+        }
     }
     @foreach (var (accountClass, accounts) in classes)
     {
@@ -98,6 +104,8 @@
             }
         </section>
     }
+
+    </fieldset>
 
     @if (classes.Count > 0)
     {
@@ -209,7 +217,8 @@
 
         /// <summary>
         /// The date chosen is another: an untouched row starts from its record that day (or empty); one typed in keeps
-        /// what was typed, and takes that record's contribution when none is typed (so it isn't lost). The record it
+        /// what was typed, and takes that record's contribution when none is typed (so it isn't lost); one taken from
+        /// the other day's record goes with it (it would count twice). The record it
         /// already has changes nothing (a contribution emptied on purpose stays empty).
         /// </summary>
         public void OnDay(AccountDayRecordResponse? record)
@@ -220,6 +229,11 @@
             }
 
             var untouched = Untouched;
+            if (Contribution == Start.Contribution)
+            {
+                Contribution = null; // the other day's, not typed
+            }
+
             Record = record;
             Start = record is { } r ? (r.ValueBefore + r.Contribution, r.Contribution == 0m ? null : r.Contribution) : (null, null);
             if (untouched)
@@ -240,7 +254,7 @@
 
     // Saving needs that day's records known, and in the rows: else a contribution noted that day could be lost unseen.
     private bool CanSave =>
-        !changes.Busy && recordedOn is { } day && Dates.IsUntilToday(day, today) && dayRecords.For == day && rowsFor == day && Changed().Count > 0
+        !changes.Busy && recordedOn is { } day && Dates.IsUntilToday(day, today) && rowsFor == day && Changed().Count > 0
         && rows.Values.All(r => r.ValueError is null && r.ContributionError is null);
 
     protected override async Task OnInitializedAsync()
@@ -275,14 +289,14 @@
 
         var month = Months.Of(day);
         await Task.WhenAll(
-            ShownAsync(dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}"))),
-            ShownAsync(logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}"))),
-            ShownAsync(budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}"))));
+            ShownAsync(ApplyDay, dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}"))),
+            ShownAsync(null, logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}"))),
+            ShownAsync(null, budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}"))));
 
-        async Task ShownAsync(Task read)
+        async Task ShownAsync(Action? apply, Task read)
         {
             await read;
-            ApplyDay();
+            apply?.Invoke();
             StateHasChanged();
         }
     }
@@ -290,19 +304,32 @@
     private async Task DayChangedAsync()
     {
         dateRefused = null;
-        ApplyDay(); // the other day's records go at once
+        if (dayRecords.For != recordedOn)
+        {
+            rowsFor = null; // the other day's records go at once
+            foreach (var row in rows.Values)
+            {
+                row.OnDay(null);
+            }
+        }
+
         await ReadDayAsync();
     }
 
-    // Each row as that day's records say; while they aren't known for the date chosen (it can't be read, or they
-    // couldn't be), as if it had none: a record of another day isn't shown, and nothing can be saved meanwhile.
+    // Each row as that day's records say, once they are known for the date chosen. Until then nothing can be saved, and
+    // the rows stay as they are (the same day read again: a contribution emptied on purpose doesn't come back).
     private void ApplyDay()
     {
-        var records = recordedOn is { } day && dayRecords.For == day ? dayRecords.Value!.ToDictionary(r => r.AccountId) : null;
-        rowsFor = records is null ? null : recordedOn;
+        if (recordedOn is not { } day || dayRecords.For != day)
+        {
+            return;
+        }
+
+        rowsFor = day;
+        var records = dayRecords.Value!.ToDictionary(r => r.AccountId);
         foreach (var account in Active())
         {
-            RowOf(account).OnDay(records?.GetValueOrDefault(account.Id));
+            RowOf(account).OnDay(records.GetValueOrDefault(account.Id));
         }
     }
 

@@ -984,6 +984,7 @@ Budget transfers between categories are planned for after the MVP.
   configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
   movements, account records); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
   in upper case; a new item takes the first one free), for `CategoryColors` and `MemberColors` (#91); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today; an account's value to the family's today, UTC−5, #178);
+  `Domain/Rounding` holds `WholeParts`, a whole shared in whole parts that add up to it (the screens' percentages, the savings split; #183);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
@@ -1960,7 +1961,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - The screen reads the date's records (`GET /api/wealth/entries?on=`): an account with a record that day starts from
     it, saying the save replaces it, and one already typed in takes that record's contribution when none is typed (the
     user's choices: so a contribution noted that day isn't lost); left as it is, nothing is saved for it. Until that
-    day's records are read, nothing can be saved.
+    day's records are read, nothing can be saved. A contribution taken from a day's record goes when the date changes (it
+    would count twice), and nothing can be typed while a save is sent (both the user's choice).
   - A savings rubro feeds an account (`rubros.account_id`, `FedAccountId`), set in the rubro's dialog in Categorías
     (admins), from the accounts it can feed and the one it feeds now (`GET /api/rubros/{id}/accounts`): only a rubro under a savings category,
     an active account whose return is followed (one linked before may stay as it is); several rubros may feed one

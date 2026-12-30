@@ -532,6 +532,82 @@ public class UpdateBalancesPageTests : UiTestContext
     }
 
     [Fact]
+    public void A_contribution_taken_from_a_day_s_record_goes_when_the_date_changes()
+    {
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        var page = Open();
+        Value(page, Fund, "1900000"); // typed for today, which has no record
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-same-day")));
+        Assert.Equal("", ContributionOf(page)); // November's, not today's too
+        Assert.Equal("1.900.000", RowOf(page, Fund).QuerySelector(".balances-value input")!.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Another_day_s_record_gives_its_own_contribution_but_one_typed_stays()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 900_000m, 200_000m) });
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        Value(page, Fund, "1900000"); // only its value
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("200.000", ContributionOf(page)));
+
+        Contribution(page, "350000");
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("350.000", ContributionOf(page));
+    }
+
+    [Fact]
+    public void A_contribution_emptied_on_purpose_stays_so_when_the_same_day_is_read_again()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        Api.Respond("api/wealth/entries", HttpStatusCode.Conflict, "PUT");
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        Contribution(page, "");
+        var records = Api.Hold("api/wealth/entries?on=2026-12-13");
+
+        SaveButton(page).Click(); // refused: reloaded, the accounts first
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/wealth").Count()));
+        records.SetResult();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("", ContributionOf(page));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // the same day chosen again
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("", ContributionOf(page));
+    }
+
+    [Fact]
+    public void A_day_s_records_that_come_once_the_date_can_t_be_read_are_left()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        var records = Api.Hold("api/wealth/entries?on=2026-12-13");
+        var page = Open();
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Otra fecha").Click();
+        page.WaitForAssertion(() => page.Find(".balances-date-field input"));
+        page.Find(".balances-date-field input").Input("3/1");
+
+        records.SetResult();
+
+        page.WaitForAssertion(() => Assert.Contains("api/wealth/entries?on=2026-12-13", Api.Answered));
+        Thread.Sleep(100); // and read by the page
+        page.Render();
+        Assert.Empty(page.FindAll(".balances-same-day"));
+        Assert.Equal("", ContributionOf(page));
+    }
+
+    private static string ContributionOf(IRenderedComponent<Routes> page) => page.Find(".balances-contribution input").GetAttribute("value") ?? "";
+
+    [Fact]
     public void Until_a_day_s_records_are_read_nothing_can_be_saved()
     {
         var records = Api.Hold("api/wealth/entries?on=2026-11-30");
@@ -679,8 +755,10 @@ public class UpdateBalancesPageTests : UiTestContext
         SaveButton(page).Click();
 
         page.WaitForAssertion(() => Assert.True(SaveButton(page).HasAttribute("disabled")));
+        Assert.True(page.Find(".balances-fields").HasAttribute("disabled")); // nor type what would be lost
         release.SetResult();
         page.WaitForAssertion(() => Assert.Contains("Se guardó 1 cuenta.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.False(page.Find(".balances-fields").HasAttribute("disabled")));
         Assert.Single(Api.To("api/wealth/entries", "PUT"));
     }
 
