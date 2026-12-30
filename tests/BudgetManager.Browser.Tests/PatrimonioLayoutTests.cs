@@ -79,7 +79,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-group')].every(k => k.scrollWidth <= k.clientWidth)"));
         await Expect(tab.Locator(".investments-putin").First).ToBeHiddenAsync(); // what was put in gives way; the group's line still says it
-        await Expect(tab.Locator(".line-chart-line.line-chart-reference")).ToHaveCountAsync(1); // flat here (nothing put in since): no height to be "visible"
+        await Expect(tab.Locator(".line-chart-line.line-chart-reference")).ToHaveCountAsync(1); // nearly flat: maybe no height to be "visible"
     }
 
     [BrowserFact]
@@ -143,7 +143,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     // A bank account, two portfolios at one provider and a pension (their returns followed), a flat and a loan, each
-    // noted last month and today.
+    // noted a year ago and today, so every XIRR shows whatever the day; the pension with amounts as wide as real ones.
     private async Task AccountsAsync()
     {
         await using var scope = App.Services.CreateAsyncScope();
@@ -153,20 +153,19 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await using var db = App.Db();
         var ana = (await db.Members.SingleAsync(Ct)).Id;
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)); // the family's date
-        var lastMonth = new DateOnly(today.Year, today.Month, 1).AddDays(-1);
-        foreach (var (name, kind, institution, value, followed) in new (string, AccountKind, string?, decimal, bool)[]
+        foreach (var (name, kind, institution, first, value, contribution, followed) in new (string, AccountKind, string?, decimal, decimal, decimal, bool)[]
                  {
-                     ("Cuenta de ahorros", AccountKind.Bank, null, 9_200_000m, false),
-                     ("Conservador", AccountKind.Investment, "Fondora", 14_100_000m, true),
-                     ("Moderado", AccountKind.Investment, "Fondora", 21_700_000m, true),
-                     ("Pensión voluntaria", AccountKind.Pension, null, 21_000_000m, true),
-                     ("Apartamento", AccountKind.Asset, null, 230_000_000m, false),
-                     ("Crédito del carro", AccountKind.Debt, null, 10_000_000m, false),
+                     ("Cuenta de ahorros", AccountKind.Bank, null, 8_700_000m, 9_200_000m, 0m, false),
+                     ("Conservador", AccountKind.Investment, "Fondora", 13_600_000m, 14_100_000m, 0m, true),
+                     ("Moderado", AccountKind.Investment, "Fondora", 21_200_000m, 21_700_000m, 0m, true),
+                     ("Pensión voluntaria", AccountKind.Pension, null, 40_000_000m, 51_100_000m, 7_500_000m, true),
+                     ("Apartamento", AccountKind.Asset, null, 229_500_000m, 230_000_000m, 0m, false),
+                     ("Crédito del carro", AccountKind.Debt, null, 9_500_000m, 10_000_000m, 0m, false),
                  })
         {
             var account = await accounts.AddAsync(new(name, kind, institution, null, followed, null), Ct);
-            await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(lastMonth, value - 500_000m, 0m), ana, Ct);
-            await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(today, value, 0m), ana, Ct);
+            await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(today.AddYears(-1), first, 0m), ana, Ct);
+            await entries.AddAsync(Guid.CreateVersion7(), account.Id, new(today, value, contribution), ana, Ct);
         }
     }
 }

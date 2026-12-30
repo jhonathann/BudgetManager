@@ -3105,24 +3105,33 @@ button.overview-card,
         grid-template-columns: minmax(0, 1fr);
     }
 
+    /* Tight, so real amounts and an XIRR on every row fit a phone's card. */
     .wealth-table {
-        font-size: 13px;
+        font-size: 12px;
     }
 
         .wealth-table th,
         .wealth-table td {
-            padding: 10px 8px;
+            padding: 10px 4px;
         }
 
             .wealth-table th:first-child,
             .wealth-table td:first-child {
-                padding-left: 16px;
+                padding-left: 12px;
             }
 
             .wealth-table th:last-child,
             .wealth-table td:last-child {
-                padding-right: 16px;
+                padding-right: 12px;
             }
+
+            .wealth-table .wealth-actions:last-child {
+                padding-right: 4px;
+            }
+
+        .wealth-table thead .num {
+            white-space: normal;
+        }
 
     .wealth-owner,
     .investments-putin,
