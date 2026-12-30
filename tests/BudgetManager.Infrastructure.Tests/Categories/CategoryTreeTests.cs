@@ -383,6 +383,53 @@ public class CategoryTreeTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Linking_under_a_category_whose_kind_is_changing_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await using var changing = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var change = await changing.Database.BeginTransactionAsync(Ct);
+        await changing.Database.ExecuteSqlAsync($"UPDATE categories SET kind = 'fund' WHERE id = {savings.Id}", Ct);
+
+        await using var linkingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var link = Tree(linkingDb).UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FROM categories", Ct);
+        await change.CommitAsync(Ct);
+
+        Assert.Equal("fedAccountId", (await Assert.ThrowsAsync<InvalidValueException>(() => link)).Field); // no longer savings once it can read it
+    }
+
+    [Fact]
+    public async Task Linking_under_a_concept_moving_to_another_category_waits_and_is_refused()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        await using var db = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var tree = Tree(db);
+        var savings = await tree.AddCategoryAsync(new("Ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var other = await tree.AddCategoryAsync(new("Otro ahorro", 0m, Kind: CategoryKind.Savings), Ct);
+        var funds = await tree.AddConceptAsync(savings.Id, "Fondos", Ct);
+        var monthly = await tree.AddRubroAsync(funds.Id, "Aporte mensual", Ct);
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", Domain.Accounts.AccountKind.Investment, Ct, followed: true);
+
+        await using var moving = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        await using var move = await moving.Database.BeginTransactionAsync(Ct);
+        await moving.Database.ExecuteSqlAsync($"UPDATE concepts SET category_id = {other.Id} WHERE id = {funds.Id}", Ct);
+
+        await using var linkingDb = new BudgetDbContext(BudgetDatabase.CreateOptions(database));
+        var link = Tree(linkingDb).UpdateRubroAsync(monthly.Id, "Aporte mensual", funds.Id, fund, Ct);
+        await PostgresFixture.WaitUntilBlockedAsync(database, "FROM concepts", Ct);
+        await move.CommitAsync(Ct);
+
+        Assert.Equal("conceptId", (await Assert.ThrowsAsync<ConflictException>(() => link)).Field); // its category, held, isn't the concept's any more
+    }
+
+    [Fact]
     public async Task The_accounts_a_rubro_can_feed_are_the_active_followed_ones_and_the_one_it_feeds()
     {
         await using var db = await FreshAsync();
@@ -398,10 +445,11 @@ public class CategoryTreeTests(PostgresFixture postgres)
 
         var feedable = await tree.FeedableAccountsAsync(monthly.Id, Ct);
 
-        Assert.Equal(["Aaa pensión", "Banco", "Fondo"], feedable.Select(a => a.Name)); // by name
-        Assert.Contains(feedable, a => a.Id == fund);
+        Assert.Equal(["Aaa pensión", "Banco", "Fondo"], feedable.Accounts.Select(a => a.Name)); // by name
+        Assert.Equal(bank, feedable.FedAccountId);
+        Assert.Contains(feedable.Accounts, a => a.Id == fund);
         var unlinked = await tree.AddRubroAsync(funds.Id, "Extra", Ct);
-        Assert.Equal(["Aaa pensión", "Fondo"], (await tree.FeedableAccountsAsync(unlinked.Id, Ct)).Select(a => a.Name)); // feeding none: only the ones it can
+        Assert.Equal(["Aaa pensión", "Fondo"], (await tree.FeedableAccountsAsync(unlinked.Id, Ct)).Accounts.Select(a => a.Name)); // feeding none: only the ones it can
         await Assert.ThrowsAsync<NotFoundException>(() => tree.FeedableAccountsAsync(Guid.CreateVersion7(), Ct));
     }
 

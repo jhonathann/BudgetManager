@@ -173,6 +173,21 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
+    public async Task Admins_read_the_accounts_a_rubro_can_feed()
+    {
+        var savings = await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Ahorro", 0m, Kind: CategoryKind.Savings));
+        var funds = await CreatedAsync<ConceptResponse>($"/api/categories/{savings.Id}/concepts", new AddTreeItemRequest("Fondos"));
+        var monthly = await CreatedAsync<RubroResponse>($"/api/concepts/{funds.Id}/rubros", new AddTreeItemRequest("Aporte mensual"));
+
+        var accounts = await _admin.Client.GetFromJsonAsync<RubroAccountsResponse>(Uri($"/api/rubros/{monthly.Id}/accounts"), ContractJson.Options, Ct);
+        using var byMember = await _member.Client.GetAsync(Uri($"/api/rubros/{monthly.Id}/accounts"), Ct);
+        using var unknown = await _admin.Client.GetAsync(Uri($"/api/rubros/{Guid.CreateVersion7()}/accounts"), Ct);
+
+        Assert.Equal((null, 0), (accounts!.FedAccountId, accounts.Accounts.Count)); // no account yet, and it feeds none
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.NotFound), (byMember.StatusCode, unknown.StatusCode)); // the rubro's dialog is an admin's
+    }
+
+    [Fact]
     public async Task A_name_taken_is_a_conflict_on_the_name_field_and_an_unknown_item_is_not_found()
     {
         await CreatedAsync<CategoryResponse>("/api/categories", new CategoryRequest("Comida", 0m));

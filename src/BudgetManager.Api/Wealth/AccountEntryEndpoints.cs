@@ -23,8 +23,16 @@ public static class AccountEntryEndpoints
         app.MapPut("/wealth/entries/{entryId:guid}", UpdateAsync);
         app.MapDelete("/wealth/entries/{entryId:guid}", DeleteAsync);
         app.MapPut("/wealth/entries", SaveDayAsync);
+        app.MapGet("/wealth/entries", DayAsync);
         return app;
     }
+
+    /// <summary>Every account's record on a day, <c>?on=2026-11-30</c> (#181, «Actualizar saldos»).</summary>
+    private static async Task<Results<Ok<IReadOnlyList<AccountDayRecordResponse>>, ValidationProblem>> DayAsync(
+        string? on, WealthOverview wealth, CancellationToken cancellationToken) =>
+        DateOnly.TryParseExact(on, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+            ? TypedResults.Ok(await wealth.DayAsync(day, cancellationToken))
+            : RequestShape.Problem(new Dictionary<string, string> { ["on"] = "A day as yyyy-MM-dd (e.g. 2026-11-30)." });
 
     /// <summary>Adds a record: 201 when new, 200 with the record saved before when it is a retry.</summary>
     private static async Task<Results<Created<AccountEntryResponse>, Ok<AccountEntryResponse>, ValidationProblem>> AddAsync(

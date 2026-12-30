@@ -306,10 +306,13 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     {
         var newName = Names.Valid(name, field: NameField, what: "rubro name");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // With a link, its category is held before the concept: parents before children, as every write here, so a
+        // kind change or an archive at the same moment waits (then clears what it makes wrong) rather than deadlocks.
+        var category = fedAccountId is null ? null : await HoldConceptCategoryAsync(conceptId, cancellationToken);
         await HoldConceptAsync(conceptId, targetField: ConceptIdField, cancellationToken);
         if (fedAccountId is { } account)
         {
-            await HoldFedAccountAsync(id, conceptId, account, cancellationToken);
+            await HoldFedAccountAsync(id, conceptId, category!.Value, account, cancellationToken); // a concept not there was refused
         }
 
         var last = await NextRubroOrderAsync(conceptId, cancellationToken);
@@ -381,12 +384,15 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     /// until saved so an archive at the same moment waits; the account it already feeds may stay as it is (it may
     /// have stopped being followed since).
     /// </summary>
-    private async Task HoldFedAccountAsync(Guid rubroId, Guid conceptId, Guid accountId, CancellationToken cancellationToken)
+    private async Task HoldFedAccountAsync(Guid rubroId, Guid conceptId, Guid heldCategory, Guid accountId, CancellationToken cancellationToken)
     {
-        // The category is held too, so a kind change at the same moment waits, then clears the link it makes wrong.
-        await db.Database.SqlQuery<int>(
-            $"SELECT 1 AS \"Value\" FROM categories WHERE id = (SELECT category_id FROM concepts WHERE id = {conceptId}) FOR SHARE").ToListAsync(cancellationToken);
-        if (!CategoryKinds.FeedsAccounts(await db.Concepts.Where(c => c.Id == conceptId).Select(c => c.Category.Kind).SingleAsync(cancellationToken)))
+        var place = await db.Concepts.Where(c => c.Id == conceptId).Select(c => new { c.CategoryId, c.Category.Kind }).SingleAsync(cancellationToken);
+        if (place.CategoryId != heldCategory)
+        {
+            throw new ConflictException("That concept moved meanwhile.", ConceptIdField); // to a category not held
+        }
+
+        if (!CategoryKinds.FeedsAccounts(place.Kind))
         {
             throw new InvalidValueException(FedAccountField, "Only a rubro under a savings category feeds an account.");
         }
@@ -396,7 +402,8 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
             return; // as it was
         }
 
-        if (await AccountHolds.HoldActiveAsync(db, accountId, cancellationToken) is not { } followed || !AccountRules.MayBeFed(followed, archived: false))
+        // Held active (AccountHolds), so of AccountRules.MayBeFed only its return being followed is left to check.
+        if (await AccountHolds.HoldActiveAsync(db, accountId, cancellationToken) is not true)
         {
             throw new ConflictException("Choose an active account whose return is followed.", FedAccountField);
         }
@@ -406,13 +413,26 @@ public sealed class CategoryTree(BudgetDbContext db, TimeProvider time)
     /// The accounts a rubro can feed (#181): active ones whose return is followed, and the one it feeds now (whatever it
     /// is now), by name. Every account is read: a family has a few dozen.
     /// </summary>
-    public async Task<IReadOnlyList<FeedableAccountResponse>> FeedableAccountsAsync(Guid rubroId, CancellationToken cancellationToken)
+    public async Task<RubroAccountsResponse> FeedableAccountsAsync(Guid rubroId, CancellationToken cancellationToken)
     {
         var current = await db.Rubros.Where(r => r.Id == rubroId).Select(r => new { r.FedAccountId }).SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("No such rubro.");
         var accounts = await db.Accounts.AsNoTracking().OrderBy(a => a.Name).ThenBy(a => a.Id).ToListAsync(cancellationToken);
-        return [.. accounts.Where(a => AccountRules.MayBeFed(a.FollowsReturn, a.ArchivedAt is not null) || a.Id == current.FedAccountId)
-            .Select(a => new FeedableAccountResponse(a.Id, a.Name))];
+        return new RubroAccountsResponse(current.FedAccountId,
+            [.. accounts.Where(a => AccountRules.MayBeFed(a.FollowsReturn, a.ArchivedAt is not null) || a.Id == current.FedAccountId)
+                .Select(a => new FeedableAccountResponse(a.Id, a.Name))]);
+    }
+
+    // The concept's category, held FOR SHARE; none for a concept that isn't there (HoldConceptAsync then says why).
+    private async Task<Guid?> HoldConceptCategoryAsync(Guid conceptId, CancellationToken cancellationToken)
+    {
+        var category = await db.Concepts.Where(c => c.Id == conceptId).Select(c => (Guid?)c.CategoryId).SingleOrDefaultAsync(cancellationToken);
+        if (category is { } held)
+        {
+            await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM categories WHERE id = {held} FOR SHARE").ToListAsync(cancellationToken);
+        }
+
+        return category;
     }
 
     // A rubro feeds an account only under a savings category: one no longer under one feeds none (the user's choice).

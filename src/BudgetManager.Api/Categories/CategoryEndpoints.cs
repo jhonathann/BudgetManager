@@ -116,7 +116,7 @@ public static class CategoryEndpoints
             : await DoneAsync(tree.UpdateRubroAsync(rubroId, request.Name, conceptId, request.FedAccountId, cancellationToken));
 
     /// <summary>The accounts a savings rubro can feed (#181), for its dialog.</summary>
-    private static async Task<Ok<IReadOnlyList<FeedableAccountResponse>>> FeedableAccountsAsync(Guid rubroId, CategoryTree tree, CancellationToken cancellationToken) =>
+    private static async Task<Ok<RubroAccountsResponse>> FeedableAccountsAsync(Guid rubroId, CategoryTree tree, CancellationToken cancellationToken) =>
         TypedResults.Ok(await tree.FeedableAccountsAsync(rubroId, cancellationToken));
 
     private static async Task<Results<NoContent, ValidationProblem>> ReorderRubrosAsync(

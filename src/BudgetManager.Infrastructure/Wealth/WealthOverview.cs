@@ -52,6 +52,11 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
                 .ToListAsync(cancellationToken))
             .Select(g => new LoggedContributionResponse(g.AccountId, g.Amount))];
 
+    /// <summary>Every account's record on <paramref name="day"/> (#181), by account.</summary>
+    public async Task<IReadOnlyList<AccountDayRecordResponse>> DayAsync(DateOnly day, CancellationToken cancellationToken) =>
+        await db.AccountEntries.AsNoTracking().Where(e => e.RecordedOn == day).OrderBy(e => e.AccountId)
+            .Select(e => new AccountDayRecordResponse(e.AccountId, e.ValueBefore, e.Contribution)).ToListAsync(cancellationToken);
+
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
     {
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);

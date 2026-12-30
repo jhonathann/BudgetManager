@@ -67,7 +67,7 @@ public class RubroAccountTests : UiTestContext
     {
         var unfollowed = Bank;
         Api.Answer("api/categories", Tree(feeds: unfollowed.Id));
-        Feedable(MonthlyId, Bank, Fund, Pension); // the one it feeds, whatever it is now
+        Feedable(MonthlyId, unfollowed.Id, Bank, Fund, Pension); // the one it feeds, whatever it is now
         var page = Open();
 
         Edit(page, "Ahorro", "Aporte mensual");
@@ -80,9 +80,22 @@ public class RubroAccountTests : UiTestContext
     }
 
     [Fact]
+    public void The_link_shown_is_the_server_s_not_the_page_s()
+    {
+        Api.Answer("api/categories", Tree(feeds: Closed.Id)); // the page's, stale: changed on another device meanwhile
+        Feedable(MonthlyId, Pension.Id, Fund, Pension);
+        var page = Open();
+
+        Edit(page, "Ahorro", "Aporte mensual");
+
+        page.WaitForAssertion(() => Assert.Equal("Pensión", page.Find(".mud-dialog .tree-item-account input").GetAttribute("value")));
+    }
+
+    [Fact]
     public void Another_rubro_has_no_account_and_one_moved_out_of_savings_feeds_none()
     {
         Api.Answer("api/categories", Tree(feeds: Fund.Id));
+        Feedable(MonthlyId, Fund.Id, Fund, Pension);
         var page = Open();
 
         Edit(page, "Comida", "Frutas");
@@ -177,8 +190,10 @@ public class RubroAccountTests : UiTestContext
         page.WaitForAssertion(() => Assert.Contains("Solo un rubro de una categoría de ahorro alimenta una cuenta.", page.Find(".mud-dialog .general-error").TextContent, StringComparison.Ordinal));
     }
 
-    private void Feedable(Guid rubro, params AccountResponse[] accounts) =>
-        Api.Answer($"api/rubros/{rubro}/accounts", accounts.Select(a => new FeedableAccountResponse(a.Id, a.Name)).ToList());
+    private void Feedable(Guid rubro, params AccountResponse[] accounts) => Feedable(rubro, current: null, accounts);
+
+    private void Feedable(Guid rubro, Guid? current, params AccountResponse[] accounts) =>
+        Api.Answer($"api/rubros/{rubro}/accounts", new RubroAccountsResponse(current, [.. accounts.Select(a => new FeedableAccountResponse(a.Id, a.Name))]));
 
     private static void Edit(IRenderedComponent<Routes> page, string category, string rubro)
     {

@@ -26,13 +26,12 @@ public sealed record InvestedMonthResponse(DateOnly Month, decimal PutIn, decima
 /// that day's contribution; 0 with no record; for a debt or a card, what is owed). <see cref="Returns"/> only when its
 /// return is followed. <see cref="OwnerMemberId"/> is null when the account is the family's. <see cref="ValueAtMonthStart"/>
 /// is its value at the end of last month (the family's date), null with no record before this month, for «Resumen»'s
-/// change this month (#179). <see cref="LatestContribution"/> is its latest record's contribution, so «Actualizar
-/// saldos» starts a day that already has a record from it (#181).
+/// change this month (#179).
 /// </summary>
 public sealed record AccountResponse(
     Guid Id, string Name, AccountKind Kind, string? Institution, Guid? OwnerMemberId, bool FollowsReturn,
     decimal? FixedMonthlyContribution, bool Archived, DateOnly? LatestOn, decimal Value, ReturnsResponse? Returns,
-    decimal? ValueAtMonthStart, decimal LatestContribution = 0m);
+    decimal? ValueAtMonthStart);
 
 /// <summary>
 /// What was put in (net of what was taken out, an opening value counting as put in that day), the latest value, the
@@ -55,6 +54,12 @@ public sealed record GroupReturnsResponse(string? Institution, IReadOnlyList<Gui
 /// </summary>
 public sealed record AccountDetailResponse(
     AccountResponse Account, IReadOnlyList<AccountEntryFiguresResponse> Entries, IReadOnlyList<InvestedMonthResponse> Months);
+
+/// <summary>
+/// An account's record on a day (#181): «Actualizar saldos» starts that day's rows from them, saying a save replaces
+/// them, so a contribution noted that day isn't lost.
+/// </summary>
+public sealed record AccountDayRecordResponse(Guid AccountId, decimal ValueBefore, decimal Contribution);
 
 /// <summary>
 /// What was logged in a month in the savings rubros that feed an account (D35, #181), net of refunds: offered as its

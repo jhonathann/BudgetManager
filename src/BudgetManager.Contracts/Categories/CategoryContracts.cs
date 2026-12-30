@@ -35,7 +35,13 @@ public sealed record EditConceptRequest(string? Name, Guid? CategoryId);
 /// </summary>
 public sealed record EditRubroRequest(string? Name, Guid? ConceptId, Guid? FedAccountId);
 
-/// <summary>An account a savings rubro can feed (#181): an active one whose return is followed, or the one it feeds now.</summary>
+/// <summary>
+/// The accounts a savings rubro can feed (#181), by name: active ones whose return is followed, and the one it feeds now
+/// (<see cref="FedAccountId"/>, null for none), whatever it is now.
+/// </summary>
+public sealed record RubroAccountsResponse(Guid? FedAccountId, IReadOnlyList<FeedableAccountResponse> Accounts);
+
+/// <summary>An account a savings rubro can feed (#181).</summary>
 public sealed record FeedableAccountResponse(Guid Id, string Name);
 
 /// <summary>The new order of the active items under one parent (or of the active categories): every one, once.</summary>

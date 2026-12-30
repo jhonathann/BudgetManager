@@ -28,6 +28,7 @@ public class UpdateBalancesPageTests : UiTestContext
     {
         Api.Answer("api/wealth", Wealth(Bank, Fund, Loan, Fresh, Old));
         Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse>());
+        Api.Answer("api/wealth/entries", new List<AccountDayRecordResponse>()); // no records on the day chosen, whatever it is
         Api.Answer("api/wealth/logged-contributions?month=2026-11", new List<LoggedContributionResponse> { new(Fund.Id, 700_000m) });
     }
 
@@ -152,8 +153,8 @@ public class UpdateBalancesPageTests : UiTestContext
     [Fact]
     public void An_account_noted_on_the_day_chosen_starts_from_that_record_and_saves_nothing_left_as_it_is()
     {
-        var noted = Fund with { LatestOn = new DateOnly(2026, 11, 30), Value = 1_500_000m, LatestContribution = 500_000m };
-        Api.Answer("api/wealth", Wealth(Bank, noted));
+        var noted = Fund;
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(noted.Id, 1_000_000m, 500_000m) });
         Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
         var page = Open();
         Assert.Empty(page.FindAll(".balances-same-day")); // today: nothing noted
@@ -175,8 +176,8 @@ public class UpdateBalancesPageTests : UiTestContext
     [Fact]
     public void A_record_with_no_contribution_starts_with_none_and_typing_keeps_through_another_day()
     {
-        var noted = Bank with { LatestOn = new DateOnly(2026, 11, 30) };
-        Api.Answer("api/wealth", Wealth(noted, Fund));
+        var noted = Bank;
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(noted.Id, 9_200_000m, 0m) });
         var page = Open();
         Value(page, Fund, "1900000"); // typed: another day keeps it
 
@@ -185,6 +186,67 @@ public class UpdateBalancesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.Equal("9.200.000", RowOf(page, noted).QuerySelector(".balances-value input")!.GetAttribute("value")));
         Assert.Equal("1.900.000", RowOf(page, Fund).QuerySelector(".balances-value input")!.GetAttribute("value"));
         Assert.Equal("Guardar 1 cuenta", Clean(SaveButton(page).TextContent));
+    }
+
+    [Fact]
+    public void A_row_typed_in_takes_the_day_s_record_contribution_and_says_it_replaces_it()
+    {
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        Value(page, Fund, "1900000"); // typed for today, which has no record
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+
+        page.WaitForAssertion(() => Assert.NotNull(RowOf(page, Fund).QuerySelector(".balances-same-day")));
+        Assert.Equal(("1.900.000", "500.000"), (RowOf(page, Fund).QuerySelector(".balances-value input")!.GetAttribute("value"), page.Find(".balances-contribution input").GetAttribute("value")));
+        SaveButton(page).Click();
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/wealth/entries", "PUT")));
+        var sent = Api.Body<AccountDayRequest>(Api.To("api/wealth/entries", "PUT").Single()).Accounts!.Single();
+        Assert.Equal((1_400_000m, 500_000m), (sent.ValueBefore!.Value, sent.Contribution!.Value)); // its contribution kept
+    }
+
+    [Fact]
+    public void A_kept_contribution_of_an_account_no_longer_followed_shows_and_can_only_stay_or_go()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Bank.Id, 2_000_000m, 1_000_000m) });
+        var page = Open();
+        var row = RowOf(page, Bank);
+        page.WaitForAssertion(() => Assert.Equal("1.000.000", RowOf(page, Bank).QuerySelector(".balances-contribution input")!.GetAttribute("value")));
+
+        RowOf(page, Bank).QuerySelector(".balances-contribution input")!.Input("900000");
+
+        page.WaitForAssertion(() => Assert.Contains(RecordTexts.NotFollowed, RowOf(page, Bank).QuerySelector(".balances-contribution")!.TextContent, StringComparison.Ordinal));
+        Assert.True(SaveButton(page).HasAttribute("disabled"));
+        RowOf(page, Bank).QuerySelector(".balances-value input")!.Input("800000");
+        RowOf(page, Bank).QuerySelector(".balances-contribution input")!.Input("1000000");
+        page.WaitForAssertion(() => Assert.Contains(RecordTexts.ContributionOverValue, RowOf(page, Bank).QuerySelector(".balances-contribution")!.TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_the_day_s_records_nothing_can_be_saved_until_they_are_read()
+    {
+        Api.Respond("api/wealth/entries?on=2026-12-13", HttpStatusCode.InternalServerError);
+        var page = Open();
+        Value(page, Bank, "9500000");
+
+        Assert.Contains("No se pudo comprobar qué cuentas ya tienen un registro ese día", page.Find(".balances-day-unknown").TextContent, StringComparison.Ordinal);
+        Assert.True(SaveButton(page).HasAttribute("disabled"));
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse>());
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Empty(page.FindAll(".balances-day-unknown"));
+    }
+
+    [Fact]
+    public void A_withdrawal_that_leaves_a_value_before_too_large_says_so()
+    {
+        var page = Open();
+
+        Value(page, Fund, "999999999999");
+        Contribution(page, "-1");
+
+        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".balances-contribution").TextContent, StringComparison.Ordinal));
     }
 
     // ---- The budget's amount
@@ -220,7 +282,8 @@ public class UpdateBalancesPageTests : UiTestContext
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // November asked: held
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // back to December before it answers
         november.SetResult();
-        Thread.Sleep(300); // November's answer lands now: late, for a month no longer chosen
+        page.WaitForAssertion(() => Assert.Contains("api/wealth/logged-contributions?month=2026-11", Api.Answered)); // answered: late, for a month no longer chosen
+        Thread.Sleep(100); // and read by the page
         page.Render();
 
         Assert.Equal("Del presupuesto en diciembre: $ 50.000 Usar", Clean(page.Find(".balances-logged").TextContent));

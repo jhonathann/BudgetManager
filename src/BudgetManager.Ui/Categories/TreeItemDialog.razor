@@ -53,7 +53,7 @@
                 }
             </MudSelect>
         }
-        @if (FeedsAccount)
+        @if (AccountShown)
         {
             <MudSelect T="Guid" @bind-Value="accountId" @bind-Value:after="() => accountRefused = null" Label="Cuenta que alimenta" ToStringFunc="AccountName"
                        Class="tree-item-account" Error="accountRefused is not null" ErrorText="@accountRefused"
@@ -136,10 +136,13 @@
     // «Agregar» stays clickable with no name (it says so then); a category's balance must be one to save.
     private bool CanSave => !sending && (Category is null || balance is { } amount && Amounts.IsValid(amount));
 
-    // Only a rubro under a savings category feeds an account: the field shows for its place, chosen or as it is.
+    // Only a rubro under a savings category feeds an account: the link is kept for its place, chosen or as it is,
+    // and the field shows there when the accounts could be read (else the link stays as it is).
     private bool FeedsAccount => Account is { } choice && choice.SavingsPlaces.Contains(parentId);
 
-    // The account it feeds now is always among the options (the page adds it, whatever it is now).
+    private bool AccountShown => FeedsAccount && Account!.Options.Count > 0;
+
+    // The account it feeds now is always among the options when they show (the server adds it, whatever it is now).
     private string AccountName(Guid id) => id == Guid.Empty ? "Ninguna" : Account!.Options.First(o => o.Id == id).Name;
 
     protected override void OnInitialized() =>
@@ -186,7 +189,7 @@
         {
             balanceRefused = refusal.Message;
         }
-        else if (refusal.Field == AccountField && FeedsAccount)
+        else if (refusal.Field == AccountField && AccountShown)
         {
             accountRefused = refusal.Message;
         }

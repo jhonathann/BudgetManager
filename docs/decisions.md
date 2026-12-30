@@ -1957,10 +1957,12 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     worked out (the user's choice: the value as the statement shows it, contributions included).
   - Only the accounts typed in get a record that day (the user's choice: an untouched one keeps its latest as it is,
     so an asset's «Revisado» stays true); «Guardar» sends them at once (`PUT /api/wealth/entries`), all or none.
-  - An account whose latest record is on the date chosen starts from it, saying the save replaces it (the user's
-    choice: so a contribution noted that day isn't lost); left as it is, nothing is saved for it.
+  - The screen reads the date's records (`GET /api/wealth/entries?on=`): an account with a record that day starts from
+    it, saying the save replaces it, and one already typed in takes that record's contribution when none is typed (the
+    user's choices: so a contribution noted that day isn't lost); left as it is, nothing is saved for it. Until that
+    day's records are read, nothing can be saved.
   - A savings rubro feeds an account (`rubros.account_id`, `FedAccountId`), set in the rubro's dialog in Categorías
-    (admins), from the accounts it can feed (`GET /api/rubros/{id}/accounts`): only a rubro under a savings category,
+    (admins), from the accounts it can feed and the one it feeds now (`GET /api/rubros/{id}/accounts`): only a rubro under a savings category,
     an active account whose return is followed (one linked before may stay as it is); several rubros may feed one
     account. The rubro's edit sends every field, so a rename sends the link as it is. A category that stops being
     savings, or a concept moved out of one, leaves its rubros feeding none (the user's choice); a link set at that

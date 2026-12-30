@@ -226,6 +226,22 @@ public class WealthOverviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_day_s_records_are_every_account_s_on_that_day()
+    {
+        await using var db = await FreshAsync();
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
+        var bank = await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
+        await TestData.SavedAccountEntryAsync(db, fund, new(2026, 11, 30), 1_000m, 500m, Ct);
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 11, 30), 9_000m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, fund, new(2026, 12, 10), 1_600m, 0m, Ct); // another day
+
+        var day = await Overview(db).DayAsync(new DateOnly(2026, 11, 30), Ct);
+
+        Assert.Equal(new[] { new AccountDayRecordResponse(fund, 1_000m, 500m), new AccountDayRecordResponse(bank, 9_000m, 0m) }.OrderBy(r => r.AccountId), day);
+        Assert.Empty(await Overview(db).DayAsync(new DateOnly(2026, 12, 1), Ct));
+    }
+
+    [Fact]
     public async Task No_record_means_no_months()
     {
         await using var db = await FreshAsync();

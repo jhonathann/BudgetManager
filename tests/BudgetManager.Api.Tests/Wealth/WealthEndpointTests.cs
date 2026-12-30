@@ -216,12 +216,12 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         var november = await _member.Client.GetFromJsonAsync<List<LoggedContributionResponse>>(Uri("/api/wealth/logged-contributions?month=2026-11"), ContractJson.Options, Ct);
         using var badMonth = await _member.Client.GetAsync(Uri("/api/wealth/logged-contributions?month=noviembre"), Ct);
 
-        var feedable = await _admin.Client.GetFromJsonAsync<List<Contracts.Categories.FeedableAccountResponse>>(Uri($"/api/rubros/{monthly.Id}/accounts"), ContractJson.Options, Ct);
-        using var feedableByMember = await _member.Client.GetAsync(Uri($"/api/rubros/{monthly.Id}/accounts"), Ct);
+        var day = await _member.Client.GetFromJsonAsync<List<AccountDayRecordResponse>>(Uri($"/api/wealth/entries?on={DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}"), ContractJson.Options, Ct);
+        using var badDay = await _member.Client.GetAsync(Uri("/api/wealth/entries?on=30/11/2026"), Ct);
 
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.Forbidden, HttpStatusCode.Created), (linked.StatusCode, byMember.StatusCode, saved.StatusCode));
-        Assert.Equal([new Contracts.Categories.FeedableAccountResponse(fund, "Fondo")], feedable);
-        Assert.Equal(HttpStatusCode.Forbidden, feedableByMember.StatusCode); // the rubro's dialog is an admin's
+        Assert.Empty(day!);
+        Assert.Equal("on", (await badDay.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
         Assert.Equal([new LoggedContributionResponse(fund, 700_000m)], november);
         Assert.Equal(HttpStatusCode.BadRequest, badMonth.StatusCode);
         Assert.Equal("month", (await badMonth.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());

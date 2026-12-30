@@ -252,19 +252,19 @@
         AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el rubro.",
             async v => await Api.PostAsync<RubroResponse>(Path(Concepts, concept.Id, Rubros), new AddTreeItemRequest(v.Name)));
 
-    // A rubro under a savings category can feed an account (#181): the accounts it can feed are read as the dialog
-    // opens. If they can't be, the field doesn't show and the link is sent as it is while the rubro stays under savings
-    // (every field is sent: none would clear it), and none once it moves out (only a savings rubro feeds one).
+    // A rubro under a savings category can feed an account (#181): the accounts it can feed, and the one it feeds now,
+    // are read as the dialog opens. If they can't be, the field doesn't show and the dialog keeps the link it knows
+    // (every field is sent: none would clear it).
     private async Task EditRubroAsync(RubroResponse rubro)
     {
         var active = tree.Value!.Categories.Where(c => c.ArchivedAt is null).ToList();
         var places = active.SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
         var savings = active.Where(c => CategoryKinds.FeedsAccounts(c.Kind)).SelectMany(c => c.Concepts).Select(k => k.Id).ToHashSet();
-        var feedable = (await Api.GetAsync<List<FeedableAccountResponse>>($"api/rubros/{rubro.Id}/accounts")).Value;
-        var account = feedable is null ? null : new AccountChoice([.. feedable.Select(a => (a.Id, a.Name))], rubro.FedAccountId, savings);
+        var account = (await Api.GetAsync<RubroAccountsResponse>($"api/rubros/{rubro.Id}/accounts")).Value is { } feedable
+            ? new AccountChoice([.. feedable.Accounts.Select(a => (a.Id, a.Name))], feedable.FedAccountId, savings)
+            : new AccountChoice([], rubro.FedAccountId, savings);
         await AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, category: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
-            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId,
-                account is not null ? v.AccountId : savings.Contains(v.ParentId!.Value) ? rubro.FedAccountId : null)),
+            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId, v.AccountId)),
             account: account);
     }
 
