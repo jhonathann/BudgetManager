@@ -36,6 +36,7 @@ public static class CategoryEndpoints
         admin.MapPost("/concepts/{conceptId:guid}/rubros", AddRubroAsync);
         admin.MapPut("/concepts/{conceptId:guid}/rubros/order", ReorderRubrosAsync);
         admin.MapPut("/rubros/{rubroId:guid}", UpdateRubroAsync);
+        admin.MapGet("/rubros/{rubroId:guid}/accounts", FeedableAccountsAsync);
         admin.MapPost("/rubros/{rubroId:guid}/archive", ArchiveRubroAsync);
         admin.MapPost("/rubros/{rubroId:guid}/restore", RestoreRubroAsync);
         return app;
@@ -112,7 +113,11 @@ public static class CategoryEndpoints
         Guid rubroId, EditRubroRequest request, CategoryTree tree, CancellationToken cancellationToken) =>
         request.ConceptId is not { } conceptId
             ? Missing(nameof(EditRubroRequest.ConceptId), "The concept is required (the rubro's own, to only rename it).")
-            : await DoneAsync(tree.UpdateRubroAsync(rubroId, request.Name, conceptId, request.AccountId, cancellationToken));
+            : await DoneAsync(tree.UpdateRubroAsync(rubroId, request.Name, conceptId, request.FedAccountId, cancellationToken));
+
+    /// <summary>The accounts a savings rubro can feed (#181), for its dialog.</summary>
+    private static async Task<Ok<IReadOnlyList<FeedableAccountResponse>>> FeedableAccountsAsync(Guid rubroId, CategoryTree tree, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await tree.FeedableAccountsAsync(rubroId, cancellationToken));
 
     private static async Task<Results<NoContent, ValidationProblem>> ReorderRubrosAsync(
         Guid conceptId, TreeOrderRequest request, CategoryTree tree, CancellationToken cancellationToken) =>

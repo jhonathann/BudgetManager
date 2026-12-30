@@ -21,7 +21,7 @@ public static class WealthEndpoints
     {
         app.MapGet("/wealth", ReadAsync);
         app.MapGet("/wealth/accounts/{accountId:guid}", AccountAsync);
-        app.MapGet("/wealth/budgeted", BudgetedAsync);
+        app.MapGet("/wealth/logged-contributions", LoggedContributionsAsync);
 
         var admin = app.MapGroup("/").RequireAuthorization(MemberEndpoints.AdminPolicy);
         admin.MapPost("/wealth/accounts", AddAccountAsync);
@@ -34,11 +34,11 @@ public static class WealthEndpoints
     private static async Task<Ok<WealthResponse>> ReadAsync(WealthOverview wealth, CancellationToken cancellationToken) =>
         TypedResults.Ok(await wealth.ReadAsync(cancellationToken));
 
-    /// <summary>What the budget logged in a month for each account its savings rubros feed: <c>?month=2026-11</c> (#181).</summary>
-    private static async Task<Results<Ok<IReadOnlyList<BudgetedContributionResponse>>, ValidationProblem>> BudgetedAsync(
+    /// <summary>What was logged in a month for each account its savings rubros feed: <c>?month=2026-11</c> (#181).</summary>
+    private static async Task<Results<Ok<IReadOnlyList<LoggedContributionResponse>>, ValidationProblem>> LoggedContributionsAsync(
         string? month, WealthOverview wealth, TimeProvider time, CancellationToken cancellationToken) =>
         MonthAddress.FirstDay(month, time) is { } first
-            ? TypedResults.Ok(await wealth.BudgetedAsync(first, cancellationToken))
+            ? TypedResults.Ok(await wealth.LoggedContributionsAsync(first, cancellationToken))
             : MonthAddress.Problem();
 
     private static async Task<Ok<AccountDetailResponse>> AccountAsync(Guid accountId, WealthOverview wealth, CancellationToken cancellationToken) =>

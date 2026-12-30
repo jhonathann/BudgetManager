@@ -8,7 +8,6 @@
 @using System.Net
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Categories
-@using BudgetManager.Contracts.Wealth
 @using BudgetManager.Domain.Categories
 @using BudgetManager.Ui.Shell
 @inject DeviceSession Session
@@ -168,8 +167,8 @@
         [(HttpStatusCode.Conflict, Field(nameof(CategoryRequest.Name)))] = "Ya hay uno activo con ese nombre en el mismo lugar.",
         [(HttpStatusCode.Conflict, Field(nameof(EditConceptRequest.CategoryId)))] = PlaceGone,
         [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.ConceptId)))] = PlaceGone,
-        [(HttpStatusCode.BadRequest, Field(nameof(EditRubroRequest.AccountId)))] = "Solo un rubro de una categoría de ahorro alimenta una cuenta.",
-        [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.AccountId)))] = "Esa cuenta ya no está activa o ya no sigue su rentabilidad: elige otra, o ninguna.",
+        [(HttpStatusCode.BadRequest, Field(nameof(EditRubroRequest.FedAccountId)))] = "Solo un rubro de una categoría de ahorro alimenta una cuenta.",
+        [(HttpStatusCode.Conflict, Field(nameof(EditRubroRequest.FedAccountId)))] = "Esa cuenta ya no está activa o ya no sigue su rentabilidad: elige otra, o ninguna.",
     };
 
     private Loads<ShownTree> tree = null!;
@@ -253,29 +252,20 @@
         AskAsync($"Nuevo rubro en «{concept.Name}»", "Agregar", "", category: null, parent: null, "No se pudo agregar el rubro.",
             async v => await Api.PostAsync<RubroResponse>(Path(Concepts, concept.Id, Rubros), new AddTreeItemRequest(v.Name)));
 
-    // A rubro under a savings category can feed an account (#181): the accounts are read as the dialog opens. If they
-    // can't be, the field doesn't show and the link is sent as it is (every field is sent: none would clear it).
+    // A rubro under a savings category can feed an account (#181): the accounts it can feed are read as the dialog
+    // opens. If they can't be, the field doesn't show and the link is sent as it is while the rubro stays under savings
+    // (every field is sent: none would clear it), and none once it moves out (only a savings rubro feeds one).
     private async Task EditRubroAsync(RubroResponse rubro)
     {
         var active = tree.Value!.Categories.Where(c => c.ArchivedAt is null).ToList();
         var places = active.SelectMany(c => c.Concepts.Where(k => k.ArchivedAt is null).Select(k => (k.Id, $"{c.Name} › {k.Name}"))).ToList();
-        var account = await AccountsAsync(rubro, active);
+        var savings = active.Where(c => CategoryKinds.FeedsAccounts(c.Kind)).SelectMany(c => c.Concepts).Select(k => k.Id).ToHashSet();
+        var feedable = (await Api.GetAsync<List<FeedableAccountResponse>>($"api/rubros/{rubro.Id}/accounts")).Value;
+        var account = feedable is null ? null : new AccountChoice([.. feedable.Select(a => (a.Id, a.Name))], rubro.FedAccountId, savings);
         await AskAsync($"Editar «{rubro.Name}»", "Guardar", rubro.Name, category: null, new ParentChoice("Concepto", places, rubro.ConceptId), "No se pudo guardar.",
-            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId, account is null ? rubro.AccountId : v.AccountId)),
+            v => Api.PutAsync(Path(Rubros, rubro.Id), new EditRubroRequest(v.Name, v.ParentId,
+                account is not null ? v.AccountId : savings.Contains(v.ParentId!.Value) ? rubro.FedAccountId : null)),
             account: account);
-    }
-
-    // The accounts a rubro can feed: active ones whose return is followed, and the one it feeds now (whatever it is now).
-    private async Task<AccountChoice?> AccountsAsync(RubroResponse rubro, List<CategoryResponse> active)
-    {
-        if ((await Api.GetAsync<WealthResponse>("api/wealth")).Value is not { } wealth)
-        {
-            return null;
-        }
-
-        var options = wealth.Accounts.Where(a => a.FollowsReturn && !a.Archived || a.Id == rubro.AccountId).Select(a => (a.Id, a.Name)).ToList();
-        var savings = active.Where(c => c.Kind == CategoryKind.Savings).SelectMany(c => c.Concepts).Select(k => k.Id).ToHashSet();
-        return new AccountChoice(options, rubro.AccountId, savings);
     }
 
     /// <summary>

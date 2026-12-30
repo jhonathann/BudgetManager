@@ -15,3 +15,13 @@ public enum CategoryKind
     /// <summary>«Ahorro»: money put away; reaching its target is a goal met, and it is never overspent.</summary>
     Savings,
 }
+
+/// <summary>What a category's kind decides beyond Inicio's statuses.</summary>
+public static class CategoryKinds
+{
+    /// <summary>
+    /// Whether its rubros may feed an account (D35, #181: what the budget logs there is offered as that account's
+    /// contribution): only a savings category's. Its rubros' links go when it stops being one.
+    /// </summary>
+    public static bool FeedsAccounts(CategoryKind kind) => kind == CategoryKind.Savings;
+}

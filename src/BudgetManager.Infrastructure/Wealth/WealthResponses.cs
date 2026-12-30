@@ -16,7 +16,7 @@ internal static class WealthResponses
             account.Id, account.Name, account.Kind, account.Institution, account.OwnerMemberId, account.FollowsReturn,
             account.FixedMonthlyContribution, account.ArchivedAt is not null, latest?.On, latest?.ValueAfter ?? 0m,
             account.FollowsReturn ? Figures([history]) : null,
-            AccountRecord.LatestBy(history, thisMonth.AddDays(-1))?.ValueAfter);
+            AccountRecord.LatestBy(history, thisMonth.AddDays(-1))?.ValueAfter, latest?.Contribution ?? 0m);
     }
 
 

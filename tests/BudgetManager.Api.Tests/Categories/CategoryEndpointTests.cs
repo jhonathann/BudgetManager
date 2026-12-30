@@ -68,7 +68,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         [
             (HttpMethod.Put, $"/api/categories/{food.Id}", new CategoryRequest("Alimentación", 10_000m)),
             (HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Supermercado", home.Id)),
-            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas y verduras", market.Id)),
+            (HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas y verduras", market.Id, FedAccountId: null)),
             (HttpMethod.Put, "/api/categories/order", new TreeOrderRequest([home.Id, food.Id])),
             (HttpMethod.Put, $"/api/categories/{home.Id}/concepts/order", new TreeOrderRequest([market.Id])),
             (HttpMethod.Put, $"/api/concepts/{market.Id}/rubros/order", new TreeOrderRequest([fruit.Id])),
@@ -165,7 +165,7 @@ public sealed class CategoryEndpointTests(PostgresFixture postgres) : IAsyncLife
         var fruit = await CreatedAsync<RubroResponse>($"/api/concepts/{market.Id}/rubros", new AddTreeItemRequest("Frutas"));
 
         using var concept = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/concepts/{market.Id}", new EditConceptRequest("Mercado", Guid.CreateVersion7()));
-        using var rubro = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas", Guid.CreateVersion7()));
+        using var rubro = await SendAsync(_admin.Client, HttpMethod.Put, $"/api/rubros/{fruit.Id}", new EditRubroRequest("Frutas", Guid.CreateVersion7(), FedAccountId: null));
 
         Assert.Equal(HttpStatusCode.Conflict, concept.StatusCode);
         Assert.Equal(["categoryId"], (await concept.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys);

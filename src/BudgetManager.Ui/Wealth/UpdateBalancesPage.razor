@@ -51,21 +51,25 @@
                     <div class="balances-account">
                         <span class="balances-name">@account.Name</span>
                         <span class="wealth-detail">@Latest(account)</span>
+                        @if (row.SameDay)
+                        {
+                            <span class="balances-same-day">Ya tiene un registro este día: lo reemplaza.</span>
+                        }
                     </div>
                     <MoneyField Value="row.Value" ValueChanged="v => (row.Value, row.Refused) = (v, null)" Label="@ValueLabel(account)" Class="balances-value"
-                                Error="ValueError(row) is not null" ErrorText="@ValueError(row)" HelperText="@(account.FollowsReturn ? "Con los aportes que incluya." : AmountInput.Preview(row.Value))" />
+                                Error="row.ValueError is not null" ErrorText="@row.ValueError" HelperText="@(account.FollowsReturn ? "Con los aportes que incluya." : AmountInput.Preview(row.Value))" />
                     @if (account.FollowsReturn)
                     {
                         <MoneyField Value="row.Contribution" ValueChanged="c => (row.Contribution, row.Refused) = (c, null)" Label="Aporte (+) o retiro (−)" WithSign="true"
                                     Class="@(row.Contribution < 0 ? "balances-contribution negative" : "balances-contribution")"
-                                    Error="ContributionError(row) is not null" ErrorText="@ContributionError(row)" HelperText="@Before(row)" />
-                        @if (Budgeted(account) is { } budgeted && row.Contribution != budgeted)
+                                    Error="row.ContributionError is not null" ErrorText="@row.ContributionError" HelperText="@Before(row)" />
+                        @if (Logged(account) is { } logged && row.Contribution != logged.Amount)
                         {
-                            <div class="balances-budgeted">
-                                <span>Del presupuesto en @Formats.MonthNameInText(Months.Of(recordedOn!.Value)): @Formats.Money(budgeted)</span>
+                            <div class="balances-logged">
+                                <span>Del presupuesto en @Formats.MonthNameInText(logged.Month): @Formats.Money(logged.Amount)</span>
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="balances-use"
-                                           aria-label="@($"Usar {Formats.Money(budgeted)} como aporte de «{account.Name}»")"
-                                           OnClick="() => (row.Contribution, row.Refused) = (budgeted, null)">Usar</MudButton>
+                                           aria-label="@($"Usar {Formats.Money(logged.Amount)} como aporte de «{account.Name}»")"
+                                           OnClick="() => (row.Contribution, row.Refused) = (logged.Amount, null)">Usar</MudButton>
                             </div>
                         }
                     }
@@ -93,25 +97,22 @@
     /// <summary>The screen's address (relative to the app's): its route, and «Patrimonio»'s link to it.</summary>
     public const string Address = "wealth/update";
 
-    /// <summary>The rule for a followed account's contribution here: no more than its value today (its value before is what is left).</summary>
-    public const string ContributionRule = "El aporte no puede ser mayor que el valor de hoy.";
-
-    /// <summary>A contribution typed for an account whose value isn't.</summary>
-    public const string ValueMissing = "Escribe el valor de hoy.";
-
     private static readonly string RecordedOnField = ContractJson.FieldName(nameof(AccountDayRequest.RecordedOn));
     private static readonly string AccountsField = ContractJson.FieldName(nameof(AccountDayRequest.Accounts));
 
     private Loads<WealthResponse> wealth = null!;
     private Changes changes = null!;
     private Dictionary<Guid, Row> rows = [];
-    private Dictionary<Guid, decimal> budgeted = [];
-    private DateOnly? budgetedMonth; // the month the budget's amounts are for
+    private Dictionary<Guid, decimal> logged = [];
+    private DateOnly? loggedMonth; // the month the logged amounts are for
     private DateOnly today;
     private DateOnly? recordedOn;
     private string? dateRefused;
 
-    /// <summary>What is typed for an account: its value today and its contribution (null: empty), and why it was refused.</summary>
+    /// <summary>
+    /// What is typed for an account (null: empty), what it started with (an account's record that day, D35's one a day,
+    /// which saving replaces), and why the server refused it. Its checks are Domain's (<see cref="AccountRules"/>).
+    /// </summary>
     private sealed class Row
     {
         public decimal? Value { get; set; }
@@ -119,13 +120,44 @@
         public decimal? Contribution { get; set; }
 
         public string? Refused { get; set; }
+
+        public (decimal? Value, decimal? Contribution) Start { get; private set; }
+
+        /// <summary>Whether the account's record on the date chosen is what it started with.</summary>
+        public bool SameDay => Start.Value is not null;
+
+        /// <summary>Whether it is still as it started (nothing to save for it).</summary>
+        public bool Untouched => (Value, Contribution) == Start;
+
+        /// <summary>Whether there is something to save: a value, other than what it started with.</summary>
+        public bool Changed => Value is not null && !Untouched;
+
+        /// <summary>The value before the contribution, as it will be saved (only asked once there is a value).</summary>
+        public decimal ValueBefore => Value!.Value - (Contribution ?? 0m);
+
+        public string? ValueError => Value is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : null;
+
+        // A contribution: a valid amount, with the value typed, its value before 0 or more.
+        public string? ContributionError => Contribution is { } amount
+            ? !Amounts.IsValid(amount) ? RuleTexts.Amount
+            : Value is null ? RecordTexts.ValueMissing
+            : !AccountRules.IsValueBefore(ValueBefore) ? RecordTexts.ContributionOverValue
+            : null
+            : null;
+
+        /// <summary>Starts it from the account's record on <paramref name="day"/>, if its latest is that day's; else empty.</summary>
+        public void StartOn(AccountResponse account, DateOnly? day)
+        {
+            Start = account.LatestOn is { } on && on == day ? (account.Value, account.LatestContribution == 0m ? null : account.LatestContribution) : (null, null);
+            (Value, Contribution) = Start;
+        }
     }
 
     private QuickDay[] QuickDays => [new("Hoy", today), new("Fin del mes pasado", Months.Of(today).AddDays(-1))];
 
     private bool CanSave =>
         !changes.Busy && recordedOn is { } day && Dates.IsUntilToday(day, today) && Changed().Count > 0
-        && rows.Values.All(r => ValueError(r) is null && ContributionError(r) is null);
+        && rows.Values.All(r => r.ValueError is null && r.ContributionError is null);
 
     protected override async Task OnInitializedAsync()
     {
@@ -138,88 +170,103 @@
 
     private async Task ReloadAsync()
     {
-        var budget = BudgetedAsync();
+        var amounts = LoggedAsync();
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
         foreach (var account in Active())
         {
-            rows.TryAdd(account.Id, new Row()); // what was typed stays through a reload
+            if (!rows.TryGetValue(account.Id, out var row))
+            {
+                rows[account.Id] = row = new Row();
+            }
+
+            if (row.Untouched)
+            {
+                row.StartOn(account, recordedOn); // what was typed stays through a reload
+            }
         }
 
-        await budget;
+        await amounts;
     }
 
-    // The budget's amounts for the date's month, read again when the month changes; none if they can't be read.
-    private async Task BudgetedAsync()
+    // What was logged in the date's month, read again when the month changes; an answer for a month no longer chosen
+    // (a late one) is left; none if they can't be read.
+    private async Task LoggedAsync()
     {
-        if (recordedOn is not { } day || Months.Of(day) == budgetedMonth)
+        if (recordedOn is not { } day || Months.Of(day) == loggedMonth)
         {
             return;
         }
 
         var month = Months.Of(day);
-        var answer = await Api.GetAsync<List<BudgetedContributionResponse>>($"api/wealth/budgeted?month={Months.Format(month)}");
+        var answer = await Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}");
+        if (recordedOn is not { } now || Months.Of(now) != month)
+        {
+            return;
+        }
+
         if (answer.Value is { } amounts)
         {
-            (budgeted, budgetedMonth) = (amounts.ToDictionary(a => a.AccountId, a => a.Amount), month);
+            (logged, loggedMonth) = (amounts.ToDictionary(a => a.AccountId, a => a.Amount), month);
         }
         else
         {
-            (budgeted, budgetedMonth) = ([], null); // nothing offered: read again when the date changes
+            (logged, loggedMonth) = ([], null); // nothing offered: read again when the date changes
         }
     }
 
+    // Another day: an untouched row starts from that day's record, if it has one.
     private Task DayChangedAsync()
     {
         dateRefused = null;
-        return BudgetedAsync();
+        foreach (var account in Active())
+        {
+            if (rows[account.Id].Untouched)
+            {
+                rows[account.Id].StartOn(account, recordedOn);
+            }
+        }
+
+        return LoggedAsync();
     }
 
     private List<AccountResponse> Active() => [.. wealth.Value?.Accounts.Where(a => !a.Archived) ?? []];
 
+    // By class, and in each the provider's accounts together, as on «Resumen».
     private List<(AccountClass Class, List<AccountResponse> Accounts)> Classes() =>
         [.. AccountClasses.Ordered
-            .Select(c => (c, Active().Where(a => AccountClasses.Of(a.Kind) == c).ToList()))
+            .Select(c => (c, Institutions.Grouped(Active().Where(a => AccountClasses.Of(a.Kind) == c), a => a.Institution).SelectMany(g => g).ToList()))
             .Where(c => c.Item2.Count > 0)];
 
-    private decimal? Budgeted(AccountResponse account) => budgeted.TryGetValue(account.Id, out var amount) ? amount : null;
+    // What was logged for an account in the date's month, labelled by it: none while the date can't be read.
+    private (DateOnly Month, decimal Amount)? Logged(AccountResponse account) =>
+        recordedOn is { } day && Months.Of(day) == loggedMonth && logged.TryGetValue(account.Id, out var amount) ? (loggedMonth.Value, amount) : null;
 
     private static string ValueLabel(AccountResponse account) => $"{AccountLabels.ValueLabel(NetWorth.IsOwed(account.Kind))} hoy";
 
     private static string Latest(AccountResponse account) =>
         account.LatestOn is { } on ? $"Último: {Formats.Money(account.Value)} · {Formats.Date(on)}" : "Aún sin registros";
 
-    private static string? ValueError(Row row) => row.Value is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : null;
-
-    // A contribution: a valid amount, with the value typed, and no more than it (what is left is its value before).
-    private static string? ContributionError(Row row) => row.Contribution is { } amount
-        ? !Amounts.IsValid(amount) ? RuleTexts.Amount
-        : row.Value is not { } value ? ValueMissing
-        : value - amount < 0m ? ContributionRule
-        : null
-        : null;
-
     // What it had before the contribution, as it will be saved: «Antes del aporte: $ 1.200.000».
     private static string? Before(Row row) =>
-        row.Value is { } value && Amounts.IsValid(value) && row.Contribution is { } amount && ContributionError(row) is null
-            ? $"Antes del aporte: {Formats.Money(value - amount)}"
-            : null;
+        row.ValueError is null && row.Contribution is not null && row.ContributionError is null ? $"Antes del aporte: {Formats.Money(row.ValueBefore)}" : null;
 
-    // The accounts typed in, in the screen's order: only they get a record that day.
+    // The accounts changed, in the screen's order: only they get a record that day.
     private List<(AccountResponse Account, Row Row)> Changed() =>
-        [.. Classes().SelectMany(c => c.Accounts).Select(a => (a, rows[a.Id])).Where(x => x.Item2.Value is not null)];
+        [.. Classes().SelectMany(c => c.Accounts).Select(a => (a, rows[a.Id])).Where(x => x.Item2.Changed)];
 
     private async Task SaveAsync()
     {
         var changed = Changed();
         var day = recordedOn!.Value;
-        var request = new AccountDayRequest(day, [.. changed.Select(c => new AccountDayValueRequest(
-            c.Account.Id, c.Row.Value!.Value - (c.Row.Contribution ?? 0m), c.Row.Contribution ?? 0m))]);
-        await changes.SendAsync(() => Api.PutAsync("api/wealth/entries", request), Texts(changed.Count), refusal => ShowAtRow(refusal, changed),
+        var request = new AccountDayRequest(day, [.. changed.Select(c => new AccountDayValueRequest(c.Account.Id, c.Row.ValueBefore, c.Row.Contribution ?? 0m))]);
+        var (texts, at) = Texts(changed);
+        await changes.SendAsync(() => Api.PutAsync("api/wealth/entries", request), texts, refusal => ShowAtRow(refusal, at),
             done: _ =>
             {
-                foreach (var (_, row) in changed)
+                foreach (var (account, row) in changed)
                 {
-                    (row.Value, row.Contribution) = (null, null); // saved: the latest values show instead
+                    (row.Value, row.Contribution) = (null, null); // saved: it starts again from the record, once reloaded
+                    row.StartOn(account, null);
                 }
 
                 Snackbar.Add(changed.Count == 1 ? "Se guardó 1 cuenta." : $"Se guardaron {changed.Count} cuentas.", MudBlazor.Severity.Success);
@@ -227,8 +274,8 @@
             });
     }
 
-    // A refusal about the date shows at it; one about an account's value, at its row.
-    private void ShowAtRow(Refusal refusal, List<(AccountResponse Account, Row Row)> sent)
+    // A refusal about the date shows at it; one about an account, at its row, and named (an archived one's row goes).
+    private void ShowAtRow(Refusal refusal, Dictionary<string, (AccountResponse Account, Row Row)> at)
     {
         if (refusal.Field == RecordedOnField)
         {
@@ -236,24 +283,34 @@
             return;
         }
 
-        var field = refusal.Field!;
-        var at = field[(AccountsField.Length + 1)..field.IndexOf(']', StringComparison.Ordinal)];
-        sent[int.Parse(at, System.Globalization.CultureInfo.InvariantCulture)].Row.Refused = refusal.Message;
+        var (account, row) = at[refusal.Field!];
+        row.Refused = refusal.Message;
+        if (refusal.Then == AfterRefusal.Reload)
+        {
+            Snackbar.Add($"«{account.Name}»: {refusal.Message}", MudBlazor.Severity.Warning);
+        }
     }
 
-    // The refusals by status and field, each account's by its place in what was sent (accounts[0].valueBefore…).
-    private static ChangeTexts Texts(int sent)
+    // The refusals by status and field, and the row each account's field names (accounts[0].valueBefore…).
+    private static (ChangeTexts Texts, Dictionary<string, (AccountResponse Account, Row Row)> At) Texts(List<(AccountResponse Account, Row Row)> sent)
     {
         var fields = new Dictionary<(HttpStatusCode, string), string> { [(HttpStatusCode.BadRequest, RecordedOnField)] = RuleTexts.DateUntilToday };
-        for (var i = 0; i < sent; i++)
+        var at = new Dictionary<string, (AccountResponse, Row)>();
+        for (var i = 0; i < sent.Count; i++)
         {
-            fields[(HttpStatusCode.BadRequest, Field(i, nameof(AccountDayValueRequest.ValueBefore)))] = RecordTexts.ValueBefore;
-            fields[(HttpStatusCode.BadRequest, Field(i, nameof(AccountDayValueRequest.Contribution)))] = RecordTexts.Contribution;
-            fields[(HttpStatusCode.Conflict, Field(i, nameof(AccountDayValueRequest.AccountId)))] = RecordTexts.Archived;
+            foreach (var (status, property, text) in new[]
+                     {
+                         (HttpStatusCode.BadRequest, nameof(AccountDayValueRequest.ValueBefore), RecordTexts.ContributionOverValue),
+                         (HttpStatusCode.BadRequest, nameof(AccountDayValueRequest.Contribution), RecordTexts.Contribution),
+                         (HttpStatusCode.Conflict, nameof(AccountDayValueRequest.AccountId), RecordTexts.Archived),
+                     })
+            {
+                var field = $"{AccountsField}[{i}].{ContractJson.FieldName(property)}";
+                fields[(status, field)] = text;
+                at[field] = sent[i];
+            }
         }
 
-        return new ChangeTexts("No se pudieron guardar los saldos.", "Ya no puedes cambiar los registros.", fields, RecordTexts.Archived);
+        return (new ChangeTexts("No se pudieron guardar los saldos.", "Ya no puedes cambiar los registros.", fields, RecordTexts.Archived), at);
     }
-
-    private static string Field(int index, string property) => $"{AccountsField}[{index}].{ContractJson.FieldName(property)}";
 }

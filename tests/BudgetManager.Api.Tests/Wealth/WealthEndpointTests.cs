@@ -213,11 +213,16 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         using var byMember = await SendAsync(_member.Client, HttpMethod.Put, $"/api/rubros/{monthly.Id}", new Contracts.Categories.EditRubroRequest("Aporte mensual", funds.Id, null));
         using var saved = await SendAsync(_member.Client, HttpMethod.Post, "/api/movements",
             new Contracts.Movements.MovementRequest(Guid.CreateVersion7(), monthly.Id, new DateOnly(2026, 11, 3), 700_000m, null, null));
-        var november = await _member.Client.GetFromJsonAsync<List<BudgetedContributionResponse>>(Uri("/api/wealth/budgeted?month=2026-11"), ContractJson.Options, Ct);
-        using var badMonth = await _member.Client.GetAsync(Uri("/api/wealth/budgeted?month=noviembre"), Ct);
+        var november = await _member.Client.GetFromJsonAsync<List<LoggedContributionResponse>>(Uri("/api/wealth/logged-contributions?month=2026-11"), ContractJson.Options, Ct);
+        using var badMonth = await _member.Client.GetAsync(Uri("/api/wealth/logged-contributions?month=noviembre"), Ct);
+
+        var feedable = await _admin.Client.GetFromJsonAsync<List<Contracts.Categories.FeedableAccountResponse>>(Uri($"/api/rubros/{monthly.Id}/accounts"), ContractJson.Options, Ct);
+        using var feedableByMember = await _member.Client.GetAsync(Uri($"/api/rubros/{monthly.Id}/accounts"), Ct);
 
         Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.Forbidden, HttpStatusCode.Created), (linked.StatusCode, byMember.StatusCode, saved.StatusCode));
-        Assert.Equal([new BudgetedContributionResponse(fund, 700_000m)], november);
+        Assert.Equal([new Contracts.Categories.FeedableAccountResponse(fund, "Fondo")], feedable);
+        Assert.Equal(HttpStatusCode.Forbidden, feedableByMember.StatusCode); // the rubro's dialog is an admin's
+        Assert.Equal([new LoggedContributionResponse(fund, 700_000m)], november);
         Assert.Equal(HttpStatusCode.BadRequest, badMonth.StatusCode);
         Assert.Equal("month", (await badMonth.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
     }

@@ -40,7 +40,8 @@ public class RubroAccountTests : UiTestContext
     {
         Api.Answer("api/me", AdminMe);
         Api.Answer("api/categories", Tree());
-        Api.Answer("api/wealth", new WealthResponse(0m, [Fund, Pension, Bank, Closed], new(0m, 0m, 0m, null, null, null), [], [], []));
+        Feedable(MonthlyId, Fund, Pension);
+        Feedable(FruitId, Fund, Pension);
         Api.Respond($"api/rubros/{MonthlyId}", HttpStatusCode.NoContent, "PUT");
         Api.Respond($"api/rubros/{FruitId}", HttpStatusCode.NoContent, "PUT");
     }
@@ -66,6 +67,7 @@ public class RubroAccountTests : UiTestContext
     {
         var unfollowed = Bank;
         Api.Answer("api/categories", Tree(feeds: unfollowed.Id));
+        Feedable(MonthlyId, Bank, Fund, Pension); // the one it feeds, whatever it is now
         var page = Open();
 
         Edit(page, "Ahorro", "Aporte mensual");
@@ -74,7 +76,7 @@ public class RubroAccountTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/rubros/{MonthlyId}", "PUT")));
-        Assert.Equal(unfollowed.Id, Api.Body<EditRubroRequest>(Api.To($"api/rubros/{MonthlyId}", "PUT").Single()).AccountId);
+        Assert.Equal(unfollowed.Id, Api.Body<EditRubroRequest>(Api.To($"api/rubros/{MonthlyId}", "PUT").Single()).FedAccountId);
     }
 
     [Fact]
@@ -114,7 +116,7 @@ public class RubroAccountTests : UiTestContext
     public void Without_the_accounts_the_field_doesn_t_show_and_the_link_is_sent_as_it_is()
     {
         Api.Answer("api/categories", Tree(feeds: Fund.Id));
-        Api.Respond("api/wealth", HttpStatusCode.InternalServerError);
+        Api.Respond($"api/rubros/{MonthlyId}/accounts", HttpStatusCode.InternalServerError);
         var page = Open();
 
         Edit(page, "Ahorro", "Aporte mensual");
@@ -123,7 +125,7 @@ public class RubroAccountTests : UiTestContext
         DialogButton(page, "Guardar");
 
         page.WaitForAssertion(() => Assert.Single(Api.To($"api/rubros/{MonthlyId}", "PUT")));
-        Assert.Equal(Fund.Id, Api.Body<EditRubroRequest>(Api.To($"api/rubros/{MonthlyId}", "PUT").Single()).AccountId);
+        Assert.Equal(Fund.Id, Api.Body<EditRubroRequest>(Api.To($"api/rubros/{MonthlyId}", "PUT").Single()).FedAccountId);
     }
 
     [Theory]
@@ -131,10 +133,11 @@ public class RubroAccountTests : UiTestContext
     [InlineData(HttpStatusCode.Conflict, "Esa cuenta ya no está activa o ya no sigue su rentabilidad: elige otra, o ninguna.", true)]
     public void A_refused_account_shows_at_its_field_until_it_changes(HttpStatusCode status, string message, bool reloads)
     {
-        Api.Raw($"api/rubros/{MonthlyId}", status, FakeApi.Problem("accountId"), "PUT");
+        Api.Raw($"api/rubros/{MonthlyId}", status, FakeApi.Problem("fedAccountId"), "PUT");
         var page = Open();
         Edit(page, "Ahorro", "Aporte mensual");
         page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-account"));
+        Choose(page, "tree-item-account", "Pensión"); // one the server could refuse
 
         DialogButton(page, "Guardar");
 
@@ -143,6 +146,39 @@ public class RubroAccountTests : UiTestContext
         Choose(page, "tree-item-account", "Conservador");
         page.WaitForAssertion(() => Assert.DoesNotContain(message, page.Find(".mud-dialog .tree-item-account").TextContent, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Without_the_accounts_a_rubro_moved_out_of_savings_feeds_none()
+    {
+        Api.Answer("api/categories", Tree(feeds: Fund.Id));
+        Api.Respond($"api/rubros/{MonthlyId}/accounts", HttpStatusCode.InternalServerError);
+        var page = Open();
+
+        Edit(page, "Ahorro", "Aporte mensual");
+        Choose(page, "tree-item-parent", "Comida › Mercado");
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Single(Api.To($"api/rubros/{MonthlyId}", "PUT")));
+        Assert.Null(Api.Body<EditRubroRequest>(Api.To($"api/rubros/{MonthlyId}", "PUT").Single()).FedAccountId);
+    }
+
+    [Fact]
+    public void A_refused_account_with_its_field_hidden_shows_above_the_buttons()
+    {
+        Api.Answer("api/categories", Tree(feeds: Fund.Id));
+        Api.Respond($"api/rubros/{MonthlyId}/accounts", HttpStatusCode.InternalServerError);
+        Api.Raw($"api/rubros/{MonthlyId}", HttpStatusCode.BadRequest, FakeApi.Problem("fedAccountId"), "PUT");
+        var page = Open();
+
+        Edit(page, "Ahorro", "Aporte mensual");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-name input"));
+        DialogButton(page, "Guardar");
+
+        page.WaitForAssertion(() => Assert.Contains("Solo un rubro de una categoría de ahorro alimenta una cuenta.", page.Find(".mud-dialog .general-error").TextContent, StringComparison.Ordinal));
+    }
+
+    private void Feedable(Guid rubro, params AccountResponse[] accounts) =>
+        Api.Answer($"api/rubros/{rubro}/accounts", accounts.Select(a => new FeedableAccountResponse(a.Id, a.Name)).ToList());
 
     private static void Edit(IRenderedComponent<Routes> page, string category, string rubro)
     {

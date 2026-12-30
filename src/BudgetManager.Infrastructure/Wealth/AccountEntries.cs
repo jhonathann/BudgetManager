@@ -202,11 +202,7 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
     /// Holds an active account shared (until the transaction ends), so other new records go side by side, and says
     /// whether its return is followed; null when it isn't there or is archived.
     /// </summary>
-    private async Task<bool?> HoldActiveAsync(Guid accountId, CancellationToken cancellationToken) =>
-        (await db.Database.SqlQuery<bool>(
-            $"SELECT follows_return AS \"Value\" FROM accounts WHERE id = {accountId} AND archived_at IS NULL FOR SHARE").ToListAsync(cancellationToken)) is [var followed]
-            ? followed
-            : null;
+    private Task<bool?> HoldActiveAsync(Guid accountId, CancellationToken cancellationToken) => AccountHolds.HoldActiveAsync(db, accountId, cancellationToken);
 
     /// <summary>
     /// Holds the active ones of <paramref name="accountIds"/> alone, in one statement and in id order (so two of these

@@ -26,12 +26,13 @@ public sealed record InvestedMonthResponse(DateOnly Month, decimal PutIn, decima
 /// that day's contribution; 0 with no record; for a debt or a card, what is owed). <see cref="Returns"/> only when its
 /// return is followed. <see cref="OwnerMemberId"/> is null when the account is the family's. <see cref="ValueAtMonthStart"/>
 /// is its value at the end of last month (the family's date), null with no record before this month, for «Resumen»'s
-/// change this month (#179).
+/// change this month (#179). <see cref="LatestContribution"/> is its latest record's contribution, so «Actualizar
+/// saldos» starts a day that already has a record from it (#181).
 /// </summary>
 public sealed record AccountResponse(
     Guid Id, string Name, AccountKind Kind, string? Institution, Guid? OwnerMemberId, bool FollowsReturn,
     decimal? FixedMonthlyContribution, bool Archived, DateOnly? LatestOn, decimal Value, ReturnsResponse? Returns,
-    decimal? ValueAtMonthStart);
+    decimal? ValueAtMonthStart, decimal LatestContribution = 0m);
 
 /// <summary>
 /// What was put in (net of what was taken out, an opening value counting as put in that day), the latest value, the
@@ -56,10 +57,10 @@ public sealed record AccountDetailResponse(
     AccountResponse Account, IReadOnlyList<AccountEntryFiguresResponse> Entries, IReadOnlyList<InvestedMonthResponse> Months);
 
 /// <summary>
-/// What the budget logged in a month in the savings rubros that feed an account (D35, #181), net of refunds: offered as
-/// its contribution in «Actualizar saldos», never saved by itself. Only accounts with such movements that month.
+/// What was logged in a month in the savings rubros that feed an account (D35, #181), net of refunds: offered as its
+/// contribution in «Actualizar saldos», never saved by itself. Only accounts with such movements that month.
 /// </summary>
-public sealed record BudgetedContributionResponse(Guid AccountId, decimal Amount);
+public sealed record LoggedContributionResponse(Guid AccountId, decimal Amount);
 
 /// <summary>
 /// A record with the account's gain and XIRR from its first record to this one (#180); none for an account whose return

@@ -75,7 +75,7 @@
 @code {
     private static readonly string NameField = ContractJson.FieldName(nameof(CategoryRequest.Name));
     private static readonly string BalanceField = ContractJson.FieldName(nameof(CategoryRequest.OpeningBalance));
-    private static readonly string AccountField = ContractJson.FieldName(nameof(EditRubroRequest.AccountId));
+    private static readonly string AccountField = ContractJson.FieldName(nameof(EditRubroRequest.FedAccountId));
 
     private string name = "";
     private decimal? balance; // null: empty
@@ -186,7 +186,7 @@
         {
             balanceRefused = refusal.Message;
         }
-        else if (refusal.Field == AccountField)
+        else if (refusal.Field == AccountField && FeedsAccount)
         {
             accountRefused = refusal.Message;
         }

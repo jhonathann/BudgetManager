@@ -329,8 +329,9 @@ account's records change (#178).
 
 A savings rubro may point at an account (`rubros.account_id`, null otherwise; #181): what the budget logged there in a
 month is offered as that account's contribution in «Actualizar saldos», to use with a tap (D35). Only a rubro under a
-savings category points at one, an active account whose return is followed when the link is set; an account a rubro
-points at can't be deleted (accounts are archived, never deleted).
+savings category points at one, an active account whose return is followed when the link is set; when its category
+stops being savings, or its concept moves out of one, the link is cleared. An account a rubro points at can't be
+deleted (accounts are archived, never deleted).
 
 ### Reserved for later phases (not created yet)
 

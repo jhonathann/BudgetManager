@@ -21,5 +21,5 @@ public class Rubro
     /// The account a savings rubro feeds (D35, #181): what the budget logs here in a month is offered as that account's
     /// contribution in «Actualizar saldos». None for any other rubro.
     /// </summary>
-    public Guid? AccountId { get; set; }
+    public Guid? FedAccountId { get; set; }
 }

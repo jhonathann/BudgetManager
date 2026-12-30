@@ -3015,7 +3015,12 @@ button.overview-card,
     font-weight: 600;
 }
 
-.balances-budgeted {
+.balances-same-day {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.balances-logged {
     display: flex;
     grid-column: 3;
     flex-wrap: wrap;
@@ -3044,7 +3049,7 @@ button.overview-card,
         padding-top: 0;
     }
 
-    .balances-budgeted {
+    .balances-logged {
         grid-column: 1;
     }
 

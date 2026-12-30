@@ -40,17 +40,17 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
     }
 
     /// <summary>
-    /// What the budget logged in the month starting <paramref name="month"/> in the rubros feeding each account (#181),
-    /// archived rubros' movements too: each account once, the movements of its rubros added up.
+    /// What was logged in the month starting <paramref name="month"/> in the rubros feeding each account (#181), archived
+    /// rubros' movements too: each account once, the movements of its rubros added up.
     /// </summary>
-    public async Task<IReadOnlyList<BudgetedContributionResponse>> BudgetedAsync(DateOnly month, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<LoggedContributionResponse>> LoggedContributionsAsync(DateOnly month, CancellationToken cancellationToken) =>
         [.. (await db.Movements.AsNoTracking().OccurredIn(month)
-                .Join(db.Rubros.Where(r => r.AccountId != null), m => m.RubroId, r => r.Id, (m, r) => new { r.AccountId, m.Amount })
+                .Join(db.Rubros.Where(r => r.FedAccountId != null), m => m.RubroId, r => r.Id, (m, r) => new { AccountId = r.FedAccountId, m.Amount })
                 .GroupBy(x => x.AccountId)
                 .Select(g => new { AccountId = g.Key!.Value, Amount = g.Sum(x => x.Amount) })
                 .OrderBy(g => g.AccountId)
                 .ToListAsync(cancellationToken))
-            .Select(g => new BudgetedContributionResponse(g.AccountId, g.Amount))];
+            .Select(g => new LoggedContributionResponse(g.AccountId, g.Amount))];
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
     {

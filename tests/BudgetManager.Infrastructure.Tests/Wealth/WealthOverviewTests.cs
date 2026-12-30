@@ -205,7 +205,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         await using var db = await FreshAsync();
         var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
         var pension = await TestData.SavedAccountAsync(db, "Pensión", AccountKind.Pension, Ct, followed: true);
-        var savings = await TestData.SavedCategoryAsync(db, "Ahorro", 0, Ct);
+        var savings = await TestData.SavedCategoryAsync(db, "Ahorro", 0, Ct, kind: Domain.Categories.CategoryKind.Savings);
         var monthly = await TestData.SavedRubroAsync(db, savings, "Fondos", "Aporte mensual", Ct, account: fund);
         var extra = await TestData.SavedRubroAsync(db, savings, "Fondos", "Extra", Ct, order: 1, archived: true, account: fund); // archived: its movements still count
         var retirement = await TestData.SavedRubroAsync(db, savings, "Fondos", "Retiro", Ct, order: 2, account: pension);
@@ -215,13 +215,14 @@ public class WealthOverviewTests(PostgresFixture postgres)
         await TestData.SavedMovementAsync(db, extra, new(2026, 11, 15), 200_000m, Ct);
         await TestData.SavedMovementAsync(db, monthly, new(2026, 12, 1), 700_000m, Ct); // another month
         await TestData.SavedMovementAsync(db, retirement, new(2026, 10, 31), 300_000m, Ct); // another month
+        await TestData.SavedMovementAsync(db, retirement, new(2026, 11, 20), 100_000m, Ct);
         await TestData.SavedMovementAsync(db, loose, new(2026, 11, 5), 90_000m, Ct);
 
-        var november = await Overview(db).BudgetedAsync(new DateOnly(2026, 11, 1), Ct);
+        var november = await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 11, 1), Ct);
 
-        Assert.Equal([new BudgetedContributionResponse(fund, 850_000m)], november);
-        Assert.Equal([new BudgetedContributionResponse(pension, 300_000m)], await Overview(db).BudgetedAsync(new DateOnly(2026, 10, 1), Ct));
-        Assert.Empty(await Overview(db).BudgetedAsync(new DateOnly(2026, 9, 1), Ct));
+        Assert.Equal(new[] { new LoggedContributionResponse(fund, 850_000m), new LoggedContributionResponse(pension, 100_000m) }.OrderBy(c => c.AccountId), november); // each once, by id
+        Assert.Equal([new LoggedContributionResponse(pension, 300_000m)], await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 10, 1), Ct));
+        Assert.Empty(await Overview(db).LoggedContributionsAsync(new DateOnly(2026, 9, 1), Ct));
     }
 
     [Fact]
