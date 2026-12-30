@@ -35,7 +35,7 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             WealthResponses.Figures([.. followed.Select(a => records[a.Id])]),
             groups,
             [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))],
-            [.. Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth).Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))]);
+            WealthResponses.Months(Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth)));
     }
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
@@ -48,8 +48,13 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             .OrderBy(e => e.RecordedOn)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
+        var thisMonth = Months.Of(Dates.FamilyToday(time));
+
+        // What it had earned by each record, only for a followed account: in date order, as the entries are.
+        var byRecord = account.FollowsReturn ? Returns.ByRecord(records) : null;
         return new AccountDetailResponse(
-            WealthResponses.Listed(account, records, Months.Of(Dates.FamilyToday(time))),
-            [.. entries.Select(WealthResponses.Entry)]);
+            WealthResponses.Listed(account, records, thisMonth),
+            [.. entries.Select((e, i) => WealthResponses.EntryFigures(e, byRecord?[i]))],
+            WealthResponses.Months(Returns.ByMonth([records], thisMonth)));
     }
 }

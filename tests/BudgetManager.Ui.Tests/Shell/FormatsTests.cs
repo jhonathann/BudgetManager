@@ -88,4 +88,10 @@ public class FormatsTests
     {
         Assert.Equal(shown, Formats.SignedRate(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));
     }
+
+    [Fact]
+    public void A_date_reads_day_month_and_year()
+    {
+        Assert.Equal("05/03/2026", Formats.Date(new DateOnly(2026, 3, 5)));
+    }
 }

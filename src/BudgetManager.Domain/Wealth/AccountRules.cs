@@ -34,15 +34,24 @@ public static class AccountRules
     /// </summary>
     public static decimal Contribution(decimal contribution, decimal valueBefore, bool followed, string field, decimal? stored = null)
     {
-        if (Amounts.Valid(contribution, field) != 0m && !followed && contribution != stored)
+        if (!MayContribute(Amounts.Valid(contribution, field), followed, stored))
         {
             throw new InvalidValueException(field, "Only an account whose return is followed has contributions: note just its value.");
         }
 
-        return valueBefore + contribution >= 0m
+        return TakesOutNoMore(valueBefore, contribution)
             ? contribution
             : throw new InvalidValueException(field, "No more can be taken out than there was.");
     }
+
+    /// <summary>
+    /// Whether a record may have this contribution: none, or any for an account whose return is followed, or the one
+    /// <paramref name="stored"/> from when it was (<see cref="Contribution"/>; a form checks it too).
+    /// </summary>
+    public static bool MayContribute(decimal contribution, bool followed, decimal? stored) => contribution == 0m || followed || contribution == stored;
+
+    /// <summary>Whether a contribution takes out no more than there was (<see cref="Contribution"/>; a form checks it too).</summary>
+    public static bool TakesOutNoMore(decimal valueBefore, decimal contribution) => valueBefore + contribution >= 0m;
 
     /// <summary>The institution as a name (<see cref="Names"/>); an empty one is none.</summary>
     public static string? Institution(string? institution, string field) =>

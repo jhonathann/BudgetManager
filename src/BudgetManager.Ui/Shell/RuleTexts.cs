@@ -20,6 +20,10 @@ public static class RuleTexts
     public static readonly string Date =
         $"Una fecha desde el {Dates.Earliest.ToString("d 'de' MMMM 'de' yyyy", Formats.Spanish)} hasta un año después de hoy.";
 
+    /// <summary><see cref="Dates.ValidUntilToday"/>: what has happened (an account's record, D35).</summary>
+    public static readonly string DateUntilToday =
+        $"Una fecha desde el {Dates.Earliest.ToString("d 'de' MMMM 'de' yyyy", Formats.Spanish)} hasta hoy.";
+
     public static readonly string Note = NoteRule("La nota");
 
     /// <summary><see cref="Notes"/> for a field, e.g. "El comercio tiene hasta 200 caracteres, sin caracteres invisibles.".</summary>

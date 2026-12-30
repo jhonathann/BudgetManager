@@ -46,6 +46,17 @@ public static class Returns
     }
 
     /// <summary>
+    /// What an account had earned by each of its records, in their date order: its figures from its first record to that
+    /// one (#180, an account's page). Each is a <see cref="Of"/>, so the cost grows with the square of the records: fine
+    /// for a record a month.
+    /// </summary>
+    public static IReadOnlyList<ReturnFigures> ByRecord(IEnumerable<AccountRecord> records)
+    {
+        var history = Checked(records);
+        return [.. history.Select((_, i) => Of(history.Take(i + 1)))];
+    }
+
+    /// <summary>
     /// What was put in and the value of the accounts together at the end of each month (each account's records on or
     /// before that day, as <see cref="Pooled"/> counts them), from the month of the first record of any of them to
     /// <paramref name="through"/>'s; none without records (#180, «Inversiones»' chart).

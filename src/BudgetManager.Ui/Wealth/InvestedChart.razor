@@ -1,0 +1,33 @@
+@* Month by month, the value against what was put in (D35, #180): «Inversiones»' chart, and a followed account's on its
+   page; without what was put in (an account whose return isn't followed), the value alone. A LineChart. *@
+@using BudgetManager.Contracts.Wealth
+@using BudgetManager.Ui.Shell
+
+<LineChart TPoint="InvestedMonthResponse" Points="Months" Month="m => m.Month" Lines="@(WithPutIn ? ValueAndPutIn : ValueOnly)"
+           Label="@(WithPutIn ? "Valor y aportado mes a mes" : "Valor mes a mes")" Spoken="Spoken">
+    <Tip Context="month">
+        <strong class="line-chart-tip-value">Valor @Formats.Money(month.Value)</strong>
+        @if (WithPutIn)
+        {
+            <span class="line-chart-tip-reference">Aportado @Formats.Money(month.PutIn)</span>
+        }
+    </Tip>
+</LineChart>
+
+@code {
+    private static readonly LineSeries<InvestedMonthResponse>[] ValueAndPutIn =
+        [new("Valor", m => m.Value), new("Aportado", m => m.PutIn, LineLook.Reference)];
+
+    private static readonly LineSeries<InvestedMonthResponse>[] ValueOnly = [new("Valor", m => m.Value)];
+
+    /// <summary>The months to draw, oldest first: at least one.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<InvestedMonthResponse> Months { get; set; } = [];
+
+    /// <summary>Whether what was put in is drawn too (an account whose return is followed, or all of them).</summary>
+    [Parameter]
+    public bool WithPutIn { get; set; } = true;
+
+    private string Spoken(InvestedMonthResponse month) =>
+        $"{Formats.Month(month.Month)}: valor {Formats.Money(month.Value)}" + (WithPutIn ? $", aportado {Formats.Money(month.PutIn)}" : "");
+}

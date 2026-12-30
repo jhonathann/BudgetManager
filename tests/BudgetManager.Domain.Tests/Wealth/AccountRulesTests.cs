@@ -136,4 +136,24 @@ public class AccountRulesTests
     private static decimal Amount(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 
     private static AccountRecord Record(int month, decimal valueBefore, decimal contribution) => new(new DateOnly(2026, month, 1), valueBefore, contribution);
+
+    [Theory]
+    [InlineData(0, false, null, true)]
+    [InlineData(100, true, null, true)]
+    [InlineData(100, false, null, false)]
+    [InlineData(100, false, 100, true)]   // the one kept from when it was followed
+    [InlineData(-100, false, 100, false)]
+    public void A_contribution_is_one_the_account_may_have(int contribution, bool followed, int? stored, bool may)
+    {
+        Assert.Equal(may, AccountRules.MayContribute(contribution, followed, stored));
+    }
+
+    [Theory]
+    [InlineData(100, -100, true)]
+    [InlineData(100, -101, false)]
+    [InlineData(0, 50, true)]
+    public void A_withdrawal_takes_out_no_more_than_there_was(int valueBefore, int contribution, bool fits)
+    {
+        Assert.Equal(fits, AccountRules.TakesOutNoMore(valueBefore, contribution));
+    }
 }

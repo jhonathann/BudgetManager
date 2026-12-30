@@ -92,4 +92,14 @@ public class DatesTests
     [InlineData(2028, false)]
     public void A_year_entries_may_have_runs_from_2000_to_a_year_from_today(int year, bool valid) =>
         Assert.Equal(valid, Dates.IsValidYear(year, Today));
+
+    [Theory]
+    [InlineData(2000, 1, 1, true)]
+    [InlineData(1999, 12, 31, false)]
+    [InlineData(2026, 12, 13, true)]
+    [InlineData(2026, 12, 14, false)]
+    public void A_day_until_today_is_one_from_the_earliest_to_today(int year, int month, int day, bool valid)
+    {
+        Assert.Equal(valid, Dates.IsUntilToday(new DateOnly(year, month, day), new DateOnly(2026, 12, 13)));
+    }
 }

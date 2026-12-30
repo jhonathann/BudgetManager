@@ -87,8 +87,8 @@
         @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
                       OnRestore="() => RestoreAsync(account)" />;
 
-    // «Inversiones»' address (relative to the app's): its route, the tab it shows, where its tab goes.
-    private const string InvestmentsAddress = "wealth/investments";
+    /// <summary>«Inversiones»' address (relative to the app's): its route, the tab it shows, where its tab and an account's page go back to.</summary>
+    public const string InvestmentsAddress = "wealth/investments";
 
     private bool showArchived; // «Resumen»'s «Mostrar archivadas», kept while «Inversiones» is shown
     private bool investments; // the tab shown, from the address

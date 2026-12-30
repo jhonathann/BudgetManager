@@ -1937,7 +1937,18 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     rows add up to the group (the user's choice). On a phone, what each account put in gives way (the group's line
     still says it).
   - Both tabs' charts are one component (`LineChart`), a slider for the keyboard and screen readers as «Resumen»'s.
-  - An account's page, with its records, comes in part 2.
+- **Implemented (#180, part 2): an account's page** (`/wealth/accounts/{id}`), for every account, opened from its name
+  on either tab (the user's choices).
+  - Its value (what is owed, for a debt or a card), and for a followed account what was put in, the gain and both
+    XIRRs; its chart over the same period control (the value against what was put in, or the value alone); its
+    records, newest first, a followed account's with each one's contribution and what the account had earned by then
+    (its gain and XIRR to date).
+  - `GET /api/wealth/accounts/{id}` gained the account's months (`Returns.ByMonth`) and, on each record, its gain and
+    XIRR to date (`Returns.ByRecord`; none for an account not followed), the user's choice.
+  - Any member adds a record («Nuevo registro»: the date, today by default and never after today, the value, and for a
+    followed account the contribution or withdrawal, with the value after shown as it is typed), or edits or deletes
+    one (asked first) from its row (the user's choices). An archived account's records stay as they are.
+  - So a closing 0 can now be noted, and an account that held money archived from the screens.
 - **«Actualizar saldos»:** one screen, monthly, to note every account's value on a date (and, for a followed account,
   its contribution), feeding both tabs; an account's page adds a single record. A savings rubro can point at an
   account: what the budget logged there that month (D14) is already written as that account's contribution, for the
