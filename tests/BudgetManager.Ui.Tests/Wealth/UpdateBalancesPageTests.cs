@@ -232,6 +232,10 @@ public class UpdateBalancesPageTests : UiTestContext
 
         Assert.Contains("No se pudo comprobar qué cuentas ya tienen un registro ese día", page.Find(".balances-day-unknown").TextContent, StringComparison.Ordinal);
         Assert.True(SaveButton(page).HasAttribute("disabled"));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Otra fecha").Click();
+        page.WaitForAssertion(() => page.Find(".balances-date-field input"));
+        page.Find(".balances-date-field input").Input("3/1"); // no date to check: the note goes
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-day-unknown")));
         Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse>());
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
         page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));

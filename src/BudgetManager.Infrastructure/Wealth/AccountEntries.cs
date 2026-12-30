@@ -199,11 +199,6 @@ public sealed class AccountEntries(BudgetDbContext db, TimeProvider time)
     };
 
     /// <summary>
-    /// Holds an active account shared (until the transaction ends), so other new records go side by side, and says
-    /// whether its return is followed; null when it isn't there or is archived.
-    /// </summary>
-
-    /// <summary>
     /// Holds the active ones of <paramref name="accountIds"/> alone, in one statement and in id order (so two of these
     /// never deadlock), and says whether each one's return is followed; the others are missing from the answer.
     /// </summary>

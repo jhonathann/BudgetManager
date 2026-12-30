@@ -30,7 +30,7 @@ public static class AccountEntryEndpoints
     /// <summary>Every account's record on a day, <c>?on=2026-11-30</c> (#181, «Actualizar saldos»).</summary>
     private static async Task<Results<Ok<IReadOnlyList<AccountDayRecordResponse>>, ValidationProblem>> DayAsync(
         string? on, WealthOverview wealth, CancellationToken cancellationToken) =>
-        DateOnly.TryParseExact(on, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+        Days.Parse(on) is { } day
             ? TypedResults.Ok(await wealth.DayAsync(day, cancellationToken))
             : RequestShape.Problem(new Dictionary<string, string> { ["on"] = "A day as yyyy-MM-dd (e.g. 2026-11-30)." });
 

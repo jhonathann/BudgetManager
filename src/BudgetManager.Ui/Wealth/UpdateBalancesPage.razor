@@ -36,7 +36,7 @@
     <section class="list-card balances-date" aria-label="Fecha">
         <DayChoice @bind-Value="recordedOn" @bind-Value:after="DayChangedAsync" Quick="QuickDays" Today="today" UntilToday="true" Refused="@dateRefused"
                    Class="balances-day" PickerClass="balances-date-field" />
-        @if (dayRecords.Failed)
+        @if (dayRecords.Failed && recordedOn is not null)
         {
             <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block balances-day-unknown" role="alert">
                 No se pudo comprobar qué cuentas ya tienen un registro ese día: vuelve a elegir la fecha para intentarlo.
@@ -256,7 +256,7 @@
 
         var month = Months.Of(day);
         await Task.WhenAll(
-            dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}")),
+            dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}")),
             logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}")));
     }
 
