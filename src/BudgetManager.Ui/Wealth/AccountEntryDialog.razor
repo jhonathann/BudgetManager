@@ -9,15 +9,16 @@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Wealth
 @using BudgetManager.Domain.Refusals
+@using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
-@inject Formats Formats
+@inject TimeProvider Time
 
 <MudDialog Class="account-entry-dialog sheet-dialog">
     <TitleContent>
         <MudText Typo="Typo.h6">@Title</MudText>
     </TitleContent>
     <DialogContent>
-        <DayChoice @bind-Value="recordedOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" Refused="@DateError"
+        <DayChoice @bind-Value="recordedOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" UntilToday="true" Refused="@dateRefused"
                    Class="account-entry-day" PickerClass="account-entry-date" />
         <MoneyField @bind-Value="valueBefore" @bind-Value:after="() => valueRefused = null" Label="@ValueLabel" Class="account-entry-value"
                     AutoFocus="true" Error="ValueError is not null" ErrorText="@ValueError" HelperText="@(AsksContribution ? null : AmountInput.Preview(valueBefore))" />
@@ -39,8 +40,11 @@
 </MudDialog>
 
 @code {
-    /// <summary>The rule for a withdrawal (<c>AccountRules.Contribution</c>).</summary>
+    /// <summary>The rule for a withdrawal (<see cref="AccountRules.TakesOutNoMore"/>).</summary>
     public const string WithdrawalRule = "No se puede retirar más de lo que había.";
+
+    /// <summary>The rule for a contribution on an account no longer followed (<see cref="AccountRules.MayContribute"/>).</summary>
+    public const string NotFollowedRule = "Esta cuenta ya no sigue su rentabilidad: deja el aporte que tenía, o bórralo.";
 
     private static readonly string RecordedOnField = ContractJson.FieldName(nameof(AccountEntryRequest.RecordedOn));
     private static readonly string ValueBeforeField = ContractJson.FieldName(nameof(AccountEntryRequest.ValueBefore));
@@ -93,29 +97,33 @@
     // A contribution is asked for a followed account, or kept for a record that has one (stored before it stopped being followed).
     private bool AsksContribution => Followed || Entry is { Contribution: not 0m };
 
-    private string ValueLabel => AsksContribution ? "Valor antes del aporte" : Owed ? "Lo que se debe" : "Valor";
-
-    private string? DateError => dateRefused ?? (recordedOn is { } day && day > today ? RuleTexts.DateUntilToday : null);
+    private string ValueLabel => AsksContribution ? "Valor antes del aporte" : AccountLabels.ValueLabel(Owed);
 
     private string? ValueError => valueBefore is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : valueRefused;
 
-    private string? ContributionError => ContributionFits ? contributionRefused : !Amounts.IsValid(contribution!.Value) ? RuleTexts.Amount : WithdrawalRule;
+    // What is wrong with the contribution typed, by Domain's rules (AccountRules.Contribution): none when it fits. The
+    // withdrawal's limit waits for the value before.
+    private string? ContributionProblem => contribution is { } amount
+        ? !Amounts.IsValid(amount) ? RuleTexts.Amount
+        : !AccountRules.MayContribute(amount, Followed, Entry?.Contribution) ? NotFollowedRule
+        : valueBefore is { } value && !AccountRules.TakesOutNoMore(value, amount) ? WithdrawalRule
+        : null
+        : null;
+
+    private string? ContributionError => ContributionProblem ?? contributionRefused;
 
     // The value after, as it will be saved: «Valor después: $ 1.500.000».
-    private string? After => valueBefore is { } value && Amounts.IsValid(value) && ContributionFits
+    private string? After => valueBefore is { } value && Amounts.IsValid(value) && ContributionProblem is null
         ? $"Valor después: {Formats.Money(value + (contribution ?? 0m))}"
         : null;
 
-    // A contribution, when given, is a valid amount that takes out no more than there was (AccountRules.Contribution).
-    private bool ContributionFits => contribution is not { } amount || Amounts.IsValid(amount) && (valueBefore ?? 0m) + amount >= 0m;
-
     private bool CanSave =>
-        !sending && recordedOn is { } day && Dates.IsValid(day, today) && day <= today && valueBefore is { } value && Amounts.IsValid(value)
-        && (!AsksContribution || ContributionFits);
+        !sending && recordedOn is { } day && Dates.IsUntilToday(day, today) && valueBefore is { } value && Amounts.IsValid(value)
+        && (!AsksContribution || ContributionProblem is null);
 
     protected override void OnInitialized()
     {
-        today = Formats.Today();
+        today = Dates.FamilyToday(Time); // the API's today: a device elsewhere can't note the family's tomorrow
         (recordedOn, valueBefore, contribution) = Entry is { } e
             ? (e.RecordedOn, e.ValueBefore, e.Contribution == 0m ? null : e.Contribution)
             : ((DateOnly?)today, (decimal?)null, (decimal?)null);

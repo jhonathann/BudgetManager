@@ -56,7 +56,7 @@ public class AccountPageTests : UiTestContext
         Assert.Equal("wealth/investments", page.Find(".account-back").GetAttribute("href"));
         Assert.Equal(("Valor", "$ 1.650.000"), (Text(page, ".stat-label"), Text(page, ".account-value")));
         Assert.Equal("Aportado $ 1.500.000 · Ganancia + $ 150.000 (+10,0 %)", Text(page, ".account-caption"));
-        Assert.Equal(("8,9 %", "—"), (Text(page, ".account-xirr"), Text(page, ".account-recent-xirr")));
+        Assert.Equal(("8,9 %", "—"), (Text(page, ".rates-xirr"), Text(page, ".rates-recent-xirr")));
         Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-reference").Count); // what was put in, too
         Assert.Equal(
             ["Fecha Valor antes Aporte Valor después Ganancia XIRR Acciones",
@@ -102,6 +102,46 @@ public class AccountPageTests : UiTestContext
         Assert.Equal("Aún sin registros", Text(page, ".account-caption"));
         Assert.Equal("Aún no hay registros. Anota el primero con «Nuevo registro».", Text(page, ".account-records-empty"));
         Assert.Empty(page.FindAll(".line-chart, .wealth-periods, .account-records-table"));
+    }
+
+    [Fact]
+    public void A_followed_account_with_no_records_says_so()
+    {
+        Api.Answer(Path, new AccountDetailResponse(Fund with { LatestOn = null, Returns = new(0m, 0m, 0m, null, null, null) }, [], []));
+
+        var page = Open();
+
+        Assert.Equal("Aún sin registros", Text(page, ".account-caption"));
+    }
+
+    [Fact]
+    public void Another_account_s_page_shows_only_once_it_has_loaded()
+    {
+        var other = Guid.CreateVersion7();
+        var release = Api.Hold($"api/wealth/accounts/{other}");
+        Api.Answer($"api/wealth/accounts/{other}", NotFollowed() with { Account = NotFollowed().Account with { Id = other, Name = "Banco" } });
+        var page = Open();
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(AccountPage.Address(other));
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".account-hero"))); // not the last account's, meanwhile
+        release.SetResult();
+        page.WaitForAssertion(() => Assert.Equal("Banco", page.Find("h1").TextContent));
+    }
+
+    [Fact]
+    public void An_archived_account_s_name_opens_its_page_too()
+    {
+        var archived = Fund with { Id = Guid.CreateVersion7(), Name = "Vieja", FollowsReturn = false, Returns = null, Archived = true, Value = 0m };
+        Api.Answer("api/me", Member with { Role = BudgetManager.Domain.Members.MemberRole.Admin });
+        Api.Answer("api/wealth", new WealthResponse(1m, [Fund, archived], Returns, [new("Fondora", [Fund.Id], Returns)], [new(new(2026, 12, 1), 1m)], [Months[^1]]));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/wealth");
+        var page = Render<Routes>();
+        page.WaitForAssertion(() => page.Find(".wealth-show-archived input"));
+
+        page.Find(".wealth-show-archived input").Change(true);
+
+        Assert.Equal($"wealth/accounts/{archived.Id}", page.Find(".wealth-archived .wealth-account-link").GetAttribute("href"));
     }
 
     [Fact]
@@ -313,6 +353,66 @@ public class AccountPageTests : UiTestContext
     // ---- What the form checks itself
 
     [Fact]
+    public void Today_is_the_family_s_whatever_the_device_s_date()
+    {
+        Clock.SetUtcNow(new DateTimeOffset(2026, 12, 14, 3, 0, 0, TimeSpan.Zero)); // still 13 December in Bogotá
+        var page = Open();
+
+        page.Find(".account-add-entry").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Domingo 13/12/2026", page.Find(".mud-dialog .day-choice-shown").TextContent, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("14/12/2026")]
+    [InlineData("01/01/2028")] // beyond a year ahead too: the same rule
+    [InlineData("31/12/1999")]
+    public void A_day_that_hasn_t_happened_or_before_2000_can_t_be_saved(string typed)
+    {
+        var page = Open();
+        page.Find(".account-add-entry").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-value input"));
+        page.Find(".mud-dialog .account-entry-value input").Input("1700000");
+        page.FindAll(".mud-dialog .account-entry-day .chip").Single(c => c.TextContent == "Otra fecha").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-date input"));
+
+        page.Find(".mud-dialog .account-entry-date input").Input(typed);
+
+        page.WaitForAssertion(() => Assert.Contains(RuleTexts.DateUntilToday, page.Find(".mud-dialog .account-entry-date").TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_contribution_kept_from_when_the_account_was_followed_can_only_stay_or_go()
+    {
+        Api.Answer(Path, NotFollowed() with { Entries = [new(Second, null, null)] });
+        var page = Open();
+        MenuAction(page, "Acciones: registro del 10/06/2026", "Editar");
+        page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-contribution input"));
+
+        page.Find(".mud-dialog .account-entry-contribution input").Input("400000");
+
+        page.WaitForAssertion(() => Assert.Contains(AccountEntryDialog.NotFollowedRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
+        Assert.True(DialogButtonElement(page, "Guardar").HasAttribute("disabled"));
+        page.Find(".mud-dialog .account-entry-contribution input").Input("");
+        page.WaitForAssertion(() => Assert.False(DialogButtonElement(page, "Guardar").HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void A_withdrawal_s_limit_waits_for_the_value_before()
+    {
+        var page = Open();
+        page.Find(".account-add-entry").Click();
+        page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-contribution input"));
+
+        page.Find(".mud-dialog .account-entry-contribution input").Input("-50000");
+
+        Assert.DoesNotContain(AccountEntryDialog.WithdrawalRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal);
+        page.Find(".mud-dialog .account-entry-value input").Input("10000");
+        page.WaitForAssertion(() => Assert.Contains(AccountEntryDialog.WithdrawalRule, page.Find(".mud-dialog .account-entry-contribution").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_day_after_today_can_t_be_saved()
     {
         var page = Open();
@@ -365,9 +465,9 @@ public class AccountPageTests : UiTestContext
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "recordedOn", ".account-entry-date", "Una fecha desde el 1 de enero de 2000 hasta hoy.", false)]
-    [InlineData(HttpStatusCode.Conflict, "recordedOn", ".account-entry-date", "Esta cuenta ya tiene un registro ese día: edítalo en vez de agregar otro.", true)]
+    [InlineData(HttpStatusCode.Conflict, "recordedOn", ".account-entry-date", "Esta cuenta ya tiene un registro ese día: elige otro día, o edita ese registro.", true)]
     [InlineData(HttpStatusCode.BadRequest, "valueBefore", ".account-entry-value", "Un valor es 0 o más. Hasta 2 decimales y 12 cifras.", false)]
-    [InlineData(HttpStatusCode.BadRequest, "contribution", ".account-entry-contribution", "No se puede retirar más de lo que había. Hasta 2 decimales y 12 cifras.", false)]
+    [InlineData(HttpStatusCode.BadRequest, "contribution", ".account-entry-contribution", "Solo una cuenta que sigue su rentabilidad recibe aportes, y no se puede retirar más de lo que había. Hasta 2 decimales y 12 cifras.", false)]
     [InlineData(HttpStatusCode.InternalServerError, null, ".general-error", "No se pudo guardar. Inténtalo de nuevo.", false)]
     public void A_refusal_about_what_was_typed_keeps_the_dialog_open_with_the_text(HttpStatusCode status, string? field, string where, string message, bool reloads)
     {
@@ -415,6 +515,7 @@ public class AccountPageTests : UiTestContext
     [InlineData(HttpStatusCode.Conflict, null, "Esta cuenta se archivó: restáurala para cambiar sus registros.")]
     [InlineData(HttpStatusCode.Conflict, "accountId", "Esta cuenta se archivó: restáurala para cambiar sus registros.")]
     [InlineData(HttpStatusCode.NotFound, null, "Ya no existe: la lista se actualizó.")]
+    [InlineData(HttpStatusCode.Conflict, "id", "Este registro ya se había guardado, sin tus últimos cambios. Búscalo en la lista para editarlo.")]
     public void A_refusal_because_the_account_or_the_record_changed_closes_the_dialog_and_says_why(HttpStatusCode status, string? field, string message)
     {
         Api.Raw("api/wealth/entries", status, FakeApi.Problem(field), "POST");

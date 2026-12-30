@@ -22,12 +22,17 @@ public static class DateInput
     /// </summary>
     /// <param name="chosen">The day read (<see cref="Chosen"/>).</param>
     /// <param name="typed">What is typed in the field.</param>
-    /// <param name="today">The device's date.</param>
+    /// <param name="today">The device's date (the family's, for a field <paramref name="untilToday"/>).</param>
     /// <param name="refused">The server's message for this date, until it changes.</param>
-    public static string? Error(DateOnly? chosen, string? typed, DateOnly today, string? refused) => chosen switch
+    /// <param name="untilToday">Whether the date is of something that has happened: until today (<see cref="Dates.IsUntilToday"/>), not a year ahead.</param>
+    public static string? Error(DateOnly? chosen, string? typed, DateOnly today, string? refused, bool untilToday = false) => chosen switch
     {
         null => string.IsNullOrWhiteSpace(typed) ? "Elige la fecha." : "Escribe la fecha como dd/mm/aaaa.",
-        { } day when !Dates.IsValid(day, today) => RuleTexts.Date,
+        { } day when untilToday && !Dates.IsUntilToday(day, today) => RuleTexts.DateUntilToday,
+        { } day when !untilToday && !Dates.IsValid(day, today) => RuleTexts.Date,
         _ => refused,
     };
+
+    /// <summary>The latest day a date field offers: today, or a year ahead (<see cref="Dates.Latest"/>).</summary>
+    public static DateOnly Latest(DateOnly today, bool untilToday) => untilToday ? today : Dates.Latest(today);
 }

@@ -46,13 +46,14 @@ public static class Returns
     }
 
     /// <summary>
-    /// An account's records by date, each with what the account had earned by then: its figures from its first record to
-    /// that one (#180, an account's page).
+    /// What an account had earned by each of its records, in their date order: its figures from its first record to that
+    /// one (#180, an account's page). Each is a <see cref="Of"/>, so the cost grows with the square of the records: fine
+    /// for a record a month.
     /// </summary>
-    public static IReadOnlyList<(AccountRecord Record, ReturnFigures ToDate)> ToDate(IEnumerable<AccountRecord> records)
+    public static IReadOnlyList<ReturnFigures> ByRecord(IEnumerable<AccountRecord> records)
     {
         var history = Checked(records);
-        return [.. history.Select((r, i) => (r, Of(history.Take(i + 1))))];
+        return [.. history.Select((_, i) => Of(history.Take(i + 1)))];
     }
 
     /// <summary>

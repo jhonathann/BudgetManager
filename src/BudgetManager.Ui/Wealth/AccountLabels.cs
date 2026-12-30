@@ -38,6 +38,16 @@ public static class AccountLabels
         return owner is { } member ? names.GetValueOrDefault(member, Unknown) : Family;
     }
 
+    /// <summary>What an account's value is called: what is owed, for a debt or a card (<see cref="NetWorth.IsOwed"/>), else its value.</summary>
+    public static string ValueLabel(bool owed) => owed ? "Lo que se debe" : "Valor";
+
+    /// <summary>What a followed account put in and gained: «Aportado $ 1.500.000 · Ganancia + $ 150.000 (+10,0 %)».</summary>
+    public static string PutInAndGain(ReturnsResponse returns)
+    {
+        ArgumentNullException.ThrowIfNull(returns);
+        return $"Aportado {Formats.Money(returns.PutIn)} · Ganancia {Gain(returns)}";
+    }
+
     /// <summary>A gain with its sign, and its share of what was put in when there is one: «+ $ 150.000 (+12,4 %)».</summary>
     public static string Gain(ReturnsResponse returns)
     {

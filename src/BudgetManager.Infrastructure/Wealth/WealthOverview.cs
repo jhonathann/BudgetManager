@@ -35,7 +35,7 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             WealthResponses.Figures([.. followed.Select(a => records[a.Id])]),
             groups,
             [.. NetWorth.ByMonth(accounts.Select(a => (a.Kind, records[a.Id])), thisMonth).Select(m => new NetWorthMonthResponse(m.Month, m.NetWorth))],
-            [.. Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth).Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))]);
+            WealthResponses.Months(Returns.ByMonth(followed.Select(a => records[a.Id]), thisMonth)));
     }
 
     public async Task<AccountDetailResponse> AccountAsync(Guid accountId, CancellationToken cancellationToken)
@@ -49,12 +49,12 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
         var thisMonth = Months.Of(Dates.FamilyToday(time));
-        var toDate = Returns.ToDate(records); // by date, as the entries are
+
+        // What it had earned by each record, only for a followed account; the entries are in date order, as ByRecord's figures.
+        IReadOnlyList<ReturnFigures?> byRecord = account.FollowsReturn ? [.. Returns.ByRecord(records).Select(f => (ReturnFigures?)f)] : [.. entries.Select(_ => (ReturnFigures?)null)];
         return new AccountDetailResponse(
             WealthResponses.Listed(account, records, thisMonth),
-            [.. entries.Select((e, i) => account.FollowsReturn
-                ? new AccountEntryFiguresResponse(WealthResponses.Entry(e), toDate[i].ToDate.Gain, toDate[i].ToDate.Xirr)
-                : new AccountEntryFiguresResponse(WealthResponses.Entry(e), null, null))],
-            [.. Returns.ByMonth([records], thisMonth).Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))]);
+            [.. entries.Zip(byRecord, WealthResponses.EntryFigures)],
+            WealthResponses.Months(Returns.ByMonth([records], thisMonth)));
     }
 }

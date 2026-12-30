@@ -53,7 +53,7 @@ else
                 {
                     <li @key="account.Id" class="wealth-archived-row">
                         <span class="wealth-archived-name">
-                            <span>@account.Name</span>
+                            <a href="@AccountPage.Address(account.Id)" class="wealth-account-link">@account.Name</a>
                             <span class="wealth-detail">@AccountLabels.Detail(account)</span>
                         </span>
                         <ArchivedChip Archived="true" />

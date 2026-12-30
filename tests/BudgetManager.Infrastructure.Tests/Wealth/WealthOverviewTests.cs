@@ -116,8 +116,8 @@ public class WealthOverviewTests(PostgresFixture postgres)
         Assert.All(page.Entries, e => Assert.NotEqual(default, e.Entry.CreatedAt));
         AccountRecord[] history = [new(new(2026, 1, 1), 0m, 1_000m), new(new(2026, 3, 1), 1_020m, 480m)];
         Assert.Equal(Figures(history), page.Account.Returns);
-        var toDate = Returns.ToDate(history);
-        Assert.Equal([(0m, toDate[0].ToDate.Xirr), (20m, toDate[1].ToDate.Xirr)], page.Entries.Select(e => (e.Gain!.Value, e.Xirr))); // what it had earned by each
+        var toDate = Returns.ByRecord(history);
+        Assert.Equal([(0m, toDate[0].Xirr), (20m, toDate[1].Xirr)], page.Entries.Select(e => (e.Gain!.Value, e.Xirr))); // what it had earned by each
         Assert.NotNull(page.Entries[1].Xirr);
     }
 

@@ -50,7 +50,7 @@ public sealed record GroupReturnsResponse(string? Institution, IReadOnlyList<Gui
 /// <summary>
 /// An account's own page: the account, every record (stored as an entry) oldest first with what the account had earned
 /// by then, and its value and what was put in at each month's end, from its first record's month to this month (the
-/// family's date), for its chart (#180).
+/// family's date), for its chart (#180). What was put in means something only when the account's return is followed.
 /// </summary>
 public sealed record AccountDetailResponse(
     AccountResponse Account, IReadOnlyList<AccountEntryFiguresResponse> Entries, IReadOnlyList<InvestedMonthResponse> Months);

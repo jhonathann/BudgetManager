@@ -26,6 +26,13 @@ internal static class WealthResponses
         return new ReturnsResponse(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts));
     }
 
+    /// <summary>A record with what the account had earned by then (none for an account not followed).</summary>
+    public static AccountEntryFiguresResponse EntryFigures(AccountEntry e, ReturnFigures? byThen) => new(Entry(e), byThen?.Gain, byThen?.Xirr);
+
+    /// <summary>What was put in and the value at each month's end, as the charts read them.</summary>
+    public static IReadOnlyList<InvestedMonthResponse> Months(IEnumerable<InvestedMonth> months) =>
+        [.. months.Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))];
+
     /// <summary>A record as the screens show it, its value after from Domain.</summary>
     public static AccountEntryResponse Entry(AccountEntry e) =>
         new(e.Id, e.RecordedOn, e.ValueBefore, e.Contribution, e.Record.ValueAfter, e.CreatedBy, e.CreatedAt);

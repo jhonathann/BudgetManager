@@ -25,20 +25,11 @@ else
             <div>
                 <span class="stat-label" id="investments-value-label">Valor de las inversiones</span>
                 <strong class="stat-amount investments-value">@Formats.Money(total.Value)</strong>
-                <span class="stat-caption investments-gain">Aportado @Formats.Money(total.PutIn) · Ganancia @AccountLabels.Gain(total)</span>
+                <span class="stat-caption investments-gain">@AccountLabels.PutInAndGain(total)</span>
             </div>
             <PeriodChoice Value="Period" ValueChanged="PeriodChanged" />
         </div>
-        <dl class="investments-rates">
-            <div>
-                <dt>XIRR desde el inicio</dt>
-                <dd class="investments-xirr">@Formats.Rate(total.Xirr)</dd>
-            </div>
-            <div>
-                <dt>Últimos 6 meses</dt>
-                <dd class="investments-recent-xirr">@Formats.Rate(total.RecentXirr)</dd>
-            </div>
-        </dl>
+        <ReturnRates Returns="total" />
         @if (view.Chart.Count > 0)
         {
             <InvestedChart Months="view.Chart" />

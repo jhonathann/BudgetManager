@@ -50,10 +50,13 @@ public static class Dates
     public static DateOnly ValidUntilToday(DateOnly date, TimeProvider time, string field)
     {
         var today = FamilyToday(time);
-        return date >= Earliest && date <= today
+        return IsUntilToday(date, today)
             ? date
             : throw new InvalidValueException(field, $"A date from {Earliest:yyyy-MM-dd} to today ({today:yyyy-MM-dd}).");
     }
+
+    /// <summary>Whether a date is one <see cref="ValidUntilToday"/> takes, <paramref name="today"/> being the family's (a form checks it too).</summary>
+    public static bool IsUntilToday(DateOnly date, DateOnly today) => date >= Earliest && date <= today;
 
     /// <summary>The date as it is, or a refusal naming the request field.</summary>
     public static DateOnly Valid(DateOnly date, DateOnly today, string field) =>
