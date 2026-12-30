@@ -984,6 +984,7 @@ Budget transfers between categories are planned for after the MVP.
   configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
   movements, account records); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
   in upper case; a new item takes the first one free), for `CategoryColors` and `MemberColors` (#91); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today; an account's value to the family's today, UTC−5, #178);
+  `Domain/Rounding` holds `WholeParts`, a whole shared in whole parts that add up to it (the screens' percentages, the savings split; #183);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
@@ -1960,7 +1961,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - The screen reads the date's records (`GET /api/wealth/entries?on=`): an account with a record that day starts from
     it, saying the save replaces it, and one already typed in takes that record's contribution when none is typed (the
     user's choices: so a contribution noted that day isn't lost); left as it is, nothing is saved for it. Until that
-    day's records are read, nothing can be saved.
+    day's records are read, nothing can be saved. A contribution taken from a day's record goes when the date changes (it
+    would count twice), and nothing can be typed while a save is sent (both the user's choice).
   - A savings rubro feeds an account (`rubros.account_id`, `FedAccountId`), set in the rubro's dialog in Categorías
     (admins), from the accounts it can feed and the one it feeds now (`GET /api/rubros/{id}/accounts`): only a rubro under a savings category,
     an active account whose return is followed (one linked before may stay as it is); several rubros may feed one
@@ -1978,7 +1980,26 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
 - **Repartir el ahorro del mes** (the sheet's allocation helper), the phase's last part: an account can have a fixed
   monthly contribution (paid automatically); what the budget left in savings that month, minus the fixed ones, is
   split across the followed accounts in proportion to their XIRR, as the sheet does (fixed percentages may come
-  later), and written as their contributions in «Actualizar saldos».
+  later), and offered as their contributions in «Actualizar saldos».
+- **Implemented (#183): «Repartir el ahorro»** (`SavingsSplit`), a card on «Actualizar saldos»; the user's choices:
+  - **Two steps, as the sheet:** first between the institutions, by the simple average of their accounts' XIRRs, then
+    in each between its accounts, by theirs. In one step, an institution with many accounts would take most of it. The
+    groups are the accounts' institutions, so changing an account's institution changes the split; a group of its own
+    for the split, or fixed percentages, can come later. The accounts without an institution are one group.
+  - The XIRR is the one since the start, as on «Inversiones»: a change in how an account does moves its part slowly.
+  - **The amount** is the month's budget for the savings categories with what they carried, whatever was already logged,
+    less the fixed contributions of the active accounts; it can be changed, and isn't saved. An account with a fixed
+    contribution gets no part (if its return is followed, it is offered the fixed one), and doesn't count in its
+    institution's average.
+  - **An XIRR of 0, negative or not known yet** gets nothing; its part goes to the others. In its institution's average a
+    negative one counts and an unknown one doesn't; an institution whose average isn't above 0 gets nothing.
+  - **Whole pesos** that add up to the amount: the pesos left by rounding down go to the parts that lost the most
+    (`WholeParts`, which the screens' percentages use too).
+  - **Calculated with a button, «Calcular»**, and kept as they are until «Recalcular»: noting a balance moves the XIRRs, so
+    parts calculated again after each save would move while they are being invested (in the sheet, the family copies
+    the values aside). For now they last while the screen is open; saving them, with a short history, comes next.
+  - Each part is offered under its account's contribution, used with a tap, as what the budget logged is (offered once
+    when both are the same). Calculated on the screen, from data the API already gave: no new endpoint.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.

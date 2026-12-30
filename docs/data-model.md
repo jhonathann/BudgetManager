@@ -306,7 +306,7 @@ the family's own accounts) and phase 4 (investments, net worth).
 | `id` | uuid | PK |
 | `name` | text | e.g. "Debit card", "Portfolio 3". Unique among the active accounts of one institution, capitals ignored (the accounts without one count as one institution; #178) |
 | `kind` | text | `bank`, `credit_card`, `cash`, `investment`, `pension`; phase 4 adds `savings`, `asset` and `debt` (D35). How the family uses it, not what it technically is |
-| `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen» (D35). Trimmed; an empty one is none |
+| `institution` | text null | The bank or provider: in phase 4 its group, shown as one line in «Patrimonio · Resumen», and the first step of the savings split (D35). Trimmed; an empty one is none |
 | `owner_member_id` | uuid null | FK → members. Null = shared. Set to an active member (an edit may keep one deactivated since) |
 | `follows_return` | bool | Phase 4: its contributions are kept and its gain and XIRR shown in «Inversiones» (D35) |
 | `fixed_monthly_contribution` | numeric(14,2) null | Phase 4: paid automatically each month, left out of the savings split (D35); positive when set |
@@ -350,6 +350,7 @@ deleted (accounts are archived, never deleted).
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month from the first month with saved shares (D14, #26) |
 | XIRR (phase 4) | Money-weighted: contributions (out), withdrawals (back) and the latest value as the final flow, per account; for a group or everything, all their flows pooled, never an average of rates (`Returns.Of`, `Returns.Pooled`; the last 6 months: `Returns.RecentXirr`; D35) |
+| An account's part of the month's savings (phase 4) | What the savings categories had available in the month less the fixed contributions, split by institution and then by account in proportion to their XIRR (`SavingsSplit.Of`, D35) |
 | Net worth (phase 4) | Σ every account's latest value − Σ what is owed (debts, cards) (`NetWorth.Of`, D35) |
 
 At the family's volume (a few thousand movements a year), computing these on every request is fast. If

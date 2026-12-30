@@ -2,8 +2,9 @@
 @* «Actualizar saldos» (D35, #181; any member, phone first): one date for the whole screen (the family's today, or last
    month's end, or another day until today), and every active account by class as on «Resumen», each with its latest
    value and date: its value today (what is owed, for a debt or a card), and for a followed account the part of it put
-   in (+) or taken out (−). A followed account a savings rubro feeds is offered what the budget logged there in the
-   date's month, to use with a tap (never by itself, the user's choice). Only the accounts typed in get a record that
+   in (+) or taken out (−). A followed account is offered, to use with a tap (never by itself, the user's choice), what
+   the budget logged in the date's month in the savings rubros feeding it, and its fixed contribution or its part of
+   that month's savings, once calculated (SavingsSplitCard, #183). Only the accounts typed in get a record that
    day (the user's choice: an untouched one keeps its latest as it is); «Guardar» sends them at once (all or none). An
    account that already has a record that day starts from it and says the save replaces it; one typed in keeps that
    record's contribution when none is typed (the user's choice: so a contribution noted that day isn't lost). *@
@@ -17,6 +18,7 @@
 @inject ApiClient Api
 @inject Formats Formats
 @inject ISnackbar Snackbar
+@inject TimeProvider Time
 
 <ScreenTitle Name="Actualizar saldos" />
 
@@ -33,6 +35,8 @@
     @{
         var classes = Classes();
     }
+    @* While a save is sent nothing can be typed or used: it would be lost (the user's choice). *@
+    <fieldset class="balances-fields" disabled="@changes.Busy">
     <section class="list-card balances-date" aria-label="Fecha">
         <DayChoice @bind-Value="recordedOn" @bind-Value:after="DayChangedAsync" Quick="QuickDays" Today="today" UntilToday="true" Refused="@dateRefused"
                    Class="balances-day" PickerClass="balances-date-field" />
@@ -48,13 +52,24 @@
     {
         <EmptyState Screen="ShellLinks.Wealth">Aún no hay cuentas activas.</EmptyState>
     }
+    @if (recordedOn is { } chosen)
+    {
+        var month = Months.Of(chosen);
+        var split = SplitOf(month);
+        var amount = typedToSplit.TryGetValue(month, out var typed) ? typed : split.Proposed;
+        @if (split.Sharing.Count > 0)
+        {
+            <SavingsSplitCard Month="month" View="split" Failed="budget.Failed" Amount="amount" AmountChanged="a => typedToSplit[month] = a"
+                              Last="calculated.GetValueOrDefault(month)" OnCalculate="() => Calculate(month, amount!.Value, split)" />
+        }
+    }
     @foreach (var (accountClass, accounts) in classes)
     {
         <section @key="accountClass" class="list-card balances-class" aria-labelledby="@($"balances-{accountClass}")">
             <h2 class="wealth-section-head" id="@($"balances-{accountClass}")">@WealthSection.NameOf(accountClass)</h2>
             @foreach (var account in accounts)
             {
-                var row = rows[account.Id];
+                var row = RowOf(account);
                 <div @key="account.Id" class="balances-row">
                     <div class="balances-account">
                         <span class="balances-name">@account.Name</span>
@@ -72,13 +87,13 @@
                                     Class="@(row.Contribution < 0 ? "balances-contribution negative" : "balances-contribution")"
                                     Error="row.ContributionError is not null" ErrorText="@row.ContributionError" HelperText="@Before(row)" />
                     }
-                    @if (account.FollowsReturn && Logged(account) is { } logged && row.Contribution != logged.Amount)
+                    @foreach (var offer in Offers(account, row))
                     {
-                        <div class="balances-logged">
-                            <span>Del presupuesto en @Formats.MonthNameInText(logged.Month): @Formats.Money(logged.Amount)</span>
+                        <div @key="offer.Class" class="balances-offer @offer.Class">
+                            <span>@offer.From: @Formats.Money(offer.Amount)</span>
                             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="balances-use"
-                                       aria-label="@($"Usar {Formats.Money(logged.Amount)} como aporte de «{account.Name}»")"
-                                       OnClick="() => (row.Contribution, row.Refused) = (logged.Amount, null)">Usar</MudButton>
+                                       aria-label="@($"Usar {Formats.Money(offer.Amount)} como aporte de «{account.Name}»")"
+                                       OnClick="() => (row.Contribution, row.Refused) = (offer.Amount, null)">Usar</MudButton>
                         </div>
                     }
                     @if (row.Refused is not null)
@@ -89,6 +104,8 @@
             }
         </section>
     }
+
+    </fieldset>
 
     @if (classes.Count > 0)
     {
@@ -110,9 +127,13 @@
 
     private Loads<WealthResponse> wealth = null!;
     private Changes changes = null!;
-    private Dictionary<Guid, Row> rows = [];
+    private readonly Dictionary<Guid, Row> rows = [];
     private readonly ByDate<List<AccountDayRecordResponse>> dayRecords = new(); // the accounts' records on the date chosen
     private readonly ByDate<List<LoggedContributionResponse>> logged = new(); // what was logged in its month
+    private readonly ByDate<MonthOverviewResponse> budget = new(); // its month's budget, for its savings
+    private readonly Dictionary<DateOnly, decimal?> typedToSplit = []; // the amount to split typed for a month (null: emptied)
+    private readonly Dictionary<DateOnly, SplitCalculation> calculated = []; // each month's last split, while the screen is open
+    private DateOnly? rowsFor; // the date whose records the rows hold
     private DateOnly today;
     private DateOnly? recordedOn;
     private string? dateRefused;
@@ -141,6 +162,7 @@
                 return;
             }
 
+            Failed = false; // an earlier date's
             var answer = await read();
             if (mine == asked)
             {
@@ -195,11 +217,23 @@
 
         /// <summary>
         /// The date chosen is another: an untouched row starts from its record that day (or empty); one typed in keeps
-        /// what was typed, and takes that record's contribution when none is typed (so it isn't lost).
+        /// what was typed, and takes that record's contribution when none is typed (so it isn't lost); one taken from
+        /// the other day's record goes with it (it would count twice). The record it
+        /// already has changes nothing (a contribution emptied on purpose stays empty).
         /// </summary>
         public void OnDay(AccountDayRecordResponse? record)
         {
+            if (record == Record)
+            {
+                return;
+            }
+
             var untouched = Untouched;
+            if (Contribution == Start.Contribution)
+            {
+                Contribution = null; // the other day's, not typed
+            }
+
             Record = record;
             Start = record is { } r ? (r.ValueBefore + r.Contribution, r.Contribution == 0m ? null : r.Contribution) : (null, null);
             if (untouched)
@@ -218,9 +252,9 @@
 
     private QuickDay[] QuickDays => [new("Hoy", today), new("Fin del mes pasado", Months.Of(today).AddDays(-1))];
 
-    // Saving needs that day's records known: else a contribution noted that day could be lost unseen.
+    // Saving needs that day's records known, and in the rows: else a contribution noted that day could be lost unseen.
     private bool CanSave =>
-        !changes.Busy && recordedOn is { } day && Dates.IsUntilToday(day, today) && dayRecords.For == day && Changed().Count > 0
+        !changes.Busy && recordedOn is { } day && Dates.IsUntilToday(day, today) && rowsFor == day && Changed().Count > 0
         && rows.Values.All(r => r.ValueError is null && r.ContributionError is null);
 
     protected override async Task OnInitializedAsync()
@@ -234,19 +268,18 @@
 
     private async Task ReloadAsync()
     {
+        rowsFor = null;
         dayRecords.Forget();
+        budget.Forget(); // the month's income or shares may have changed
         var day = ReadDayAsync();
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
-        foreach (var account in Active())
-        {
-            rows.TryAdd(account.Id, new Row(account.FollowsReturn)); // what was typed stays through a reload
-        }
-
+        ApplyDay(); // the accounts show without waiting for the rest
+        StateHasChanged();
         await day;
-        ApplyDay();
     }
 
-    // That day's records and what was logged in its month, for the date chosen (none while it can't be read).
+    // That day's records (in the rows as soon as they come: the others can take longer), and what was logged in its month
+    // and the month's budget, for the date chosen (none while it can't be read).
     private async Task ReadDayAsync()
     {
         if (recordedOn is not { } day)
@@ -256,26 +289,59 @@
 
         var month = Months.Of(day);
         await Task.WhenAll(
-            dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}")),
-            logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}")));
+            ShownAsync(ApplyDay, dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}"))),
+            ShownAsync(null, logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}"))),
+            ShownAsync(null, budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}"))));
+
+        async Task ShownAsync(Action? apply, Task read)
+        {
+            await read;
+            apply?.Invoke();
+            StateHasChanged();
+        }
     }
 
     private async Task DayChangedAsync()
     {
         dateRefused = null;
+        if (dayRecords.For != recordedOn)
+        {
+            rowsFor = null; // the other day's records go at once
+            foreach (var row in rows.Values)
+            {
+                row.OnDay(null);
+            }
+        }
+
         await ReadDayAsync();
-        ApplyDay();
     }
 
-    // Each row as that day's records say; while they aren't known for the date chosen (it can't be read, or they
-    // couldn't be), as if it had none: a record of another day isn't shown, and nothing can be saved meanwhile.
+    // Each row as that day's records say, once they are known for the date chosen. Until then nothing can be saved, and
+    // the rows stay as they are (the same day read again: a contribution emptied on purpose doesn't come back).
     private void ApplyDay()
     {
-        var records = recordedOn is { } day && dayRecords.For == day ? dayRecords.Value!.ToDictionary(r => r.AccountId) : null;
+        if (recordedOn is not { } day || dayRecords.For != day)
+        {
+            return;
+        }
+
+        rowsFor = day;
+        var records = dayRecords.Value!.ToDictionary(r => r.AccountId);
         foreach (var account in Active())
         {
-            rows[account.Id].OnDay(records?.GetValueOrDefault(account.Id));
+            RowOf(account).OnDay(records.GetValueOrDefault(account.Id));
         }
+    }
+
+    // An account's row, made the first time: what was typed stays through a reload.
+    private Row RowOf(AccountResponse account)
+    {
+        if (!rows.TryGetValue(account.Id, out var row))
+        {
+            rows[account.Id] = row = new Row(account.FollowsReturn);
+        }
+
+        return row;
     }
 
     private List<AccountResponse> Active() => [.. wealth.Value?.Accounts.Where(a => !a.Archived) ?? []];
@@ -292,6 +358,40 @@
             ? (logged.For.Value, amount.Amount)
             : null;
 
+    // What the month's split starts from; its savings unknown until that month's budget is read.
+    private SavingsSplitView SplitOf(DateOnly month) => SavingsSplitView.Of(Active(), budget.For == month ? budget.Value : null);
+
+    // The parts stay as calculated now until calculated again (the user's choice), whatever is saved meanwhile.
+    private void Calculate(DateOnly month, decimal amount, SavingsSplitView split) =>
+        calculated[month] = new SplitCalculation(Time.GetUtcNow(), SavingsSplit.Of(amount, split.Sharing));
+
+    // The contributions offered for a followed account: what the budget logged for it, and its fixed one or its part of
+    // the month's savings; the same amount once, and not the one it already has.
+    private IEnumerable<(string Class, string From, decimal Amount)> Offers(AccountResponse account, Row row)
+    {
+        if (!account.FollowsReturn || recordedOn is not { } day)
+        {
+            return [];
+        }
+
+        List<(string Class, string From, decimal Amount)> offers = [];
+        if (Logged(account) is { } fromBudget)
+        {
+            offers.Add(("balances-logged", $"Del presupuesto en {Formats.MonthNameInText(fromBudget.Month)}", fromBudget.Amount));
+        }
+
+        if (account.FixedMonthlyContribution is { } monthly)
+        {
+            offers.Add(("balances-fixed", "Aporte fijo mensual", monthly));
+        }
+        else if (calculated.GetValueOrDefault(Months.Of(day))?.Parts.TryGetValue(account.Id, out var part) == true)
+        {
+            offers.Add(("balances-part", "Del reparto del ahorro", part));
+        }
+
+        return offers.DistinctBy(o => o.Amount).Where(o => o.Amount != row.Contribution);
+    }
+
     private static string ValueLabel(AccountResponse account) => $"{AccountLabels.ValueLabel(NetWorth.IsOwed(account.Kind))} hoy";
 
     private static string Latest(AccountResponse account) =>
@@ -303,7 +403,7 @@
 
     // The accounts changed, in the screen's order: only they get a record that day.
     private List<(AccountResponse Account, Row Row)> Changed() =>
-        [.. Classes().SelectMany(c => c.Accounts).Select(a => (a, rows[a.Id])).Where(x => x.Item2.Changed)];
+        [.. Classes().SelectMany(c => c.Accounts).Select(a => (a, RowOf(a))).Where(x => x.Item2.Changed)];
 
     private async Task SaveAsync()
     {

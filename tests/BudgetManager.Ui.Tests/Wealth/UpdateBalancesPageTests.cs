@@ -1,6 +1,8 @@
 using System.Net;
+using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Ui.Shell;
 using BudgetManager.Ui.Wealth;
 using Microsoft.AspNetCore.Components;
@@ -30,7 +32,13 @@ public class UpdateBalancesPageTests : UiTestContext
         Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse>());
         Api.Answer("api/wealth/entries", new List<AccountDayRecordResponse>()); // no records on the day chosen, whatever it is
         Api.Answer("api/wealth/logged-contributions?month=2026-11", new List<LoggedContributionResponse> { new(Fund.Id, 700_000m) });
+        Api.Answer("api/overview/2026-12", Budget(12));
+        Api.Answer("api/overview/2026-11", Budget(11));
     }
+
+    private static MonthOverviewResponse Budget(int month, params (CategoryKind Kind, decimal Available)[] categories) =>
+        new(new DateOnly(2026, month, 1), new DateOnly(2026, 1, 1), 10_000_000m,
+            [.. categories.Select(c => new CategoryOverviewResponse(Guid.CreateVersion7(), "Categoría", false, 0.1m, c.Available, 0m, c.Available, 200_000m, c.Available - 200_000m, [], "#336699", c.Kind))]);
 
     // ---- What it shows
 
@@ -326,6 +334,301 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.Equal(2, Api.To("api/wealth/logged-contributions?month=2026-12").Count());
     }
 
+    // ---- The month's savings, split
+
+    private static readonly AccountResponse Low = Followed("Bajo", "Fondora", 0.05m);
+    private static readonly AccountResponse High = Followed("Alto", "Fondora", 0.15m);
+    private static readonly AccountResponse Pension = Followed("Pensión", "Banco", 0.30m);
+    private static readonly AccountResponse Policy = Followed("Seguro", "Aseguradora", 0.20m) with { FixedMonthlyContribution = 300_000m };
+
+    private static AccountResponse Followed(string name, string institution, decimal? xirr) =>
+        Account(name, AccountKind.Investment, 1_100_000m) with { Institution = institution, FollowsReturn = true, Returns = Returns with { Xirr = xirr } };
+
+    [Fact]
+    public void The_month_s_savings_less_the_fixed_contributions_are_split_and_each_part_used_with_a_tap()
+    {
+        Api.Answer("api/wealth", Wealth(Bank with { FixedMonthlyContribution = 100_000m }, Low, High, Pension, Policy, Old with { FixedMonthlyContribution = 50_000m }));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_100_000m), (CategoryKind.Spending, 5_000_000m), (CategoryKind.Savings, 300_000.40m)));
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal("1.000.000", SplitAmount(page))); // what is spent already doesn't count
+        Assert.Equal("Repartir el ahorro de diciembre", page.Find(".balances-split h2").TextContent);
+        Assert.Equal("Ahorro del mes: $ 1.400.000 · Aportes fijos: $ 400.000", Clean(page.Find(".balances-split-savings").TextContent));
+        Assert.Empty(OffersOf(page, High)); // not calculated yet
+        Assert.Equal("Calcular", Clean(CalculateButton(page).TextContent));
+        Assert.Empty(page.FindAll(".balances-split-last"));
+
+        CalculateButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 62.500 Usar"], OffersOf(page, Low)));
+        Assert.Equal(["Del reparto del ahorro: $ 187.500 Usar"], OffersOf(page, High));
+        Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension));
+        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy));
+        Assert.Empty(OffersOf(page, Bank)); // not followed: no contributions
+        Assert.StartsWith("Último cálculo: 13 dic 2026", Clean(page.Find(".balances-split-last").TextContent), StringComparison.Ordinal);
+        Assert.EndsWith("· $ 1.000.000", Clean(page.Find(".balances-split-last").TextContent), StringComparison.Ordinal);
+
+        RowOf(page, High).QuerySelector(".balances-use")!.Click();
+
+        page.WaitForAssertion(() => Assert.Empty(OffersOf(page, High)));
+        Assert.Equal("187.500", RowOf(page, High).QuerySelector(".balances-contribution input")!.GetAttribute("value"));
+        Assert.True(SaveButton(page).HasAttribute("disabled")); // never saved by itself
+    }
+
+    [Fact]
+    public void The_parts_stay_as_calculated_through_a_save_until_calculated_again()
+    {
+        Api.Answer("api/wealth", Wealth(Low, High, Pension));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m)));
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+        page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+        CalculateButton(page).Click();
+        page.WaitForAssertion(() => Assert.NotEmpty(OffersOf(page, Pension)));
+
+        Api.Answer("api/wealth", Wealth(Low, High, Pension with { Returns = Returns with { Xirr = 0.10m } })); // its new value moves its return
+        Value(page, Low, "1200000");
+        SaveButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/overview/2026-12").Count())); // read again
+        page.WaitForAssertion(() => Assert.Equal("1.000.000", SplitAmount(page)));
+        Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension));
+        Assert.Equal("Recalcular", Clean(CalculateButton(page).TextContent));
+        CalculateButton(page).Click();
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 500.000 Usar"], OffersOf(page, Pension)));
+    }
+
+    [Fact]
+    public void Another_amount_and_its_parts_stay_with_their_month()
+    {
+        Api.Answer("api/wealth", Wealth(Low, High, Pension));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m)));
+        Api.Answer("api/overview/2026-11", Budget(11, (CategoryKind.Savings, 400_000m)));
+        var page = Open();
+
+        page.Find(".balances-split-amount input").Input("2000000");
+        CalculateButton(page).Click();
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension)));
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // November: its own
+        page.WaitForAssertion(() => Assert.Equal("400.000", SplitAmount(page)));
+        Assert.Empty(OffersOf(page, Pension));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.Equal("2.000.000", SplitAmount(page)));
+        Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension));
+
+        page.Find(".balances-split-amount input").Input(""); // emptied: nothing to calculate
+        page.WaitForAssertion(() => Assert.True(CalculateButton(page).HasAttribute("disabled")));
+    }
+
+    [Theory]
+    [InlineData("1000000000000", true)]
+    [InlineData("0", false)]
+    public void An_amount_that_can_t_be_split_can_t_be_calculated(string typed, bool refused)
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        var page = Open();
+
+        page.Find(".balances-split-amount input").Input(typed);
+
+        page.WaitForAssertion(() => Assert.True(CalculateButton(page).HasAttribute("disabled")));
+        Assert.Equal(refused, page.Find(".balances-split-amount").TextContent.Contains("Hasta 2 decimales y 12 cifras.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Savings_that_can_t_be_read_say_so_and_an_amount_can_be_typed()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Respond("api/overview/2026-12", HttpStatusCode.InternalServerError);
+        var november = Api.Hold("api/overview/2026-11");
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Equal("No se pudo leer el ahorro del presupuesto: escribe el monto.", page.Find(".balances-split-failed").TextContent));
+        Assert.True(CalculateButton(page).HasAttribute("disabled"));
+
+        page.Find(".balances-split-amount input").Input("100000");
+        CalculateButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Pension)));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // asked, not failed
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-split-failed")));
+        november.SetResult();
+    }
+
+    [Fact]
+    public void With_no_account_earning_it_says_there_is_nobody_to_split_between()
+    {
+        Api.Answer("api/wealth", Wealth(Followed("Nueva", "Fondora", null), Pension with { Returns = Returns with { Xirr = -0.1m } }));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m)));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal("Ahorro del mes: $ 1.000.000", Clean(page.Find(".balances-split-savings").TextContent)));
+        Assert.Contains("Ninguna cuenta tiene una rentabilidad positiva", page.Find(".balances-split-nobody").TextContent, StringComparison.Ordinal);
+        Assert.True(CalculateButton(page).HasAttribute("disabled"));
+    }
+
+    [Theory]
+    [InlineData(200_000, true)]
+    [InlineData(300_000, true)]
+    [InlineData(300_001, false)]
+    [InlineData(0, false)] // no savings: nothing was taken
+    public void Fixed_contributions_that_take_all_the_savings_say_so(int savings, bool said)
+    {
+        Api.Answer("api/wealth", Wealth(Pension, Policy));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, savings)));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".balances-split-savings")));
+        Assert.Equal(said ? ["Los aportes fijos se llevan todo el ahorro del mes."] : [], page.FindAll(".balances-split-none").Select(n => n.TextContent));
+    }
+
+    [Fact]
+    public void With_no_account_to_share_the_savings_there_is_no_split()
+    {
+        Api.Answer("api/wealth", Wealth(Bank, Policy, Pension with { Archived = true }));
+
+        var page = Open();
+
+        Assert.Empty(page.FindAll(".balances-split"));
+        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy));
+    }
+
+    [Fact]
+    public void An_amount_the_budget_already_logged_is_offered_once()
+    {
+        Api.Answer("api/wealth", Wealth(Pension, Low, Policy));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m))); // 700.000 to split: 6 to 1
+        Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse> { new(Pension.Id, 600_000m), new(Low.Id, 90_000m), new(Policy.Id, 300_000m) });
+        var page = Open();
+        page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+
+        CalculateButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Del presupuesto en diciembre: $ 90.000 Usar", "Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Low)));
+        Assert.Equal(["Del presupuesto en diciembre: $ 600.000 Usar"], OffersOf(page, Pension));
+        Assert.Equal(["Del presupuesto en diciembre: $ 300.000 Usar"], OffersOf(page, Policy));
+    }
+
+    [Fact]
+    public void A_day_s_records_show_without_waiting_for_the_budget()
+    {
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        var budget = Api.Hold("api/overview/2026-11");
+        var logged = Api.Hold("api/wealth/logged-contributions?month=2026-11");
+        var page = Open();
+        Value(page, Fund, "1900000"); // typed for today
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("500.000", page.Find(".balances-contribution input").GetAttribute("value"))); // kept, not saved as 0
+        Assert.NotNull(RowOf(page, Fund).QuerySelector(".balances-same-day"));
+        Assert.False(SaveButton(page).HasAttribute("disabled"));
+        page.Find(".balances-contribution input").Input(""); // taken out on purpose: the budget's late answer doesn't bring it back
+        budget.SetResult();
+        logged.SetResult();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".balances-logged")));
+        Assert.Equal("", page.Find(".balances-contribution input").GetAttribute("value") ?? "");
+    }
+
+    [Fact]
+    public void A_contribution_taken_from_a_day_s_record_goes_when_the_date_changes()
+    {
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        var page = Open();
+        Value(page, Fund, "1900000"); // typed for today, which has no record
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-same-day")));
+        Assert.Equal("", ContributionOf(page)); // November's, not today's too
+        Assert.Equal("1.900.000", RowOf(page, Fund).QuerySelector(".balances-value input")!.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Another_day_s_record_gives_its_own_contribution_but_one_typed_stays()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        Api.Answer("api/wealth/entries?on=2026-11-30", new List<AccountDayRecordResponse> { new(Fund.Id, 900_000m, 200_000m) });
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        Value(page, Fund, "1900000"); // only its value
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("200.000", ContributionOf(page)));
+
+        Contribution(page, "350000");
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("350.000", ContributionOf(page));
+    }
+
+    [Fact]
+    public void A_contribution_emptied_on_purpose_stays_so_when_the_same_day_is_read_again()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        Api.Respond("api/wealth/entries", HttpStatusCode.Conflict, "PUT");
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Equal("500.000", ContributionOf(page)));
+        Contribution(page, "");
+        var records = Api.Hold("api/wealth/entries?on=2026-12-13");
+
+        SaveButton(page).Click(); // refused: reloaded, the accounts first
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/wealth").Count()));
+        records.SetResult();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("", ContributionOf(page));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // the same day chosen again
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+        Assert.Equal("", ContributionOf(page));
+    }
+
+    [Fact]
+    public void A_day_s_records_that_come_once_the_date_can_t_be_read_are_left()
+    {
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Fund.Id, 1_000_000m, 500_000m) });
+        var records = Api.Hold("api/wealth/entries?on=2026-12-13");
+        var page = Open();
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Otra fecha").Click();
+        page.WaitForAssertion(() => page.Find(".balances-date-field input"));
+        page.Find(".balances-date-field input").Input("3/1");
+
+        records.SetResult();
+
+        page.WaitForAssertion(() => Assert.Contains("api/wealth/entries?on=2026-12-13", Api.Answered));
+        Thread.Sleep(100); // and read by the page
+        page.Render();
+        Assert.Empty(page.FindAll(".balances-same-day"));
+        Assert.Equal("", ContributionOf(page));
+    }
+
+    private static string ContributionOf(IRenderedComponent<Routes> page) => page.Find(".balances-contribution input").GetAttribute("value") ?? "";
+
+    [Fact]
+    public void Until_a_day_s_records_are_read_nothing_can_be_saved()
+    {
+        var records = Api.Hold("api/wealth/entries?on=2026-11-30");
+        var page = Open();
+        Value(page, Fund, "1900000");
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+
+        page.WaitForAssertion(() => Assert.True(SaveButton(page).HasAttribute("disabled")));
+        records.SetResult();
+        page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
+    }
+
+    private static AngleSharp.Dom.IElement CalculateButton(IRenderedComponent<Routes> page) => page.Find(".balances-split-button");
+
+    private static string? SplitAmount(IRenderedComponent<Routes> page) => page.Find(".balances-split-amount input").GetAttribute("value");
+
+    private static IEnumerable<string> OffersOf(IRenderedComponent<Routes> page, AccountResponse account) =>
+        RowOf(page, account).QuerySelectorAll(".balances-offer").Select(o => Clean(o.TextContent));
+
     // ---- What it checks itself
 
     [Theory]
@@ -452,8 +755,10 @@ public class UpdateBalancesPageTests : UiTestContext
         SaveButton(page).Click();
 
         page.WaitForAssertion(() => Assert.True(SaveButton(page).HasAttribute("disabled")));
+        Assert.True(page.Find(".balances-fields").HasAttribute("disabled")); // nor type what would be lost
         release.SetResult();
         page.WaitForAssertion(() => Assert.Contains("Se guardó 1 cuenta.", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.False(page.Find(".balances-fields").HasAttribute("disabled")));
         Assert.Single(Api.To("api/wealth/entries", "PUT"));
     }
 

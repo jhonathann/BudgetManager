@@ -124,6 +124,13 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.balances-class')].every(k => k.scrollWidth <= k.clientWidth)"));
         var row = tab.Locator(".balances-row", new() { HasText = "Conservador" });
+        await tab.Locator(".balances-split-amount input").FillAsync("4000000"); // no budget here: typed
+        await tab.Locator(".balances-split-button").ClickAsync();
+        await Expect(row.Locator(".balances-part")).ToBeVisibleAsync();
+        await Expect(tab.Locator(".balances-part")).ToHaveCountAsync(3);
+        Assert.True((await tab.Locator(".balances-split-button").BoundingBoxAsync())!.Height >= 44);
+        Assert.True((await row.Locator(".balances-use").BoundingBoxAsync())!.Height >= 44);
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         await row.Locator(".balances-value input").FillAsync("15000000");
         await row.Locator(".balances-contribution input").FillAsync("500000");
         Assert.True((await tab.Locator(".balances-save").BoundingBoxAsync())!.Height >= 44);
