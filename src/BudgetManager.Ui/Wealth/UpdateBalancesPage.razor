@@ -68,10 +68,8 @@
                         No se pudieron leer los cálculos del mes: vuelve a elegir la fecha para intentarlo.
                     </MudText>
                 }
-                @if (calculations is not null)
-                {
-                    <SplitHistory Calculations="calculations" Members="memberNames" Accounts="wealth.Value!.Accounts.ToDictionary(a => a.Id, a => a.Name)" />
-                }
+                @* Always here, so what is open stays so while they are read again (after each save). *@
+                <SplitHistory Calculations="calculations ?? []" Members="memberNames" Accounts="wealth.Value!.Accounts.ToDictionary(a => a.Id, a => a.Name)" />
             </SavingsSplitCard>
         }
     }
@@ -155,7 +153,7 @@
     private readonly ByDate<MonthOverviewResponse> budget = new(); // its month's budget, for its savings
     private readonly Dictionary<DateOnly, decimal?> typedToSplit = []; // the amount to split typed for a month (null: emptied)
     private readonly ByDate<List<SplitCalculationResponse>> splits = new(); // its month's kept calculations, the last one first
-    private (decimal Amount, Guid Id)? sentSplit; // the last calculation sent, until its month's are read again: trying it again keeps it once
+    private (DateOnly Month, decimal Amount, Guid Id)? sentSplit; // the last calculation sent, until its month's are read again: trying it again keeps it once
     private Dictionary<Guid, string> memberNames = [];
     private DateOnly? rowsFor; // the date whose records the rows hold
     private DateOnly today;
@@ -335,7 +333,11 @@
             ShownAsync(null, budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}"))),
             ShownAsync(null, splits.LoadAsync(month, () =>
             {
-                sentSplit = null; // if it was kept, it shows once read: the next one is new, by the returns now
+                if (sentSplit?.Month == month)
+                {
+                    sentSplit = null; // if it was kept, it shows once read: the next one is new, by the returns now
+                }
+
                 return Api.GetAsync<List<SplitCalculationResponse>>($"api/wealth/splits/{Months.Format(month)}");
             })));
 
@@ -411,11 +413,11 @@
     private List<SplitCalculationResponse>? CalculationsOf(DateOnly month) => splits.For == month ? splits.Value : null;
 
     // The API splits the amount by the returns saved, and keeps the parts for both members until calculated again (the
-    // user's choice). Sent again after no answer, it is kept once: the same id for the same amount.
+    // user's choice). Sent again after no answer, it is kept once: the same id for the same month and amount.
     private Task CalculateAsync(DateOnly month, decimal amount)
     {
-        var id = sentSplit is { } sent && sent.Amount == amount ? sent.Id : Guid.CreateVersion7();
-        sentSplit = (amount, id);
+        var id = sentSplit is { } sent && (sent.Month, sent.Amount) == (month, amount) ? sent.Id : Guid.CreateVersion7();
+        sentSplit = (month, amount, id);
         return changes.SendAsync(
             () => Api.PostAsync<SplitCalculationResponse>($"api/wealth/splits/{Months.Format(month)}", new SplitCalculationRequest(id, amount)), CalculateTexts);
     }
