@@ -5,8 +5,8 @@ using Npgsql;
 namespace BudgetManager.Infrastructure.Persistence;
 
 /// <summary>
-/// Rows whose id the app makes when the form opens (data-model.md, principle 2): income entries, movements and account
-/// records, which the offline outbox (D6) will replay. Sending the same row again, however late, saves nothing new: it is answered
+/// Rows whose id the app makes when the form opens (data-model.md, principle 2): income entries, movements, account
+/// records and the savings split's calculations, which the offline outbox (D6) will replay. Sending the same row again, however late, saves nothing new: it is answered
 /// with the row saved before, even if a rule a new row must meet (an active rubro, an active earner) no longer holds.
 /// The service then compares the values and says what they mean. Field rules (a date's window, a note's characters)
 /// still apply to a retry, before it is looked up: a rule made stricter later is checked against outbox replays too.

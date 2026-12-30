@@ -982,7 +982,7 @@ Budget transfers between categories are planned for after the MVP.
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
   plumbing has its own folder: `Infrastructure/Persistence` holds the one `DbContext`, every entity
   configuration and the migrations, and `AppMadeIds`, the insert-once step for rows whose id the app makes (income,
-  movements, account records); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
+  movements, account records, the savings split's calculations); `Domain/Colors` holds `Palettes`, the rules every colour palette follows (one of its colours, stored
   in upper case; a new item takes the first one free), for `CategoryColors` and `MemberColors` (#91); `Domain/Refusals` (from #20) holds the shared refusal errors, `Names`, the rule for typed names (no control or zero-width characters: `HiddenCharacters`), `Amounts`, the rule for typed money amounts (`numeric(14,2)`), which the screens check their forms with too, `Notes`, for optional notes and a movement's merchant (at most 200 characters; line breaks and tabs but no other control or zero-width characters, which the database can't always keep or which make two names look alike), and `Dates`, for typed dates (2000 to a year from today; an account's value to the family's today, UTC−5, #178);
   `Domain/Rounding` holds `WholeParts`, a whole shared in whole parts that add up to it (the screens' percentages, the savings split; #183);
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
@@ -1997,9 +1997,18 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     (`WholeParts`, which the screens' percentages use too).
   - **Calculated with a button, «Calcular»**, and kept as they are until «Recalcular»: noting a balance moves the XIRRs, so
     parts calculated again after each save would move while they are being invested (in the sheet, the family copies
-    the values aside). For now they last while the screen is open; saving them, with a short history, comes next.
+    the values aside).
   - Each part is offered under its account's contribution, used with a tap, as what the budget logged is (offered once
-    when both are the same). Calculated on the screen, from data the API already gave: no new endpoint.
+    when both are the same).
+  - **Each calculation is kept** (`split_calculations`, `split_parts`): any member calculates, and every «Calcular» adds
+    one to the month, none replaced or deleted, so both see the same parts on their phones, days later too. The API
+    does it (`POST /api/wealth/splits/{month}` with the amount, under an id the app makes), by the returns saved then.
+    `GET /api/wealth/splits/{month}` lists the month's, the last first, for the short history (the user's choice: date, who
+    and amount, and what each account got; only the last one is offered).
+  - **A part already noted isn't offered again** (the user's choice): the account's first contribution of the month from
+    the day of the calculation on is its part's, whatever its amount; a second one is typed by hand. A split
+    calculated once its month is over counts what is noted on the month's last day.
+  - The screen still calculates by itself, and keeps the last one only while it is open: using these comes next.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.

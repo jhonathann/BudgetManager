@@ -141,6 +141,66 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.SplitCalculation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("calculated_at");
+
+                    b.Property<Guid>("CalculatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculated_by");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.HasKey("Id")
+                        .HasName("pk_split_calculations");
+
+                    b.HasIndex("CalculatedBy")
+                        .HasDatabaseName("ix_split_calculations_calculated_by");
+
+                    b.HasIndex("Month")
+                        .HasDatabaseName("ix_split_calculations_month");
+
+                    b.ToTable("split_calculations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_split_calculations_month", "EXTRACT(DAY FROM month) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.SplitPart", b =>
+                {
+                    b.Property<Guid>("CalculationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculation_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.HasKey("CalculationId", "AccountId")
+                        .HasName("pk_split_parts");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_split_parts_account_id");
+
+                    b.ToTable("split_parts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_split_parts_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("BudgetManager.Domain.Budgeting.BudgetAllocation", b =>
                 {
                     b.Property<DateOnly>("Month")
@@ -691,6 +751,33 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_account_entries_members_created_by");
                 });
 
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.SplitCalculation", b =>
+                {
+                    b.HasOne("BudgetManager.Domain.Members.Member", null)
+                        .WithMany()
+                        .HasForeignKey("CalculatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_split_calculations_members_calculated_by");
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.SplitPart", b =>
+                {
+                    b.HasOne("BudgetManager.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_split_parts_accounts_account_id");
+
+                    b.HasOne("BudgetManager.Domain.Accounts.SplitCalculation", null)
+                        .WithMany("Parts")
+                        .HasForeignKey("CalculationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_split_parts_split_calculations_calculation_id");
+                });
+
             modelBuilder.Entity("BudgetManager.Domain.Budgeting.BudgetAllocation", b =>
                 {
                     b.HasOne("BudgetManager.Domain.Categories.Category", null)
@@ -818,6 +905,11 @@ namespace BudgetManager.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_movements_rubros_rubro_id");
+                });
+
+            modelBuilder.Entity("BudgetManager.Domain.Accounts.SplitCalculation", b =>
+                {
+                    b.Navigation("Parts");
                 });
 
             modelBuilder.Entity("BudgetManager.Domain.Categories.Category", b =>

@@ -31,8 +31,11 @@ public static class Dates
     public static DateOnly FamilyToday(TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(time);
-        return DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime.AddHours(-5));
+        return FamilyDate(time.GetUtcNow());
     }
+
+    /// <summary>The family's date at a moment (<see cref="FamilyToday"/>).</summary>
+    public static DateOnly FamilyDate(DateTimeOffset moment) => DateOnly.FromDateTime(moment.UtcDateTime.AddHours(-5));
 
     /// <summary>The latest date accepted, a year after <paramref name="today"/>.</summary>
     public static DateOnly Latest(DateOnly today) => today.AddYears(1);

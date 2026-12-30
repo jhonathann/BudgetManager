@@ -327,6 +327,25 @@ account's records change (#178).
 | `created_by` | uuid | FK → members: who noted it (kept when a day's save replaces its values) |
 | `created_at` | timestamptz | |
 
+**`split_calculations`** (phase 4, D35, #183): each «Calcular» of a month's savings split, kept as it was; the month's
+last one counts. Never changed or deleted.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | PK, a UUID v7 made by the app |
+| `month` | date | The month whose savings are split: its first day |
+| `calculated_by` | uuid | FK → members |
+| `calculated_at` | timestamptz | |
+
+**`split_parts`**: what each account got in a calculation; together, what was split (not stored apart). Kept, unlike
+other calculated values, because it is what the family invests by: the returns it came from move with every balance noted.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `calculation_id` | uuid | PK with `account_id`; FK → split_calculations |
+| `account_id` | uuid | FK → accounts |
+| `amount` | numeric(14,2) | Whole pesos, > 0 |
+
 A savings rubro may point at an account (`rubros.account_id`, null otherwise; #181): what the budget logged there in a
 month is offered as that account's contribution in «Actualizar saldos», to use with a tap (D35). Only a rubro under a
 savings category points at one, an active account whose return is followed when the link is set; when its category

@@ -35,6 +35,18 @@ public static class SavingsSplit
         return earning.Select((e, i) => (e.Id, Part: parts[i])).Where(p => p.Part > 0m).ToDictionary(p => p.Id, p => p.Part);
     }
 
+    /// <summary>
+    /// The day an account's part was noted (the user's choice: it isn't offered again): its first contribution in the
+    /// month (its first day) from the day of the calculation on. A split calculated once its month is over counts those on
+    /// the month's last day, where they are noted then. Null when there is none yet.
+    /// </summary>
+    public static DateOnly? NotedOn(DateOnly month, DateOnly calculatedOn, IEnumerable<AccountRecord> records)
+    {
+        var lastDay = month.AddMonths(1).AddDays(-1);
+        var from = calculatedOn < lastDay ? calculatedOn : lastDay;
+        return records.Where(r => r.Contribution > 0m && r.On >= from && r.On >= month && r.On <= lastDay).Min(r => (DateOnly?)r.On);
+    }
+
     // The accounts that get a part, each weighing its share of its institution's average.
     private static List<(Guid Id, decimal Weight)> Earning(IEnumerable<SplitAccount> accounts) =>
         [.. Institutions.Grouped(accounts.Where(a => a.Xirr is not null), a => a.Institution)

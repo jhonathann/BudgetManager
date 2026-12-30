@@ -378,6 +378,23 @@ public class ConstraintTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData(2, 100, "ck_split_calculations_month")]
+    [InlineData(1, 0, "ck_split_parts_amount")]
+    public async Task A_split_calculation_is_for_a_month_and_its_parts_above_0(int day, int part, string constraint)
+    {
+        await using var db = postgres.CreateContext();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        db.SplitCalculations.Add(new SplitCalculation
+        {
+            Month = new(2026, 12, day),
+            CalculatedBy = TestData.Member(db).Id,
+            Parts = { new SplitPart { AccountId = AddAccount(db).Id, Amount = part } },
+        });
+
+        await DbAssert.RejectsAsync(db, DbAssert.CheckViolation, constraint);
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("-1")]
     public async Task A_fixed_monthly_contribution_is_positive_when_there_is_one(string amount)

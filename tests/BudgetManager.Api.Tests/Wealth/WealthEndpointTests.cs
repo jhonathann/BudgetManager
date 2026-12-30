@@ -21,6 +21,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
 
     private readonly CapturingLogger<AdminAudit> _audit = new();
     private readonly CapturingLogger<Api.Wealth.AccountEntryAudit> _records = new();
+    private readonly CapturingLogger<Api.Wealth.SplitAudit> _splits = new();
     private string _database = null!;
     private ApiFactory _api = null!;
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> _factory = null!;
@@ -31,7 +32,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     {
         _database = await postgres.CreateDatabaseAsync();
         _api = new ApiFactory(_database);
-        _factory = _api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(_audit).AddSingleton<ILogger<Api.Wealth.AccountEntryAudit>>(_records)));
+        _factory = _api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILogger<AdminAudit>>(_audit).AddSingleton<ILogger<Api.Wealth.AccountEntryAudit>>(_records).AddSingleton<ILogger<Api.Wealth.SplitAudit>>(_splits)));
         _admin = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Admin, Ct, _database);
         _member = await AuthTestData.SignedInAsync(postgres, _factory, MemberRole.Member, Ct, _database);
     }
@@ -76,6 +77,8 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     [InlineData("PUT", "/api/wealth/entries/0195f3a2-0000-7000-8000-000000000001")]
     [InlineData("DELETE", "/api/wealth/entries/0195f3a2-0000-7000-8000-000000000001")]
     [InlineData("PUT", "/api/wealth/entries")]
+    [InlineData("GET", "/api/wealth/splits/2026-11")]
+    [InlineData("POST", "/api/wealth/splits/2026-11")]
     public async Task Only_a_signed_in_device_reaches_the_family_s_wealth(string method, string path)
     {
         using var anonymous = _factory.CreateClient();
@@ -225,6 +228,39 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal([new LoggedContributionResponse(fund, 700_000m)], november);
         Assert.Equal(HttpStatusCode.BadRequest, badMonth.StatusCode);
         Assert.Equal("month", (await badMonth.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
+    }
+
+    [Fact]
+    public async Task Any_member_calculates_a_month_s_split_and_everyone_reads_it()
+    {
+        var fund = await SavedAccountAsync("Fondo", AccountKind.Investment, followed: true, (new(2025, 11, 1), 0m, 1_000m), (new(2026, 11, 1), 1_100m, 0m));
+        var request = new SplitCalculationRequest(Guid.CreateVersion7(), 500_000m);
+
+        using var calculated = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/splits/2026-11", request);
+        using var again = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/splits/2026-11", request);
+        var month = await _admin.Client.GetFromJsonAsync<List<SplitCalculationResponse>>(Uri("/api/wealth/splits/2026-11"), ContractJson.Options, Ct);
+
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.OK), (calculated.StatusCode, again.StatusCode));
+        var kept = (await calculated.Content.ReadFromJsonAsync<SplitCalculationResponse>(ContractJson.Options, Ct))!;
+        Assert.Equal((request.Id!.Value, _member.MemberId), (kept.Id, kept.CalculatedBy));
+        Assert.Equal([new SplitPartResponse(fund, 500_000m, null)], kept.Parts);
+        Assert.Equivalent(kept, await again.Content.ReadFromJsonAsync<SplitCalculationResponse>(ContractJson.Options, Ct), strict: true);
+        Assert.Equivalent(kept, Assert.Single(month!), strict: true);
+        Assert.Equal([$"Member {_member.MemberId} (device {_member.DeviceId}) calculated the savings split of 2026-11 ({kept.Id})."], _splits.Entries.Select(e => e.Message)); // once: the retry kept nothing new
+    }
+
+    [Fact]
+    public async Task A_split_s_request_names_what_it_lacks_and_a_bad_month_is_refused()
+    {
+        using var empty = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/splits/2026-11", new { });
+        using var badMonth = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/splits/noviembre", new SplitCalculationRequest(Guid.CreateVersion7(), 1m));
+        using var badRead = await _member.Client.GetAsync(Uri("/api/wealth/splits/2026-13"), Ct);
+        using var nobody = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/splits/2026-11", new SplitCalculationRequest(Guid.CreateVersion7(), 1m));
+
+        Assert.Equal(["amount", "id"], (await empty.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Order());
+        Assert.Equal("month", (await badMonth.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
+        Assert.Equal("month", (await badRead.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(ContractJson.Options, Ct))!.Errors.Keys.Single());
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.Conflict), (empty.StatusCode, badMonth.StatusCode, badRead.StatusCode, nobody.StatusCode));
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)

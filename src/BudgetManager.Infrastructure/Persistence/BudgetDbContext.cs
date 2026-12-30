@@ -34,6 +34,8 @@ public class BudgetDbContext(DbContextOptions<BudgetDbContext> options) : DbCont
 
     public DbSet<AccountEntry> AccountEntries => Set<AccountEntry>();
 
+    public DbSet<SplitCalculation> SplitCalculations => Set<SplitCalculation>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);

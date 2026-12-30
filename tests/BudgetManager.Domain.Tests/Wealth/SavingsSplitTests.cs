@@ -87,6 +87,26 @@ public class SavingsSplitTests
         Assert.Equal([1m, 4m, 5m], Split(10m, ("A", 0.01m), ("B", 0.05m), ("C", 0.06m)));
     }
 
+    [Theory]
+    [InlineData("2026-12-11", "2026-12-10", null)] // before the calculation
+    [InlineData("2026-12-11", "2026-12-11", "2026-12-11")]
+    [InlineData("2026-12-11", "2026-12-31 2026-12-15", "2026-12-15")] // the first one
+    [InlineData("2026-12-11", "2027-01-01", null)] // another month
+    [InlineData("2027-01-03", "2026-12-31", "2026-12-31")] // calculated once the month was over: noted on its last day
+    [InlineData("2027-01-03", "2026-12-30 2027-01-03", null)]
+    [InlineData("2026-11-28", "2026-11-29", null)] // calculated ahead: the month before doesn't count
+    [InlineData("2026-11-28", "2026-12-01", "2026-12-01")]
+    public void A_part_is_noted_by_the_month_s_first_contribution_from_the_calculation_on(string calculated, string contributed, string? noted)
+    {
+        var records = contributed.Split(' ').Select(d => new AccountRecord(Day(d), 100m, 50m))
+            .Append(new AccountRecord(new(2026, 12, 12), 100m, 0m)) // only a value
+            .Append(new AccountRecord(new(2026, 12, 13), 100m, -20m)); // taken out
+
+        Assert.Equal(noted is null ? null : Day(noted), SavingsSplit.NotedOn(new(2026, 12, 1), Day(calculated), records));
+
+        static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // Each account's part, in the accounts' order (0: none).
     private static List<decimal> Split(decimal amount, params (string? Institution, decimal? Xirr)[] accounts)
     {
