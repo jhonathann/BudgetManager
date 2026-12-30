@@ -87,6 +87,23 @@ public class SavingsSplitTests
         Assert.Equal([1m, 4m, 5m], Split(10m, ("A", 0.01m), ("B", 0.05m), ("C", 0.06m)));
     }
 
+    [Theory]
+    [InlineData("2026-11-30", null)] // the month before
+    [InlineData("2026-12-01", "2026-12-01")]
+    [InlineData("2026-12-31 2026-12-15", "2026-12-15")] // the first one
+    [InlineData("2026-12-31", "2026-12-31")]
+    [InlineData("2027-01-01", null)] // the month after
+    public void A_part_is_noted_by_the_month_s_first_contribution(string contributed, string? noted)
+    {
+        var records = contributed.Split(' ').Select(d => new AccountRecord(Day(d), 100m, 50m))
+            .Append(new AccountRecord(new(2026, 12, 12), 100m, 0m)) // only a value
+            .Append(new AccountRecord(new(2026, 12, 13), 100m, -20m)); // taken out
+
+        Assert.Equal(noted is null ? null : Day(noted), SavingsSplit.NotedOn(new(2026, 12, 1), records));
+
+        static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // Each account's part, in the accounts' order (0: none).
     private static List<decimal> Split(decimal amount, params (string? Institution, decimal? Xirr)[] accounts)
     {

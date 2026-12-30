@@ -5,8 +5,8 @@ using Npgsql;
 namespace BudgetManager.Infrastructure.Persistence;
 
 /// <summary>
-/// Rows whose id the app makes when the form opens (data-model.md, principle 2): income entries, movements and account
-/// records, which the offline outbox (D6) will replay. Sending the same row again, however late, saves nothing new: it is answered
+/// Rows whose id the app makes when the form opens (data-model.md, principle 2): income entries, movements, account
+/// records and the savings split's calculations, which the offline outbox (D6) will replay. Sending the same row again, however late, saves nothing new: it is answered
 /// with the row saved before, even if a rule a new row must meet (an active rubro, an active earner) no longer holds.
 /// The service then compares the values and says what they mean. Field rules (a date's window, a note's characters)
 /// still apply to a retry, before it is looked up: a rule made stricter later is checked against outbox replays too.
@@ -33,8 +33,9 @@ internal static class AppMadeIds
     /// <summary>
     /// Inserts <paramref name="row"/> unless a row with its id is saved already. A retry gets that row back
     /// (<c>Created</c> false), and so does a save racing another with the same id; null when it was deleted between
-    /// the clash and reading it back. <paramref name="checkNew"/> holds the rules only a new row must meet. Nothing
-    /// tracked outlives the call. Call it outside a transaction, or inside one: EF Core saves inside a savepoint, so
+    /// the clash and reading it back. <paramref name="checkNew"/> holds the rules only a new row must meet, and may
+    /// fill the row in. The row isn't tracked after the call; a caller whose row has children (a split's parts) clears the
+    /// tracker, as they are. Call it outside a transaction, or inside one: EF Core saves inside a savepoint, so
     /// after the clash the transaction is still usable for reading the row back (account records hold their account
     /// meanwhile, #178).
     /// </summary>

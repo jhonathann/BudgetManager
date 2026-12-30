@@ -21,6 +21,7 @@ builder.Services.AddSingleton<BudgetManager.Api.Auth.AdminAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Budgeting.IncomeAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Movements.MovementAudit>();
 builder.Services.AddSingleton<BudgetManager.Api.Wealth.AccountEntryAudit>();
+builder.Services.AddSingleton<BudgetManager.Api.Wealth.SplitAudit>();
 builder.Services.AddHostedService<BudgetManager.Api.Auth.IdleDeviceSweep>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks()
@@ -63,6 +64,7 @@ api.MapSummaryEndpoints();
 api.MapMovementEndpoints();
 api.MapWealthEndpoints();
 api.MapAccountEntryEndpoints();
+api.MapSplitEndpoints();
 api.MapApiNotFound();
 
 app.MapWebApp();
