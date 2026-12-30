@@ -6,17 +6,20 @@ namespace BudgetManager.Domain.Tests.Wealth;
 public class SavingsSplitTests
 {
     [Theory]
-    [InlineData(2_000_000, "300000 200000", 1_500_000)]
-    [InlineData(2_000_000.99, "", 2_000_000)] // whole pesos
-    [InlineData(2_000_000.10, "0.2", 1_999_999)]
-    [InlineData(500_000, "700000", 0)] // the fixed ones take it all
-    [InlineData(-500_000, "", 0)] // savings overspent before
-    public void What_there_is_to_split_is_the_savings_less_the_fixed_contributions(decimal savings, string fixedOnes, decimal expected)
-    {
-        var amounts = fixedOnes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(a => decimal.Parse(a, System.Globalization.CultureInfo.InvariantCulture));
+    [InlineData(2_000_000, 500_000, 1_500_000)]
+    [InlineData(2_000_000.99, 0, 2_000_000)] // whole pesos
+    [InlineData(2_000_000.10, 0.2, 1_999_999)]
+    [InlineData(500_000, 700_000, 0)] // the fixed ones take it all
+    [InlineData(-500_000, 0, 0)] // savings overspent before
+    public void What_there_is_to_split_is_the_savings_less_the_fixed_contributions(decimal savings, decimal fixedOnes, decimal expected) =>
+        Assert.Equal(expected, SavingsSplit.ToSplit(savings, fixedOnes));
 
-        Assert.Equal(expected, SavingsSplit.ToSplit(savings, amounts));
-    }
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(true, 300_000, false)] // it gets its fixed one
+    [InlineData(false, null, false)]
+    public void An_account_followed_without_a_fixed_contribution_shares_them(bool followed, int? fixedOne, bool shares) =>
+        Assert.Equal(shares, SavingsSplit.Shares(followed, fixedOne));
 
     [Fact]
     public void It_goes_first_between_the_institutions_by_their_average_then_between_each_one_s_accounts()
@@ -53,8 +56,16 @@ public class SavingsSplitTests
     [Fact]
     public void With_no_account_earning_nobody_gets_any()
     {
-        Assert.Empty(SavingsSplit.Of(1_000_000m, [new(Guid.NewGuid(), "Fondora", -0.1m), new(Guid.NewGuid(), null, null)]));
-        Assert.Empty(SavingsSplit.Of(1_000_000m, []));
+        SplitAccount[][] nobody =
+        [
+            [],
+            [new(Guid.NewGuid(), "Fondora", -0.1m), new(Guid.NewGuid(), null, null)],
+            [new(Guid.NewGuid(), "Fondora", 0.1m), new(Guid.NewGuid(), "Fondora", -0.1m)], // an average of 0
+        ];
+
+        Assert.All(nobody, accounts => Assert.Empty(SavingsSplit.Of(1_000_000m, accounts)));
+        Assert.All(nobody, accounts => Assert.False(SavingsSplit.AnyEarning(accounts)));
+        Assert.True(SavingsSplit.AnyEarning([new(Guid.NewGuid(), null, 0.1m)]));
     }
 
     [Theory]

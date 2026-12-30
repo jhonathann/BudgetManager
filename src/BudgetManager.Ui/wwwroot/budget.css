@@ -3010,6 +3010,12 @@ button.overview-card,
     gap: 4px;
 }
 
+.balances-split-calculate {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .balances-split-failed {
     color: var(--mud-palette-error);
 }
@@ -3074,6 +3080,11 @@ button.overview-card,
 
     .balances-offer {
         grid-column: 1;
+    }
+
+    .balances-use,
+    .balances-split-button {
+        min-height: var(--touch-min);
     }
 
     .balances-actions .balances-save {

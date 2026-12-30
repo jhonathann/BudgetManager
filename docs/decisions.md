@@ -1987,10 +1987,15 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - The XIRR is the one since the start, as on «Inversiones»: a change in how an account does moves its part slowly.
   - **The amount** is the month's budget for the savings categories with what they carried, whatever was already logged,
     less the fixed contributions of the active accounts; it can be changed, and isn't saved. An account with a fixed
-    contribution gets no part: it is offered the fixed one.
+    contribution gets no part (if its return is followed, it is offered the fixed one), and doesn't count in its
+    institution's average.
   - **An XIRR of 0, negative or not known yet** gets nothing; its part goes to the others. In its institution's average a
     negative one counts and an unknown one doesn't; an institution whose average isn't above 0 gets nothing.
-  - **Whole pesos** that add up to the amount: the pesos left by rounding down go to the parts that lost the most.
+  - **Whole pesos** that add up to the amount: the pesos left by rounding down go to the parts that lost the most
+    (`WholeParts`, which the screens' percentages use too).
+  - **Calculated with a button, «Calcular»**, and kept as they are until «Recalcular»: noting a balance moves the XIRRs, so
+    parts calculated again after each save would move while they are being invested (in the sheet, the family copies
+    the values aside). For now they last while the screen is open; saving them, with a short history, comes next.
   - Each part is offered under its account's contribution, used with a tap, as what the budget logged is (offered once
     when both are the same). Calculated on the screen, from data the API already gave: no new endpoint.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as

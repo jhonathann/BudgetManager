@@ -1,32 +1,46 @@
 @* «Repartir el ahorro» (D35, #183), on «Actualizar saldos»: the month's savings budget with what it carried, the fixed
-   contributions taken out of it, and the amount to split, which can be changed. Each account's part is offered at its
-   row, to use with a tap; nothing is saved from here. *@
+   contributions taken out of it, and the amount to split, which can be changed. «Calcular» splits it; the parts then
+   stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the returns, and so the
+   parts). Each account's part is offered at its row, to use with a tap; nothing is saved from here. *@
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Ui.Shell
+@inject Formats Formats
 
 <section class="list-card balances-split" aria-labelledby="balances-split-title">
     <h2 class="wealth-section-head" id="balances-split-title">Repartir el ahorro de @Formats.MonthNameInText(Month)</h2>
     <div class="balances-split-body">
         <div class="balances-split-text">
-            @if (Savings is { } savings)
+            @if (View.Savings is { } savings)
             {
-                <span class="balances-split-savings">Ahorro del mes: @Formats.Money(savings)@(Fixed > 0m ? $" · Aportes fijos: {Formats.Money(Fixed)}" : "")</span>
+                <span class="balances-split-savings">Ahorro del mes: @Formats.Money(savings)@(View.Fixed > 0m ? $" · Aportes fijos: {Formats.Money(View.Fixed)}" : "")</span>
             }
             else if (Failed)
             {
                 <span class="balances-split-failed" role="alert">No se pudo leer el ahorro del presupuesto: escribe el monto.</span>
             }
-            @if (Nobody)
+            @if (View.FixedTakeAll)
+            {
+                <span class="balances-split-none">Los aportes fijos se llevan todo el ahorro del mes.</span>
+            }
+            @if (View.Nobody)
             {
                 <span class="balances-split-nobody">Ninguna cuenta tiene una rentabilidad positiva: no hay entre quiénes repartir.</span>
             }
             else
             {
-                <span class="wealth-detail">Entre las instituciones y luego entre sus cuentas, según su rentabilidad. El aporte sugerido aparece en cada cuenta.</span>
+                <span class="wealth-detail">Entre las instituciones y luego entre sus cuentas, según su rentabilidad. Los aportes aparecen en cada cuenta y no cambian hasta que recalcules.</span>
             }
         </div>
-        <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
-                    Error="Refused is not null" ErrorText="@Refused" />
+        <div class="balances-split-calculate">
+            <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
+                        Error="Refused is not null" ErrorText="@Refused" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="balances-split-button" OnClick="OnCalculate"
+                       Disabled="View.Nobody || Refused is not null || Amount is not >= 1m">@(Last is null ? "Calcular" : "Recalcular")</MudButton>
+            @if (Last is { } last)
+            {
+                <span class="wealth-detail balances-split-last" role="status">Último cálculo: @Formats.When(last.At) · @Formats.Money(last.Total)</span>
+            }
+        </div>
     </div>
 </section>
 
@@ -34,27 +48,25 @@
     [Parameter, EditorRequired]
     public DateOnly Month { get; set; }
 
-    /// <summary>What the budget gave savings that month, with what it carried; null while it isn't known.</summary>
-    [Parameter]
-    public decimal? Savings { get; set; }
+    [Parameter, EditorRequired]
+    public SavingsSplitView View { get; set; } = null!;
 
-    /// <summary>Whether <see cref="Savings"/> couldn't be read.</summary>
+    /// <summary>Whether the month's savings couldn't be read.</summary>
     [Parameter]
     public bool Failed { get; set; }
-
-    /// <summary>The accounts' fixed monthly contributions, added up.</summary>
-    [Parameter]
-    public decimal Fixed { get; set; }
-
-    /// <summary>Whether no account can get a part.</summary>
-    [Parameter]
-    public bool Nobody { get; set; }
 
     [Parameter]
     public decimal? Amount { get; set; }
 
     [Parameter]
     public EventCallback<decimal?> AmountChanged { get; set; }
+
+    /// <summary>The month's last calculation, if any.</summary>
+    [Parameter]
+    public SplitCalculation? Last { get; set; }
+
+    [Parameter]
+    public EventCallback OnCalculate { get; set; }
 
     private string? Refused => Amount is { } amount && !Amounts.IsValid(amount) ? RuleTexts.Amount : null;
 }

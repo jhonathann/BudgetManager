@@ -1,6 +1,8 @@
+using BudgetManager.Domain.Rounding;
+
 namespace BudgetManager.Domain.Wealth;
 
-/// <summary>An account that may get a part of the month's savings: its institution (its group) and its XIRR since the start (null: none yet).</summary>
+/// <summary>An account that shares the month's savings: its institution (its group) and its XIRR since the start (null: none yet).</summary>
 public readonly record struct SplitAccount(Guid Id, string? Institution, decimal? Xirr);
 
 /// <summary>
@@ -8,36 +10,35 @@ public readonly record struct SplitAccount(Guid Id, string? Institution, decimal
 /// two steps, as the family's sheet did: first between the institutions, by the simple average of their accounts' XIRRs, then
 /// in each between its accounts, by theirs. So an institution with many accounts gets no more for having them.
 /// <list type="bullet">
+/// <item>An account with a fixed contribution shares none of it, so it doesn't count in its institution's average (<see cref="Shares"/>).</item>
 /// <item>An account whose XIRR is 0, negative or not known yet gets nothing, and an institution whose average isn't more
 /// than 0 neither: their part goes to the others. An XIRR not known yet doesn't count in the average; a negative one does.</item>
-/// <item>The parts are whole pesos that add up to the amount's whole pesos: each is rounded down, and the pesos left go one
-/// each to the parts that lost the most.</item>
+/// <item>The parts are whole pesos that add up to the amount's whole pesos (<see cref="WholeParts"/>).</item>
 /// </list>
 /// </summary>
 public static class SavingsSplit
 {
+    /// <summary>Whether an account shares the savings: its return is followed, and it has no fixed monthly contribution.</summary>
+    public static bool Shares(bool followsReturn, decimal? fixedContribution) => followsReturn && fixedContribution is null;
+
     /// <summary>What there is to split, in whole pesos: the month's savings less the fixed contributions, 0 when they take it all.</summary>
-    public static decimal ToSplit(decimal savings, IEnumerable<decimal> fixedContributions) =>
-        Math.Max(0m, decimal.Floor(savings - fixedContributions.Sum()));
+    public static decimal ToSplit(decimal savings, decimal fixedContributions) => Math.Max(0m, decimal.Floor(savings - fixedContributions));
+
+    /// <summary>Whether any of the accounts can get a part.</summary>
+    public static bool AnyEarning(IEnumerable<SplitAccount> accounts) => Earning(accounts).Count > 0;
 
     /// <summary>Each account's part of <paramref name="amount"/>, only for those that get one.</summary>
     public static IReadOnlyDictionary<Guid, decimal> Of(decimal amount, IEnumerable<SplitAccount> accounts)
     {
-        var pesos = Math.Max(0m, decimal.Floor(amount));
-        var groups = Institutions.Grouped(accounts.Where(a => a.Xirr is not null), a => a.Institution)
+        var earning = Earning(accounts);
+        var parts = WholeParts.Of(Math.Max(0m, decimal.Floor(amount)), [.. earning.Select(e => e.Weight)]);
+        return earning.Select((e, i) => (e.Id, Part: parts[i])).Where(p => p.Part > 0m).ToDictionary(p => p.Id, p => p.Part);
+    }
+
+    // The accounts that get a part, each weighing its share of its institution's average.
+    private static List<(Guid Id, decimal Weight)> Earning(IEnumerable<SplitAccount> accounts) =>
+        [.. Institutions.Grouped(accounts.Where(a => a.Xirr is not null), a => a.Institution)
             .Select(g => (Average: g.Average(a => a.Xirr!.Value), Earning: g.Where(a => a.Xirr > 0m).ToList()))
             .Where(g => g.Average > 0m)
-            .ToList();
-        var averages = groups.Sum(g => g.Average);
-        var parts = groups
-            .SelectMany(g => g.Earning.Select(a => (a.Id, Exact: pesos * (g.Average / averages) * (a.Xirr!.Value / g.Earning.Sum(e => e.Xirr!.Value)))))
-            .Select(p => (p.Id, Whole: decimal.Floor(p.Exact), Lost: p.Exact - decimal.Floor(p.Exact)))
-            .OrderByDescending(p => p.Lost)
-            .ToList();
-        var left = pesos - parts.Sum(p => p.Whole);
-        return parts
-            .Select((p, i) => (p.Id, Part: i < left ? p.Whole + 1m : p.Whole))
-            .Where(p => p.Part > 0m)
-            .ToDictionary(p => p.Id, p => p.Part);
-    }
+            .SelectMany(g => g.Earning.Select(a => (a.Id, g.Average * (a.Xirr!.Value / g.Earning.Sum(e => e.Xirr!.Value)))))];
 }
