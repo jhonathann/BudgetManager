@@ -129,6 +129,12 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(row.Locator(".balances-part")).ToBeVisibleAsync();
         await Expect(tab.Locator(".balances-part")).ToHaveCountAsync(3);
         Assert.True((await tab.Locator(".balances-split-button").BoundingBoxAsync())!.Height >= 44);
+        await tab.Locator(".split-history-one").ClickAsync(); // kept: who and how much, opening to what each account got
+        await Expect(tab.Locator(".split-history-one")).ToContainTextAsync("4.000.000");
+        await Expect(tab.Locator(".split-history-parts li")).ToHaveCountAsync(3);
+        var last = (await tab.Locator(".split-history-one").BoundingBoxAsync())!;
+        Assert.True(last.Height >= 44);
+        Assert.True((await tab.Locator(".split-history-one svg").BoundingBoxAsync())!.X <= last.X + 24); // from the left, as the rows under it
         Assert.True((await row.Locator(".balances-use").BoundingBoxAsync())!.Height >= 44);
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         await row.Locator(".balances-value input").FillAsync("15000000");
@@ -137,6 +143,8 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await tab.Locator(".balances-save").ClickAsync();
 
         await Expect(tab.Locator(".balances-row", new() { HasText = "Conservador" }).Locator(".wealth-detail")).ToContainTextAsync("15.000.000");
+        await Expect(tab.Locator(".balances-row", new() { HasText = "Conservador" }).Locator(".balances-noted")).ToContainTextAsync("Aporte anotado el"); // not offered again
+        await Expect(tab.Locator(".balances-use")).ToHaveCountAsync(1); // nor the pension's, noted before
     }
 
     private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth", string shown = ".wealth-hero")

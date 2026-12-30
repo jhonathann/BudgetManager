@@ -1,7 +1,9 @@
 @* «Repartir el ahorro» (D35, #183), on «Actualizar saldos»: the month's savings budget with what it carried, the fixed
-   contributions taken out of it, and the amount to split, which can be changed. «Calcular» splits it; the parts then
-   stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the returns, and so the
-   parts). Each account's part is offered at its row, to use with a tap; nothing is saved from here. *@
+   contributions taken out of it, and the amount to split, which can be changed. «Calcular» has the API split it and keep
+   the parts, which stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the
+   returns, and so the parts). Each account's part is offered at its row, to use with a tap. Under it, the month's
+   calculations (SplitHistory). *@
+@using BudgetManager.Contracts.Wealth
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
@@ -36,13 +38,16 @@
             <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
                         Error="Refused is not null" ErrorText="@Refused" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="balances-split-button" OnClick="OnCalculate"
-                       Disabled="View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Last is null ? "Calcular" : "Recalcular")</MudButton>
-            @if (Last is { } last)
-            {
-                <span class="wealth-detail balances-split-last" role="status">Último cálculo: @Formats.When(last.At) · @Formats.Money(last.Total)</span>
-            }
+                       Disabled="View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Calculations.Count == 0 ? "Calcular" : "Recalcular")</MudButton>
         </div>
     </div>
+    @if (HistoryFailed)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block balances-split-unread" role="alert">
+            No se pudieron leer los cálculos del mes: vuelve a elegir la fecha para intentarlo.
+        </MudText>
+    }
+    <SplitHistory Calculations="Calculations" Members="Members" Accounts="Accounts" />
 </section>
 
 @code {
@@ -62,9 +67,21 @@
     [Parameter]
     public EventCallback<decimal?> AmountChanged { get; set; }
 
-    /// <summary>The month's last calculation, if any.</summary>
+    /// <summary>The month's calculations, the last one first (none until they are read).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<SplitCalculationResponse> Calculations { get; set; } = [];
+
+    /// <summary>Whether they couldn't be read.</summary>
     [Parameter]
-    public SplitCalculation? Last { get; set; }
+    public bool HistoryFailed { get; set; }
+
+    /// <summary>The members' names, by id, for who calculated.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Members { get; set; } = null!;
+
+    /// <summary>The accounts' names, by id, for what each got.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Accounts { get; set; } = null!;
 
     [Parameter]
     public EventCallback OnCalculate { get; set; }

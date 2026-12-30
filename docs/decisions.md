@@ -2007,7 +2007,9 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     and amount, and what each account got; only the last one is offered).
   - **A part already noted isn't offered again** (the user's choice): any contribution noted in the account that month
     marks its part as done, whatever its amount or date, even from before the calculation; a second one is typed by hand.
-  - The screen still calculates by itself, and keeps the last one only while it is open: using these comes next.
+  - **On the screen:** «Calcular» sends the amount, and under the card are the month's calculations: the last one, and the
+    earlier ones behind «Cálculos anteriores», each opening to what each account got. A part noted already says «Aporte
+    anotado el 12 dic» instead of «Usar». A calculation sent again after no answer is kept once.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.

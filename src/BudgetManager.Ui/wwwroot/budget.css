@@ -3027,6 +3027,49 @@ button.overview-card,
     color: var(--mud-palette-error);
 }
 
+.balances-split-unread {
+    padding: 0 16px 12px;
+}
+
+/* The month's calculations (#183), under the split: a row for each, opening to what each account got. */
+.split-history-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: 8px 16px;
+    border: 0;
+    border-top: 1px solid var(--divider);
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .split-history-toggle:focus-visible {
+        outline: 2px solid var(--primary-focus);
+        outline-offset: -2px;
+    }
+
+.split-history-parts {
+    margin: 0;
+    padding: 0 16px 12px 42px;
+    color: var(--text-2);
+    font-size: 13px;
+    list-style: none;
+}
+
+    .split-history-parts li {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 4px 0;
+    }
+
 .balances-class {
     margin-bottom: 16px;
 }
@@ -3063,6 +3106,10 @@ button.overview-card,
     gap: 0 8px;
     color: var(--text-muted);
     font-size: 13px;
+}
+
+.balances-noted {
+    font-weight: 600;
 }
 
 .balances-refused {
