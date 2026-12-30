@@ -17,7 +17,7 @@ public sealed record SavingsSplitView(decimal? Savings, decimal Fixed, IReadOnly
         new(
             budget is null ? null : KindTotals.Of(budget.Categories, CategoryKind.Savings).Available,
             active.Sum(a => a.FixedMonthlyContribution ?? 0m),
-            [.. active.Where(a => SavingsSplit.Shares(a.FollowsReturn, a.FixedMonthlyContribution)).Select(a => new SplitAccount(a.Id, a.Institution, a.Returns?.Xirr))]);
+            [.. active.Where(a => SavingsSplit.Shares(a.FollowsReturn, a.FixedMonthlyContribution)).Select(a => new SplitAccount(a.Id, a.Institution, a.Returns!.Xirr))]);
 
     /// <summary>The amount proposed to split; null while the savings aren't known.</summary>
     public decimal? Proposed => Savings is { } savings ? SavingsSplit.ToSplit(savings, Fixed) : null;
