@@ -112,10 +112,31 @@ public class WealthOverviewTests(PostgresFixture postgres)
         Assert.Equal(("Fondo", "Fondora", true, (DateOnly?)new DateOnly(2026, 3, 1), 1_500m), (page.Account.Name, page.Account.Institution, page.Account.FollowsReturn, page.Account.LatestOn, page.Account.Value));
         Assert.Equal(
             [(first, new DateOnly(2026, 1, 1), 0m, 1_000m, 1_000m, member), (later, new DateOnly(2026, 3, 1), 1_020m, 480m, 1_500m, member)],
-            page.Entries.Select(e => (e.Id, e.RecordedOn, e.ValueBefore, e.Contribution, e.ValueAfter, e.CreatedBy)));
-        Assert.All(page.Entries, e => Assert.NotEqual(default, e.CreatedAt));
+            page.Entries.Select(e => (e.Entry.Id, e.Entry.RecordedOn, e.Entry.ValueBefore, e.Entry.Contribution, e.Entry.ValueAfter, e.Entry.CreatedBy)));
+        Assert.All(page.Entries, e => Assert.NotEqual(default, e.Entry.CreatedAt));
         AccountRecord[] history = [new(new(2026, 1, 1), 0m, 1_000m), new(new(2026, 3, 1), 1_020m, 480m)];
         Assert.Equal(Figures(history), page.Account.Returns);
+        var toDate = Returns.ToDate(history);
+        Assert.Equal([(0m, toDate[0].ToDate.Xirr), (20m, toDate[1].ToDate.Xirr)], page.Entries.Select(e => (e.Gain!.Value, e.Xirr))); // what it had earned by each
+        Assert.NotNull(page.Entries[1].Xirr);
+    }
+
+    [Fact]
+    public async Task An_account_s_page_has_its_months_and_an_account_not_followed_no_figures_by_record()
+    {
+        await using var db = await FreshAsync();
+        var bank = await TestData.SavedAccountAsync(db, "Banco", AccountKind.Bank, Ct);
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 2, 10), 300m, 0m, Ct);
+        await TestData.SavedAccountEntryAsync(db, bank, new(2026, 3, 31), 450m, 0m, Ct);
+        var overview = new WealthOverview(db, new FakeTimeProvider(new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero))); // still 30 April in Bogotá
+
+        var page = await overview.AccountAsync(bank, Ct);
+
+        Assert.All(page.Entries, e => Assert.Equal((null, null), (e.Gain, e.Xirr)));
+        Assert.Equal(
+            [new InvestedMonthResponse(new(2026, 2, 1), 300m, 300m), new InvestedMonthResponse(new(2026, 3, 1), 300m, 450m), new InvestedMonthResponse(new(2026, 4, 1), 300m, 450m)],
+            page.Months);
+        Assert.Empty((await overview.AccountAsync(await TestData.SavedAccountAsync(db, "Vacía", AccountKind.Cash, Ct), Ct)).Months);
     }
 
     [Fact]

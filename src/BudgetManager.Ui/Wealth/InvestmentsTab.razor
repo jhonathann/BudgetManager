@@ -41,12 +41,7 @@ else
         </dl>
         @if (view.Chart.Count > 0)
         {
-            <LineChart TPoint="InvestedMonthResponse" Points="view.Chart" Month="m => m.Month" Lines="ValueAndPutIn" Label="Valor y aportado mes a mes" Spoken="Spoken">
-                <Tip Context="month">
-                    <strong class="line-chart-tip-value">Valor @Formats.Money(month.Value)</strong>
-                    <span class="line-chart-tip-reference">Aportado @Formats.Money(month.PutIn)</span>
-                </Tip>
-            </LineChart>
+            <InvestedChart Months="view.Chart" />
         }
     </section>
 
@@ -75,10 +70,4 @@ else
     /// <summary>Whether the person is an admin (the empty tab says how to follow an account's return).</summary>
     [Parameter]
     public bool IsAdmin { get; set; }
-
-    private static readonly LineSeries<InvestedMonthResponse>[] ValueAndPutIn =
-        [new("Valor", m => m.Value), new("Aportado", m => m.PutIn, LineLook.Reference)];
-
-    private static string Spoken(InvestedMonthResponse month) =>
-        $"{Formats.Month(month.Month)}: valor {Formats.Money(month.Value)}, aportado {Formats.Money(month.PutIn)}";
 }

@@ -62,7 +62,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
 
         Assert.Equal("Fondo", page!.Account.Name);
         Assert.Equal([(new DateOnly(2026, 1, 1), 1_000m, _member.MemberId), (new DateOnly(2026, 3, 1), 1_030m, _member.MemberId)],
-            page.Entries.Select(e => (e.RecordedOn, e.ValueAfter, e.CreatedBy)));
+            page.Entries.Select(e => (e.Entry.RecordedOn, e.Entry.ValueAfter, e.Entry.CreatedBy)));
     }
 
     [Theory]
@@ -159,7 +159,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         var fund = await SavedAccountAsync("Fondo", AccountKind.Investment, followed: true);
         var cash = await SavedAccountAsync("Efectivo", AccountKind.Cash, followed: false);
         var id = Guid.CreateVersion7();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)); // the family's date, as the API's
         var request = new AccountEntryRequest(id, fund, today.AddDays(-30), 1_000m, 500m);
 
         using var added = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/entries", request);
@@ -172,7 +172,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal((HttpStatusCode.Created, HttpStatusCode.OK, HttpStatusCode.NoContent, HttpStatusCode.NoContent), (added.StatusCode, retried.StatusCode, edited.StatusCode, day.StatusCode));
         Assert.Equal((id, 1_500m, _member.MemberId), (entry.Id, entry.ValueAfter, entry.CreatedBy));
         var page = await _member.Client.GetFromJsonAsync<AccountDetailResponse>(Uri($"/api/wealth/accounts/{fund}"), ContractJson.Options, Ct);
-        Assert.Equal([(today.AddDays(-31), 1_400m), (today, 1_450m)], page!.Entries.Select(e => (e.RecordedOn, e.ValueAfter)));
+        Assert.Equal([(today.AddDays(-31), 1_400m), (today, 1_450m)], page!.Entries.Select(e => (e.Entry.RecordedOn, e.Entry.ValueAfter)));
 
         using var deleted = await SendAsync(_member.Client, HttpMethod.Delete, $"/api/wealth/entries/{id}", null);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);

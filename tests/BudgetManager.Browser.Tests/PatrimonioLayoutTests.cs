@@ -98,6 +98,23 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(tab.Locator("#wealth-tab-summary")).ToHaveAttributeAsync("aria-selected", "true");
     }
 
+    [BrowserFact]
+    public async Task An_account_s_page_opens_from_its_row_and_fits_a_phone()
+    {
+        var tab = await OpenWithAccountsAsync(390, 844, "/wealth/investments");
+
+        await tab.Locator(".wealth-account-link", new() { HasText = "Pensión voluntaria" }).ClickAsync();
+
+        await Expect(tab.Locator("h1")).ToHaveTextAsync("Pensión voluntaria");
+        await Expect(tab.Locator(".account-records-table tbody tr")).ToHaveCountAsync(2);
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.account-records')].every(k => k.scrollWidth <= k.clientWidth)"));
+        await Expect(tab.Locator(".account-before").First).ToBeHiddenAsync(); // the value before gives way; the value after stays
+        Assert.True((await tab.Locator(".account-back").BoundingBoxAsync())!.Height >= 44);
+        await tab.Locator(".account-back").ClickAsync();
+        await Expect(tab.Locator("#wealth-tab-investments")).ToHaveAttributeAsync("aria-selected", "true"); // a followed account goes back to «Inversiones»
+    }
+
     private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth")
     {
         var tab = await PairAnaAsync();

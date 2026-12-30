@@ -1,7 +1,8 @@
 @* A group of accounts on «Patrimonio · Resumen» (D35, #179): its total, and a row per account with its owner, its value
    and its change this month (an asset: when its value was last set); a provider's accounts are one row that opens to
    them. On a phone the owner shows under the name, its column giving way (budget.css). Given Actions (an admin's), each
-   account's row ends with them; a provider's row has none, its accounts' rows do. *@
+   account's row ends with them; a provider's row has none, its accounts' rows do. Each account's name opens its page
+   (AccountPage). *@
 @using BudgetManager.Ui.Shell
 
 <section class="list-card wealth-section" aria-labelledby="@($"wealth-section-{Section.Key}")">
@@ -70,7 +71,7 @@
                 }
                 else
                 {
-                    <span>@line.Name</span>
+                    <a href="@AccountPage.Address(line.Account!.Id)" class="wealth-account-link">@line.Name</a>
                     @if (line.Detail is { } detail)
                     {
                         <span class="wealth-detail"> · @detail</span>

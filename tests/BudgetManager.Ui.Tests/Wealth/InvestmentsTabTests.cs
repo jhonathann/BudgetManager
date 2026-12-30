@@ -70,7 +70,7 @@ public class InvestmentsTabTests : UiTestContext
 
         page.WaitForAssertion(() => Assert.Equal(15, page.FindAll(".line-chart-point.line-chart-main").Count));
         page.FindAll(".line-chart-hit")[0].MouseEnter(); // October 2025
-        Assert.Equal("Octubre de 2025 Valor $ 20.000.000 Aportado $ 20.000.000", Clean(page.Find(".line-chart-tip").TextContent));
+        Assert.Equal("Octubre de 2025 Valor $ 20.000.000 Aportado $ 20.000.000", Clean(string.Join(" ", page.Find(".line-chart-tip").Children.Select(c => c.TextContent))));
     }
 
     [Fact]

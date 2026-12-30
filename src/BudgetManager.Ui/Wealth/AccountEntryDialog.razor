@@ -1,0 +1,166 @@
+@* Adding or editing a record on an account's page (D35, #180; any member): the date (today by default, never after
+   today: DayChoice), the value (for a followed account, the value before that day's contribution) and, for a followed
+   account, the contribution (+) or withdrawal (−), with the value after shown as it is typed. An edit keeps a
+   contribution stored before the account stopped being followed (the API allows it). On phones it is a sheet from the
+   bottom. As the other forms, the dialog sends the change itself, held open meanwhile (SendingDialog): a refusal about
+   a field shows there until it changes, a failure worth retrying above the buttons, with what was typed kept (a new
+   record keeps its id, so a retry saves it once); when the records changed meanwhile it closes and the page says why
+   (D29). *@
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Wealth
+@using BudgetManager.Domain.Refusals
+@using BudgetManager.Ui.Shell
+@inject Formats Formats
+
+<MudDialog Class="account-entry-dialog sheet-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <DayChoice @bind-Value="recordedOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" Refused="@DateError"
+                   Class="account-entry-day" PickerClass="account-entry-date" />
+        <MoneyField @bind-Value="valueBefore" @bind-Value:after="() => valueRefused = null" Label="@ValueLabel" Class="account-entry-value"
+                    AutoFocus="true" Error="ValueError is not null" ErrorText="@ValueError" HelperText="@(AsksContribution ? null : AmountInput.Preview(valueBefore))" />
+        @if (AsksContribution)
+        {
+            <MoneyField @bind-Value="contribution" @bind-Value:after="() => contributionRefused = null" Label="Aporte (+) o retiro (−)" WithSign="true"
+                        Class="@(contribution < 0 ? "account-entry-contribution negative" : "account-entry-contribution")"
+                        Error="ContributionError is not null" ErrorText="@ContributionError" HelperText="@After" />
+        }
+        @if (generalError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="SaveAsync">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>The rule for a withdrawal (<c>AccountRules.Contribution</c>).</summary>
+    public const string WithdrawalRule = "No se puede retirar más de lo que había.";
+
+    private static readonly string RecordedOnField = ContractJson.FieldName(nameof(AccountEntryRequest.RecordedOn));
+    private static readonly string ValueBeforeField = ContractJson.FieldName(nameof(AccountEntryRequest.ValueBefore));
+    private static readonly string ContributionField = ContractJson.FieldName(nameof(AccountEntryRequest.Contribution));
+
+    private DateOnly? recordedOn; // null while the typed date can't be read
+    private decimal? valueBefore; // null: empty
+    private decimal? contribution; // null: empty (none)
+    private DateOnly today;
+    private string? dateRefused;
+    private string? valueRefused;
+    private string? contributionRefused;
+    private string? generalError;
+    private bool sending;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string SaveText { get; set; } = "";
+
+    /// <summary>Whether the account's return is followed (its records then have contributions).</summary>
+    [Parameter]
+    public bool Followed { get; set; }
+
+    /// <summary>Whether the account's value is owed (a debt or a card): its value reads as what is owed.</summary>
+    [Parameter]
+    public bool Owed { get; set; }
+
+    /// <summary>The record to edit, its values to start from; none for a new one (today, no value yet).</summary>
+    [Parameter]
+    public AccountEntryResponse? Entry { get; set; }
+
+    /// <summary>Sends the date, the value before and the contribution; the dialog reads the answer.</summary>
+    [Parameter, EditorRequired]
+    public Func<DateOnly, decimal, decimal, Task<ApiResult>> Send { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ChangeTexts Texts { get; set; } = null!;
+
+    /// <summary>Reloads the page behind the dialog (a day taken meanwhile: its records may be out of date).</summary>
+    [Parameter, EditorRequired]
+    public Func<Task> Reload { get; set; } = null!;
+
+    private QuickDay[] QuickDays => [new("Hoy", today)];
+
+    // A contribution is asked for a followed account, or kept for a record that has one (stored before it stopped being followed).
+    private bool AsksContribution => Followed || Entry is { Contribution: not 0m };
+
+    private string ValueLabel => AsksContribution ? "Valor antes del aporte" : Owed ? "Lo que se debe" : "Valor";
+
+    private string? DateError => dateRefused ?? (recordedOn is { } day && day > today ? RuleTexts.DateUntilToday : null);
+
+    private string? ValueError => valueBefore is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : valueRefused;
+
+    private string? ContributionError => ContributionFits ? contributionRefused : !Amounts.IsValid(contribution!.Value) ? RuleTexts.Amount : WithdrawalRule;
+
+    // The value after, as it will be saved: «Valor después: $ 1.500.000».
+    private string? After => valueBefore is { } value && Amounts.IsValid(value) && ContributionFits
+        ? $"Valor después: {Formats.Money(value + (contribution ?? 0m))}"
+        : null;
+
+    // A contribution, when given, is a valid amount that takes out no more than there was (AccountRules.Contribution).
+    private bool ContributionFits => contribution is not { } amount || Amounts.IsValid(amount) && (valueBefore ?? 0m) + amount >= 0m;
+
+    private bool CanSave =>
+        !sending && recordedOn is { } day && Dates.IsValid(day, today) && day <= today && valueBefore is { } value && Amounts.IsValid(value)
+        && (!AsksContribution || ContributionFits);
+
+    protected override void OnInitialized()
+    {
+        today = Formats.Today();
+        (recordedOn, valueBefore, contribution) = Entry is { } e
+            ? (e.RecordedOn, e.ValueBefore, e.Contribution == 0m ? null : e.Contribution)
+            : ((DateOnly?)today, (decimal?)null, (decimal?)null);
+    }
+
+    private async Task SaveAsync()
+    {
+        (sending, dateRefused, valueRefused, contributionRefused, generalError) = (true, null, null, null, null);
+        try
+        {
+            var result = await Dialog.SendHeldOpenAsync(() => Send(recordedOn!.Value, valueBefore!.Value, AsksContribution ? contribution ?? 0m : 0m));
+            if (result.Succeeded)
+            {
+                Dialog.Close(DialogResult.Ok<Refusal?>(null));
+                return;
+            }
+
+            await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    /// <summary>Shows a refusal about one of the form's fields there; false when it isn't about one.</summary>
+    private bool ShowAtField(Refusal refusal)
+    {
+        if (refusal.Field == RecordedOnField)
+        {
+            dateRefused = refusal.Message;
+        }
+        else if (refusal.Field == ValueBeforeField)
+        {
+            valueRefused = refusal.Message;
+        }
+        else if (refusal.Field == ContributionField)
+        {
+            contributionRefused = refusal.Message;
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+}

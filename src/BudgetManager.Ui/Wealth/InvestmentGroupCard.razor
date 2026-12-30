@@ -1,7 +1,8 @@
 @* A group on «Patrimonio · Inversiones» (D35, #180): an institution's followed accounts (or those without one), what
    they earned together (their XIRR from their flows pooled, never an average), and a row per account with its owner,
    what was put in, its value, its gain and its XIRR; an archived one dimmed, so the rows add up to the group. On a phone
-   the owner shows under the name and what was put in gives way (budget.css). *@
+   the owner shows under the name and what was put in gives way (budget.css). Each account's name opens its page
+   (AccountPage). *@
 @using BudgetManager.Ui.Shell
 
 <section class="list-card wealth-section investments-group" aria-labelledby="@($"investments-group-{Index}")">
@@ -28,7 +29,7 @@
             {
                 <tr @key="line.Account.Id" class="@(line.Account.Archived ? "archived" : "")">
                     <th scope="row">
-                        <span>@line.Account.Name</span>
+                        <a href="@AccountPage.Address(line.Account.Id)" class="wealth-account-link">@line.Account.Name</a>
                         <ArchivedChip Archived="line.Account.Archived" />
                         <span class="wealth-owner-under"> @line.Owner</span>
                     </th>

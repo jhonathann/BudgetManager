@@ -407,4 +407,26 @@ public class ReturnsTests
         Assert.Empty(Returns.ByMonth([], new DateOnly(2026, 5, 1)));
         Assert.Empty(Returns.ByMonth([[]], new DateOnly(2026, 5, 1)));
     }
+
+    // ---- Record by record (#180, an account's page)
+
+    [Fact]
+    public void Each_record_has_what_the_account_had_earned_by_then()
+    {
+        var records = new[] { Record(2025, 6, 1, 1_020m, 500m), Record(2025, 1, 1, 0m, 1_000m), Record(2026, 1, 1, 1_650m, 0m) };
+
+        var toDate = Returns.ToDate(records);
+
+        Assert.Equal([new DateOnly(2025, 1, 1), new DateOnly(2025, 6, 1), new DateOnly(2026, 1, 1)], toDate.Select(r => r.Record.On)); // by date
+        Assert.Equal([0m, 20m, 150m], toDate.Select(r => r.ToDate.Gain));
+        Assert.Equal((null, Returns.Of(records[..2]).Xirr, Returns.Of(records).Xirr), (toDate[0].ToDate.Xirr, toDate[1].ToDate.Xirr, toDate[2].ToDate.Xirr)); // none on the first day
+        Assert.NotNull(toDate[2].ToDate.Xirr);
+    }
+
+    [Fact]
+    public void Record_by_record_the_records_are_checked_and_none_is_nothing()
+    {
+        Assert.Empty(Returns.ToDate([]));
+        Assert.Throws<ArgumentException>(() => Returns.ToDate([Record(2026, 1, 1, 0m, 1m), Record(2026, 1, 1, 1m, 0m)]));
+    }
 }

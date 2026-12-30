@@ -47,8 +47,19 @@ public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain,
 /// </summary>
 public sealed record GroupReturnsResponse(string? Institution, IReadOnlyList<Guid> AccountIds, ReturnsResponse Returns);
 
-/// <summary>An account's own page: the account and every record (stored as an entry), oldest first.</summary>
-public sealed record AccountDetailResponse(AccountResponse Account, IReadOnlyList<AccountEntryResponse> Entries);
+/// <summary>
+/// An account's own page: the account, every record (stored as an entry) oldest first with what the account had earned
+/// by then, and its value and what was put in at each month's end, from its first record's month to this month (the
+/// family's date), for its chart (#180).
+/// </summary>
+public sealed record AccountDetailResponse(
+    AccountResponse Account, IReadOnlyList<AccountEntryFiguresResponse> Entries, IReadOnlyList<InvestedMonthResponse> Months);
+
+/// <summary>
+/// A record with the account's gain and XIRR from its first record to this one (#180); none for an account whose return
+/// isn't followed. The XIRR is null too until the money has been in 30 days, or with no single rate to find (D35).
+/// </summary>
+public sealed record AccountEntryFiguresResponse(AccountEntryResponse Entry, decimal? Gain, decimal? Xirr);
 
 /// <summary>
 /// A record (an account's entry on a date): the value before that day's contribution, the contribution (+ put in,

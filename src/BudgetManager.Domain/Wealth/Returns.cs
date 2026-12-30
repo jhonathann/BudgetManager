@@ -46,6 +46,16 @@ public static class Returns
     }
 
     /// <summary>
+    /// An account's records by date, each with what the account had earned by then: its figures from its first record to
+    /// that one (#180, an account's page).
+    /// </summary>
+    public static IReadOnlyList<(AccountRecord Record, ReturnFigures ToDate)> ToDate(IEnumerable<AccountRecord> records)
+    {
+        var history = Checked(records);
+        return [.. history.Select((r, i) => (r, Of(history.Take(i + 1))))];
+    }
+
+    /// <summary>
     /// What was put in and the value of the accounts together at the end of each month (each account's records on or
     /// before that day, as <see cref="Pooled"/> counts them), from the month of the first record of any of them to
     /// <paramref name="through"/>'s; none without records (#180, «Inversiones»' chart).

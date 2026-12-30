@@ -48,8 +48,13 @@ public sealed class WealthOverview(BudgetDbContext db, TimeProvider time)
             .OrderBy(e => e.RecordedOn)
             .ToListAsync(cancellationToken);
         var records = entries.Select(e => e.Record).ToList();
+        var thisMonth = Months.Of(Dates.FamilyToday(time));
+        var toDate = Returns.ToDate(records); // by date, as the entries are
         return new AccountDetailResponse(
-            WealthResponses.Listed(account, records, Months.Of(Dates.FamilyToday(time))),
-            [.. entries.Select(WealthResponses.Entry)]);
+            WealthResponses.Listed(account, records, thisMonth),
+            [.. entries.Select((e, i) => account.FollowsReturn
+                ? new AccountEntryFiguresResponse(WealthResponses.Entry(e), toDate[i].ToDate.Gain, toDate[i].ToDate.Xirr)
+                : new AccountEntryFiguresResponse(WealthResponses.Entry(e), null, null))],
+            [.. Returns.ByMonth([records], thisMonth).Select(m => new InvestedMonthResponse(m.Month, m.PutIn, m.Value))]);
     }
 }

@@ -1,0 +1,234 @@
+@page "/wealth/accounts/{AccountId:guid}"
+@* An account's own page (D35, #180): every account has one, opened from its row on «Resumen» or «Inversiones». On top,
+   its value (what is owed, for a debt or a card) and, for an account whose return is followed, what was put in, the
+   gain and both XIRRs, with its chart (the value against what was put in, or the value alone) over the period chosen;
+   then its records, newest first, each with what the account had earned by then. Any member adds a record
+   («Nuevo registro»), or edits or deletes one (asked first) from its row (AccountEntryDialog); an archived account's
+   records stay as they are (restore it first). From GET /api/wealth/accounts/{id}; kept fresh as D29 says. *@
+@using System.Net
+@using BudgetManager.Contracts
+@using BudgetManager.Contracts.Auth
+@using BudgetManager.Contracts.Wealth
+@using BudgetManager.Domain.Wealth
+@using BudgetManager.Ui.Shell
+@inject ApiClient Api
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<ScreenTitle Name="@(detail.Value?.Account.Name ?? "Cuenta")" />
+
+<div class="screen-wide">
+<MudLink Href="@(detail.Value?.Account.FollowsReturn == true ? "wealth/investments" : "wealth")" Class="account-back">‹ Patrimonio</MudLink>
+<Loading Loaded="detail.Value is not null" Failed="detail.Failed" FailedText="No se pudo cargar la cuenta." OnRetry="ReloadAsync">
+    @{
+        var account = detail.Value!.Account;
+        var followed = account.FollowsReturn;
+        var chart = WealthPeriods.Charted(detail.Value.Months, m => m.Month, period);
+    }
+    <div class="screen-header">
+        <div>
+            <MudText Typo="Typo.h4" HtmlTag="h1">@account.Name</MudText>
+            <MudText Typo="Typo.body2" Class="screen-subtitle account-subtitle">
+                @AccountLabels.Detail(account) · @AccountLabels.Owner(account.OwnerMemberId, names) <ArchivedChip Archived="account.Archived" />
+            </MudText>
+        </div>
+        <MudSpacer />
+        <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+        @if (!account.Archived)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy"
+                       OnClick="AddAsync" Class="account-add-entry" aria-label="Nuevo registro"><span class="wide-only">Nuevo registro</span></MudButton>
+        }
+    </div>
+
+    <section class="hero-card wealth-hero account-hero" aria-labelledby="account-value-label">
+        <div class="wealth-hero-head">
+            <div>
+                <span class="stat-label" id="account-value-label">@(NetWorth.IsOwed(account.Kind) ? "Lo que se debe" : "Valor")</span>
+                <strong class="stat-amount account-value">@Formats.Money(account.Value)</strong>
+                <span class="stat-caption account-caption">@Caption(account)</span>
+            </div>
+            @if (chart.Count > 0)
+            {
+                <PeriodChoice @bind-Value="period" />
+            }
+        </div>
+        @if (account.Returns is { } returns)
+        {
+            <dl class="investments-rates">
+                <div>
+                    <dt>XIRR desde el inicio</dt>
+                    <dd class="account-xirr">@Formats.Rate(returns.Xirr)</dd>
+                </div>
+                <div>
+                    <dt>Últimos 6 meses</dt>
+                    <dd class="account-recent-xirr">@Formats.Rate(returns.RecentXirr)</dd>
+                </div>
+            </dl>
+        }
+        @if (chart.Count > 0)
+        {
+            <InvestedChart Months="chart" WithPutIn="followed" />
+        }
+    </section>
+
+    <section class="list-card account-records" aria-labelledby="account-records-title">
+        <h2 class="wealth-section-head" id="account-records-title">Registros</h2>
+        @if (detail.Value.Entries.Count == 0)
+        {
+            <p class="account-records-empty">@(account.Archived ? "No tiene registros." : "Aún no hay registros. Anota el primero con «Nuevo registro».")</p>
+        }
+        else
+        {
+            <table class="wealth-table account-records-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Fecha</th>
+                        @if (followed)
+                        {
+                            <th scope="col" class="num account-before">Valor antes</th>
+                            <th scope="col" class="num">Aporte</th>
+                            <th scope="col" class="num">Valor después</th>
+                            <th scope="col" class="num account-gain">Ganancia</th>
+                            <th scope="col" class="num">XIRR</th>
+                        }
+                        else
+                        {
+                            <th scope="col" class="num">@(NetWorth.IsOwed(account.Kind) ? "Lo que se debe" : "Valor")</th>
+                        }
+                        @if (!account.Archived)
+                        {
+                            <th scope="col" class="wealth-actions"><span class="visually-hidden">Acciones</span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in detail.Value.Entries.Reverse())
+                    {
+                        var entry = row.Entry;
+                        <tr @key="entry.Id">
+                            <th scope="row">@Formats.Date(entry.RecordedOn)</th>
+                            @if (followed)
+                            {
+                                <td class="num account-before">@Formats.Money(entry.ValueBefore)</td>
+                                <td class="@($"num wealth-change {Formats.Tone(entry.Contribution)}")">@(entry.Contribution == 0m ? "—" : Formats.SignedMoney(entry.Contribution))</td>
+                                <td class="num wealth-amount">@Formats.Money(entry.ValueAfter)</td>
+                                @* A followed account's records always have their gain (the API's rule). *@
+                                <td class="@($"num wealth-change account-gain {Formats.Tone(row.Gain)}")">@Formats.SignedMoney(row.Gain!.Value)</td>
+                                <td class="num">@Formats.Rate(row.Xirr)</td>
+                            }
+                            else
+                            {
+                                <td class="num wealth-amount">@Formats.Money(entry.ValueAfter)</td>
+                            }
+                            @if (!account.Archived)
+                            {
+                                <td class="wealth-actions">
+                                    <RowMenu Label="@($"registro del {Formats.Date(entry.RecordedOn)}")" Title="@Formats.Date(entry.RecordedOn)"
+                                             Detail="@Formats.Money(entry.ValueAfter)" Disabled="changes.Busy"
+                                             OnEdit="() => EditAsync(account, entry)" OnDelete="() => DeleteAsync(entry)" />
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+</Loading>
+</div>
+
+@code {
+    private const string Entries = "api/wealth/entries";
+
+    /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.RecordedOn)))] = RuleTexts.DateUntilToday,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.RecordedOn)))] = "Esta cuenta ya tiene un registro ese día: edítalo en vez de agregar otro.",
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.ValueBefore)))] = "Un valor es 0 o más. " + RuleTexts.Amount,
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountEntryRequest.Contribution)))] = AccountEntryDialog.WithdrawalRule + " " + RuleTexts.Amount,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountEntryRequest.AccountId)))] = Archived,
+    };
+
+    private const string Archived = "Esta cuenta se archivó: restáurala para cambiar sus registros.";
+
+    [Parameter]
+    public Guid AccountId { get; set; }
+
+    /// <summary>An account's page's address (relative to the app's), from its id.</summary>
+    public static string Address(Guid accountId) => $"wealth/accounts/{accountId}";
+
+    private Loads<AccountDetailResponse> detail = null!;
+    private Dictionary<Guid, string> names = [];
+    private WealthPeriod period = WealthPeriod.TwelveMonths;
+    private Changes changes = null!;
+
+    protected override void OnInitialized()
+    {
+        detail = new Loads<AccountDetailResponse>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+    }
+
+    protected override Task OnParametersSetAsync() => ReloadAsync(); // another account's page: its own records
+
+    private async Task ReloadAsync()
+    {
+        var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
+        await detail.LoadAsync(() => Api.GetAsync<AccountDetailResponse>($"api/wealth/accounts/{AccountId}"));
+        if ((await namesLoad).Value is { } family)
+        {
+            names = family.ToDictionary(m => m.Id, m => m.DisplayName);
+        }
+    }
+
+    // Under the value: what was put in and the gain, for a followed account; else when it was last noted.
+    private static string Caption(AccountResponse account) =>
+        account.Returns is { } returns ? $"Aportado {Formats.Money(returns.PutIn)} · Ganancia {AccountLabels.Gain(returns)}"
+        : account.LatestOn is { } on ? $"Anotado el {Formats.Date(on)}"
+        : "Aún sin registros";
+
+    // ---- Records (the dialog sends; see AccountEntryDialog)
+
+    private Task AddAsync()
+    {
+        var id = Guid.CreateVersion7(); // kept for the dialog's retries: a retry saves the record once
+        return AskAsync("Nuevo registro", "Agregar", entry: null, "No se pudo agregar el registro.",
+            async (day, value, contribution) => await Api.PostAsync<AccountEntryResponse>(Entries, new AccountEntryRequest(id, AccountId, day, value, contribution)));
+    }
+
+    private Task EditAsync(AccountResponse account, AccountEntryResponse entry) =>
+        AskAsync($"Registro del {Formats.Date(entry.RecordedOn)}", "Guardar", entry, "No se pudo guardar.",
+            (day, value, contribution) => Api.PutAsync($"api/wealth/entries/{entry.Id}", new EditAccountEntryRequest(day, value, contribution)), account);
+
+    private async Task AskAsync(
+        string title, string save, AccountEntryResponse? entry, string failure, Func<DateOnly, decimal, decimal, Task<ApiResult>> send, AccountResponse? account = null)
+    {
+        account ??= detail.Value!.Account;
+        var parameters = new DialogParameters<AccountEntryDialog>
+        {
+            { d => d.Title, title },
+            { d => d.SaveText, save },
+            { d => d.Followed, account.FollowsReturn },
+            { d => d.Owed, NetWorth.IsOwed(account.Kind) },
+            { d => d.Entry, entry },
+            { d => d.Send, send },
+            { d => d.Texts, Texts(failure) },
+            { d => d.Reload, ReloadAsync },
+        };
+        await changes.AfterDialogAsync(await Dialogs.AskAsync<AccountEntryDialog>(parameters));
+    }
+
+    private async Task DeleteAsync(AccountEntryResponse entry)
+    {
+        if (await Dialogs.ConfirmAsync($"¿Eliminar el registro del {Formats.Date(entry.RecordedOn)}?",
+                "Sus cifras dejan de contar en la cuenta, su rentabilidad y el patrimonio.", "Eliminar"))
+        {
+            await changes.SendAsync(() => Api.DeleteAsync($"api/wealth/entries/{entry.Id}"), Texts("No se pudo eliminar el registro."));
+        }
+    }
+
+    private static ChangeTexts Texts(string failure) => new(failure, "Ya no puedes cambiar los registros.", FieldTexts, Archived);
+
+    private static string Field(string property) => ContractJson.FieldName(property);
+}

@@ -99,6 +99,9 @@ public sealed class Formats(TimeProvider time)
     /// <summary>A day as a heading, e.g. "Sábado 19 de diciembre".</summary>
     public static string DayHeading(DateOnly date) => Capitalized(date.ToString("dddd d 'de' MMMM", Spanish));
 
+    /// <summary>A date in a table of dates over years, e.g. "13/12/2026" (an account's records, D35).</summary>
+    public static string Date(DateOnly date) => date.ToString("dd/MM/yyyy", Spanish);
+
     /// <summary>A day with its date, e.g. "Lunes 30/11/2026" (the movement form's chosen day, #91).</summary>
     public static string DayAndDate(DateOnly date) => Capitalized(date.ToString("dddd dd/MM/yyyy", Spanish));
 
