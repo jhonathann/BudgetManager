@@ -65,8 +65,10 @@ public static class AdminCli
                     await IssueCodeAsync(command, name, services, output, error, cancellationToken),
                 ["set-role", var name, "admin"] => await SetRoleAsync(name, MemberRole.Admin, services, output, error, cancellationToken),
                 ["set-role", var name, "member"] => await SetRoleAsync(name, MemberRole.Member, services, output, error, cancellationToken),
-                [("import" or "import-wealth") and var command, "--by", var name, .. var options] when options is [] or ["--dry-run"] =>
-                    await ImportAsync(command, name, dryRun: options.Length > 0, services, input, output, error, cancellationToken),
+                ["import", "--by", var name, .. var options] when options is [] or ["--dry-run"] =>
+                    await ImportHistoryAsync(name, dryRun: options.Length > 0, services, input, output, error, cancellationToken),
+                ["import-wealth", "--by", var name, .. var options] when options is [] or ["--dry-run"] =>
+                    await ImportWealthAsync(name, dryRun: options.Length > 0, services, input, output, error, cancellationToken),
                 _ => await UsageAsync(error),
             };
         }
@@ -83,19 +85,21 @@ public static class AdminCli
     private static Exception? DatabaseFailure(Exception exception) =>
         exception is DbException or InvalidOperationException ? exception : exception.InnerException as DbException;
 
-    private static Task<int> ImportAsync(
-        string command, string name, bool dryRun, IServiceProvider services, Stream input, TextWriter output, TextWriter error, CancellationToken cancellationToken) =>
-        command == "import"
-            ? ImportCommand.RunAsync<ImportRequest>(
-                command, input, error,
-                async request => await ImportReports.WriteAsync(
-                    await services.GetRequiredService<HistoryImport>().ApplyAsync(request, name, dryRun, cancellationToken), output),
-                cancellationToken)
-            : ImportCommand.RunAsync<WealthImportRequest>(
-                command, input, error,
-                async request => await ImportReports.WriteAsync(
-                    await services.GetRequiredService<WealthImport>().ApplyAsync(request, name, dryRun, cancellationToken), output),
-                cancellationToken);
+    private static Task<int> ImportHistoryAsync(
+        string name, bool dryRun, IServiceProvider services, Stream input, TextWriter output, TextWriter error, CancellationToken cancellationToken) =>
+        ImportCommand.RunAsync<ImportRequest>(
+            "import", input, error,
+            async request => await ImportReports.WriteAsync(
+                await services.GetRequiredService<HistoryImport>().ApplyAsync(request, name, dryRun, cancellationToken), output),
+            cancellationToken);
+
+    private static Task<int> ImportWealthAsync(
+        string name, bool dryRun, IServiceProvider services, Stream input, TextWriter output, TextWriter error, CancellationToken cancellationToken) =>
+        ImportCommand.RunAsync<WealthImportRequest>(
+            "import-wealth", input, error,
+            async request => await ImportReports.WriteAsync(
+                await services.GetRequiredService<WealthImport>().ApplyAsync(request, name, dryRun, cancellationToken), output),
+            cancellationToken);
 
     private static async Task<int> IssueCodeAsync(
         string command, string name, IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken)

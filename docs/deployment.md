@@ -651,9 +651,11 @@ delete the import file from the server afterwards.
 
    Read its report: what it left out, and each account's figures next to the sheet's.
 3. **Copy it to the server and take a backup**, as steps 2 and 3 of the spreadsheet history's import (above), with this
-   file's name.
+   file's name. The backup is the only way to import again: once there are accounts it refuses, and they can only be
+   archived, not deleted.
 4. **Dry run.** It checks everything against the live database, prints each account with its figures, and saves
-   nothing. They should be the reader's:
+   nothing. A followed account's figures should be the reader's; the others' value, the last month filled in on the
+   net-worth tab. Check each one's owner and institution too:
 
    ```sh
    sudo docker compose run --rm -T admin import-wealth --by "<your name>" --dry-run < ~/wealth.import.json
@@ -666,7 +668,9 @@ delete the import file from the server afterwards.
    sudo docker compose run --rm -T admin import-wealth --by "<your name>" < ~/wealth.import.json
    ```
 
-6. **Delete the file**, whatever happened, and look at «Patrimonio» in the app:
+6. **Delete the file**, whatever happened, and look at «Patrimonio» in the app before anyone notes anything there. A
+   small mistake (a kind, an owner, a value) is edited in the app; to import again, restore step 3's backup, which
+   loses whatever was saved in the app since:
 
    ```sh
    rm ~/wealth.import.json

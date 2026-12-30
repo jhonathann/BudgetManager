@@ -13,7 +13,7 @@ internal sealed record ImportMembers(IReadOnlyDictionary<string, Guid> Active, s
         active.TryGetValue(name, out var id) ? id : throw new InvalidValueException(field, $"No active member is named '{name}'.");
 
     /// <summary>The active member with this name (none for a null one), or a refusal at the field.</summary>
-    public Guid? Optional(string? name, string field) => name is null ? null : Named(Active, name, field);
+    public Guid? IdOrNone(string? name, string field) => name is null ? null : Named(Active, name, field);
 }
 
 /// <summary>

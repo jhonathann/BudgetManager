@@ -126,13 +126,7 @@ public class WealthImportTests(PostgresFixture postgres)
         // As in HistoryImportTests: the database sees two names as one where the file's check didn't.
         var (database, _, _) = await FamilyAsync();
         await using var db = Db(database);
-#pragma warning disable EF1003 // the constraint name is one of the test's own constants; a function body can't take parameters
-        await db.Database.ExecuteSqlRawAsync(
-            "CREATE FUNCTION clash_test_names() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
-            $"RAISE unique_violation USING MESSAGE = 'made-up clash', CONSTRAINT = '{constraint}'; END $$; " +
-            "CREATE TRIGGER clash_test_names BEFORE INSERT ON accounts FOR EACH ROW EXECUTE FUNCTION clash_test_names();",
-            Ct);
-#pragma warning restore EF1003
+        await NameClash.OnInsertAsync(db, "accounts", constraint, Ct);
 
         var import = Import(db).ApplyAsync(WealthImportSamples.Valid(), "Ana", dryRun: false, Ct);
 

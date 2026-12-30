@@ -4,8 +4,8 @@ using BudgetManager.Domain.Refusals;
 namespace BudgetManager.Domain.Wealth;
 
 /// <summary>
-/// What an account's settings may be (D35, #178, the user's choices), checked by the screens' service and, later, the
-/// history import. Each check returns the value as it is saved, or a refusal naming the request field.
+/// What an account's settings may be (D35, #178, the user's choices), checked by the screens' service and by the
+/// wealth history's reader and import (#182). Each check returns the value as it is saved, or a refusal naming the request field.
 /// </summary>
 public static class AccountRules
 {

@@ -346,16 +346,10 @@ public class HistoryImportTests(PostgresFixture postgres)
     public async Task A_name_the_database_finds_taken_is_refused_clearly(string constraint, string? level)
     {
         // The database's collation sees two names as one where the import's comparison didn't (a server without ICU):
-        // made to happen here by a trigger that fails the way the unique index would.
+        // made to happen here by a trigger (NameClash).
         var (database, _, _) = await FamilyAsync();
         await using var db = Db(database);
-#pragma warning disable EF1003 // the constraint name is one of the test's own constants; a function body can't take parameters
-        await db.Database.ExecuteSqlRawAsync(
-            "CREATE FUNCTION clash_test_names() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN " +
-            $"RAISE unique_violation USING MESSAGE = 'made-up clash'{(constraint.Length > 0 ? $", CONSTRAINT = '{constraint}'" : "")}; END $$; " +
-            "CREATE TRIGGER clash_test_names BEFORE INSERT ON concepts FOR EACH ROW EXECUTE FUNCTION clash_test_names();",
-            Ct);
-#pragma warning restore EF1003
+        await NameClash.OnInsertAsync(db, "concepts", constraint, Ct);
 
         var import = Import(db).ApplyAsync(ImportSamples.Valid(), "Ana", dryRun: false, Ct);
 

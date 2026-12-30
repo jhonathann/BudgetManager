@@ -61,7 +61,7 @@ public sealed class WealthImport(BudgetDbContext db, TimeProvider time)
 
     private async Task SaveAsync(IReadOnlyList<CheckedAccount> file, ImportMembers members, CancellationToken cancellationToken)
     {
-        var owners = file.Select(a => members.Optional(a.Owner, a.OwnerField)).ToList();
+        var owners = file.Select(a => members.IdOrNone(a.Owner, a.OwnerField)).ToList();
         if (await db.Accounts.CountAsync(cancellationToken) is > 0 and var existing)
         {
             throw new ConflictException($"The app already has {existing} accounts (archived ones count): the import only fills an empty «Patrimonio».");

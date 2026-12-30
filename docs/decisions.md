@@ -2004,9 +2004,10 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - It refuses if the app has any account yet, archived ones included (the user's choice: nothing was entered by hand),
     so running it twice can't double anything.
   - The file isn't trusted: every setting and record is checked again with the app's own rules, and the first problem
-    is refused by its place in the file (`accounts[2].records[7].contribution`). An account needs at least one record.
-  - It prints each account's figures as the app calculates them, to compare with the reader's report, which has the
-    sheet's. The steps are in `docs/deployment.md`.
+    is refused by its place in the file (`accounts[2].records[7].contribution`). A misspelled setting is refused too,
+    and an account needs at least one record.
+  - It prints each account's figures as the app calculates them: a followed one's to compare with the reader's report,
+    which has the sheet's, and any other's value with the net-worth tab. The steps are in `docs/deployment.md`.
 - **Who sees it:** everyone signed in sees every account (the budget is pooled, D1); any member notes values; only
   admins create, edit or archive accounts.
 - **Not now:** a chart per group, a mark for money that can be taken out quickly, fixed-percentage allocation, and the

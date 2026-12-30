@@ -72,7 +72,7 @@ public sealed class HistoryImport(BudgetDbContext db, TimeProvider time)
 
     private async Task<ArrangedTree> SaveAsync(ImportFile file, ImportMembers members, CancellationToken cancellationToken)
     {
-        var earners = file.Income.Select(i => members.Optional(i.Earner, i.EarnerField)).ToList();
+        var earners = file.Income.Select(i => members.IdOrNone(i.Earner, i.EarnerField)).ToList();
         await RefuseIfHistoryAsync(file, cancellationToken);
         var now = AppMadeIds.Now(time);
         var tree = await ArrangeTreeAsync(file, now, cancellationToken);

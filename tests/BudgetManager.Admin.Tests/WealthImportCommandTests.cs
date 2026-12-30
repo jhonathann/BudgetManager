@@ -51,13 +51,26 @@ public class WealthImportCommandTests(PostgresFixture postgres)
         Assert.EndsWith($"Followed accounts together: put in 0, value 0, XIRR none.{Environment.NewLine}", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Nothing_piped_in_says_how_to_run_it()
+    {
+        var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, "", "import-wealth", "--by", "Ana");
+
+        Assert.Equal(
+            (AdminCli.UsageError, "", $"{Reading}Nothing was piped in. Run it as: docker compose run --rm -T admin import-wealth --by \"<name>\" < x.import.json"),
+            (exitCode, output, error.TrimEnd()));
+    }
+
     [Theory]
-    [InlineData("", AdminCli.UsageError, "Nothing was piped in. Run it as: docker compose run --rm -T admin import-wealth --by \"<name>\" < x.import.json")]
-    [InlineData("{ \"firstMonth\": \"2026-01-01\" }", AdminCli.Refused, "accounts: Missing. Nothing was imported.")] // the budget's file
-    public async Task A_wrong_file_is_refused(string piped, int expected, string message)
+    [InlineData("""{ "firstMonth": "2026-01-01" }""", "firstMonth")] // the budget's file
+    [InlineData("""{ "accounts": [{ "onwer": "Ana" }] }""", "onwer")] // it would pass for the family's
+    [InlineData("""{ "accounts": [{ "records": [{ "contributions": 1 }] }] }""", "contributions")]
+    public async Task A_setting_that_isnt_one_is_refused(string piped, string setting)
     {
         var (exitCode, output, error) = await AdminRun.RunAsync(postgres.ConnectionString, piped, "import-wealth", "--by", "Ana");
 
-        Assert.Equal((expected, "", Reading + message), (exitCode, output, error.TrimEnd()));
+        Assert.Equal((AdminCli.Refused, ""), (exitCode, output));
+        Assert.StartsWith($"{Reading}That isn't an import file: The JSON property '{setting}' could not be mapped", error, StringComparison.Ordinal);
+        Assert.EndsWith($"Nothing was imported.{Environment.NewLine}", error, StringComparison.Ordinal);
     }
 }
