@@ -6,22 +6,19 @@ namespace BudgetManager.Import.Reading;
 /// <summary>Reading one cell's number for the tab readers, to the cent as the app keeps it, and writing amounts the same way in every message.</summary>
 public static class Cells
 {
-    public const string NotANumber = "Not a number (text, an error like #N/A, or TRUE/FALSE).";
+    /// <summary>What to say of a cell that can't be read as a number.</summary>
+    public static string Unreadable(Cell? cell) => cell is { IsUnsaved: true }
+        ? "A formula whose result wasn't saved: open the workbook, let it calculate, and export it again."
+        : "Not a number (text, an error like #N/A, or TRUE/FALSE).";
 
     /// <summary>A cell's number (0 when empty); null, and an error at <paramref name="where"/>, when it isn't one.</summary>
     public static decimal? Number(Cell? cell, string where, List<Finding> findings)
     {
         ArgumentNullException.ThrowIfNull(findings);
-        if (cell is { Kind: CellKind.Number, Formula: not null } && string.IsNullOrWhiteSpace(cell.Value))
-        {
-            findings.Add(new Finding(true, where, "A formula whose result wasn't saved: open the workbook, let it calculate, and export it again."));
-            return null;
-        }
-
         var value = CellAmounts.Value(cell);
         if (value is null)
         {
-            findings.Add(new Finding(true, where, NotANumber));
+            findings.Add(new Finding(true, where, Unreadable(cell)));
         }
 
         return value;

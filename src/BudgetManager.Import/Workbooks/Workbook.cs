@@ -19,6 +19,9 @@ public enum CellKind
 public sealed record Cell(string? Formula, string? Value, CellKind Kind)
 {
     public bool IsText => Kind == CellKind.Text;
+
+    /// <summary>A formula whose result wasn't saved (a tool that doesn't calculate): it isn't empty, but its value can't be read.</summary>
+    public bool IsUnsaved => Kind == CellKind.Number && Formula is not null && string.IsNullOrWhiteSpace(Value);
 }
 
 /// <summary>One tab's cells, by column letters and row number (e.g. "E", 5).</summary>
@@ -32,9 +35,9 @@ public sealed class Sheet(string name, IReadOnlyDictionary<(string Column, int R
     /// <summary>The cell's text, trimmed, when it holds text; otherwise null.</summary>
     public string? Text(string column, int row) => this[column, row] is { IsText: true, Value: { } text } ? text.Trim() : null;
 
-    /// <summary>Whether a cell holds nothing; a formula whose result wasn't saved isn't blank (it can't be read).</summary>
+    /// <summary>Whether a cell holds nothing; a formula whose result wasn't saved isn't blank (<see cref="Cell.IsUnsaved"/>).</summary>
     public bool IsBlank(string column, int row) =>
-        this[column, row] is not { } cell || (string.IsNullOrWhiteSpace(cell.Value) && !(cell.Formula is not null && cell.Kind == CellKind.Number));
+        this[column, row] is not { } cell || (string.IsNullOrWhiteSpace(cell.Value) && !cell.IsUnsaved);
 
     /// <summary>The rows that have any cell, in order.</summary>
     public IEnumerable<int> Rows => cells.Keys.Select(k => k.Row).Distinct().Order();

@@ -116,10 +116,11 @@ public static class BudgetWorkbook
             {
                 var day = MonthTab.Day(column);
                 var where = $"{tab.Name}!{column}{place.Row}";
-                var amounts = CellAmounts.Of(tab[column, place.Row]);
+                var cell = tab[column, place.Row];
+                var amounts = CellAmounts.Of(cell);
                 if (amounts.Unreadable)
                 {
-                    findings.Add(new Finding(true, where, Cells.NotANumber));
+                    findings.Add(new Finding(true, where, Cells.Unreadable(cell)));
                     continue;
                 }
 
@@ -274,6 +275,4 @@ public static class BudgetWorkbook
         var cents = Cells.Cents(summary.OpeningBalances.GetValueOrDefault(category), where, findings);
         return Finding.Passes(() => Amounts.Valid(cents, "openingBalance"), where, findings) ? cents : 0;
     }
-
-    // ---- Values and the app's rules
 }

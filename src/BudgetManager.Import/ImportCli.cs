@@ -58,7 +58,7 @@ public static class ImportCli
         }
 
         var result = BudgetWorkbook.Read(workbook, options.Through, options.Earners);
-        Finding.Print((IEnumerable<Finding>)result.Findings, output);
+        Finding.Print(result.Findings, output);
         if (result.Request is { } request)
         {
             PrintCheck(request, Check.Compare(request, result.Summary, result.Months), output);

@@ -7,11 +7,11 @@ namespace BudgetManager.Import.Workbooks;
 /// The amounts in a spreadsheet cell (#27): a typed number is one amount; a formula that only adds or subtracts numbers
 /// (=a+b-c, the way the sheet stores several purchases on one day) gives one amount per term, with its sign; any other
 /// formula keeps its saved result as one amount, and says so. Empty cells, blanks and zeros give none; a value that
-/// isn't a number (text in a day cell, an error like #N/A, TRUE) is unreadable.
+/// isn't a number (text in a day cell, an error like #N/A, TRUE), or a formula's that wasn't saved, is unreadable.
 /// </summary>
 /// <param name="Values">The amounts, one per purchase: a cell like =700000+120000 gives two.</param>
 /// <param name="KeptWhole">The formula wasn't a plain sum of numbers (e.g. =3*15000): its result was kept as one amount.</param>
-/// <param name="Unreadable">The value isn't a number: nothing was read from it.</param>
+/// <param name="Unreadable">The value isn't a number, or wasn't saved: nothing was read from it.</param>
 public sealed partial record CellAmounts(IReadOnlyList<decimal> Values, bool KeptWhole, bool Unreadable)
 {
     private static readonly CellAmounts None = new([], KeptWhole: false, Unreadable: false);
@@ -33,34 +33,29 @@ public sealed partial record CellAmounts(IReadOnlyList<decimal> Values, bool Kep
 
     public static CellAmounts Of(Cell? cell)
     {
-        if (cell is null || (cell.Kind == CellKind.Number && cell.Formula is null && string.IsNullOrWhiteSpace(cell.Value)))
-        {
-            return None;
-        }
-
-        if (cell.Kind == CellKind.Number && cell.Formula is { } formula && IsPlainSum(formula))
+        if (cell is { Kind: CellKind.Number, Formula: { } formula } && IsPlainSum(formula))
         {
             return new CellAmounts([.. Term().Matches(formula).Select(m => decimal.Parse(Space().Replace(m.Value, ""), NumberStyles.Float, CultureInfo.InvariantCulture)).Where(v => v != 0)], KeptWhole: false, Unreadable: false);
         }
 
-        if (cell.Kind != CellKind.Number)
+        if (string.IsNullOrWhiteSpace(cell?.Value))
         {
-            return string.IsNullOrWhiteSpace(cell.Value) ? None : NotANumber;
+            return cell is { IsUnsaved: true } ? NotANumber : None;
         }
 
-        if (string.IsNullOrWhiteSpace(cell.Value))
-        {
-            return None; // a formula whose result wasn't saved
-        }
-
-        return decimal.TryParse(cell.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        return cell.Kind == CellKind.Number && decimal.TryParse(cell.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
             ? new CellAmounts(value == 0 ? [] : [value], KeptWhole: cell.Formula is not null, Unreadable: false)
             : NotANumber;
     }
 
-    /// <summary>A cell's saved value as one amount, whatever its formula: 0 when empty, null when it isn't a number.</summary>
+    /// <summary>A cell's saved value as one amount, whatever its formula: 0 when empty, null when it isn't a number or wasn't saved.</summary>
     public static decimal? Value(Cell? cell)
     {
+        if (cell is { IsUnsaved: true })
+        {
+            return null;
+        }
+
         var read = Of(cell is null ? null : cell with { Formula = null });
         return read.Unreadable ? null : read.Values.SingleOrDefault();
     }

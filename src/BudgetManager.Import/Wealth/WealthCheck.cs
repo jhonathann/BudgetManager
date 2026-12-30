@@ -30,6 +30,6 @@ public sealed record WealthCheck(IReadOnlyList<FollowedCheck> Followed, ReturnFi
         return new WealthCheck(
             [.. read.Select(f => new FollowedCheck(f.Name, Returns.Of(f.Tab.Records), f.Tab.Sheet))],
             Returns.Pooled(read.Select(f => f.Tab.Records)),
-            investments[Summary] is { } summary && Labels.Row(summary, "A", "TOTAL") is > 0 and var total ? CellAmounts.Value(summary["F", total]) : null);
+            investments[Summary] is { } summary && Labels.Row(summary, "A", "TOTAL") is > 0 and var total ? SheetFigures.At(summary, "F", total) : null);
     }
 }

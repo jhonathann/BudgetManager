@@ -146,13 +146,21 @@ public class WealthWorkbooksTests
         Fund()[(column, row)] = 2m;
         Assert.False(Assert.Single(Read().Check.Followed).Matches);
 
-        Fund()[(column, row)] = new TestWorkbook.NotANumber("#N/A");
-        Assert.False(Assert.Single(Read().Check.Followed).Matches);
+        foreach (var none in new object[] { new TestWorkbook.NotANumber("#N/A"), new TestWorkbook.Unsaved("A1*2"), new TestWorkbook.Blank() })
+        {
+            Fund()[(column, row)] = none;
+            var check = Assert.Single(Read().Check.Followed);
+            Assert.False(check.Matches);
+            Assert.Null((column, row) switch { ("C", 3) => check.Sheet.PutIn, ("C", 4) => check.Sheet.Value, _ => check.Sheet.Xirr });
+        }
     }
 
     [Fact]
-    public void A_summary_that_isnt_there_or_has_no_total_gives_no_rate()
+    public void A_summary_that_isnt_there_or_has_no_figure_or_total_gives_no_rate()
     {
+        _investments.Tab("Summary")[("F", 5)] = new TestWorkbook.Unsaved("A1*2");
+        Assert.Null(Read().Check.SheetTogether);
+
         _investments.Tab("Summary").Remove(("A", 5));
         Assert.Null(Read().Check.SheetTogether);
 
@@ -211,6 +219,31 @@ public class WealthWorkbooksTests
     public void A_record_below_the_tables_end_is_an_error()
     {
         FamilyWealth.Row(Fund(), 29, new DateOnly(2026, 2, 1), 0m, 1_310_000m);
+
+        AssertError("Fondo A!A29", "move it above that line");
+
+        Fund()[("A", 29)] = new TestWorkbook.Blank(); // nor one without its date
+        AssertError("Fondo A!A29", "move it above that line");
+
+        Fund()[("B", 29)] = new TestWorkbook.Blank(); // or with only its value
+        AssertError("Fondo A!A29", "move it above that line");
+    }
+
+    [Fact]
+    public void A_note_below_the_tables_end_isnt_a_record()
+    {
+        Fund()[("A", 29)] = "Una nota";
+
+        Assert.NotNull(Read().Request);
+    }
+
+    [Theory]
+    [InlineData(0, "1.310.000")] // the value kept as text
+    [InlineData(50_000, null)]   // no value
+    public void One_that_couldnt_be_read_is_an_error_there_too(int amount, string? value)
+    {
+        FamilyWealth.Row(Fund(), 29, new DateOnly(2026, 2, 1), amount, 0m);
+        Fund()[("C", 29)] = value is null ? new TestWorkbook.Blank() : value;
 
         AssertError("Fondo A!A29", "move it above that line");
     }

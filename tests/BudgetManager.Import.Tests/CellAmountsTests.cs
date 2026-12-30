@@ -39,7 +39,6 @@ public class CellAmountsTests
     [InlineData(null, "0", CellKind.Number)]
     [InlineData(null, " ", CellKind.Text)]
     [InlineData("E2*0", "0", CellKind.Number)]
-    [InlineData("E2*E3", null, CellKind.Number)] // a formula whose result wasn't saved
     public void Empty_blank_and_zero_cells_have_no_amount(string? formula, string? value, CellKind kind)
     {
         var read = CellAmounts.Of(new Cell(formula, value, kind));
@@ -54,6 +53,7 @@ public class CellAmountsTests
     [InlineData(null, "1", CellKind.NotANumber)] // TRUE
     [InlineData(null, "abc", CellKind.Number)]
     [InlineData("A1/0", "#DIV/0!", CellKind.NotANumber)]
+    [InlineData("E2*E3", null, CellKind.Number)] // a formula whose result wasn't saved
     public void A_value_that_isnt_a_number_is_unreadable(string? formula, string? value, CellKind kind)
     {
         Assert.True(CellAmounts.Of(new Cell(formula, value, kind)).Unreadable);

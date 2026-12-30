@@ -1420,9 +1420,9 @@ no push (#63):
   spaces). Amounts beyond the cent are rounded as the app
   rounds money (half a cent up) and noted. Tree names compare as the app's database does (case ignored, accents
   count): two that clash are an error, and every month's movements take ENERO's spelling. Anything the app's rules
-  refuse (a name with hidden characters, an amount too large, a cell that isn't a number, an amount on a day the
-  month doesn't have, a tree that differs between months) is an error, with the rule's own message, and nothing is
-  written. The report is in English, like the admin tool (D28: only screens are Spanish).
+  refuse (a name with hidden characters, an amount too large, a cell that isn't a number or a formula
+  whose result wasn't saved, an amount on a day the month doesn't have, a tree that differs between months) is an
+  error, with the rule's own message, and nothing is written. The report is in English, like the admin tool (D28: only screens are Spanish).
 - **Dependency:** `DocumentFormat.OpenXml` (Microsoft, MIT), in the reader only.
 - **Implemented (#27, part 1):** the reader, tested on a made-up workbook with the real layout. On the family's
   workbook it finds no errors, and every figure matches the summary tab.

@@ -5,8 +5,16 @@ using BudgetManager.Import.Workbooks;
 
 namespace BudgetManager.Import.Wealth;
 
-/// <summary>What an account's tab says it earned, for the check; null where the cell isn't a number.</summary>
-public sealed record SheetFigures(decimal? PutIn, decimal? Value, decimal? Xirr);
+/// <summary>What an account's tab says it earned, for the check; null where the cell has no number (<see cref="At"/>).</summary>
+public sealed record SheetFigures(decimal? PutIn, decimal? Value, decimal? Xirr)
+{
+    /// <summary>A figure the sheet calculated; null when its cell is empty, isn't a number, or wasn't saved.</summary>
+    public static decimal? At(Sheet tab, string column, int row)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        return tab.IsBlank(column, row) ? null : CellAmounts.Value(tab[column, row]);
+    }
+}
 
 /// <summary>
 /// An account's tab in the investments workbook (#182): a table of dates, what was put in (− taken out) and the value
@@ -16,6 +24,9 @@ public sealed record SheetFigures(decimal? PutIn, decimal? Value, decimal? Xirr)
 public sealed record AccountTab(IReadOnlyList<AccountRecord> Records, SheetFigures Sheet)
 {
     private const string End = "Insert new rows above";
+
+    /// <summary>In C, on the template's own row below the table (the XIRR's last flow).</summary>
+    private const string Closing = "Used for the XIRR";
 
     /// <summary>A row of the table: a value on a date, once <see cref="Amount"/> was in.</summary>
     private sealed record TableRow(int Row, DateOnly On, decimal Amount, decimal Value);
@@ -28,7 +39,7 @@ public sealed record AccountTab(IReadOnlyList<AccountRecord> Records, SheetFigur
     {
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentNullException.ThrowIfNull(findings);
-        var figures = new SheetFigures(CellAmounts.Value(tab["C", 3]), CellAmounts.Value(tab["C", 4]), CellAmounts.Value(tab["I", 3])); // the template's places
+        var figures = new SheetFigures(SheetFigures.At(tab, "C", 3), SheetFigures.At(tab, "C", 4), SheetFigures.At(tab, "I", 3)); // the template's places
         var header = Header(tab);
         var end = tab.Rows.FirstOrDefault(r => r > header && tab.Text("C", r)?.StartsWith(End, StringComparison.OrdinalIgnoreCase) == true);
         if (header == 0 || end == 0)
@@ -37,8 +48,9 @@ public sealed record AccountTab(IReadOnlyList<AccountRecord> Records, SheetFigur
             return new AccountTab([], figures);
         }
 
-        // The template's own closing row (the XIRR's last flow) has text in C; a record there was typed in the wrong place.
-        findings.AddRange(tab.Rows.Where(r => r > end && !tab.IsBlank("A", r) && !tab.IsBlank("C", r) && tab.Text("C", r) is null)
+        // Anything there but the template's own row was typed in the wrong place, whether or not it could be read.
+        findings.AddRange(tab.Rows.Where(r => r > end && !(tab.IsBlank("B", r) && tab.IsBlank("C", r))
+                && tab.Text("C", r)?.Contains(Closing, StringComparison.OrdinalIgnoreCase) != true)
             .Select(r => new Finding(true, $"{tab.Name}!A{r}", $"A record below \"{End}…\": move it above that line.")));
 
         var days = ReadRows(tab, header, end, time, findings).GroupBy(r => r.On).Select(g => g.ToList()).ToList();
