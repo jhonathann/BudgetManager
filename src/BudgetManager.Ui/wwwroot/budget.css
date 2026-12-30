@@ -2992,6 +2992,28 @@ button.overview-card,
     padding: 12px 16px;
 }
 
+.balances-split {
+    margin-bottom: 16px;
+}
+
+.balances-split-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 16px;
+    padding: 12px 16px;
+}
+
+.balances-split-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.balances-split-failed {
+    color: var(--mud-palette-error);
+}
+
 .balances-class {
     margin-bottom: 16px;
 }
@@ -3020,7 +3042,7 @@ button.overview-card,
     font-size: 12px;
 }
 
-.balances-logged {
+.balances-offer {
     display: flex;
     grid-column: 3;
     flex-wrap: wrap;
@@ -3041,7 +3063,8 @@ button.overview-card,
 }
 
 @media (max-width: 859.98px) {
-    .balances-row {
+    .balances-row,
+    .balances-split-body {
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -3049,7 +3072,7 @@ button.overview-card,
         padding-top: 0;
     }
 
-    .balances-logged {
+    .balances-offer {
         grid-column: 1;
     }
 

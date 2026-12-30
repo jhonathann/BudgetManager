@@ -1,6 +1,8 @@
 using System.Net;
+using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
+using BudgetManager.Domain.Categories;
 using BudgetManager.Ui.Shell;
 using BudgetManager.Ui.Wealth;
 using Microsoft.AspNetCore.Components;
@@ -30,7 +32,13 @@ public class UpdateBalancesPageTests : UiTestContext
         Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse>());
         Api.Answer("api/wealth/entries", new List<AccountDayRecordResponse>()); // no records on the day chosen, whatever it is
         Api.Answer("api/wealth/logged-contributions?month=2026-11", new List<LoggedContributionResponse> { new(Fund.Id, 700_000m) });
+        Api.Answer("api/overview/2026-12", Budget(12));
+        Api.Answer("api/overview/2026-11", Budget(11));
     }
+
+    private static MonthOverviewResponse Budget(int month, params (CategoryKind Kind, decimal Available)[] categories) =>
+        new(new DateOnly(2026, month, 1), new DateOnly(2026, 1, 1), 10_000_000m,
+            [.. categories.Select(c => new CategoryOverviewResponse(Guid.CreateVersion7(), "Categoría", false, 0.1m, c.Available, 0m, c.Available, 200_000m, c.Available - 200_000m, [], "#336699", c.Kind))]);
 
     // ---- What it shows
 
@@ -325,6 +333,133 @@ public class UpdateBalancesPageTests : UiTestContext
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // the same month: not asked again
         Assert.Equal(2, Api.To("api/wealth/logged-contributions?month=2026-12").Count());
     }
+
+    // ---- The month's savings, split
+
+    private static readonly AccountResponse Low = Followed("Bajo", "Fondora", 0.05m);
+    private static readonly AccountResponse High = Followed("Alto", "Fondora", 0.15m);
+    private static readonly AccountResponse Pension = Followed("Pensión", "Banco", 0.30m);
+    private static readonly AccountResponse Policy = Followed("Seguro", "Aseguradora", 0.20m) with { FixedMonthlyContribution = 300_000m };
+
+    private static AccountResponse Followed(string name, string institution, decimal? xirr) =>
+        Account(name, AccountKind.Investment, 1_100_000m) with { Institution = institution, FollowsReturn = true, Returns = Returns with { Xirr = xirr } };
+
+    [Fact]
+    public void The_month_s_savings_less_the_fixed_contributions_are_offered_split_and_used_with_a_tap()
+    {
+        Api.Answer("api/wealth", Wealth(Bank, Low, High, Pension, Policy, Old with { FixedMonthlyContribution = 50_000m }));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m), (CategoryKind.Spending, 5_000_000m), (CategoryKind.Savings, 300_000.40m)));
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal("1.000.000", page.Find(".balances-split-amount input").GetAttribute("value"))); // what is spent already doesn't count
+        Assert.Equal("Repartir el ahorro de diciembre", page.Find(".balances-split h2").TextContent);
+        Assert.Equal("Ahorro del mes: $ 1.300.000 · Aportes fijos: $ 300.000", Clean(page.Find(".balances-split-savings").TextContent));
+        Assert.Equal(["Del reparto del ahorro: $ 62.500 Usar"], OffersOf(page, Low));
+        Assert.Equal(["Del reparto del ahorro: $ 187.500 Usar"], OffersOf(page, High));
+        Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension));
+        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy));
+        Assert.Empty(OffersOf(page, Bank));
+
+        RowOf(page, High).QuerySelector(".balances-use")!.Click();
+
+        page.WaitForAssertion(() => Assert.Empty(OffersOf(page, High)));
+        Assert.Equal("187.500", RowOf(page, High).QuerySelector(".balances-contribution input")!.GetAttribute("value"));
+        Assert.True(SaveButton(page).HasAttribute("disabled")); // never saved by itself
+    }
+
+    [Fact]
+    public void Another_amount_is_split_for_its_month_until_changed()
+    {
+        Api.Answer("api/wealth", Wealth(Low, High, Pension));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m)));
+        Api.Answer("api/overview/2026-11", Budget(11, (CategoryKind.Savings, 400_000m)));
+        Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
+        var page = Open();
+
+        page.Find(".balances-split-amount input").Input("2000000");
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension)));
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // November: its own
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 300.000 Usar"], OffersOf(page, Pension)));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.Equal("2.000.000", page.Find(".balances-split-amount input").GetAttribute("value")));
+
+        Value(page, Low, "1200000");
+        SaveButton(page).Click(); // saved and reloaded: the amount typed stays, the budget is read again
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/wealth").Count()));
+        page.WaitForAssertion(() => Assert.Equal(3, Api.To("api/overview/2026-12").Count())); // opening, coming back to it, and the reload
+        Assert.Equal("2.000.000", page.Find(".balances-split-amount input").GetAttribute("value"));
+
+        page.Find(".balances-split-amount input").Input("");
+        page.WaitForAssertion(() => Assert.Empty(OffersOf(page, Pension)));
+    }
+
+    [Fact]
+    public void An_amount_to_split_that_isn_t_one_says_why_and_offers_nothing()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        var page = Open();
+
+        page.Find(".balances-split-amount input").Input("1000000000000");
+
+        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".balances-split-amount").TextContent, StringComparison.Ordinal));
+        Assert.Empty(OffersOf(page, Pension));
+    }
+
+    [Fact]
+    public void Savings_that_can_t_be_read_say_so_and_an_amount_can_be_typed()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Respond("api/overview/2026-12", HttpStatusCode.InternalServerError);
+        var page = Open();
+        Assert.Equal("No se pudo leer el ahorro del presupuesto: escribe el monto.", page.Find(".balances-split-failed").TextContent);
+        Assert.Empty(OffersOf(page, Pension));
+
+        page.Find(".balances-split-amount input").Input("100000");
+
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Pension)));
+    }
+
+    [Fact]
+    public void With_no_account_earning_it_says_there_is_nobody_to_split_between()
+    {
+        Api.Answer("api/wealth", Wealth(Followed("Nueva", "Fondora", null), Pension with { Returns = Returns with { Xirr = -0.1m } }));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m)));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Contains("Ninguna cuenta tiene una rentabilidad positiva", page.Find(".balances-split-nobody").TextContent, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(".balances-offer"));
+        Assert.Equal("Ahorro del mes: $ 1.000.000", Clean(page.Find(".balances-split-savings").TextContent));
+    }
+
+    [Fact]
+    public void With_no_account_to_share_the_savings_there_is_no_split()
+    {
+        Api.Answer("api/wealth", Wealth(Bank, Policy, Pension with { Archived = true }));
+
+        var page = Open();
+
+        Assert.Empty(page.FindAll(".balances-split"));
+        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy));
+    }
+
+    [Fact]
+    public void An_amount_the_budget_already_logged_is_offered_once()
+    {
+        Api.Answer("api/wealth", Wealth(Pension, Low, Policy));
+        Api.Answer("api/overview/2026-12", Budget(12, (CategoryKind.Savings, 1_000_000m))); // 700.000 to split: 6 to 1
+        Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse> { new(Pension.Id, 600_000m), new(Low.Id, 90_000m), new(Policy.Id, 300_000m) });
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(["Del presupuesto en diciembre: $ 90.000 Usar", "Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Low)));
+        Assert.Equal(["Del presupuesto en diciembre: $ 600.000 Usar"], OffersOf(page, Pension));
+        Assert.Equal(["Del presupuesto en diciembre: $ 300.000 Usar"], OffersOf(page, Policy));
+    }
+
+    private static IEnumerable<string> OffersOf(IRenderedComponent<Routes> page, AccountResponse account) =>
+        RowOf(page, account).QuerySelectorAll(".balances-offer").Select(o => Clean(o.TextContent));
 
     // ---- What it checks itself
 

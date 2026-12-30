@@ -3,7 +3,7 @@
    month's end, or another day until today), and every active account by class as on «Resumen», each with its latest
    value and date: its value today (what is owed, for a debt or a card), and for a followed account the part of it put
    in (+) or taken out (−). A followed account a savings rubro feeds is offered what the budget logged there in the
-   date's month, to use with a tap (never by itself, the user's choice). Only the accounts typed in get a record that
+   date's month, and its fixed contribution or its part of that month's savings (SavingsSplit, #183), each to use with a tap (never by itself, the user's choice). Only the accounts typed in get a record that
    day (the user's choice: an untouched one keeps its latest as it is); «Guardar» sends them at once (all or none). An
    account that already has a record that day starts from it and says the save replaces it; one typed in keeps that
    record's contribution when none is typed (the user's choice: so a contribution noted that day isn't lost). *@
@@ -11,6 +11,7 @@
 @using BudgetManager.Contracts
 @using BudgetManager.Contracts.Budgeting
 @using BudgetManager.Contracts.Wealth
+@using BudgetManager.Domain.Categories
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
@@ -48,6 +49,14 @@
     {
         <EmptyState Screen="ShellLinks.Wealth">Aún no hay cuentas activas.</EmptyState>
     }
+    @if (SplitMonth is { } splitMonth)
+    {
+        <SavingsSplitCard Month="splitMonth" Savings="Savings(splitMonth)" Failed="budget.Failed" Fixed="FixedContributions().Sum()"
+                          Nobody="Parts(1_000_000m).Count == 0" Amount="ToSplit(splitMonth)" AmountChanged="a => typedToSplit = (splitMonth, a)" />
+    }
+    @{
+        var parts = SplitMonth is { } month && ToSplit(month) is { } toSplit && Amounts.IsValid(toSplit) ? Parts(toSplit) : NoParts;
+    }
     @foreach (var (accountClass, accounts) in classes)
     {
         <section @key="accountClass" class="list-card balances-class" aria-labelledby="@($"balances-{accountClass}")">
@@ -72,13 +81,13 @@
                                     Class="@(row.Contribution < 0 ? "balances-contribution negative" : "balances-contribution")"
                                     Error="row.ContributionError is not null" ErrorText="@row.ContributionError" HelperText="@Before(row)" />
                     }
-                    @if (account.FollowsReturn && Logged(account) is { } logged && row.Contribution != logged.Amount)
+                    @foreach (var offer in Offers(account, parts).Where(o => o.Amount != row.Contribution))
                     {
-                        <div class="balances-logged">
-                            <span>Del presupuesto en @Formats.MonthNameInText(logged.Month): @Formats.Money(logged.Amount)</span>
+                        <div @key="offer.Class" class="balances-offer @offer.Class">
+                            <span>@offer.From: @Formats.Money(offer.Amount)</span>
                             <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="balances-use"
-                                       aria-label="@($"Usar {Formats.Money(logged.Amount)} como aporte de «{account.Name}»")"
-                                       OnClick="() => (row.Contribution, row.Refused) = (logged.Amount, null)">Usar</MudButton>
+                                       aria-label="@($"Usar {Formats.Money(offer.Amount)} como aporte de «{account.Name}»")"
+                                       OnClick="() => (row.Contribution, row.Refused) = (offer.Amount, null)">Usar</MudButton>
                         </div>
                     }
                     @if (row.Refused is not null)
@@ -113,6 +122,8 @@
     private Dictionary<Guid, Row> rows = [];
     private readonly ByDate<List<AccountDayRecordResponse>> dayRecords = new(); // the accounts' records on the date chosen
     private readonly ByDate<List<LoggedContributionResponse>> logged = new(); // what was logged in its month
+    private readonly ByDate<MonthOverviewResponse> budget = new(); // its month's budget, for its savings
+    private (DateOnly Month, decimal? Amount)? typedToSplit; // the amount to split typed, for its month (null amount: emptied)
     private DateOnly today;
     private DateOnly? recordedOn;
     private string? dateRefused;
@@ -235,6 +246,7 @@
     private async Task ReloadAsync()
     {
         dayRecords.Forget();
+        budget.Forget(); // the month's income or shares may have changed
         var day = ReadDayAsync();
         await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
         foreach (var account in Active())
@@ -246,7 +258,7 @@
         ApplyDay();
     }
 
-    // That day's records and what was logged in its month, for the date chosen (none while it can't be read).
+    // That day's records, and what was logged in its month and the month's budget, for the date chosen (none while it can't be read).
     private async Task ReadDayAsync()
     {
         if (recordedOn is not { } day)
@@ -257,7 +269,8 @@
         var month = Months.Of(day);
         await Task.WhenAll(
             dayRecords.LoadAsync(day, () => Api.GetAsync<List<AccountDayRecordResponse>>($"api/wealth/entries?on={Days.Format(day)}")),
-            logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}")));
+            logged.LoadAsync(month, () => Api.GetAsync<List<LoggedContributionResponse>>($"api/wealth/logged-contributions?month={Months.Format(month)}")),
+            budget.LoadAsync(month, () => Api.GetAsync<MonthOverviewResponse>($"api/overview/{Months.Format(month)}")));
     }
 
     private async Task DayChangedAsync()
@@ -291,6 +304,53 @@
         recordedOn is { } day && logged.For == Months.Of(day) && logged.Value!.FirstOrDefault(l => l.AccountId == account.Id) is { } amount
             ? (logged.For.Value, amount.Amount)
             : null;
+
+    // The followed accounts without a fixed contribution share the savings; with none, or with no date, nothing is split.
+    private List<AccountResponse> Sharing() => [.. Active().Where(a => a.FollowsReturn && a.FixedMonthlyContribution is null)];
+
+    private DateOnly? SplitMonth => recordedOn is { } day && Sharing().Count > 0 ? Months.Of(day) : null;
+
+    // What the budget gave the savings categories in the month, with what they carried (spent or not); null while unknown.
+    private decimal? Savings(DateOnly month) =>
+        budget.For == month ? budget.Value!.Categories.Where(c => c.Kind == CategoryKind.Savings).Sum(c => c.Available) : null;
+
+    private IEnumerable<decimal> FixedContributions() => Active().Select(a => a.FixedMonthlyContribution).OfType<decimal>();
+
+    // The amount typed for the month, or what its savings leave after the fixed contributions.
+    private decimal? ToSplit(DateOnly month) =>
+        typedToSplit is { } typed && typed.Month == month ? typed.Amount
+        : Savings(month) is { } savings ? SavingsSplit.ToSplit(savings, FixedContributions())
+        : null;
+
+    private static readonly IReadOnlyDictionary<Guid, decimal> NoParts = new Dictionary<Guid, decimal>();
+
+    private IReadOnlyDictionary<Guid, decimal> Parts(decimal amount) =>
+        SavingsSplit.Of(amount, Sharing().Select(a => new SplitAccount(a.Id, a.Institution, a.Returns?.Xirr)));
+
+    // The contributions offered for a followed account: what the budget logged for it, and its fixed one or its part of
+    // the savings, unless it is the same amount.
+    private IEnumerable<(string Class, string From, decimal Amount)> Offers(AccountResponse account, IReadOnlyDictionary<Guid, decimal> parts)
+    {
+        if (!account.FollowsReturn)
+        {
+            yield break;
+        }
+
+        var fromBudget = Logged(account);
+        if (fromBudget is { } known)
+        {
+            yield return ("balances-logged", $"Del presupuesto en {Formats.MonthNameInText(known.Month)}", known.Amount);
+        }
+
+        if (account.FixedMonthlyContribution is { } amount && amount != fromBudget?.Amount)
+        {
+            yield return ("balances-fixed", "Aporte fijo mensual", amount);
+        }
+        else if (parts.TryGetValue(account.Id, out var part) && part != fromBudget?.Amount)
+        {
+            yield return ("balances-part", "Del reparto del ahorro", part);
+        }
+    }
 
     private static string ValueLabel(AccountResponse account) => $"{AccountLabels.ValueLabel(NetWorth.IsOwed(account.Kind))} hoy";
 

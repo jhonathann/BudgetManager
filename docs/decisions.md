@@ -1978,7 +1978,21 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
 - **Repartir el ahorro del mes** (the sheet's allocation helper), the phase's last part: an account can have a fixed
   monthly contribution (paid automatically); what the budget left in savings that month, minus the fixed ones, is
   split across the followed accounts in proportion to their XIRR, as the sheet does (fixed percentages may come
-  later), and written as their contributions in «Actualizar saldos».
+  later), and offered as their contributions in «Actualizar saldos».
+- **Implemented (#183): «Repartir el ahorro»** (`SavingsSplit`), a card on «Actualizar saldos»; the user's choices:
+  - **Two steps, as the sheet:** first between the institutions, by the simple average of their accounts' XIRRs, then
+    in each between its accounts, by theirs. In one step, an institution with many accounts would take most of it. The
+    groups are the accounts' institutions, so changing an account's institution changes the split; a group of its own
+    for the split, or fixed percentages, can come later. The accounts without an institution are one group.
+  - The XIRR is the one since the start, as on «Inversiones»: a change in how an account does moves its part slowly.
+  - **The amount** is the month's budget for the savings categories with what they carried, whatever was already logged,
+    less the fixed contributions of the active accounts; it can be changed, and isn't saved. An account with a fixed
+    contribution gets no part: it is offered the fixed one.
+  - **An XIRR of 0, negative or not known yet** gets nothing; its part goes to the others. In its institution's average a
+    negative one counts and an unknown one doesn't; an institution whose average isn't above 0 gets nothing.
+  - **Whole pesos** that add up to the amount: the pesos left by rounding down go to the parts that lost the most.
+  - Each part is offered under its account's contribution, used with a tap, as what the budget logged is (offered once
+    when both are the same). Calculated on the screen, from data the API already gave: no new endpoint.
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.

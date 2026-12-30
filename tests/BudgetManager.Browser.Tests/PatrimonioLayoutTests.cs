@@ -124,6 +124,19 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.balances-class')].every(k => k.scrollWidth <= k.clientWidth)"));
         var row = tab.Locator(".balances-row", new() { HasText = "Conservador" });
+        await tab.Locator(".balances-split-amount input").FillAsync("4000000"); // no budget here: typed
+        await Expect(row.Locator(".balances-part")).ToBeVisibleAsync();
+        await Expect(tab.Locator(".balances-part")).ToHaveCountAsync(3);
+        Assert.True((await row.Locator(".balances-use").BoundingBoxAsync())!.Height >= 44);
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
+        if (Environment.GetEnvironmentVariable("SHOTS") is { } shots)
+        {
+            await tab.ScreenshotAsync(new() { Path = shots + "/phone.png", FullPage = true });
+            await tab.SetViewportSizeAsync(1280, 900);
+            await tab.ScreenshotAsync(new() { Path = shots + "/wide.png", FullPage = true });
+            await tab.SetViewportSizeAsync(390, 844);
+        }
+
         await row.Locator(".balances-value input").FillAsync("15000000");
         await row.Locator(".balances-contribution input").FillAsync("500000");
         Assert.True((await tab.Locator(".balances-save").BoundingBoxAsync())!.Height >= 44);
