@@ -549,6 +549,11 @@ migration added, or nothing changes at all. Then it deploys the image the snapsh
 code and the schema match. To move forward again, deploy the newer version afterwards; its migrations run
 as usual.
 
+The devices go back to the snapshot too. One that signed in since (opening the app is enough) has to be paired
+again (`sudo docker compose run --rm admin pair-device "<name>"`), and loses the movements it still had waiting to be
+sent. So before a restore you choose to do, open the app on each device with a connection until nothing is waiting,
+and write down what was logged since the snapshot. Afterwards, revoke again any device revoked since then.
+
 If a future migration ever needs a superuser (for example `CREATE EXTENSION`), the restore, which runs as
 the schema owner, has to be revisited.
 
@@ -670,7 +675,7 @@ delete the import file from the server afterwards.
 
 6. **Delete the file**, whatever happened, and look at «Patrimonio» in the app before anyone notes anything there. A
    small mistake (a kind, an owner, a value) is edited in the app; to import again, restore step 3's backup, which
-   loses whatever was saved in the app since:
+   loses whatever was saved in the app since and has the devices paired again ("Restore", above):
 
    ```sh
    rm ~/wealth.import.json
