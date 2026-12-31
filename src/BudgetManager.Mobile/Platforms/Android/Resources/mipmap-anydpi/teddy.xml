@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Teddy's icon: the two images MAUI draws from the Ui's Branding/ SVGs, with its own silhouette for themed icons (#208):
+     MAUI's own icon uses the whole coin for it, which tinted is a solid disc. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/teddy_background_background" />
+    <foreground android:drawable="@mipmap/teddy_background_foreground" />
+    <monochrome android:drawable="@drawable/teddy_monochrome" />
+</adaptive-icon>

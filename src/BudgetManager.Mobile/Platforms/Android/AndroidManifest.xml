@@ -3,7 +3,7 @@
      and so do the outbox (D6) and the captured notifications (D7). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
-                 android:icon="@mipmap/teddy_background" android:roundIcon="@mipmap/teddy_background_round"
+                 android:icon="@mipmap/teddy" android:roundIcon="@mipmap/teddy"
                  android:supportsRtl="true">
         <!-- Shares the downloaded update with the installer, read-only, one request at a time (D33). Named after the
              app, so «Teddy dev» (a debug build) has its own. -->

@@ -34,7 +34,9 @@
 
   <ItemGroup>
     <!-- Teddy's icon (D28), as Android's adaptive icon: the gradient behind, the coin in front (each system crops it to
-         its own shape). Both are drawn from Branding/teddy.svg. -->
+         its own shape). Both are drawn from Branding/teddy.svg. The icon itself is
+         Platforms/Android/Resources/mipmap-anydpi/teddy.xml, which uses these two images by the names MAUI gives them,
+         from the first file's name (#208). -->
     <MauiIcon Include="..\BudgetManager.Ui\Branding\teddy_background.svg" ForegroundFile="..\BudgetManager.Ui\Branding\teddy_foreground.svg" />
     <MauiSplashScreen Include="..\BudgetManager.Ui\Branding\teddy_foreground.svg" Color="#07120A" BaseSize="128,128" />
   </ItemGroup>
