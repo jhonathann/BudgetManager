@@ -1,8 +1,8 @@
-# BudgetManager — Project Docs
+# Teddy — Project Docs
 
-Planning and decision records for the rebuild of BudgetManager. The goal: replace the family's
-Google Sheets budget with an app that makes day-to-day expense logging effortless and turns the
-data into useful dashboards and, later, insights.
+Planning and decision records for Teddy (BudgetManager until #116; the code still has that name).
+The goal: replace the family's Google Sheets budget with an app that makes day-to-day expense logging
+effortless and turns the data into useful dashboards and, later, insights.
 
 | Doc | What it covers |
 | --- | --- |
@@ -15,10 +15,10 @@ data into useful dashboards and, later, insights.
 | [development.md](development.md) | How to build, test and ship a change: commands, layout, GitHub Flow, CI |
 | [deployment.md](deployment.md) | The production server: setup from a new VM, deploys, rollbacks, troubleshooting |
 
-## Status (2026-12-11)
+## Status (2026-12-31)
 
-- Phase 0 (foundations) in progress: solution skeleton, CI with a 100% coverage gate, review agents,
-  and the database (schema, first migration, tests against real PostgreSQL) are in place.
+- In use, on the web and on Android. Phases 0, 1, 3 and 4 are done; what is left of phase 2 is turning the bank
+  notifications the phones capture into movements ([vision.md](vision.md) has the phases).
 - The earlier MAUI + Cosmos DB prototype is preserved at tag `v0-prototype`. Its domain ideas
   (category tree, soft deletes, carry-over) carry over into the rebuild.
 

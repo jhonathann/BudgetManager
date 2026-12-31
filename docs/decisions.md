@@ -1320,7 +1320,9 @@ Budget transfers between categories are planned for after the MVP.
 - **Amended 2026-12-23 (#108): the app is called Teddy, with its own icon.** On screen the app is **Teddy** (the
   user's choice): each screen's tab title («Inicio · Teddy», `ScreenTitle`, from `AppName`), the sidebar, the web app's manifest (its
   name when installed), and later the Android app's name. The code, the repo, the database and the domain keep
-  their names (#116 renames only the repo and the docs, later; the database, the tokens' issuer and the domain stay as they are).
+  their names (amended 2026-12-31, #116: the repository is now `jhonathann/Teddy`, and how the app's updates follow it
+  is in D33; the code is renamed next, in its own change, `BudgetManager.*` to `Teddy.*`; the database, the tokens'
+  issuer and audience, the Android app's id, the container image's name and the domain stay as they are).
   The icon is a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green fading to the
   purple (the user's pick from a few drawn for this app; nothing taken from elsewhere). Its source is
   `BudgetManager.Ui/Branding/teddy.svg`, and `teddy-square.svg` is the same edge to edge, for systems that crop to
@@ -1668,12 +1670,12 @@ D11's release and D13's update for the Android app (#109).
 - **The app offers updates itself** (D13): once per start it asks GitHub's API for the newest release (`/releases/latest`,
   no drafts or pre-releases; no token, well within GitHub's limit for one family), and if it is newer than the
   installed version, «Hay una versión nueva (X.Y.Z)» with «Actualizar». It only takes this repository's own downloads,
-  checked once the link is parsed, under its name today or the one it is to have (`jhonathann/Teddy`, #116): once
-  renamed, GitHub sends the check to the new name, and the download's link says it. So the repository is renamed only
-  after every phone has a version that accepts both (one after 0.1.8, which doesn't: such a phone would stop being
-  offered updates, with no error), to exactly `Teddy` (the check tells capitals apart), and nothing else ever takes the
-  old name (GitHub would stop sending it on). `Releases` keeps both names until then. «Actualizar» downloads the APK into the app's cache (refused past 200 MB, or when
-  nothing arrives for 30 seconds, however the network stream behaves), and the app checks it is Teddy (the same id),
+  checked once the link is parsed: `jhonathann/Teddy`, exactly (the check tells capitals apart). The repository was
+  `jhonathann/BudgetManager` until 2026-12-31 (#116), renamed once every device had a version that takes downloads
+  under both names (0.1.9 and 0.1.10: they ask under the old name, and GitHub sends them on). A device with 0.1.8 or
+  earlier is no longer offered updates, with no error: it needs a newer APK installed by hand once. No other
+  repository ever takes the old name: GitHub would stop sending those versions on. «Actualizar» downloads the APK into
+  the app's cache (refused past 200 MB, or when nothing arrives for 30 seconds, however the network stream behaves), and the app checks it is Teddy (the same id),
   signed with the installed one's key (or a key that key rotated to, as Android accepts), and newer, before it opens
   Android's installer, which asks to confirm: Android's own same-key rule covers only an APK with Teddy's id, so a
   lookalike under another id would otherwise install as a new app. The first time it asks the phone's «install unknown
