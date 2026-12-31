@@ -28,7 +28,8 @@ COPY src/ src/
 RUN dotnet publish src/Teddy.Api -c Release -a $TARGETARCH --no-restore -o /out/api \
  && dotnet publish src/Teddy.Admin -c Release -a $TARGETARCH --no-restore -o /out/admin
 # The admin tool's name before #116: the server's compose.yaml runs it by this path, whatever the image's age.
-RUN ln -s Teddy.Admin /out/admin/BudgetManager.Admin
+# Checked here, so a link to nothing fails the build, not a deploy.
+RUN ln -s Teddy.Admin /out/admin/BudgetManager.Admin && test -x /out/admin/BudgetManager.Admin
 
 # Chiseled: the .NET runtime and nothing else (no shell, no package manager), running as a non-root user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb

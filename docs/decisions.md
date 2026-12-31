@@ -1319,12 +1319,12 @@ Budget transfers between categories are planned for after the MVP.
   separator) and can't be saved when it breaks `Amounts`.
 - **Amended 2026-12-23 (#108): the app is called Teddy, with its own icon.** On screen the app is **Teddy** (the
   user's choice): each screen's tab title («Inicio · Teddy», `ScreenTitle`, from `AppName`), the sidebar, the web app's manifest (its
-  name when installed), and later the Android app's name. The code, the repo, the database and the domain keep
-  their names (amended 2026-12-31, #116: the repository is now `jhonathann/Teddy`, and how the app's updates follow it
-  is in D33; the code is `Teddy.*`, once `BudgetManager.*`; the database, the tokens' issuer and audience, the Android
-  app's id, the container image's name and the domain stay as they are. So does the admin tool's path in the image,
-  `/app/admin/BudgetManager.Admin`, a link to `Teddy.Admin`: the server's `compose.yaml` runs it by that path, for
-  images from before the rename too, so a rollback still works).
+  name when installed), and later the Android app's name. The database, the tokens' issuer and audience, the
+  Android app's id, the container image's name and the domain keep their names. The code and the repository kept theirs
+  until 2026-12-31 (#116): now `Teddy.*` (once `BudgetManager.*`) and `jhonathann/Teddy` (how the app's updates follow
+  it is in D33). The admin tool also keeps its old path in the image, `/app/admin/BudgetManager.Admin`, a link to
+  `Teddy.Admin`: the server's `compose.yaml` runs it by that path, for images from before the rename too, so a rollback
+  still works.
   The icon is a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green fading to the
   purple (the user's pick from a few drawn for this app; nothing taken from elsewhere). Its source is
   `Teddy.Ui/Branding/teddy.svg`, and `teddy-square.svg` is the same edge to edge, for systems that crop to
