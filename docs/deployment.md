@@ -598,7 +598,7 @@ file holds real names and amounts: keep it out of any git repository, and delete
    `--out` at a folder outside it. Map each earner row to a member's name, exactly as the app shows it:
 
    ```sh
-   dotnet run --project src/BudgetManager.Import -- "<workbook>.xlsx" --through 2026-11 \
+   dotnet run --project src/Teddy.Import -- "<workbook>.xlsx" --through 2026-11 \
      --out "<folder outside the repo>/2026.import.json" \
      --earner "<earner row>=<member>" --earner "<earner row>=<member>"
    ```
@@ -653,11 +653,11 @@ delete the import file from the server afterwards.
 
 1. **Export both workbooks again**, so nothing noted since the last export is missing.
 2. **On your PC**, write the accounts file: which account each tab of the investments workbook and each row of the
-   net-worth tab is, its owners named exactly as the app shows them (`BudgetManager.Import wealth`, alone, shows the
+   net-worth tab is, its owners named exactly as the app shows them (`Teddy.Import wealth`, alone, shows the
    format). Then run the reader:
 
    ```sh
-   dotnet run --project src/BudgetManager.Import -- wealth "<investments>.xlsx" "<budget>.xlsx" --year 2026 \
+   dotnet run --project src/Teddy.Import -- wealth "<investments>.xlsx" "<budget>.xlsx" --year 2026 \
      --accounts "<folder outside the repo>/wealth.accounts.json" \
      --out "<folder outside the repo>/wealth.import.json"
    ```

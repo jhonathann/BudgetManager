@@ -1,0 +1,220 @@
+@page "/wealth"
+@attribute [Route("/" + InvestmentsAddress)]
+@* «Patrimonio» (D35, #179, #180): what the family has and what it owes, in two tabs, each its own address. «Resumen»:
+   net worth and its chart (NetWorthCard), «En qué está», and every active account by group (WealthSectionCard);
+   «Inversiones»: what the followed accounts earned (InvestmentsTab). One period for both tabs' charts.
+   From GET /api/wealth and the members' names, worked out by WealthView; this month is the API's (the family's date),
+   whatever the device's clock says. Kept fresh as D29 says (Loads, RefreshButton). An admin adds accounts
+   («Nueva cuenta»), edits and archives them from their rows, and, with «Mostrar archivadas», restores archived ones
+   (AccountDialog, AccountMenu); members see none of that. *@
+@using Teddy.Contracts
+@using Teddy.Contracts.Auth
+@using Teddy.Contracts.Wealth
+@using Teddy.Domain.Wealth
+@using Teddy.Ui.Shell
+@using System.Net
+@inject ApiClient Api
+@inject DeviceSession Session
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<ScreenTitle Name="Patrimonio" />
+
+<div class="screen-wide">
+<div class="screen-header">
+    <div>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Patrimonio</MudText>
+        <MudText Typo="Typo.body2" Class="screen-subtitle">Lo que tienes menos lo que debes, cuenta por cuenta.</MudText>
+    </div>
+    <MudSpacer />
+    <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.EditNote" Href="@UpdateBalancesPage.Address"
+               Class="wealth-update-balances" aria-label="Actualizar saldos"><span class="wide-only">Actualizar saldos</span></MudButton>
+    @if (Session.IsAdmin)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="changes.Busy || wealth.Value is null"
+                   OnClick="AddAsync" Class="wealth-add-account" aria-label="Nueva cuenta"><span class="wide-only">Nueva cuenta</span></MudButton>
+    }
+</div>
+
+@* The tabs (ARIA's): each its own address, so going back lands on the one left; the arrows, Home and End move between
+   them, one Tab stop for both. *@
+<div role="tablist" aria-label="Patrimonio" class="summary-tabs" @onkeydown="TabKey">
+    <button @ref="summaryTab" type="button" role="tab" aria-selected="@(investments ? "false" : "true")" tabindex="@(investments ? -1 : 0)"
+            id="wealth-tab-summary" aria-controls="wealth-panel" class="summary-tab" @onclick="() => Open(investments: false)">Resumen</button>
+    <button @ref="investmentsTab" type="button" role="tab" aria-selected="@(investments ? "true" : "false")" tabindex="@(investments ? 0 : -1)"
+            id="wealth-tab-investments" aria-controls="wealth-panel" class="summary-tab" @onclick="() => Open(investments: true)">Inversiones</button>
+</div>
+
+<section role="tabpanel" id="wealth-panel" aria-labelledby="@(investments ? "wealth-tab-investments" : "wealth-tab-summary")">
+<Loading Loaded="wealth.Value is not null" Failed="wealth.Failed" FailedText="No se pudo cargar el patrimonio." OnRetry="ReloadAsync">
+    @if (investments)
+    {
+        <InvestmentsTab Wealth="wealth.Value!" Names="names" @bind-Period="period" IsAdmin="Session.IsAdmin" />
+    }
+    else
+    {
+        <SummaryTab Wealth="wealth.Value!" Names="names" @bind-Period="period" @bind-ShowArchived="showArchived" IsAdmin="Session.IsAdmin"
+                    Menu="Menu" Busy="changes.Busy" />
+    }
+</Loading>
+</section>
+</div>
+
+@code {
+    private const string ArchivedAtZero = "Solo se archiva una cuenta cuyo último valor es 0";
+    private const string ArchiveText = "Sale de «Patrimonio» y ya no se le anotan valores; su historia se conserva y puedes restaurarla. " + ArchivedAtZero + ".";
+    private const string NameTaken = "Ya hay una cuenta activa con ese nombre y la misma institución (o ninguna)";
+
+    /// <summary>What a refusal about a field means here, by status and field (as on the wire).</summary>
+    private static readonly Dictionary<(HttpStatusCode, string), string> FieldTexts = new()
+    {
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Name)))] = RuleTexts.Name,
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.Institution)))] = RuleTexts.NameRule("La institución"),
+        [(HttpStatusCode.BadRequest, Field(nameof(AccountRequest.FixedMonthlyContribution)))] = AccountDialog.FixedRule,
+        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.Name)))] = NameTaken + ".",
+        [(HttpStatusCode.Conflict, Field(nameof(AccountRequest.OwnerMemberId)))] = "Esa persona ya no está activa: elige otra, o Familia.",
+    };
+
+    private Loads<WealthResponse> wealth = null!;
+    private List<FamilyMemberResponse> members = [];
+    private Dictionary<Guid, string> names = [];
+    private WealthPeriod period = WealthPeriod.TwelveMonths;
+    private Changes changes = null!;
+
+    // An account's actions (admins only): the rows' and the archived list's.
+    private RenderFragment<AccountResponse> Menu => account =>
+        @<AccountMenu Account="account" Disabled="changes.Busy" OnEdit="() => EditAsync(account)" OnArchive="() => ArchiveAsync(account)"
+                      OnRestore="() => RestoreAsync(account)" />;
+
+    /// <summary>«Inversiones»' address (relative to the app's): its route, the tab it shows, where its tab and an account's page go back to.</summary>
+    public const string InvestmentsAddress = "wealth/investments";
+
+    private bool showArchived; // «Resumen»'s «Mostrar archivadas», kept while «Inversiones» is shown
+    private bool investments; // the tab shown, from the address
+    private ElementReference summaryTab;
+    private ElementReference investmentsTab;
+    private bool focusTab; // a key moved to the other tab: it takes the focus once shown
+
+    protected override async Task OnInitializedAsync()
+    {
+        wealth = new Loads<WealthResponse>(Snackbar);
+        changes = new Changes(Snackbar, ReloadAsync, StateHasChanged);
+        investments = OnInvestments();
+        Navigation.LocationChanged += TabChanged;
+        await ReloadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusTab)
+        {
+            focusTab = false;
+            await (investments ? investmentsTab : summaryTab).FocusAsync();
+        }
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= TabChanged;
+
+    private bool OnInvestments() => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith(InvestmentsAddress, StringComparison.OrdinalIgnoreCase); // as routes match
+
+    // Going between the tabs keeps this page (and what it loaded): only the tab shown changes.
+    private void TabChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        investments = OnInvestments();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Open(bool investments)
+    {
+        if (investments != this.investments)
+        {
+            Navigation.NavigateTo(investments ? InvestmentsAddress : "wealth");
+        }
+    }
+
+    // ←, →, Home and End go to the other tab (there are two) and give it the focus.
+    private void TabKey(KeyboardEventArgs key)
+    {
+        bool? wanted = key.Key switch
+        {
+            "ArrowLeft" or "ArrowRight" => !investments,
+            "Home" => false,
+            "End" => true,
+            _ => null,
+        };
+        if (wanted is { } tab && tab != investments)
+        {
+            focusTab = true;
+            Open(tab);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var namesLoad = Api.GetAsync<List<FamilyMemberResponse>>("api/members/names");
+        await wealth.LoadAsync(() => Api.GetAsync<WealthResponse>("api/wealth"));
+        if (wealth.Value is { } shown && !shown.Accounts.Any(a => a.Archived))
+        {
+            showArchived = false; // the switch went with the last archived account: the next one isn't shown unasked
+        }
+
+        if ((await namesLoad).Value is { } family)
+        {
+            members = family;
+            names = family.ToDictionary(m => m.Id, m => m.DisplayName);
+        }
+    }
+
+    // ---- Adding and editing (the dialog sends; see AccountDialog)
+
+    private Task AddAsync() =>
+        AskAsync("Nueva cuenta", "Agregar", account: null, "No se pudo agregar la cuenta.",
+            async request => await Api.PostAsync<AccountResponse>("api/wealth/accounts", request));
+
+    // Every setting is sent (the API's rule: a missing institution or owner clears it).
+    private Task EditAsync(AccountResponse account) =>
+        AskAsync($"Editar «{account.Name}»", "Guardar", account, "No se pudo guardar.", request => Api.PutAsync($"api/wealth/accounts/{account.Id}", request));
+
+    /// <summary>
+    /// Opens the account dialog, which sends the change; then reloads, or says why it was refused. The owners offered
+    /// are the active members, and the account's own owner even if no longer active (keeping one is allowed).
+    /// </summary>
+    private async Task AskAsync(string title, string save, AccountResponse? account, string failure, Func<AccountRequest, Task<ApiResult>> send)
+    {
+        var parameters = new DialogParameters<AccountDialog>
+        {
+            { d => d.Title, title },
+            { d => d.SaveText, save },
+            { d => d.Account, account },
+            { d => d.Owners, members.Where(m => m.Active || m.Id == account?.OwnerMemberId).Select(m => (m.Id, m.DisplayName)).ToList() },
+            { d => d.Institutions, WealthView.InstitutionsOf(wealth.Value!.Accounts) },
+            { d => d.Send, send },
+            { d => d.Texts, Texts(failure) },
+            { d => d.Reload, ReloadAsync },
+        };
+        await changes.AfterDialogAsync(await Dialogs.AskAsync<AccountDialog>(parameters));
+    }
+
+    // ---- Archive, restore
+
+    private async Task ArchiveAsync(AccountResponse account)
+    {
+        if (await Dialogs.ConfirmAsync($"¿Archivar «{account.Name}»?", ArchiveText, "Archivar"))
+        {
+            await changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/archive"),
+                Texts("No se pudo archivar.", ArchivedAtZero + ": anota primero su valor final."));
+        }
+    }
+
+    private Task RestoreAsync(AccountResponse account) =>
+        changes.SendAsync(() => Api.PostAsync($"api/wealth/accounts/{account.Id}/restore"),
+            Texts("No se pudo restaurar.", NameTaken + ": cambia el nombre de una de las dos."));
+
+    private static ChangeTexts Texts(string failure, string? conflict = null) =>
+        new(failure, "Ya no puedes cambiar las cuentas: tu rol cambió.", FieldTexts, conflict);
+
+    private static string Field(string property) => ContractJson.FieldName(property);
+}

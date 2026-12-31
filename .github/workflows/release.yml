@@ -27,7 +27,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: src/BudgetManager.Mobile # its global.json picks the SDK (D32)
+        working-directory: src/Teddy.Mobile # its global.json picks the SDK (D32)
     outputs:
       name: ${{ steps.version.outputs.name }}
 

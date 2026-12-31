@@ -1,0 +1,275 @@
+@* Adding or editing a movement (#25, redesigned in #91): whether it is a purchase or a refund (a segmented choice), the
+   amount (typed without a sign, kept tidy as it is typed: MoneyField), its rubro (found by typing a few letters of it,
+   its concept or its category, the list grouped by category and concept; or tapped among «Recientes», the last ones
+   the member logged), the day it happened (Hoy, Ayer, or another date), an optional merchant and note. Like IncomeEntryDialog, it sends the change itself, held open meanwhile
+   (SendingDialog): a refusal about a field shows there until that field changes, a failure worth retrying (no answer,
+   a server error) above the buttons, with what was typed kept (a new movement keeps its id, so a retry saves it once);
+   when the data changed meanwhile it closes and the page says why (D29). A new movement can also be saved with
+   "Agregar otro": the dialog closes with AnotherMovement, and the page opens a new one for the next movement. The rubro
+   is the one picked from the list: while the text typed doesn't match it, nothing can be saved. On a computer Ctrl+Enter,
+   from any field, saves as the filled-in button does (#162: «Agregar», or «Guardar» when editing), when it can be saved,
+   and not while the rubro list is open (its own Enter picks from it); so the merchant, the note and a typed date keep
+   what is typed as it is typed, for the key to save it. *@
+@using Microsoft.AspNetCore.Components.Web
+@using Teddy.Contracts
+@using Teddy.Contracts.Movements
+@using Teddy.Domain.Movements
+@using Teddy.Ui.Shell
+@inject Formats Formats
+
+<MudDialog Class="movement-dialog sheet-dialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="movement-form" @onkeydown="SaveOnKeyAsync">
+        @* Real radios, drawn as a segmented choice (budget.css's .segmented): the keyboard moves between them as ever. *@
+        <MudRadioGroup T="bool" @bind-Value="refund" @bind-Value:after="() => amountRefused = null" Class="segmented movement-kind" aria-label="Tipo de movimiento">
+            <MudRadio T="bool" Value="false" Class="purchase">Compra</MudRadio>
+            <MudRadio T="bool" Value="true" Class="refund">Devolución</MudRadio>
+        </MudRadioGroup>
+        <MoneyField @bind-Value="amount" @bind-Value:after="() => amountRefused = null" Label="Valor" Class="movement-amount"
+                    AutoFocus="Start.RubroId is null" Error="AmountError is not null" ErrorText="@AmountError" HelperText="@AmountInput.Preview(Signed)" />
+        <MudAutocomplete @ref="rubroField" T="RubroChoice" @bind-Value="rubro" @bind-Value:after="() => rubroRefused = null" @bind-Text="rubroText"
+                         Label="Rubro" Placeholder="Busca un rubro o concepto" SearchFunc="SearchAsync" ToStringFunc="Label" Strict="false" MaxItems="null"
+                         ResetValueOnEmptyText="true" CoerceText="false" Class="movement-rubro" PopoverClass="movement-rubro-options"
+                         Error="RubroError is not null" ErrorText="@RubroError" HelperText="@(PickedRubro?.Path ?? "")">
+            <ItemTemplate Context="choice">
+                @if (GroupStarts(choice))
+                {
+                    <span class="d-block movement-rubro-group">@choice.Path</span>
+                }
+                <span class="d-block movement-rubro-name">@choice.Label</span>
+            </ItemTemplate>
+            <NoItemsTemplate>
+                <MudText Class="px-4 py-2">Ningún rubro coincide.</MudText>
+            </NoItemsTemplate>
+        </MudAutocomplete>
+        @if (Recent().Count > 0 && Start.RubroId is null)
+        {
+            <div class="movement-recent" role="group" aria-label="Recientes">
+                <span class="movement-recent-label">Recientes:</span>
+                @foreach (var recent in Recent())
+                {
+                    <button @key="recent.Id" type="button" class="chip" aria-pressed="@(PickedRubro?.Id == recent.Id ? "true" : "false")"
+                            @onclick="() => Pick(recent)">@recent.Label</button>
+                }
+            </div>
+        }
+        <DayChoice @bind-Value="occurredOn" @bind-Value:after="() => dateRefused = null" Quick="QuickDays" Today="today" Refused="@dateRefused"
+                   Class="movement-day" PickerClass="movement-date" />
+        <div class="movement-extras">
+            <MudTextField @bind-Value="merchant" @bind-Value:after="() => merchantRefused = null" Immediate="true" Label="Comercio (opcional)" MaxLength="Notes.MaxLength"
+                          Class="movement-merchant" Error="merchantRefused is not null" ErrorText="@merchantRefused" />
+            <MudTextField @bind-Value="note" @bind-Value:after="() => noteRefused = null" Immediate="true" Label="Nota (opcional)" MaxLength="Notes.MaxLength"
+                          Class="movement-note" Error="noteRefused is not null" ErrorText="@noteRefused" />
+        </div>
+        @if (RecordedBy is not null)
+        {
+            <MudText Typo="Typo.caption" Class="mt-2 recorded-by">Lo registró @RecordedBy.</MudText>
+        }
+        @if (generalError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3 general-error">@generalError</MudAlert>
+        }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="sending" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        @if (OffersAnother)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="!CanSave" OnClick="() => SaveAsync(another: true)">Agregar otro</MudButton>
+        }
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="!CanSave" OnClick="() => SaveAsync(another: false)"
+                   title="@($"{SaveText} ({CtrlEnter.Shown})")" aria-keyshortcuts="@CtrlEnter.Keys">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly string RubroField = ContractJson.FieldName(nameof(MovementRequest.RubroId));
+    private static readonly string OccurredOnField = ContractJson.FieldName(nameof(MovementRequest.OccurredOn));
+    private static readonly string AmountField = ContractJson.FieldName(nameof(MovementRequest.Amount));
+    private static readonly string MerchantField = ContractJson.FieldName(nameof(MovementRequest.Merchant));
+    private static readonly string NoteField = ContractJson.FieldName(nameof(MovementRequest.Note));
+    private static readonly Func<RubroChoice?, string> Label = choice => choice?.Label ?? "";
+
+    private MudAutocomplete<RubroChoice> rubroField = null!;
+    private RubroChoice? rubro; // the one picked from the list
+    private string? rubroText;
+    private decimal? amount; // as typed, without a sign; null: empty
+    private HashSet<Guid> groupStarts = []; // the rubros the list shows that start a category › concept
+    private bool refund;
+    private DateOnly? occurredOn; // null while the typed date can't be read
+    private string? merchant;
+    private string? note;
+    private DateOnly today;
+    private string? rubroRefused;
+    private string? amountRefused;
+    private string? dateRefused;
+    private string? merchantRefused;
+    private string? noteRefused;
+    private string? generalError;
+    private bool sending;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string SaveText { get; set; } = "";
+
+    /// <summary>The family's rubros; read again after the page reloads.</summary>
+    [Parameter, EditorRequired]
+    public Func<RubroChoices> Rubros { get; set; } = null!;
+
+    /// <summary>The values to start from (a new movement's rubro and amount are empty).</summary>
+    [Parameter, EditorRequired]
+    public MovementValues Start { get; set; } = null!;
+
+    /// <summary>Who logged the movement being edited; null for a new one.</summary>
+    [Parameter]
+    public string? RecordedBy { get; set; }
+
+    /// <summary>Sends the values; the dialog reads the answer.</summary>
+    [Parameter, EditorRequired]
+    public Func<MovementValues, Task<ApiResult>> Send { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ChangeTexts Texts { get; set; } = null!;
+
+    /// <summary>Reloads the page behind the dialog (a rubro archived meanwhile: the choices may be out of date).</summary>
+    [Parameter, EditorRequired]
+    public Func<Task> Reload { get; set; } = null!;
+
+    /// <summary>The last rubros the member logged movements in, that can still be picked (the form's «Recientes»).</summary>
+    [Parameter, EditorRequired]
+    public Func<IReadOnlyList<RubroChoice>> Recent { get; set; } = null!;
+
+    /// <summary>Whether to offer "Agregar otro" (for a new movement).</summary>
+    [Parameter]
+    public bool OffersAnother { get; set; }
+
+    /// <summary>The days a tap picks: today and yesterday.</summary>
+    private QuickDay[] QuickDays => [new("Hoy", today), new("Ayer", today.AddDays(-1))];
+
+    /// <summary>The amount with its sign: negative for a refund.</summary>
+    private decimal? Signed => refund ? -amount : amount;
+
+    /// <summary>
+    /// A refused rubro; text typed but not picked from the list; or, when the one chosen was archived meanwhile and
+    /// dropped out, to choose again.
+    /// </summary>
+    private string? RubroError => rubroRefused ?? PickedRubro switch
+    {
+        null => string.IsNullOrEmpty(rubroText) ? null : "Elige un rubro de la lista.",
+        { } picked => Offered(picked) ? null : "Elige un rubro activo.",
+    };
+
+    /// <summary>
+    /// The rubro picked, while the field still shows it: typing without picking changes nothing (closing the list
+    /// keeps what was typed, CoerceText off), so it isn't saved by mistake.
+    /// </summary>
+    private RubroChoice? PickedRubro => rubro is { } chosen && rubroText == chosen.Label ? chosen : null;
+
+
+    private string? AmountError => amount switch
+    {
+        null => null,
+        { } value when value <= 0 || !MovementAmounts.IsValid(value) => MovementLabels.AmountRule,
+        _ => amountRefused,
+    };
+
+    /// <summary>Whether a rubro is still offered (one archived meanwhile drops out when the page reloads).</summary>
+    private bool Offered(RubroChoice choice) => Rubros().Offered(Start.RubroId).Any(r => r.Id == choice.Id);
+
+    /// <summary>
+    /// Ctrl+Enter, from any field: saves as the filled-in button does, when it can be, and not while the rubro list is
+    /// open (the list acts on the same press, picking another rubro while this one is sent).
+    /// </summary>
+    private Task SaveOnKeyAsync(KeyboardEventArgs key) =>
+        CtrlEnter.Pressed(key) && CanSave && !rubroField.Open ? SaveAsync(another: false) : Task.CompletedTask;
+
+    private bool CanSave =>
+        !sending && PickedRubro is { } picked && Offered(picked) && occurredOn is { } day && Dates.IsValid(day, today) && amount is > 0 && MovementAmounts.IsValid(amount.Value);
+
+    protected override void OnInitialized()
+    {
+        today = Formats.Today();
+        rubro = Start.RubroId is { } id ? Rubros().Find(id) : null;
+        rubroText = Label(rubro);
+        (amount, refund, occurredOn, merchant, note) = (Start.Amount is { } a ? Math.Abs(a) : null, Start.Amount < 0, Start.OccurredOn, Start.Merchant, Start.Note);
+    }
+
+    private Task<IEnumerable<RubroChoice>> SearchAsync(string typed, CancellationToken cancellationToken)
+    {
+        List<RubroChoice> found = [.. RubroChoices.Search(Rubros().Offered(Start.RubroId), typed)];
+        groupStarts = [.. found.Where((c, at) => at == 0 || found[at - 1].Path != c.Path).Select(c => c.Id)];
+        return Task.FromResult<IEnumerable<RubroChoice>>(found);
+    }
+
+    /// <summary>Whether a choice is the first of its category › concept in the list shown, so its header goes above it.</summary>
+    private bool GroupStarts(RubroChoice choice) => groupStarts.Contains(choice.Id);
+
+    private void Pick(RubroChoice choice) => (rubro, rubroText, rubroRefused) = (choice, Label(choice), null);
+
+
+    private async Task SaveAsync(bool another)
+    {
+        (sending, rubroRefused, amountRefused, dateRefused, merchantRefused, noteRefused, generalError) = (true, null, null, null, null, null, null);
+        try
+        {
+            var values = new MovementValues(rubro!.Id, occurredOn!.Value, Signed, merchant, note);
+            var result = await Dialog.SendHeldOpenAsync(() => Send(values));
+            if (!result.Succeeded)
+            {
+                if (rubroField.Open)
+                {
+                    await rubroField.CloseMenuAsync(); // opened by the key-up of a Ctrl+Enter pressed in it
+                }
+
+                await Dialog.PlaceRefusalAsync(Refusal.Explain(result, Texts), message => generalError = message, ShowAtField, Reload);
+            }
+            else
+            {
+                Dialog.Close(another ? DialogResult.Ok(new AnotherMovement(values)) : DialogResult.Ok(values));
+            }
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    /// <summary>Shows a refusal about one of the form's fields there; false when it isn't about one.</summary>
+    private bool ShowAtField(Refusal refusal)
+    {
+        if (refusal.Field == RubroField)
+        {
+            rubroRefused = refusal.Message;
+        }
+        else if (refusal.Field == AmountField)
+        {
+            amountRefused = refusal.Message;
+        }
+        else if (refusal.Field == OccurredOnField)
+        {
+            dateRefused = refusal.Message; // shown at the date field, opened to fix it
+        }
+        else if (refusal.Field == MerchantField)
+        {
+            merchantRefused = refusal.Message;
+        }
+        else if (refusal.Field == NoteField)
+        {
+            noteRefused = refusal.Message;
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+}

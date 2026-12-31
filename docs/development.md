@@ -12,7 +12,7 @@
 dotnet build                 # build everything (warnings fail the build)
 dotnet test                  # run all tests
 dotnet format                # fix formatting and style
-dotnet run --project src/BudgetManager.Api   # the API and the web app: open https://localhost:7050
+dotnet run --project src/Teddy.Api   # the API and the web app: open https://localhost:7050
 ```
 
 ## Local database
@@ -22,11 +22,11 @@ The API and the migration tool use a local PostgreSQL 18 in Docker (`compose.yam
 ```sh
 docker compose up -d                    # start the database (data is kept in a Docker volume)
 dotnet tool restore                     # once per machine: installs dotnet-ef and reportgenerator
-dotnet ef database update --project src/BudgetManager.Infrastructure   # apply migrations ("migrate")
+dotnet ef database update --project src/Teddy.Infrastructure   # apply migrations ("migrate")
 docker compose down                     # stop it (add -v to also delete the data)
 ```
 
-The development connection string lives in `src/BudgetManager.Api/appsettings.Development.json`, with a
+The development connection string lives in `src/Teddy.Api/appsettings.Development.json`, with a
 local-only password. Outside Development, the API needs `ConnectionStrings__Budget` from the environment
 and refuses to start without it.
 
@@ -35,8 +35,8 @@ and refuses to start without it.
 The API needs at least one paired device before anything else works (D15). Locally:
 
 ```sh
-dotnet run --project src/BudgetManager.Admin -- bootstrap-admin "Your name"   # prints a code like K7QM-2XPF
-dotnet run --project src/BudgetManager.Api                                    # then redeem the code:
+dotnet run --project src/Teddy.Admin -- bootstrap-admin "Your name"   # prints a code like K7QM-2XPF
+dotnet run --project src/Teddy.Api                                    # then redeem the code:
 curl -X POST http://localhost:5117/api/pairing/redeem -H "Content-Type: application/json" \
      -d '{"code":"K7QM-2XPF","deviceName":"My laptop","platform":"android"}'
 ```
@@ -60,11 +60,11 @@ access token key) are for local use only and never published; production reads `
 
 ### Changing the schema
 
-1. Change an entity (`src/BudgetManager.Domain`) or its configuration
-   (`src/BudgetManager.Infrastructure/Persistence/Configurations`).
+1. Change an entity (`src/Teddy.Domain`) or its configuration
+   (`src/Teddy.Infrastructure/Persistence/Configurations`).
 2. Create a migration ("makemigrations"):
-   `dotnet ef migrations add <Name> --project src/BudgetManager.Infrastructure --output-dir Persistence/Migrations`
-3. Read the generated migration, then apply it: `dotnet ef database update --project src/BudgetManager.Infrastructure`
+   `dotnet ef migrations add <Name> --project src/Teddy.Infrastructure --output-dir Persistence/Migrations`
+3. Read the generated migration, then apply it: `dotnet ef database update --project src/Teddy.Infrastructure`
 4. Update `docs/data-model.md`. The test `Migrations_match_the_current_model` fails if step 2 was skipped.
 
 Tests don't use this database: they start their own throwaway PostgreSQL with Testcontainers, so Docker
@@ -72,8 +72,8 @@ must be running for `dotnet test`.
 
 ### Browser tests
 
-`tests/BudgetManager.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
-(`src/BudgetManager.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
+`tests/Teddy.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
+(`src/Teddy.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
 `memory.js`, D6), the field typed in kept in view when the window shrinks and the tabs stepping aside for the keyboard
 (`keyboard.js`, #143, #139), Ctrl+Enter for «Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the
@@ -83,8 +83,8 @@ after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet te
 only them (Docker must be running):
 
 ```sh
-BROWSER_TESTS=1 dotnet test --project tests/BudgetManager.Browser.Tests          # Git Bash
-$env:BROWSER_TESTS=1; dotnet test --project tests/BudgetManager.Browser.Tests; Remove-Item Env:BROWSER_TESTS    # PowerShell
+BROWSER_TESTS=1 dotnet test --project tests/Teddy.Browser.Tests          # Git Bash
+$env:BROWSER_TESTS=1; dotnet test --project tests/Teddy.Browser.Tests; Remove-Item Env:BROWSER_TESTS    # PowerShell
 ```
 
 A new browser test of the app derives from `BrowserTest` (the app on its own database, a fresh browser profile); every
@@ -97,8 +97,8 @@ watches it (`WatchedAsync`: until it loads, the field works with the caret left 
 Chromium must be installed once per machine, and again when the Playwright package is updated, after a build:
 
 ```sh
-pwsh tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
-# Without PowerShell 7, in Git Bash: powershell -File tests/BudgetManager.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+pwsh tests/Teddy.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+# Without PowerShell 7, in Git Bash: powershell -File tests/Teddy.Browser.Tests/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
 ```
 
 If it's missing, the tests stop with a message pointing here. To look into one, run it alone (add
@@ -108,8 +108,8 @@ If it's missing, the tests stop with a message pointing here. To look into one, 
 ## Container image
 
 The `Dockerfile` builds one image with the API and the admin tool (D26). The API is the entrypoint
-(port 8080). The admin tool is at `/app/admin/BudgetManager.Admin`. The runtime is chiseled (no shell)
-and runs as a non-root user.
+(port 8080). The admin tool is at `/app/admin/Teddy.Admin` (production runs it by its
+older name, a link: D28). The runtime is chiseled (no shell) and runs as a non-root user.
 
 ```sh
 docker build -t budgetmanager:local .                               # for this machine's CPU
@@ -117,7 +117,7 @@ docker build --platform linux/arm64 -t budgetmanager:arm64 .         # for the s
 
 # Schema migrations are an explicit deploy step (D20), run with the admin tool before the API starts.
 # Settings come from an env file (never -e with real values: they'd land in the shell history).
-docker run --rm --env-file local.env --entrypoint /app/admin/BudgetManager.Admin budgetmanager:local migrate
+docker run --rm --env-file local.env --entrypoint /app/admin/Teddy.Admin budgetmanager:local migrate
 ```
 
 In Git Bash, set `MSYS_NO_PATHCONV=1` first, or it rewrites `/app/...` into a Windows path. On a brand-new
@@ -131,25 +131,25 @@ production, and the production settings, are in [deployment.md](deployment.md).
 
 ```
 src/
-  BudgetManager.Admin/            server-side admin tool: first admin, members, pairing codes, the imports
-  BudgetManager.Import/           local reader for the spreadsheet imports (D30, D35): never in the image
-  BudgetManager.Domain/           entities and business rules (budget, carry-over); no infrastructure
-  BudgetManager.Contracts/        requests and responses (HTTP, and the import files, D30), shared with the apps (D25)
-  BudgetManager.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
-  BudgetManager.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
-  BudgetManager.Ui/               the screens (Razor, MudBlazor), shared with the Android app; Branding/ holds
-                                  the icon's source drawings (D28)
-  BudgetManager.Web/              the web app (Blazor WebAssembly PWA) that shows them
-  BudgetManager.Mobile/           the Android app (MAUI Blazor Hybrid) that shows them too; not in the solution (D32)
+  Teddy.Admin/            server-side admin tool: first admin, members, pairing codes, the imports
+  Teddy.Import/           local reader for the spreadsheet imports (D30, D35): never in the image
+  Teddy.Domain/           entities and business rules (budget, carry-over); no infrastructure
+  Teddy.Contracts/        requests and responses (HTTP, and the import files, D30), shared with the apps (D25)
+  Teddy.Infrastructure/   EF Core + PostgreSQL: DbContext, configurations, migrations, and the services using them
+  Teddy.Api/              ASP.NET Core API: endpoints under /api, and it serves the web app (D28)
+  Teddy.Ui/               the screens (Razor, MudBlazor), shared with the Android app; Branding/ holds
+                          the icon's source drawings (D28)
+  Teddy.Web/              the web app (Blazor WebAssembly PWA) that shows them
+  Teddy.Mobile/           the Android app (MAUI Blazor Hybrid) that shows them too; not in the solution (D32)
 tests/
-  BudgetManager.Domain.Tests/           unit tests
-  BudgetManager.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
-  BudgetManager.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
-  BudgetManager.Browser.Tests/          the real app in a headless Chromium (sign-in across tabs, reload on return, D31)
-  BudgetManager.Admin.Tests/            the admin tool's commands against a real PostgreSQL
-  BudgetManager.Import.Tests/           the import reader, on a made-up workbook it writes itself
-  BudgetManager.Ui.Tests/               the screens, rendered by bUnit without a browser
-  BudgetManager.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
+  Teddy.Domain.Tests/           unit tests
+  Teddy.Infrastructure.Tests/   tests against a real PostgreSQL (constraints, migrations, round trips)
+  Teddy.Api.Tests/              in-memory HTTP tests of the API, with a real PostgreSQL
+  Teddy.Browser.Tests/          the real app in a headless Chromium (sign-in across tabs, reload on return, D31)
+  Teddy.Admin.Tests/            the admin tool's commands against a real PostgreSQL
+  Teddy.Import.Tests/           the import reader, on a made-up workbook it writes itself
+  Teddy.Ui.Tests/               the screens, rendered by bUnit without a browser
+  Teddy.Testing/                shared test support (PostgreSQL fixture, test settings, the D25 architecture rules); not a test project
 deploy/                   the production server's files: Compose, Caddyfile, deploy script (deployment.md)
 scripts/                  coverage gate and PR title check
 docs/                     vision, decisions, architecture, deployment
@@ -158,13 +158,13 @@ Dockerfile                the production image: API + admin tool (see "Container
 
 ### The Android app
 
-`src/BudgetManager.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. Run
+`src/Teddy.Mobile` (D32) isn't in the solution, so `dotnet build` and the tests don't need any of this. Run
 every command for it **from its folder**, as CI does: `dotnet` takes the SDK from the `global.json` of the folder it
 runs in, and the app's pins the SDK and MAUI's workload set (D32). From anywhere else the build stops and says so. To
 build it, once per machine (on Windows):
 
 ```sh
-cd src/BudgetManager.Mobile
+cd src/Teddy.Mobile
 dotnet workload install maui-android                # as an administrator; the set global.json pins
 winget install --id Microsoft.OpenJDK.17 --exact    # the Java MAUI documents for Android builds
 dotnet build -t:InstallAndroidDependencies \
@@ -254,7 +254,7 @@ with a release (D33) would have to uninstall Teddy first (losing its sign-in and
 
 ### The app's icon
 
-Teddy's icon is drawn once, as `src/BudgetManager.Ui/Branding/teddy.svg` (and `teddy-square.svg`, the same edge to
+Teddy's icon is drawn once, as `src/Teddy.Ui/Branding/teddy.svg` (and `teddy-square.svg`, the same edge to
 edge), and the PNGs are made from it. Android's icon and splash screen come from two halves of it, `teddy_background.svg`
 (the gradient) and `teddy_foreground.svg` (the coin): change them with it, and MAUI draws the app's images from them
 at build time. Where the system tints every icon in one colour (themed icons), Android uses a silhouette instead,
@@ -268,10 +268,10 @@ render() { # source, size, output
   "$EDGE" --headless=new --disable-gpu --hide-scrollbars --default-background-color=00000000 \
     --window-size="$2,$2" --screenshot="$3" "file:///$(cygpath -m /tmp/icon.html)"
 }
-B=src/BudgetManager.Ui/Branding W=src/BudgetManager.Web/wwwroot
+B=src/Teddy.Ui/Branding W=src/Teddy.Web/wwwroot
 render $B/teddy.svg 192 $W/icon-192.png;  render $B/teddy.svg 512 $W/icon-512.png;  render $B/teddy.svg 48 $W/favicon-48.png
 render $B/teddy-square.svg 512 $W/icon-maskable-512.png;  render $B/teddy-square.svg 180 $W/apple-touch-icon.png
-render $B/teddy.svg 96 src/BudgetManager.Ui/wwwroot/teddy-96.png;  render $B/teddy.svg 256 src/BudgetManager.Ui/wwwroot/teddy-256.png
+render $B/teddy.svg 96 src/Teddy.Ui/wwwroot/teddy-96.png;  render $B/teddy.svg 256 src/Teddy.Ui/wwwroot/teddy-256.png
 ```
 
 ## Shared configuration
@@ -386,7 +386,7 @@ A mutant the tests catch is **killed**; one they miss **survives** and points at
 **mutation score** is the share of mutants killed (D21).
 
 ```sh
-cd tests/BudgetManager.Domain.Tests
+cd tests/Teddy.Domain.Tests
 dotnet stryker                 # all Domain code -> StrykerOutput/reports/mutation-report.html
 dotnet stryker --since:main    # only code changed since main (fast)
 ```
@@ -399,5 +399,5 @@ When it runs in CI:
 | Every Monday on `main` | All Domain code | Fails below the break threshold (80%) |
 | On demand (Actions → Mutation testing → Run workflow) | All Domain code | Fails below the break threshold (80%) |
 
-Thresholds live in `tests/BudgetManager.Domain.Tests/stryker-config.json`. Surviving mutants are presented
+Thresholds live in `tests/Teddy.Domain.Tests/stryker-config.json`. Surviving mutants are presented
 with the review findings, and you decide which get a test (never added before that).

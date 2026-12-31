@@ -1,0 +1,127 @@
+@* «Patrimonio · Resumen» (D35, #179): net worth and its chart (NetWorthCard), «En qué está», and every active account
+   by class (WealthSectionCard); for an admin, each account's actions and, with «Mostrar archivadas», the archived
+   accounts to restore (the page sends the changes and keeps the switch while «Inversiones» is shown). From
+   GET /api/wealth, worked out by WealthView. *@
+@using Teddy.Contracts.Wealth
+@using Teddy.Domain.Wealth
+@using Teddy.Ui.Shell
+
+@if (View.Empty)
+{
+    <EmptyState Screen="ShellLinks.Wealth">
+        @(!IsAdmin ? "Aún no hay cuentas en Patrimonio. Quien administra el presupuesto las agrega."
+            : View.Archived.Count == 0 ? "Aún no hay cuentas en Patrimonio. Agrega la primera con «Nueva cuenta»."
+            : "No hay cuentas activas. Agrega una con «Nueva cuenta», o restaura una con «Mostrar archivadas».")
+    </EmptyState>
+}
+else
+{
+    <div class="wealth-top">
+        <NetWorthCard NetWorth="View.NetWorth" Changes="View.Changes" Period="Period" PeriodChanged="PeriodChanged" />
+        <section class="list-card wealth-composition" aria-labelledby="wealth-composition-title">
+            <MudText Typo="Typo.subtitle2" HtmlTag="h2" id="wealth-composition-title">En qué está</MudText>
+            @foreach (var section in View.Sections)
+            {
+                <div class="wealth-composition-row">
+                    <div class="wealth-composition-text">
+                        <span>@section.Name</span>
+                        <span class="wealth-composition-amount">@Formats.Money(section.Total)@(section.Share is { } share ? $" · {share}" : "")</span>
+                    </div>
+                    <span class="meter thin" aria-hidden="true"><span class="@($"meter-fill wealth-class-{section.Key}")" style="@CompositionBar.Meter(null, section.Part)"></span></span>
+                </div>
+            }
+        </section>
+    </div>
+
+    @* Two columns, each its own, so opening a provider's accounts pushes only the cards under it; on a phone, one, in the
+       classes' order (budget.css). *@
+    <div class="wealth-sections wealth-columns">
+        @for (var c = 0; c < 2; c++)
+        {
+            <div @key="c" class="wealth-column">
+                @for (var i = c; i < View.Sections.Count; i += 2)
+                {
+                    var section = View.Sections[i];
+                    <div @key="section.Class" style="@($"order: {i}")">
+                        <WealthSectionCard Section="section" Opened="OpenedIn(section.Class)" Actions="@(IsAdmin ? Menu : null)" />
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@if (IsAdmin && View.Archived.Count > 0)
+{
+    <MudSwitch T="bool" Value="ShowArchived" ValueChanged="ShowArchivedChanged" Color="Color.Primary" Disabled="Busy" Label="Mostrar archivadas" Class="wealth-show-archived" />
+    @if (ShowArchived)
+    {
+        <section class="list-card wealth-archived" aria-labelledby="wealth-archived-title">
+            <h2 class="wealth-section-head" id="wealth-archived-title">Archivadas</h2>
+            <ul class="wealth-archived-list">
+                @foreach (var account in View.Archived)
+                {
+                    <li @key="account.Id" class="wealth-archived-row">
+                        <span class="wealth-archived-name">
+                            <a href="@AccountPage.Address(account.Id)" class="wealth-account-link">@account.Name</a>
+                            <span class="wealth-detail">@AccountLabels.Detail(account)</span>
+                        </span>
+                        <ArchivedChip Archived="true" />
+                        @Menu(account)
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public WealthResponse Wealth { get; set; } = null!;
+
+    /// <summary>The members' names by id, for the owners.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Names { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public WealthPeriod Period { get; set; }
+
+    [Parameter]
+    public EventCallback<WealthPeriod> PeriodChanged { get; set; }
+
+    /// <summary>Whether «Mostrar archivadas» is on (the page keeps it).</summary>
+    [Parameter]
+    public bool ShowArchived { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ShowArchivedChanged { get; set; }
+
+    /// <summary>Whether the person is an admin: the account actions and the archived accounts are theirs.</summary>
+    [Parameter]
+    public bool IsAdmin { get; set; }
+
+    /// <summary>An account's actions, on its row and on an archived one (shown to an admin).</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<AccountResponse> Menu { get; set; } = null!;
+
+    /// <summary>Whether a change is being sent (the switch waits).</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    private WealthView View { get; set; } = null!;
+
+    // The providers opened in each class' card.
+    private readonly Dictionary<AccountClass, HashSet<string>> opened = [];
+
+    private HashSet<string> OpenedIn(AccountClass accountClass)
+    {
+        if (!opened.TryGetValue(accountClass, out var providers))
+        {
+            opened[accountClass] = providers = new(Institutions.Comparer);
+        }
+
+        return providers;
+    }
+
+    protected override void OnParametersSet() => View = WealthView.Of(Wealth, Names, Period);
+}

@@ -43,20 +43,20 @@
 
 ```
 src/
-  BudgetManager.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
+  Teddy.Domain/          entities and rules, no dependencies       ≈ models.py (fields + methods)
     Categories/  Budgeting/  Movements/  Members/  Accounts/  Wealth/
-  BudgetManager.Contracts/       requests/responses (HTTP; import files, D30) ≈ DRF serializers (the shape only)
+  Teddy.Contracts/       requests/responses (HTTP; import files, D30) ≈ DRF serializers (the shape only)
     Auth/   <feature>/
-  BudgetManager.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
+  Teddy.Infrastructure/  EF Core, Postgres, services using them   ≈ managers, querysets, services.py
     Persistence/ (DbContext, migrations)   Auth/   <feature>/
-  BudgetManager.Api/             endpoints                                 ≈ urls.py + views
+  Teddy.Api/             endpoints                                 ≈ urls.py + views
     Hosting/ (host setup, middleware)   Auth/   <feature>/
-  BudgetManager.Admin/           server-side tool                          ≈ management commands
-  BudgetManager.Import/          local reader for the spreadsheet import   ≈ a one-off script (D30), never deployed
-  BudgetManager.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
+  Teddy.Admin/           server-side tool                          ≈ management commands
+  Teddy.Import/          local reader for the spreadsheet import   ≈ a one-off script (D30), never deployed
+  Teddy.Ui/              shared screens (Razor, MudBlazor)         ≈ templates
     Shell/ (layout, navigation, routes, the app-wide pieces: D29's return, D6's connection and device memory)   <feature>/
-  BudgetManager.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
-  BudgetManager.Mobile/          the Android app (MAUI): mounts Ui (D32)    ≈ the same templates, in a phone app
+  Teddy.Web/             the browser app (PWA): mounts Ui           ≈ the site that serves the templates
+  Teddy.Mobile/          the Android app (MAUI): mounts Ui (D32)    ≈ the same templates, in a phone app
 ```
 
 A request flows Api → Infrastructure service → Domain rules, and the database is touched only in

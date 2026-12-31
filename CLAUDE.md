@@ -1,4 +1,4 @@
-# BudgetManager: working agreement
+# Teddy: working agreement
 
 A family budgeting app: ASP.NET Core API, EF Core, PostgreSQL, Blazor (WASM PWA + MAUI Android).
 Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the schema in `docs/data-model.md`.
@@ -10,7 +10,7 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
 - **.NET 10 (LTS).** Don't move to a newer major .NET version without a recorded decision.
 - **Money** is `decimal` / `numeric(14,2)`. Derived values are calculated, never stored.
 - **Code structure (D25):** layers × features; thin endpoints with typed results; the API and admin tool
-  never use EF Core; HTTP contracts live in `BudgetManager.Contracts` and never carry entities; no
+  never use EF Core; HTTP contracts live in `Teddy.Contracts` and never carry entities; no
   abstraction without a second use. The architecture tests enforce the mechanical part.
 - **Screens are in Spanish** (MudBlazor, tested with bUnit); code, docs and commits stay in English (D28).
 - **Pinned dependencies (D22, D26):** workflow actions use `owner/action@<commit SHA> # vX.Y.Z`, images a
@@ -28,14 +28,14 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
    fails without it: revert only the production change (e.g. `git stash push -- src/…/File.cs`, then
    `git stash pop`, or edit the line), run the test, see it fail, restore. Then run `dotnet format`,
    `dotnet build` and `./scripts/coverage.sh`; all must pass, and coverage must stay at 100% (D19). If Domain
-   code changed, also run mutation testing (`cd tests/BudgetManager.Domain.Tests && dotnet stryker`) and report
+   code changed, also run mutation testing (`cd tests/Teddy.Domain.Tests && dotnet stryker`) and report
    surviving mutants as findings (step 3); don't add tests for them before the user decides.
 3. **Review before the PR** (D18). **Docs-only PRs** (every changed file is under `docs/` or is `README.md`, D22;
    changes to `CLAUDE.md`, `.claude/` or `.github/` never count) skip the review agents: scan their diff yourself
    for real-looking data: names, amounts, account or card numbers, emails, phone numbers, addresses or server IPs, or pasted bank messages, and for secrets (D12), and say so in the PR.
    Two lighter tiers (D18), where "docs" means as for docs-only PRs (never `CLAUDE.md`, `.claude/` or `.github/`):
    - **Cosmetic PRs** (only the look): every changed file is `budget.css`, a `.css` file under
-     `src/BudgetManager.Web/wwwroot/css`, a `.razor` file under `src/BudgetManager.Ui` whose C# doesn't change (not its
+     `src/Teddy.Web/wwwroot/css`, a `.razor` file under `src/Teddy.Ui` whose C# doesn't change (not its
      `@code`, nor any `@` expression, event handler, binding, condition, loop or `@key` in its markup: only elements,
      classes, styles and look parameters such as `Variant`, `Size`, `Class` or `Typo`), `Shell/BudgetTheme.cs` with
      only theme values changed (colours, sizes, weights, and the names of fonts the app already bundles), their
@@ -49,18 +49,18 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
      agents" in the PR's Review section.
    - **Screen PRs** (what a screen does, not what the app trusts). Its two lists say what may be in one; anything not
      on them makes it a full-tier PR:
-     - **Files:** `.razor` and `.cs` files under `src/BudgetManager.Ui`, but none under an `Auth/`, `Updates/` or `Capture/` folder
+     - **Files:** `.razor` and `.cs` files under `src/Teddy.Ui`, but none under an `Auth/`, `Updates/` or `Capture/` folder
        and not `Shell/ApiClient.cs`, `Shell/UiServices.cs`, `Shell/Routes.razor`, `Shell/SiteAddress.cs` or
        `_Imports.razor`; `budget.css`; the `Branding/` SVGs and the PNGs rendered from them (`docs/development.md`, "The
-       app's icon"); the `.cs` and `.razor` files of `tests/BudgetManager.Ui.Tests` outside its `Auth/`, `Updates/` and
+       app's icon"); the `.cs` and `.razor` files of `tests/Teddy.Ui.Tests` outside its `Auth/`, `Updates/` and
        `Capture/` folders; cosmetic files; and docs. So no
        project, build, package, analyzer or SDK file (`.csproj`, `.props`, `.targets`, `NuGet.config`, `.editorconfig`,
        `global.json`), no script, and no other file in a `wwwroot`. Nor, in an allowed file, a part (`partial`) of a type
-       declared in an excluded file or folder, or code in the `BudgetManager.Ui.Auth`, `BudgetManager.Ui.Updates` or
-       `BudgetManager.Ui.Capture` namespaces.
+       declared in an excluded file or folder, or code in the `Teddy.Ui.Auth`, `Teddy.Ui.Updates` or
+       `Teddy.Ui.Capture` namespaces.
      - **What the screens' code uses** (their tests aside): `System` basics (collections, LINQ, text, dates,
        globalization), ASP.NET Core's `Microsoft.AspNetCore.Components` namespaces (components, forms, routing, web),
-       MudBlazor's components with `ISnackbar` and `IDialogService`, `BudgetManager.Contracts`, `BudgetManager.Domain`,
+       MudBlazor's components with `ISnackbar` and `IDialogService`, `Teddy.Contracts`, `Teddy.Domain`,
        and the Ui's own code (not the types of the excluded files). From `Auth/` and `Updates/`, only `DeviceSession`'s
        `Me`, `IsAdmin`, `State` (with `SessionState`) and `Changed` (the rest reads or changes the device's sign-in); from
        `Capture/`, only `ICaptureDevice.Available` (the rest reads the captured notifications or saves files).
@@ -122,7 +122,7 @@ Read `docs/README.md` first. Decisions live in `docs/decisions.md`, and the sche
        `Shell/ApiClient.cs` (it sends the device's token to any of the API's own `api/` paths it is given: an API path built from data is
        here too), `Shell/UiServices.cs`, `Shell/Routes.razor` and `Shell/SiteAddress.cs` (where the pairing links,
        which carry a code, point), and any query that filters by role, member or device;
-     - the Android app (D32, D33): every file under `src/BudgetManager.Mobile` (its manifest and platform files, its
+     - the Android app (D32, D33): every file under `src/Teddy.Mobile` (its manifest and platform files, its
        page and that page's content security policy, `MauiProgram.cs`, `App.cs`, its SDK pin, its token store and its
        installer), any file under an `Updates/` folder (what the app downloads and hands to the installer), any file
        under a `Capture/` folder (D7: the bank notifications the phone keeps, how they are masked, and what is saved to
@@ -183,7 +183,7 @@ Major updates need a recorded decision first.
 dotnet build
 dotnet test
 dotnet format
-dotnet run --project src/BudgetManager.Api
+dotnet run --project src/Teddy.Api
 ./scripts/coverage.sh                                   # tests + 100% coverage gate
-cd tests/BudgetManager.Domain.Tests && dotnet stryker   # mutation testing (Domain)
+cd tests/Teddy.Domain.Tests && dotnet stryker   # mutation testing (Domain)
 ```

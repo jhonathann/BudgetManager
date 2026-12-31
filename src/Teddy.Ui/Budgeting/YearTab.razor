@@ -1,0 +1,286 @@
+@* «Resumen»'s «Año» tab (D34, #153), for the year YearView works out (what it adds up to is Domain's, YearFigures:
+   savings is never spending, averages and the highest month count the closed months only, shares are of the whole
+   year):
+   - the year in figures: spent (savings left out), the average per month, the highest month, and saved (with its share
+     of what came in), each card only when it has something to say;
+   - «Gasto por mes» (YearSpendingChart) and «Ingresos, gasto y ahorro» (YearFlowChart), drawn in the app's own markup;
+   - side by side, «Presupuesto frente a lo gastado» (YearPlans) and «Los rubros que más se llevaron» (YearTopRubros);
+   - «Por categoría»: categories × months in millones or mil (Formats.Compact), tinted by each category's busiest months, with total,
+     average and share of spending; a category opens onto its concepts, each followed by its rubros, and each level's
+     shares add up to 100 % (WholePercents). Each figure links to that month's movements of the category, and says the
+     full amount on hover (the browser's own hint, its title). On a phone (#153, part 5) the table gives way to a list,
+     in full amounts (a phone has no hover): each category with its total, share and average, opening onto its months
+     (each linking to its movements, as the table's figures) and its concepts and rubros (the same categories open in
+     both). *@
+@using Teddy.Contracts.Budgeting
+@using Teddy.Ui.Categories
+@using Teddy.Ui.Movements
+@using Teddy.Ui.Shell
+@inject Formats Formats
+
+@if (Figures.Categories.Count == 0)
+{
+    <EmptyState Screen="ShellLinks.Summary">Nada planeado ni gastado en @Figures.Summary.Year.</EmptyState>
+}
+else
+{
+    @Cards(Figures)
+    <YearSpendingChart Figures="Figures" />
+    <YearFlowChart Figures="Figures" />
+    @if (Figures.ShowsPlans || Figures.ShowsTopRubros)
+    {
+        <div class="summary-pair">
+            <YearPlans Figures="Figures" />
+            <YearTopRubros Figures="Figures" />
+        </div>
+    }
+    @Table(Figures)
+}
+
+@code {
+    /// <summary>The year, worked out.</summary>
+    [Parameter, EditorRequired]
+    public YearView Figures { get; set; } = null!;
+
+    private readonly HashSet<Guid> opened = []; // the categories showing their concepts and rubros
+
+    private void Toggle(Guid category)
+    {
+        if (!opened.Remove(category))
+        {
+            opened.Add(category);
+        }
+    }
+
+    /// <summary>The year in figures: spent, the average per month, the highest month, and saved (each when it applies).</summary>
+    private RenderFragment Cards(YearView figures) =>
+        @<section class="stat-cards summary-cards" aria-label="El año en cifras">
+            <div class="stat-card brand">
+                <span class="stat-label">Gastado en el año</span>
+                <strong class="stat-amount summary-spent">@Formats.Money(figures.Spent)</strong>
+                <span class="stat-caption summary-spent-note">Sin contar el ahorro@(figures.InProgress is { } now ? $" · {Formats.MonthNameInText(figures.Month(now))} va en curso" : "")</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Promedio por mes</span>
+                @if (figures.Average is { } average)
+                {
+                    <strong class="stat-amount summary-average">@Formats.Money(average)</strong>
+                    <span class="stat-caption summary-average-note">@ClosedText(figures)</span>
+                }
+                else
+                {
+                    <strong class="stat-amount summary-average">—</strong>
+                    <span class="stat-caption summary-average-note">@(figures.StartsLater is { } start ? $"El presupuesto empieza en {Formats.MonthInText(start)}" : "Aún no hay meses cerrados")</span>
+                }
+            </div>
+            @if (figures.Highest is { } highest)
+            {
+                <div class="stat-card">
+                    <span class="stat-label">Mes más alto</span>
+                    <strong class="stat-amount summary-highest">@Formats.MonthName(figures.Month(highest))</strong>
+                    <span class="stat-caption summary-highest-note">@Formats.Money(figures.MonthSpent[highest])@(figures.AboveAverage is { } over ? $" · {Formats.WholePercent(over)} sobre el promedio" : "")</span>
+                </div>
+            }
+            @if (figures.HasSavings)
+            {
+                <div class="stat-card">
+                    <span class="stat-label">Ahorrado en el año</span>
+                    <strong class="stat-amount summary-saved success">@Formats.Money(figures.Saved)</strong>
+                    @if (figures.SavedShare is { } rate)
+                    {
+                        <span class="stat-caption summary-saved-note">@Formats.WholePercent(rate) de lo que entró@(figures.SavingsTargetShare is { } target ? $" · {Formats.WholePercent(target)} de su meta hasta {Formats.MonthNameInText(figures.Month(figures.Closed[^1]))}" : "")</span>
+                    }
+                </div>
+            }
+        </section>;
+
+    // Which months the average counts (there is one at least: it is shown only then).
+    private static string ClosedText(YearView figures) =>
+        $"{YearTexts.ClosedMonths(figures)} ({(figures.Closed.Count == 1 ? "el único mes cerrado" : "los meses cerrados")})";
+
+    /// <summary>«Por categoría»: the heat map, categories × months, each opening onto its rubros.</summary>
+    private RenderFragment Table(YearView figures) =>
+        @<section class="list-card summary-table-card" aria-labelledby="summary-table-title">
+            <div class="summary-table-head">
+                <MudText Typo="Typo.h6" HtmlTag="h2" id="summary-table-title">Por categoría</MudText>
+                <span class="summary-table-notes wide-only">Abre una categoría para ver sus conceptos y rubros · Clic en una cifra: sus movimientos</span>
+                <span class="summary-table-notes narrow-only">Toca una categoría para ver sus meses, conceptos y rubros · Un mes: sus movimientos</span>
+            </div>
+            <div class="summary-table-scroll wide-only">
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="summary-name">Categoría</th>
+                            @for (var i = 0; i < 12; i++)
+                            {
+                                <th scope="col">@Formats.MonthShort(figures.Month(i))@if (i == figures.InProgress)
+                                    {
+                                        <span class="summary-now" aria-hidden="true"> ·</span><span class="visually-hidden"> (en curso)</span>
+                                    }</th>
+                            }
+                            <th scope="col" class="summary-total">Total</th>
+                            <th scope="col">Promedio</th>
+                            <th scope="col">% del gasto</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var category in figures.Categories)
+                        {
+                            var c = category.Category;
+                            var open = opened.Contains(c.CategoryId);
+                            <tr @key="c.CategoryId" class="summary-category">
+                                <th scope="row" class="summary-name">
+                                    <button type="button" class="summary-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(c.CategoryId)">
+                                        @ToggleFace(c, open)
+                                    </button>
+                                </th>
+                                @Row(figures, c, category.Row)
+                            </tr>
+                            @if (open)
+                            {
+                                @foreach (var detail in category.Details)
+                                {
+                                    <tr @key="detail.Key" class="@(detail.Level == YearRowLevel.Concept ? "summary-concept" : "summary-rubro")">
+                                        <th scope="row" class="summary-name"><span>@detail.Name</span> <ArchivedChip Archived="detail.Archived" /></th>
+                                        @Row(figures, c, detail)
+                                    </tr>
+                                }
+                            }
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th scope="row" class="summary-name">Total gastos</th>
+                            @for (var i = 0; i < 12; i++)
+                            {
+                                <td title="@($"Gastos, {Formats.MonthInText(figures.Month(i))}: {Formats.Money(figures.MonthSpent[i])}")">@Formats.Compact(figures.MonthSpent[i])</td>
+                            }
+                            <td class="summary-total" title="@($"Gastos en {figures.Summary.Year}: {Formats.Money(figures.Spent)}")">@Formats.Compact(figures.Spent)</td>
+                            <td title="@(figures.Average is { } exact ? $"Promedio por mes: {Formats.Money(exact)}" : null)">@(figures.Average is { } average ? Formats.Compact(average) : "—")</td>
+                            <td>@(figures.HasShares ? "100 %" : YearView.NoShare)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            @List(figures)
+        </section>;
+
+    /// <summary>
+    /// «Por categoría» on a phone (#153, part 5): each category's year in full (no hover there) with its share of spending
+    /// and average per month; opened, its months, each opening that month's movements of it (the table's links), then
+    /// its concepts and rubros.
+    /// </summary>
+    private RenderFragment List(YearView figures) =>
+        @<ul class="summary-list narrow-only">
+            @foreach (var category in figures.Categories)
+            {
+                var c = category.Category;
+                var open = opened.Contains(c.CategoryId);
+                <li @key="c.CategoryId" class="summary-list-category">
+                    <button type="button" class="summary-list-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(c.CategoryId)">
+                        @ToggleFace(c, open)
+                        @Amounts(category.Row)
+                    </button>
+                    @if (category.Row.Average is { } average)
+                    {
+                        <span class="summary-list-note">Promedio por mes: @Formats.Money(average)</span>
+                    }
+                    @if (open)
+                    {
+                        <ul class="summary-list-months" aria-label="@($"{c.Name}, mes a mes")">
+                            @for (var i = 0; i < 12; i++)
+                            {
+                                var month = figures.Month(i);
+                                var amount = category.Row.Months[i];
+                                var now = i == figures.InProgress;
+                                <li>
+                                    @if (amount == 0)
+                                    {
+                                        <span class="summary-list-month">@MonthName(month, now)<span>—</span></span>
+                                    }
+                                    else
+                                    {
+                                        <a class="summary-list-month" href="@MovementsPage.Of(month, c.CategoryId)"
+                                           aria-label="@($"{Formats.MonthShort(month)} {Formats.Money(amount)}{(now ? " (en curso)" : "")}: movimientos de {c.Name}, {Formats.MonthInText(month)}")">@MonthName(month, now)<span>@Formats.Money(amount)</span></a>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <ul class="summary-list-details">
+                            @foreach (var detail in category.Details)
+                            {
+                                <li @key="detail.Key" class="@(detail.Level == YearRowLevel.Concept ? "summary-list-concept" : "summary-list-rubro")">
+                                    <span class="summary-list-name">@detail.Name <ArchivedChip Archived="detail.Archived" /></span>
+                                    @Amounts(detail)
+                                </li>
+                            }
+                        </ul>
+                    }
+                </li>
+            }
+            <li class="summary-list-total">
+                <span class="summary-list-name">Total gastos</span>
+                <span class="summary-list-figures">@Formats.Money(figures.Spent)</span>
+            </li>
+        </ul>;
+
+    // What a category's button shows, in the table and the list: open or not, its colour, its name (and whether archived).
+    private static RenderFragment ToggleFace(CategoryYearResponse c, bool open) =>
+        @<text>
+            <MudIcon Icon="@(open ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ChevronRight)" Size="Size.Small" aria-hidden="true" />
+            <CategoryDot Color="@c.Color" />
+            <span class="summary-toggle-name">@c.Name <ArchivedChip Archived="c.Archived" /></span>
+        </text>;
+
+    // A row's year on a phone: its total in full and, when it has one, its share of spending.
+    private RenderFragment Amounts(YearRow row) =>
+        @<span class="summary-list-figures">@Formats.Money(row.Total)@if (row.Share != YearView.NoShare)
+            {
+                <span class="summary-list-share">@row.Share del gasto</span>
+            }</span>;
+
+    // A month in an opened category on a phone: its short name, marked when it is in progress (said as the table's header says it).
+    private static RenderFragment MonthName(DateOnly month, bool now) =>
+        @<span class="summary-list-month-name">@Formats.MonthShort(month)@if (now)
+            {
+                <span class="summary-now" aria-hidden="true"> ·</span><span class="visually-hidden"> (en curso)</span>
+            }</span>;
+
+    /// <summary>
+    /// A row's twelve months (each linking to its category's movements that month: Movimientos filters by category), its
+    /// total, average and share of spending. A concept's or rubro's hint says whose movements open.
+    /// </summary>
+    private RenderFragment Row(YearView figures, CategoryYearResponse category, YearRow row)
+    {
+        var opens = row.Level == YearRowLevel.Category ? "" : $" (abre los movimientos de {category.Name})";
+        return @<text>
+            @for (var i = 0; i < 12; i++)
+            {
+                var month = figures.Month(i);
+                var amount = row.Months[i];
+                @if (amount == 0)
+                {
+                    <td class="summary-cell summary-zero">—</td>
+                }
+                else
+                {
+                    <td class="summary-cell" style="@Heat(category.Color, amount, row.Busiest)">
+                        <a href="@MovementsPage.Of(month, category.CategoryId)" title="@($"{row.Name}, {Formats.MonthInText(month)}: {Formats.Money(amount)}{opens}")">@Formats.Compact(amount)</a>
+                    </td>
+                }
+            }
+            <td class="summary-total" title="@($"{row.Name} en {figures.Summary.Year}: {Formats.Money(row.Total)}")">@Formats.Compact(row.Total)</td>
+            <td title="@(row.Average is { } exact ? $"{row.Name}, promedio por mes: {Formats.Money(exact)}" : null)">@(row.Average is { } average ? Formats.Compact(average) : "—")</td>
+            <td>@row.Share</td>
+        </text>;
+    }
+
+    /// <summary>
+    /// A cell's tint: its category's colour (the palette's only, CategoryDot.Swatch), stronger the nearer it is to the
+    /// row's busiest month; none for a month that spent nothing or got money back.
+    /// </summary>
+    private static string? Heat(string color, decimal amount, decimal busiest) =>
+        CategoryDot.Swatch(color) is { } swatch && amount > 0 // then the busiest is above 0 too
+            ? $"{swatch}; --heat: {(int)Math.Round(6 + 29 * amount / busiest)}%" // at most 35 %: the text stays above 4.5:1 on the palette's lightest colours
+            : null;
+}

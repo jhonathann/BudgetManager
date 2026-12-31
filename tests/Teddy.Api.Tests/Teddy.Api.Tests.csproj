@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Teddy.Testing" />
+  </ItemGroup>
+
+  <!-- The Android app's id and its release key's certificate, which the site names for its pairing links (#122). -->
+  <ItemGroup>
+    <None Include="..\..\src\Teddy.Mobile\Teddy.Mobile.csproj" Link="Android\Teddy.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\.github\workflows\release.yml" Link="Android\release.yml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Teddy.Testing\Teddy.Testing.csproj" />
+    <ProjectReference Include="..\..\src\Teddy.Api\Teddy.Api.csproj" />
+  </ItemGroup>
+
+</Project>
