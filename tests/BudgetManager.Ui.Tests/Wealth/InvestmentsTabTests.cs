@@ -12,16 +12,16 @@ namespace BudgetManager.Ui.Tests.Wealth;
 public class InvestmentsTabTests : UiTestContext
 {
     private static readonly Guid Luis = Guid.CreateVersion7();
-    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null);
+    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null);
 
-    private static readonly AccountResponse Conservative = Followed("Conservador", "Fondora", Member.MemberId, new(10_000_000m, 11_240_000m, 1_240_000m, 0.124m, 0.089m, 0.071m));
-    private static readonly AccountResponse Moderate = Followed("Moderado", "Fondora", Luis, new(20_000_000m, 19_400_000m, -600_000m, -0.03m, -0.032m, null));
-    private static readonly AccountResponse Closed = Followed("Cerrado", "Fondora", null, new(-50_000m, 0m, 50_000m, null, 0.041m, null)) with { Archived = true };
-    private static readonly AccountResponse Cdt = Followed("CDT", null, null, new(5_000_000m, 5_100_000m, 100_000m, 0.02m, null, null));
+    private static readonly AccountResponse Conservative = Followed("Conservador", "Fondora", Member.MemberId, new(10_000_000m, 11_240_000m, 1_240_000m, 0.124m, 0.089m, 0.071m, 0.08m));
+    private static readonly AccountResponse Moderate = Followed("Moderado", "Fondora", Luis, new(20_000_000m, 19_400_000m, -600_000m, -0.03m, -0.032m, null, null));
+    private static readonly AccountResponse Closed = Followed("Cerrado", "Fondora", null, new(-50_000m, 0m, 50_000m, null, 0.041m, null, null)) with { Archived = true };
+    private static readonly AccountResponse Cdt = Followed("CDT", null, null, new(5_000_000m, 5_100_000m, 100_000m, 0.02m, null, null, null));
     private static readonly AccountResponse Bank = new(Guid.CreateVersion7(), "Cuenta de ahorros", AccountKind.Bank, null, null, false, null, false, new(2026, 12, 1), 9_000_000m, null, 9_000_000m);
 
-    private static readonly ReturnsResponse FondoraTotal = new(29_950_000m, 30_640_000m, 690_000m, 0.023m, 0.052m, 0.04m);
-    private static readonly ReturnsResponse All = new(34_950_000m, 35_740_000m, 790_000m, 0.0226m, 0.048m, null);
+    private static readonly ReturnsResponse FondoraTotal = new(29_950_000m, 30_640_000m, 690_000m, 0.023m, 0.052m, 0.04m, 0.045m);
+    private static readonly ReturnsResponse All = new(34_950_000m, 35_740_000m, 790_000m, 0.0226m, 0.048m, null, 0.051m);
 
     // Fifteen months, October 2025 to December 2026: $ 1.000.000 more put in and $ 1.100.000 more worth each month.
     private static readonly InvestedMonthResponse[] Months =
@@ -53,6 +53,7 @@ public class InvestmentsTabTests : UiTestContext
         Assert.Equal("Aportado $ 34.950.000 · Ganancia + $ 790.000 (+2,3 %)", Clean(hero.QuerySelector(".investments-gain")!.TextContent));
         Assert.Equal("4,8 %", Clean(hero.QuerySelector(".rates-xirr")!.TextContent));
         Assert.Equal("—", Clean(hero.QuerySelector(".rates-recent-xirr")!.TextContent)); // nothing goes back 6 months
+        Assert.Equal("5,1 %", Clean(hero.QuerySelector(".rates-year-xirr")!.TextContent));
     }
 
     [Fact]

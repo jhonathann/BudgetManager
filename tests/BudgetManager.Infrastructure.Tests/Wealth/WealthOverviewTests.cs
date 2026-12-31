@@ -47,7 +47,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
             ],
             wealth.Accounts.Select(a => (a.Name, a.Kind, a.Archived, a.LatestOn, a.Value)));
         Assert.All(wealth.Accounts, a => Assert.Null(a.Returns)); // none is followed
-        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null), wealth.Followed);
+        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null), wealth.Followed);
         Assert.Empty(wealth.FollowedGroups);
     }
 
@@ -85,7 +85,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         Assert.Equal(Figures(Of(fondora1), Of(fondora2)), wealth.FollowedGroups[1].Returns);
         Assert.Equal(Figures(Of(closed), Of(cdt), Of(loose), Of(fresh), Of(fondora1), Of(fondora2)), wealth.Followed); // archived too; the bank account isn't followed
         Assert.Equal((3_600m - 30m, 3_761m, 161m + 30m), (wealth.Followed.PutIn, wealth.Followed.Value, wealth.Followed.Gain)); // the closed one took out 30 more than it put in
-        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null), wealth.Accounts.Single(a => a.Id == fresh).Returns);
+        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null), wealth.Accounts.Single(a => a.Id == fresh).Returns);
         Assert.NotNull(wealth.Followed.Xirr);
         Assert.NotNull(wealth.Followed.RecentXirr); // Fondora 1 goes back six months with money in it
         var listed = wealth.Accounts.ToDictionary(a => a.Name);
@@ -117,7 +117,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         AccountRecord[] history = [new(new(2026, 1, 1), 0m, 1_000m), new(new(2026, 3, 1), 1_020m, 480m)];
         Assert.Equal(Figures(history), page.Account.Returns);
         var toDate = Returns.ByRecord(history);
-        Assert.Equal([(0m, toDate[0].Xirr), (20m, toDate[1].Xirr)], page.Entries.Select(e => (e.Gain!.Value, e.Xirr))); // what it had earned by each
+        Assert.Equal([(0m, toDate[0].ToDate.Xirr, null, null), (20m, toDate[1].ToDate.Xirr, 20m, 0.02m)], page.Entries.Select(e => (e.Gain!.Value, e.Xirr, e.Change, e.ChangeShare))); // what it had earned by each
         Assert.NotNull(page.Entries[1].Xirr);
     }
 
@@ -133,7 +133,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         var page = await overview.AccountAsync(bank, Ct);
 
         Assert.Equal([new DateOnly(2026, 2, 10), new DateOnly(2026, 3, 31)], page.Entries.Select(e => e.Entry.RecordedOn)); // every record, still
-        Assert.All(page.Entries, e => Assert.Equal((null, null), (e.Gain, e.Xirr)));
+        Assert.All(page.Entries, e => Assert.Equal((null, null, null, null), (e.Gain, e.Xirr, e.Change, e.ChangeShare)));
         Assert.Equal(
             [new InvestedMonthResponse(new(2026, 2, 1), 300m, 300m), new InvestedMonthResponse(new(2026, 3, 1), 300m, 450m), new InvestedMonthResponse(new(2026, 4, 1), 300m, 450m)],
             page.Months);
@@ -258,7 +258,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
     private static ReturnsResponse Figures(params IEnumerable<AccountRecord>[] accounts)
     {
         var figures = Returns.Pooled(accounts);
-        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts));
+        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.YearXirr(accounts));
     }
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));

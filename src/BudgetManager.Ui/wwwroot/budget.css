@@ -2838,6 +2838,15 @@ button.overview-card,
         color: var(--text-muted);
     }
 
+.account-change-share {
+    display: block;
+}
+
+/* On a phone the contribution goes under the value: four amounts don't fit side by side. */
+.account-contribution-under {
+    display: none;
+}
+
 .wealth-composition {
     display: flex;
     flex-direction: column;
@@ -3310,13 +3319,28 @@ button.overview-card,
     .wealth-owner,
     .investments-putin,
     .account-before,
-    .account-gain {
+    .account-contribution,
+    .account-gain,
+    .account-xirr {
         display: none;
     }
 
-    .wealth-owner-under {
+    .wealth-owner-under,
+    .account-contribution-under {
         display: block;
     }
+
+    /* The three XIRRs on one line, their labels wrapping where they don't fit. */
+    .investments-rates {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: end;
+        gap: 8px;
+    }
+
+        .investments-rates dt {
+            font-size: 11px;
+        }
 
     .wealth-table .wealth-account th:first-child {
         padding-left: 32px;

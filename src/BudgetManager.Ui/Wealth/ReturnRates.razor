@@ -1,5 +1,5 @@
-@* What accounts whose return is followed earned a year (D35): the XIRR since the start and over the last 6 months, on
-   a «Patrimonio» card («Inversiones»' and an account's page). *@
+@* What accounts whose return is followed earned a year (D35): the XIRR since the start and over the last 6 and
+   12 months, on a «Patrimonio» card («Inversiones»' and an account's page). *@
 @using BudgetManager.Contracts.Wealth
 @using BudgetManager.Ui.Shell
 
@@ -11,6 +11,10 @@
     <div>
         <dt>Últimos 6 meses</dt>
         <dd class="rates-recent-xirr">@Formats.Rate(Returns.RecentXirr)</dd>
+    </div>
+    <div>
+        <dt>Últimos 12 meses</dt>
+        <dd class="rates-year-xirr">@Formats.Rate(Returns.YearXirr)</dd>
     </div>
 </dl>
 

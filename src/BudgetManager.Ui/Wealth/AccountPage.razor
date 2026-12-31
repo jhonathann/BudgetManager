@@ -1,8 +1,10 @@
 @attribute [Route("/" + AddressPrefix + "{AccountId:guid}")]
 @* An account's own page (D35, #180): every account has one, opened from its row on «Resumen» or «Inversiones». On top,
    its value (what is owed, for a debt or a card) and, for an account whose return is followed, what was put in, the
-   gain and both XIRRs, with its chart (the value against what was put in, or the value alone) over the period chosen;
-   then its records, newest first, each with what the account had earned by then. Any member adds a record
+   gain and its XIRRs, with its chart (the value against what was put in, or the value alone) over the period chosen;
+   then its records, newest first, each with its change since the one before (without the contribution, the only one in
+   green or red, the user's choice) and what the account had earned by then; on a phone, the
+   contribution goes under the value and the change is in the XIRR's place. Any member adds a record
    («Nuevo registro»), or edits or deletes one (asked first) from its row (AccountEntryDialog); an archived account's
    records stay as they are (restore it first). From GET /api/wealth/accounts/{id}; kept fresh as D29 says. *@
 @using System.Net
@@ -78,10 +80,11 @@
                         @if (followed)
                         {
                             <th scope="col" class="num account-before">Valor antes</th>
-                            <th scope="col" class="num">Aporte</th>
-                            <th scope="col" class="num">Valor después</th>
-                            <th scope="col" class="num account-gain">Ganancia</th>
-                            <th scope="col" class="num">XIRR</th>
+                            <th scope="col" class="num account-contribution">Aporte</th>
+                            <th scope="col" class="num">Valor<span class="wide-only"> después</span></th>
+                            <th scope="col" class="num">Cambio</th>
+                            <th scope="col" class="num account-gain">Ganancia total</th>
+                            <th scope="col" class="num account-xirr">XIRR</th>
                         }
                         else
                         {
@@ -102,11 +105,31 @@
                             @if (followed)
                             {
                                 <td class="num account-before">@Formats.Money(entry.ValueBefore)</td>
-                                <td class="@($"num wealth-change {Formats.Tone(entry.Contribution)}")">@(entry.Contribution == 0m ? "—" : Formats.SignedMoney(entry.Contribution))</td>
-                                <td class="num wealth-amount">@Formats.Money(entry.ValueAfter)</td>
+                                <td class="num wealth-change flat account-contribution">@(entry.Contribution == 0m ? "—" : Formats.SignedMoney(entry.Contribution))</td>
+                                <td class="num wealth-amount">
+                                    @Formats.Money(entry.ValueAfter)
+                                    @if (entry.Contribution != 0m)
+                                    {
+                                        <span class="wealth-change flat account-contribution-under">Aporte @Formats.SignedMoney(entry.Contribution)</span>
+                                    }
+                                </td>
+                                <td class="@($"num wealth-change account-change {Formats.Tone(row.Change)}")">
+                                    @if (row.Change is { } change)
+                                    {
+                                        @Formats.SignedMoney(change)
+                                        @if (row.ChangeShare is { } share)
+                                        {
+                                            <span class="account-change-share">@Formats.SignedRate(share)</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @:—
+                                    }
+                                </td>
                                 @* A followed account's records always have their gain (the API's rule). *@
-                                <td class="@($"num wealth-change account-gain {Formats.Tone(row.Gain)}")">@Formats.SignedMoney(row.Gain!.Value)</td>
-                                <td class="num">@Formats.Rate(row.Xirr)</td>
+                                <td class="num account-gain">@Formats.SignedMoney(row.Gain!.Value)</td>
+                                <td class="num account-xirr">@Formats.Rate(row.Xirr)</td>
                             }
                             else
                             {

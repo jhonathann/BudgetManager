@@ -11,6 +11,16 @@ namespace BudgetManager.Domain.Wealth;
 /// <see cref="Returns.MinimumDays"/> days, or when there is no single rate to find.</param>
 public readonly record struct ReturnFigures(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr);
 
+/// <summary>
+/// An account at one of its records (D35): what it had earned by then, and what it gained or lost since the record
+/// before, without this one's contribution.
+/// </summary>
+/// <param name="ToDate">Its figures from its first record to this one.</param>
+/// <param name="Change">This record's value before its contribution, less the value the record before left; null for the first.</param>
+/// <param name="ChangeShare">The change as a share of the value the record before left (0.012 = 1.2%); null for the
+/// first, or when that one left nothing.</param>
+public readonly record struct RecordFigures(ReturnFigures ToDate, decimal? Change, decimal? ChangeShare);
+
 /// <summary>A month on «Inversiones»' chart (#180): what was put in and the value, at its end.</summary>
 public readonly record struct InvestedMonth(DateOnly Month, decimal PutIn, decimal Value);
 
@@ -29,6 +39,9 @@ public static class Returns
     /// <summary>The recent XIRR's window: the last six months (D35).</summary>
     public const int RecentMonths = 6;
 
+    /// <summary>The last year's XIRR's window (#204).</summary>
+    public const int YearMonths = 12;
+
     /// <summary>One account's figures.</summary>
     public static ReturnFigures Of(IEnumerable<AccountRecord> records) => Pooled([records]);
 
@@ -46,14 +59,25 @@ public static class Returns
     }
 
     /// <summary>
-    /// What an account had earned by each of its records, in their date order: its figures from its first record to that
-    /// one (#180, an account's page). Each is a <see cref="Of"/>, so the cost grows with the square of the records: fine
-    /// for a record a month.
+    /// What an account had earned by each of its records, and its change since the one before, in their date order (#180,
+    /// #204, an account's page). Each is a <see cref="Of"/>, so the cost grows with the square of the records: fine for a
+    /// record a month.
     /// </summary>
-    public static IReadOnlyList<ReturnFigures> ByRecord(IEnumerable<AccountRecord> records)
+    public static IReadOnlyList<RecordFigures> ByRecord(IEnumerable<AccountRecord> records)
     {
         var history = Checked(records);
-        return [.. history.Select((_, i) => Of(history.Take(i + 1)))];
+        return [.. history.Select((record, i) =>
+        {
+            var toDate = Of(history.Take(i + 1));
+            if (i == 0)
+            {
+                return new RecordFigures(toDate, null, null);
+            }
+
+            var before = history[i - 1].ValueAfter;
+            var change = record.ValueBefore - before;
+            return new RecordFigures(toDate, change, before > 0m ? change / before : null);
+        })];
     }
 
     /// <summary>
@@ -98,7 +122,12 @@ public static class Returns
     /// account starts from its value on its latest record on or before then, as if put in that day. Null when no
     /// account goes back that far with money in it then (it would be the XIRR since the start).
     /// </summary>
-    public static decimal? RecentXirr(IEnumerable<IEnumerable<AccountRecord>> accounts)
+    public static decimal? RecentXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(RecentMonths, accounts);
+
+    /// <summary>The XIRR over the last <see cref="YearMonths"/> months, as <see cref="RecentXirr"/>'s (#204).</summary>
+    public static decimal? YearXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(YearMonths, accounts);
+
+    private static decimal? XirrOverLast(int months, IEnumerable<IEnumerable<AccountRecord>> accounts)
     {
         var histories = Histories(accounts);
         if (histories.Count == 0)
@@ -106,7 +135,7 @@ public static class Returns
             return null;
         }
 
-        var start = histories.Max(h => h[^1].On).AddMonths(-RecentMonths);
+        var start = histories.Max(h => h[^1].On).AddMonths(-months);
         var windows = histories.Select(h => (GoesBack: h[0].On <= start, Window: Window(h, start))).ToList();
         if (!windows.Any(w => w.GoesBack && w.Window[0].ValueBefore > 0m))
         {

@@ -36,10 +36,10 @@ public sealed record AccountResponse(
 /// <summary>
 /// What was put in (net of what was taken out, an opening value counting as put in that day), the latest value, the
 /// gain, the gain as a share of what was put in (0.124 = 12.4%; null when nothing is left put in), the XIRR since the
-/// start and over the last 6 months (0.089 = 8.9% a year; null when it isn't shown, D35). For several accounts, their
-/// flows pooled.
+/// start, over the last 6 months and over the last 12 (0.089 = 8.9% a year; null when it isn't shown, D35). For several
+/// accounts, their flows pooled.
 /// </summary>
-public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr);
+public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? YearXirr);
 
 /// <summary>
 /// A group's followed accounts together: those with this institution, however it is capitalized, named as its first
@@ -70,8 +70,12 @@ public sealed record LoggedContributionResponse(Guid AccountId, decimal Amount);
 /// <summary>
 /// A record with the account's gain and XIRR from its first record to this one (#180); none for an account whose return
 /// isn't followed. The XIRR is null too until the money has been in 30 days, or with no single rate to find (D35).
+/// <see cref="Change"/> is what it gained or lost since the record before, without this one's contribution, and
+/// <see cref="ChangeShare"/> that as a share of the value the record before left (0.012 = 1.2%): both null for the first
+/// record, the share also when the one before left nothing (#204).
 /// </summary>
-public sealed record AccountEntryFiguresResponse(AccountEntryResponse Entry, decimal? Gain, decimal? Xirr);
+public sealed record AccountEntryFiguresResponse(
+    AccountEntryResponse Entry, decimal? Gain, decimal? Xirr, decimal? Change, decimal? ChangeShare);
 
 /// <summary>
 /// A record (an account's entry on a date): the value before that day's contribution, the contribution (+ put in,
