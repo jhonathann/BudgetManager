@@ -1261,11 +1261,12 @@ Budget transfers between categories are planned for after the MVP.
   - Each colour is still written once, now as a pair: `BudgetTheme` has a light and a dark set of MudBlazor's colours, and
     `budget.css`'s own are `light-dark(light, dark)`, so they change without the app's code, before it starts too. The
     main card asks for the dark colours (`color-scheme: dark`), so what is on it needs no rules of its own; tokens that
-    read MudBlazor's variables stay light there, so it doesn't use them. `light-dark()`
-    needs a browser or Android WebView from 2024 on (Chromium 123, Safari 17.5, Firefox 120).
+    read MudBlazor's variables stay light there, so it doesn't use them. `light-dark()` needs a browser or
+    Android WebView from 2024 on (Chromium 123, Safari 17.5, Firefox 120), with no fallback for older ones (the user's choice: every browser in the family is newer).
   - Categories' and members' colours were chosen for dark surfaces: the light theme draws a darker version of each
     (`Swatches`; the user's choice), 4.5:1 or more as a letter on its own tint. What is stored doesn't change, and a
-    colour added to a palette needs its darker version (a test checks it).
+    colour added to a palette needs its darker version (a test checks it). A colour's name is the stored one's in both
+    themes, though the light theme's «Amarillo» is a brown and its «Limón» an olive (the user's choice).
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
