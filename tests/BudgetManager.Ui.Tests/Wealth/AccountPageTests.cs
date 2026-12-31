@@ -56,7 +56,7 @@ public class AccountPageTests : UiTestContext
         Assert.Equal("wealth/investments", page.Find(".account-back").GetAttribute("href"));
         Assert.Equal(("Valor", "$ 1.650.000"), (Text(page, ".stat-label"), Text(page, ".account-value")));
         Assert.Equal("Aportado $ 1.500.000 · Ganancia + $ 150.000 (+10,0 %)", Text(page, ".account-caption"));
-        Assert.Equal(("8,9 %", "—", "7,5 %"), (Text(page, ".rates-xirr"), Text(page, ".rates-recent-xirr"), Text(page, ".rates-year-xirr")));
+        Assert.Equal(("8,9 %", "—", "7,5 %"), (Text(page, ".rates-xirr"), Text(page, ".rates-recent-xirr"), Text(page, ".rates-twelve-months-xirr")));
         Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-reference").Count); // what was put in, too
         Assert.Equal(
             ["Fecha Valor antes Aporte Valor después Cambio Ganancia total XIRR Acciones",

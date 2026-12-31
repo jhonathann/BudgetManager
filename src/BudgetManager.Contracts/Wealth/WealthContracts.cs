@@ -39,7 +39,7 @@ public sealed record AccountResponse(
 /// start, over the last 6 months and over the last 12 (0.089 = 8.9% a year; null when it isn't shown, D35). For several
 /// accounts, their flows pooled.
 /// </summary>
-public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? YearXirr);
+public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? TwelveMonthsXirr);
 
 /// <summary>
 /// A group's followed accounts together: those with this institution, however it is capitalized, named as its first
@@ -49,7 +49,7 @@ public sealed record GroupReturnsResponse(string? Institution, IReadOnlyList<Gui
 
 /// <summary>
 /// An account's own page: the account, every record (stored as an entry) oldest first with what the account had earned
-/// by then, and its value and what was put in at each month's end, from its first record's month to this month (the
+/// by then and its change since the one before, and its value and what was put in at each month's end, from its first record's month to this month (the
 /// family's date), for its chart (#180). What was put in means something only when the account's return is followed.
 /// </summary>
 public sealed record AccountDetailResponse(

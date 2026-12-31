@@ -94,9 +94,10 @@ public class FormatsTests
 
     [Theory]
     [InlineData("0.124", "+12,4 %")]
-    [InlineData("0", "+0,0 %")]
+    [InlineData("0", "0,0 %")]
     [InlineData("-0.05", "−5,0 %")]
-    [InlineData("-0.0003", "+0,0 %")]
+    [InlineData("-0.0003", "0,0 %")]
+    [InlineData("0.0003", "0,0 %")]
     public void A_gain_s_share_shows_with_its_sign(string share, string shown)
     {
         Assert.Equal(shown, Formats.SignedRate(decimal.Parse(share, System.Globalization.CultureInfo.InvariantCulture)).Replace('\u00A0', ' '));

@@ -278,7 +278,7 @@ public class ReturnsTests
         Assert.Throws<ArgumentNullException>(() => Returns.Pooled(null!));
         Assert.Throws<ArgumentNullException>(() => Returns.Pooled([null!]));
         Assert.Throws<ArgumentNullException>(() => Returns.RecentXirr(null!));
-        Assert.Throws<ArgumentNullException>(() => Returns.YearXirr(null!));
+        Assert.Throws<ArgumentNullException>(() => Returns.TwelveMonthsXirr(null!));
     }
 
     [Fact]
@@ -296,8 +296,8 @@ public class ReturnsTests
         // The latest record is 1 January 2026: a year before, it was worth 1,200; the six months' starts from 1,250.
         var account = new[] { Record(2024, 1, 1, 0m, 1_000m), Record(2025, 1, 1, 1_200m, 0m), Record(2025, 7, 1, 1_250m, 0m), Record(2026, 1, 1, 1_320m, 0m) };
 
-        Assert.Equal(0.1m, Returns.YearXirr([account])); // 1,200 to 1,320 in 365 days
-        Assert.NotEqual(Returns.RecentXirr([account]), Returns.YearXirr([account]));
+        Assert.Equal(0.1m, Returns.TwelveMonthsXirr([account])); // 1,200 to 1,320 in 365 days
+        Assert.NotEqual(Returns.RecentXirr([account]), Returns.TwelveMonthsXirr([account]));
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public class ReturnsTests
     {
         var account = new[] { Record(2025, 1, 2, 0m, 1_000m), Record(2025, 7, 1, 1_040m, 0m), Record(2026, 1, 1, 1_100m, 0m) };
 
-        Assert.Null(Returns.YearXirr([account]));
+        Assert.Null(Returns.TwelveMonthsXirr([account]));
         Assert.NotNull(Returns.RecentXirr([account]));
     }
 

@@ -1977,11 +1977,13 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - So a closing 0 can now be noted, and an account that held money archived from the screens.
 - **Changed (#204): the last 12 months, and each record's change** (the user's choices, from a mock-up).
   - The XIRR over the last 12 months next to the one over the last 6, on «Inversiones» and on an account's page
-    (`Returns.YearXirr`).
+    (`Returns.TwelveMonthsXirr`).
   - A followed account's records have a «Cambio» column: what it gained or lost since the record before, without the
     contribution, in pesos and as a share of the value then, as the workbook had it (`Returns.ByRecord`). It alone is
-    green or red: every gain to date was green, which said nothing of how a month went. On a phone it takes the XIRR's
-    place, and the contribution goes under the value, so large amounts fit.
+    green or red: every gain to date was green, which said nothing of how a month went. The gain to date
+    reads «Ganancia total». On a phone the change takes the XIRR's place; there, and in a window under 1200 px, the
+    contribution goes under the value, so large amounts fit.
+  - A share that rounds to nothing shows no sign («0,0 %»), here and in the gain's caption.
 - **Implemented (#181): «Actualizar saldos»** (`/wealth/update`), from «Patrimonio»'s header, for any member, phone
   first (the user's choices).
   - One date for the whole screen: the family's today, or «Fin del mes pasado», or another day until today.

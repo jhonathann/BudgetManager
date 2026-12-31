@@ -73,8 +73,8 @@ public sealed class Formats(TimeProvider time)
     /// </summary>
     public static string Rate(decimal? rate) => rate is { } r ? (OneDecimal(r) < 0 ? "−" : "") + OneDecimalPercent(r) : "—";
 
-    /// <summary>A gain as a share of what was put in, with its sign, e.g. «+12,4 %» (D35).</summary>
-    public static string SignedRate(decimal share) => (OneDecimal(share) < 0 ? "−" : "+") + OneDecimalPercent(share);
+    /// <summary>A gain or a change as a share, with its sign, e.g. «+12,4 %»; none when it rounds to 0,0 % (D35).</summary>
+    public static string SignedRate(decimal share) => OneDecimal(share) switch { > 0 => "+", < 0 => "−", _ => "" } + OneDecimalPercent(share);
 
     /// <summary>A share of 0 to 1 as a whole percentage, e.g. "35 %" (a table's shares, D34).</summary>
     public static string WholePercent(decimal share) => Percent(Math.Round(share, 2, MidpointRounding.AwayFromZero));

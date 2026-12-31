@@ -258,7 +258,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
     private static ReturnsResponse Figures(params IEnumerable<AccountRecord>[] accounts)
     {
         var figures = Returns.Pooled(accounts);
-        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.YearXirr(accounts));
+        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts));
     }
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));

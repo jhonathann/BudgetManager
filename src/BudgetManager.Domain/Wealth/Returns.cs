@@ -39,9 +39,6 @@ public static class Returns
     /// <summary>The recent XIRR's window: the last six months (D35).</summary>
     public const int RecentMonths = 6;
 
-    /// <summary>The last year's XIRR's window (#204).</summary>
-    public const int YearMonths = 12;
-
     /// <summary>One account's figures.</summary>
     public static ReturnFigures Of(IEnumerable<AccountRecord> records) => Pooled([records]);
 
@@ -60,7 +57,7 @@ public static class Returns
 
     /// <summary>
     /// What an account had earned by each of its records, and its change since the one before, in their date order (#180,
-    /// #204, an account's page). Each is a <see cref="Of"/>, so the cost grows with the square of the records: fine for a
+    /// #204, an account's page). Each one's figures to date are an <see cref="Of"/>, so the cost grows with the square of the records: fine for a
     /// record a month.
     /// </summary>
     public static IReadOnlyList<RecordFigures> ByRecord(IEnumerable<AccountRecord> records)
@@ -68,15 +65,9 @@ public static class Returns
         var history = Checked(records);
         return [.. history.Select((record, i) =>
         {
-            var toDate = Of(history.Take(i + 1));
-            if (i == 0)
-            {
-                return new RecordFigures(toDate, null, null);
-            }
-
-            var before = history[i - 1].ValueAfter;
-            var change = record.ValueBefore - before;
-            return new RecordFigures(toDate, change, before > 0m ? change / before : null);
+            decimal? before = i == 0 ? null : history[i - 1].ValueAfter;
+            var change = record.ValueBefore - before; // none for the first
+            return new RecordFigures(Of(history.Take(i + 1)), change, before > 0m ? change / before : null);
         })];
     }
 
@@ -124,8 +115,8 @@ public static class Returns
     /// </summary>
     public static decimal? RecentXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(RecentMonths, accounts);
 
-    /// <summary>The XIRR over the last <see cref="YearMonths"/> months, as <see cref="RecentXirr"/>'s (#204).</summary>
-    public static decimal? YearXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(YearMonths, accounts);
+    /// <summary>The XIRR over the last twelve months, as <see cref="RecentXirr"/>'s (#204).</summary>
+    public static decimal? TwelveMonthsXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(12, accounts);
 
     private static decimal? XirrOverLast(int months, IEnumerable<IEnumerable<AccountRecord>> accounts)
     {

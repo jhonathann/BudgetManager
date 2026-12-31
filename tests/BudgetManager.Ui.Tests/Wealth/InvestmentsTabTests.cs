@@ -53,7 +53,7 @@ public class InvestmentsTabTests : UiTestContext
         Assert.Equal("Aportado $ 34.950.000 · Ganancia + $ 790.000 (+2,3 %)", Clean(hero.QuerySelector(".investments-gain")!.TextContent));
         Assert.Equal("4,8 %", Clean(hero.QuerySelector(".rates-xirr")!.TextContent));
         Assert.Equal("—", Clean(hero.QuerySelector(".rates-recent-xirr")!.TextContent)); // nothing goes back 6 months
-        Assert.Equal("5,1 %", Clean(hero.QuerySelector(".rates-year-xirr")!.TextContent));
+        Assert.Equal("5,1 %", Clean(hero.QuerySelector(".rates-twelve-months-xirr")!.TextContent));
     }
 
     [Fact]

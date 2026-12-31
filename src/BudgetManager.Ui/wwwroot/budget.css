@@ -2842,9 +2842,26 @@ button.overview-card,
     display: block;
 }
 
-/* On a phone the contribution goes under the value: four amounts don't fit side by side. */
+/* An account's records: where there isn't room for every amount side by side, the contribution goes under the value,
+   its label on its own line if need be; still wider than the card, the table scrolls inside it. */
+.account-records-scroll {
+    position: relative; /* so the hidden «Acciones» header is clipped with the rest */
+    overflow-x: auto;
+}
+
 .account-contribution-under {
     display: none;
+    white-space: normal;
+}
+
+@media (max-width: 1199.98px) {
+    .account-contribution {
+        display: none;
+    }
+
+    .account-contribution-under {
+        display: block;
+    }
 }
 
 .wealth-composition {
@@ -3319,14 +3336,12 @@ button.overview-card,
     .wealth-owner,
     .investments-putin,
     .account-before,
-    .account-contribution,
     .account-gain,
     .account-xirr {
         display: none;
     }
 
-    .wealth-owner-under,
-    .account-contribution-under {
+    .wealth-owner-under {
         display: block;
     }
 
