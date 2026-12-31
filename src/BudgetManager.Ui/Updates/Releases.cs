@@ -13,7 +13,11 @@ public sealed class Releases
 {
     public const string Repository = "jhonathann/BudgetManager";
 
-    private static readonly string Downloads = $"https://github.com/{Repository}/releases/download/";
+    /// <summary>The name the repository is to have (#116): GitHub then sends the check there, and its downloads say it.</summary>
+    private const string RenamedRepository = "jhonathann/Teddy";
+
+    private static readonly string[] Downloads =
+        [.. new[] { Repository, RenamedRepository }.Select(name => $"https://github.com/{name}/releases/download/")];
 
     /// <summary>The most an APK of the app may be (it is tens of MB): more is refused, not written to the phone.</summary>
     public const long MaxApk = 200L * 1024 * 1024;
@@ -82,7 +86,8 @@ public sealed class Releases
 
         // Checked once parsed, so a path's "../" can't lead out of this repository's downloads.
         var apk = latest.Assets?.FirstOrDefault(a => a?.Name == $"teddy-{name}.apk")?.Download;
-        return Uri.TryCreate(apk, UriKind.Absolute, out var uri) && uri.AbsoluteUri.StartsWith(Downloads, StringComparison.Ordinal)
+        return Uri.TryCreate(apk, UriKind.Absolute, out var uri)
+            && Downloads.Any(downloads => uri.AbsoluteUri.StartsWith(downloads, StringComparison.Ordinal))
             ? new AppRelease(version, uri)
             : null;
     }

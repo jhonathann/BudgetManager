@@ -32,6 +32,17 @@ public sealed class ReleasesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_release_of_the_renamed_repository_is_offered_too()
+    {
+        const string renamed = "https://github.com/jhonathann/Teddy/releases/download/v0.2.0/teddy-0.2.0.apk"; // #116
+        _github.Raw(Latest, HttpStatusCode.OK, Release(assets: $$"""[{"name":"teddy-0.2.0.apk","browser_download_url":"{{renamed}}"}]"""));
+
+        var release = await Releases.NewerThanAsync("0.1.0", CancellationToken.None);
+
+        Assert.Equal(new Uri(renamed), release?.Apk);
+    }
+
+    [Fact]
     public async Task It_asks_githubs_api_for_the_newest_release_with_the_apps_name()
     {
         _github.Raw(Latest, HttpStatusCode.OK, Release());
@@ -89,6 +100,8 @@ public sealed class ReleasesTests : IDisposable
     [InlineData("""[{"name":"teddy-0.2.1.apk","browser_download_url":"https://github.com/jhonathann/BudgetManager/releases/download/v0.2.0/teddy-0.2.1.apk"}]""")] // another version's
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://example.com/jhonathann/BudgetManager/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // another site
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/someone/BudgetManager/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // another repository
+    [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/someone/Teddy/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")]
+    [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/Teddy-2/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")]
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/BudgetManager/releases/download/../../../../someone/x/releases/download/a.apk"}]""")] // out of it
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"http://github.com/jhonathann/BudgetManager/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // not HTTPS
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"not a link"}]""")]
