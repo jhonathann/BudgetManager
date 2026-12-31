@@ -373,7 +373,6 @@ deleted (accounts are archived, never deleted).
 | --- | --- | --- |
 | 2 | `captured_movements` | What a parser read from a bank notification (amount, merchant, account or card, bank, when), waiting in the review inbox (#113); the raw text stays on the phone (D7) |
 | 2 | `merchant_rules` | Merchant name → rubro memory for auto-categorization |
-| 4 | `goals` | Money earmarked by purpose (emergency fund, travel, …) across accounts |
 
 ## How the key numbers are calculated
 
@@ -399,7 +398,7 @@ it ever isn't, a cache can be added without changing the tables.
    its new category (#26); moving money itself comes with budget transfers (after the MVP). (In the
    spreadsheet, each month tab was an independent copy.) Archive instead of delete to keep old items intact.
 3. **Income kinds** `salary` / `bonus` / `other`, with an optional earner. **Category kinds** `spending` / `fund` / `savings` («Del mes», «Fondo», «Ahorro», D17): a fund is a
-   budget bucket that builds up over months; phase 4's `goals` earmark money across accounts and are separate.
+   budget bucket that builds up over months; it doesn't earmark money across accounts (goals aren't built, D35).
 4. **"Who paid" isn't stored.** A movement has `created_by` (who logged it) and an optional account.
 5. **One currency (COP).** Foreign-currency spending is recorded at its COP amount.
 6. **A month's shares should add up to 100%.** The app warns; the database doesn't block it.
@@ -422,12 +421,13 @@ Rule of thumb: **adding new things is cheap later; changing what existing data m
 | Income month = month received | A `budget_month` override on income, if splitting becomes common |
 | One currency | **Budget transfers** between categories (planned after the MVP; workaround: adjust that month's %) |
 | | Tags across rubros (e.g. one trip's costs), recurring movements, locking closed months |
-| | Goals, investments, net worth (phase 4) |
+| | Investments, net worth (phase 4) |
+| | Goals: money earmarked across accounts (not planned, D35) |
 
 **Behavior compared with the spreadsheet:**
 
 - Every movement needs a rubro; there's no uncategorized spending in the budget. Captured notifications
   wait in an inbox until categorized.
 - Each purchase is its own row (merchant, note, account) instead of a daily sum per rubro.
-- Free-form side calculations in the spreadsheet only exist in the app if they're built (goals and net
-  worth are on the roadmap).
+- Free-form side calculations in the spreadsheet only exist in the app if they're built (net worth is, D35; goals
+  aren't planned).

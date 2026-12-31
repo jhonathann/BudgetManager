@@ -628,7 +628,7 @@ Budget transfers between categories are planned for after the MVP.
   flag, which is ignored, and reads savings categories as ordinary until it updates. Accepted: this migration drops
   the savings column the running version still reads, so for the seconds between the migration and the new version
   starting, category screens on open devices fail; rolling back means restoring the backup the deploy takes first.
-  A fund category is a budget bucket; phase 4's goals (money earmarked across accounts) are separate.
+  A fund category is a budget bucket; it doesn't earmark money across accounts (nothing does: D35, «Metas»).
 - **Implemented (#20): the category tree API.** Everyone signed in reads the tree (`GET /api/categories`,
   `?includeArchived=true` to include archived items). Admins add, rename, move (renaming and moving are one
   edit: name plus parent), reorder, archive and restore categories, concepts and rubros, and set a category's
@@ -1837,8 +1837,10 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     value, its gain and its XIRR; a chart of value against what was put in; each account's own page with its records
     and its own chart.
   - Each chart shows a month's figures on hover or keyboard focus (as «Resumen»'s, D34).
-  - **«Metas»** (money earmarked by purpose, an emergency fund of N months of spending, a planned purchase) comes later:
-    there is more to think through first (the user's choice).
+  - **«Metas»** (money earmarked by purpose, an emergency fund of N months of spending, a planned purchase)
+    isn't built (2026-12-31, #184; the user's choice): the app already covers what the family wanted, and the fund
+    categories what builds up for a purpose. If it is missed one day, start with how many months of spending the savings
+    cover.
 - **One account per thing the family keeps, at its finest level** (each portfolio of a provider is an account), entered
   once: both tabs read the same accounts and the same records.
   - Each account has a **kind**, how the family uses it rather than what it technically is: a pension fund used as
