@@ -256,7 +256,8 @@ with a release (D33) would have to uninstall Teddy first (losing its sign-in and
 Teddy's icon is drawn once, as `src/BudgetManager.Ui/Branding/teddy.svg` (and `teddy-square.svg`, the same edge to
 edge), and the PNGs are made from it. Android's icon and splash screen come from two halves of it, `teddy_background.svg`
 (the gradient) and `teddy_foreground.svg` (the coin): change them with it, and MAUI draws the app's images from them
-at build time. After changing it, render the PNGs again with Edge, headless, from Git Bash. Each
+at build time. Where the system tints every icon in one colour (themed icons), Android uses a silhouette instead,
+`teddy_monochrome.xml` in the Android app's `Resources/drawable`: redraw it too. After changing the icon, render the PNGs again with Edge, headless, from Git Bash. Each
 size is the SVG shown at that size with a transparent background:
 
 ```sh
