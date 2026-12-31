@@ -808,8 +808,8 @@ Budget transfers between categories are planned for after the MVP.
     a card, and a plain note on who can revoke a lost one.
   - **Amended 2026-12-31 (#212): it is «Mi perfil»** (the user's choice, over a separate settings screen: the colour is
     the person's, not the device's, and the menu doesn't grow). The member's name, «Tu color», «Apariencia en este
-    dispositivo» (D28; shown without a connection too) and «Mis dispositivos», at `/profile` (`/devices` still opens
-    it). It takes the old screen's place in the menu, and tapping your name, in the sidebar or in "Más", opens it too.
+    dispositivo» (D28; shown without a connection too) and «Mis dispositivos», at `/profile` (`/devices` goes on
+    to it). It takes the old screen's place in the menu, and tapping your name, in the sidebar or in "Más", opens it too.
   - **Familia:** «Nuevo miembro» in a card; an empty name is pointed out once «Agregar» is tried, which stays
     clickable, as in Categorías (the user's choice). A card per member: their avatar in their colour, name, role tag
     (Administrador in purple) and «N dispositivos activos»; «Nuevo código» (a 44px key on phones); and on every other

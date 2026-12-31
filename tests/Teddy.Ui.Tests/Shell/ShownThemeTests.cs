@@ -87,6 +87,28 @@ public sealed class ShownThemeTests : UiTestContext
     }
 
     [Fact]
+    public void Without_the_script_a_look_picked_goes_back_to_the_one_shown()
+    {
+        JSInterop.SetupVoid("teddyTheme.choose", _ => true).SetException(new JSException("teddyTheme is undefined"));
+        var picker = Render<ThemePicker>();
+
+        picker.FindAll("input")[1].Click();
+
+        picker.WaitForAssertion(() => Assert.Equal([true, false, false], picker.FindAll("input").Select(i => i.HasAttribute("checked"))));
+        Assert.Equal(ThemeChoice.Automatic, Theme.Choice);
+    }
+
+    [Fact]
+    public void The_picker_s_radios_are_named_and_explained_by_its_texts()
+    {
+        var picker = Render<ThemePicker>();
+
+        var group = picker.Find("[role='radiogroup']");
+        Assert.Equal("Apariencia en este dispositivo", picker.Find($"#{group.GetAttribute("aria-labelledby")}").TextContent);
+        Assert.StartsWith("Con «Automático»", picker.Find($"#{group.GetAttribute("aria-describedby")}").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_picker_shows_a_choice_read_after_it()
     {
         JSInterop.Setup<string?>("teddyTheme.chosen").SetResult("light");

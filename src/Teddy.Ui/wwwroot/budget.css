@@ -1055,7 +1055,7 @@ div.mud-input-slot.mud-input-root::placeholder {
     color: var(--primary-text-strong);
 }
 
-    /* A plain note (Mis dispositivos' lost device): grey, on the surface. */
+    /* A plain note («Mi perfil»'s lost device): grey, on the surface. */
     .info-banner.neutral {
         border-color: var(--border);
         background: var(--bg-surface);
@@ -3597,7 +3597,7 @@ button.overview-card,
     }
 }
 
-/* ---- Mis dispositivos and Familia (#91; device- for a device's row, family- for Familia): a row per device, its tile
+/* ---- «Mi perfil» and Familia (#91; device- for a device's row, family- for Familia): a row per device, its tile
    by kind and state, the revoked ones folded; a card per member with their avatar and what an admin can do. ---- */
 .device-card {
     margin: 0 0 16px;

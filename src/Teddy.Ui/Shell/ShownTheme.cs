@@ -38,16 +38,25 @@ public sealed class ShownTheme(IJSRuntime js)
         Changed?.Invoke();
     }
 
-    /// <summary>Shows the app this way from now on, on this device.</summary>
+    /// <summary>Shows the app this way from now on, on this device. Without the script nothing changes.</summary>
     public async Task ChooseAsync(ThemeChoice choice)
     {
+        var before = Choice;
         Choice = choice; // before the script answers: the picker is drawn meanwhile, and shows what was just picked
-        await js.InvokeVoidAsync("teddyTheme.choose", choice switch
+        try
         {
-            ThemeChoice.Light => Light,
-            ThemeChoice.Dark => Dark,
-            _ => null,
-        });
+            await js.InvokeVoidAsync("teddyTheme.choose", choice switch
+            {
+                ThemeChoice.Light => Light,
+                ThemeChoice.Dark => Dark,
+                _ => null,
+            });
+        }
+        catch (JSException)
+        {
+            Choice = before; // what is still shown: MudBlazor's colours alone would leave the page half in each theme
+        }
+
         Changed?.Invoke();
     }
 }
