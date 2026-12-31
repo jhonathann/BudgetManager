@@ -157,13 +157,14 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - **Kept 30 days**, then deleted by themselves, whenever anything reads or writes them (not only when a new one
     comes, so turning access off doesn't keep them).
   - **Only the apps the user switches on**: Teddy lists the apps that posted a notification since it was given access
-    (their names and packages only, kept 30 days after their last notification unless switched on) and records the
-    switched-on ones, per phone. The Android app only. The screen says that an app switched on keeps all of its
-    notifications (an SMS app: every message); the rows keep their place while it is open, so a tap never lands on a
-    row that moved. Ongoing notifications and group summaries aren't noted, and a notification Android reports again
-    unchanged (its key, title and text) is kept once. That can also merge two equal purchases in a row if a bank
-    reuses one key: fine for samples, but the review inbox (#113) must tell a real repeat from an update (by Android's
-    notification time, say).
+    (their names and packages only, kept 30 days after their last notification unless switched on), and those already
+    showing one when Android connects it (#151: the banks can be switched on right away; what those say is neither read
+    nor kept, a switched-on app's too), and records the switched-on ones, per phone. The Android app only. The screen
+    says that an app switched on keeps all of its notifications (an SMS app: every message); the rows keep their place
+    while it is open, so a tap never lands on a row that moved. Ongoing notifications and group summaries aren't noted,
+    and a notification Android reports again unchanged (its key, title and text) is kept once. That can also merge two
+    equal purchases in a row if a bank reuses one key: fine for samples, but the review inbox (#113) must tell a real
+    repeat from an update (by Android's notification time, say).
   - **Nothing outlives the sign-in**: whenever the device ends up signed out, for any reason (signed out, revoked, a
     token it couldn't read), it forgets what was captured and the switches, and nothing is recorded until it signs in
     again (also on a fresh install). A forget that couldn't be saved says so and is tried again at every signed-out

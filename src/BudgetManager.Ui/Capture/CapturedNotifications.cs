@@ -50,6 +50,21 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
         }
     }
 
+    /// <summary>
+    /// The notifications already showing when the phone connects Teddy (#151): only their apps are noted, as a new
+    /// notification's would be, so the banks can be switched on without waiting for the next one. Nothing they say is
+    /// given here nor kept, not even a switched-on app's. An app counts from when its notification was posted: one
+    /// showing for more than <see cref="KeptFor"/> isn't noted, and it never makes an app seen later look older.
+    /// </summary>
+    public async Task ShowingAsync(IReadOnlyList<ShowingNotification> showing)
+    {
+        ArgumentNullException.ThrowIfNull(showing);
+        if (await ChangeAsync(state => Showing(state, showing)) == true)
+        {
+            Changed?.Invoke();
+        }
+    }
+
     /// <summary>Switches an app's recording on or off; off forgets what it kept. False when it couldn't be saved.</summary>
     public async Task<bool> SetRecordingAsync(string app, bool recording)
     {
@@ -223,12 +238,8 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
         }
 
         var now = time.GetUtcNow();
-        var known = state.Apps.FirstOrDefault(a => a.Package == posted.App);
-        var apps = known is null
-            ? [.. state.Apps, new CaptureApp(posted.App, posted.Label, Recording: false, now)]
-            : known.LastSeen.Date == now.Date && known.Label == posted.Label
-                ? state.Apps
-                : state.Apps.Select(a => a.Package == posted.App ? a with { Label = posted.Label, LastSeen = now } : a).ToList();
+        var known = Known(state.Apps, posted.App);
+        var apps = Noted(state.Apps, posted.App, posted.Label, now);
         var notifications = state.Notifications;
         var (title, text) = (Short(posted.Title), Short(posted.Text));
         if (known?.Recording == true && !Repeats(notifications, posted.Key, title, text))
@@ -241,6 +252,35 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
             ? state
             : state with { Apps = apps, Notifications = notifications };
     }
+
+    private Stored Showing(Stored state, IReadOnlyList<ShowingNotification> showing)
+    {
+        if (state.Paused)
+        {
+            return state;
+        }
+
+        var now = time.GetUtcNow();
+        var apps = state.Apps;
+        foreach (var shown in showing.Where(s => !s.Ongoing && !s.Summary && s.PostedAt >= now - KeptFor))
+        {
+            var at = shown.PostedAt > now ? now : shown.PostedAt; // never ahead of the phone's clock
+            if (Known(apps, shown.App) is not { } known || known.LastSeen < at)
+            {
+                apps = Noted(apps, shown.App, shown.Label, at);
+            }
+        }
+
+        return ReferenceEquals(apps, state.Apps) ? state : state with { Apps = apps };
+    }
+
+    private static CaptureApp? Known(IReadOnlyList<CaptureApp> apps, string app) => apps.FirstOrDefault(a => a.Package == app);
+
+    // An app seen then: a new one switched off; one already noted that day under that name, as it is (the same list).
+    private static IReadOnlyList<CaptureApp> Noted(IReadOnlyList<CaptureApp> apps, string app, string label, DateTimeOffset at) =>
+        Known(apps, app) is not { } known ? [.. apps, new CaptureApp(app, label, Recording: false, at)]
+        : known.LastSeen.Date == at.Date && known.Label == label ? apps
+        : [.. apps.Select(a => a.Package == app ? a with { Label = label, LastSeen = at } : a)];
 
     // The same notification reported again, as it was: the last one kept under its key says the same.
     private static bool Repeats(IReadOnlyList<CapturedNotification> kept, string? key, string? title, string? text) =>
@@ -287,6 +327,12 @@ public sealed class CapturedNotifications(ICaptureStore store, TimeProvider time
 /// <summary>A notification as the phone reported it (the Android app's listener builds it).</summary>
 public sealed record PostedNotification(
     string App, string Label, string? Key, DateTimeOffset PostedAt, string? Title, string? Text, bool Ongoing = false, bool Summary = false);
+
+/// <summary>
+/// A notification already showing when the phone connected Teddy (#151): whose it is and when it was posted, never what
+/// it says.
+/// </summary>
+public sealed record ShowingNotification(string App, string Label, DateTimeOffset PostedAt, bool Ongoing = false, bool Summary = false);
 
 /// <summary>An app that posted a notification, and whether its notifications are kept.</summary>
 public sealed record CaptureApp(string Package, string Label, bool Recording, DateTimeOffset LastSeen);

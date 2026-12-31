@@ -60,6 +60,106 @@ public class CapturedNotificationsTests
         Assert.DoesNotContain("Compraste", _store.Text, StringComparison.Ordinal);
     }
 
+    // ---- The ones already showing when the phone connects Teddy (#151)
+
+    private static ShowingNotification Showing(string app, string label = "Banco Ejemplo", DateTimeOffset? at = null) => new(app, label, at ?? Now);
+
+    [Fact]
+    public async Task Apps_with_a_notification_already_showing_are_noted_switched_off_at_once()
+    {
+        var captured = await SignedInAsync();
+        var changes = 0;
+        captured.Changed += () => changes++;
+        var writes = _store.Writes;
+
+        await captured.ShowingAsync([Showing("com.example.bank"), Showing("com.example.chat", "Chat"), Showing("com.example.chat", "Chat")]);
+
+        Assert.Equal(
+            [new CaptureAppSummary("com.example.bank", "Banco Ejemplo", Recording: false, Kept: 0), new CaptureAppSummary("com.example.chat", "Chat", Recording: false, Kept: 0)],
+            await captured.AppsAsync());
+        Assert.Equal((writes + 1, 1), (_store.Writes, changes)); // together
+    }
+
+    [Fact]
+    public async Task Ongoing_ones_and_group_summaries_already_showing_are_not_noted()
+    {
+        var captured = await SignedInAsync();
+
+        await captured.ShowingAsync([Showing("com.example.music") with { Ongoing = true }, Showing("com.example.chat") with { Summary = true }]);
+
+        Assert.Empty(await captured.AppsAsync());
+    }
+
+    [Fact]
+    public async Task Signed_out_what_is_showing_is_not_noted()
+    {
+        var captured = await RecordingAsync();
+        await captured.ForgetAllAsync();
+
+        await captured.ShowingAsync([Showing("com.example.chat")]);
+
+        Assert.Empty(await captured.AppsAsync());
+    }
+
+    [Fact]
+    public async Task What_is_showing_from_a_switched_on_app_keeps_nothing_and_leaves_it_on()
+    {
+        var captured = await RecordingAsync();
+        var writes = _store.Writes;
+
+        await captured.ShowingAsync([Showing("com.example.bank")]);
+
+        Assert.Equal(new CaptureAppSummary("com.example.bank", "Banco Ejemplo", Recording: true, Kept: 0), (await captured.AppsAsync()).Single());
+        Assert.Equal(writes, _store.Writes);
+    }
+
+    [Fact]
+    public async Task An_app_counts_from_when_what_it_is_showing_was_posted()
+    {
+        var captured = await SignedInAsync();
+
+        await captured.ShowingAsync([
+            Showing("com.example.old", "Vieja", Now - CapturedNotifications.KeptFor - TimeSpan.FromMinutes(1)),
+            Showing("com.example.last", "Al límite", Now - CapturedNotifications.KeptFor),
+            Showing("com.example.ahead", "Adelantada", Now.AddDays(5)),
+            Showing("com.example.bank"),
+        ]);
+
+        Assert.Equal(["Adelantada", "Al límite", "Banco Ejemplo"], (await captured.AppsAsync()).Select(a => a.Label)); // the old one has aged
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(["Adelantada", "Banco Ejemplo"], (await captured.AppsAsync()).Select(a => a.Label));
+        _clock.Advance(CapturedNotifications.KeptFor);
+        Assert.Empty(await captured.AppsAsync()); // none ahead of the phone's clock
+    }
+
+    [Fact]
+    public async Task What_is_showing_moves_an_app_forward_but_never_back()
+    {
+        var captured = await SignedInAsync();
+        await captured.ShowingAsync([Showing("com.example.bank", "Banco", Now.AddDays(-10)), Showing("com.example.chat", "Chat", Now.AddDays(-10))]);
+
+        await captured.ShowingAsync([Showing("com.example.bank", "Banco nuevo", Now.AddDays(-2)), Showing("com.example.chat", "Chat viejo", Now.AddDays(-12))]);
+
+        Assert.Equal(["Banco nuevo", "Chat"], (await captured.AppsAsync()).Select(a => a.Label));
+        _clock.Advance(TimeSpan.FromDays(19));
+        Assert.Equal(2, (await captured.AppsAsync()).Count); // the chat's would be gone, had it gone back to 12 days ago
+        _clock.Advance(TimeSpan.FromDays(2));
+        Assert.Equal(["Banco nuevo"], (await captured.AppsAsync()).Select(a => a.Label)); // 23 days after its latest
+    }
+
+    [Fact]
+    public async Task With_nothing_showing_or_only_what_has_aged_nothing_is_written()
+    {
+        var captured = await SignedInAsync();
+        var writes = _store.Writes;
+
+        await captured.ShowingAsync([]);
+        await captured.ShowingAsync([Showing("com.example.old", at: Now - CapturedNotifications.KeptFor - TimeSpan.FromMinutes(1))]);
+
+        Assert.Equal(writes, _store.Writes);
+        await Assert.ThrowsAsync<ArgumentNullException>(() => captured.ShowingAsync(null!));
+    }
+
     [Fact]
     public async Task Switched_on_its_notifications_are_kept_as_they_came_and_off_forgets_them()
     {
