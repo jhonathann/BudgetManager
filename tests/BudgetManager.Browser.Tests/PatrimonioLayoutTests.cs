@@ -61,11 +61,12 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
             "() => [...document.querySelectorAll('.line-chart-tick')].map(t => t.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])");
         var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
         Assert.InRange(ticks.Length, 2, 6);
+        Assert.True((await tab.Locator(".line-chart-drawing").BoundingBoxAsync())!.Height >= 6 * 28, "too low for six figures");
         Assert.All(ticks, t => Assert.True(t[0] >= hero.X, "a figure spills out of the card"));
         Assert.All(ticks.Zip(ticks.Skip(1)), pair => Assert.True(pair.Second[3] <= pair.First[1], "two figures overlap")); // from the bottom up
         var months = await tab.EvaluateAsync<double[][]>(
             "() => [...document.querySelectorAll('.line-chart-months span')].map(m => m.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left, r.right])");
-        Assert.All(months.Zip(months.Skip(1)), pair => Assert.True(pair.First[1] < pair.Second[0], "two months overlap"));
+        Assert.All(months.Zip(months.Skip(1)), pair => Assert.True(pair.First[1] + 4 <= pair.Second[0], "two months run together"));
         await Expect(tab.Locator(".line-chart-months span").Last).ToBeVisibleAsync(); // the latest always has its name
         foreach (var button in new[] { ".wealth-update-balances", ".wealth-add-account" })
         {

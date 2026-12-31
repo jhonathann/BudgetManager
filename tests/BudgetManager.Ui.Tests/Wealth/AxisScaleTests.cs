@@ -38,9 +38,9 @@ public class AxisScaleTests
     [Fact]
     public void One_value_has_one_tick_in_the_middle()
     {
-        var scale = AxisScale.Around(5_000_000m, 5_000_000m);
+        var scale = AxisScale.Around(5_234_567m, 5_234_567m);
 
-        Assert.Equal([5_000_000m], scale.Ticks);
-        Assert.Equal(0.5, scale.At(5_000_000m));
+        Assert.Equal([5_234_567m], scale.Ticks);
+        Assert.Equal(0.5, scale.At(5_234_567m));
     }
 }
