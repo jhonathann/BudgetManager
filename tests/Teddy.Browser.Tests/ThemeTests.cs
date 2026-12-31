@@ -64,6 +64,40 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
     }
 
     [BrowserFact]
+    public async Task The_app_turns_light_and_dark_with_the_device_without_losing_what_is_being_typed()
+    {
+        var tab = await PairAnaAsync();
+        await tab.GotoAsync("/members");
+        var name = tab.GetByLabel("Nuevo miembro");
+        await name.FillAsync("Luis");
+        await Expect(tab.Locator("body")).ToHaveCSSAsync("background-color", "rgb(7, 18, 10)");
+
+        await tab.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }); // as a phone does in the morning
+
+        await Expect(tab.Locator("body")).ToHaveCSSAsync("background-color", "rgb(239, 245, 240)"); // budget.css's own colours
+        await Expect(tab.Locator(".shell-sidebar")).ToHaveCSSAsync("background-color", "rgb(255, 255, 255)"); // MudBlazor's
+        await Expect(tab.Locator(".family-avatar").First).ToHaveCSSAsync("color", "rgb(30, 119, 44)"); // Ana's green, darker
+        await Expect(name).ToHaveValueAsync("Luis");
+        await tab.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await Expect(tab.Locator(".shell-sidebar")).ToHaveCSSAsync("background-color", "rgb(10, 23, 13)");
+        await Expect(tab.Locator(".family-avatar").First).ToHaveCSSAsync("color", "rgb(91, 212, 106)");
+    }
+
+    [BrowserFact]
+    public async Task In_the_light_theme_the_brand_card_stays_dark_green_with_the_dark_theme_s_text()
+    {
+        await AddRubroAsync();
+        var tab = await PairAnaAsync();
+        await tab.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await tab.GotoAsync("/budget");
+
+        var card = tab.Locator(".hero-card");
+        await Expect(card).ToHaveCSSAsync("background-color", "rgb(20, 83, 45)");
+        await Expect(card).ToHaveCSSAsync("color", "rgb(232, 240, 235)"); // what text without a colour of its own takes
+        await Expect(card.Locator(".stat-amount")).ToHaveCSSAsync("color", "rgb(232, 240, 235)");
+    }
+
+    [BrowserFact]
     public async Task Links_and_the_current_screen_in_the_sidebar_read_in_the_lighter_purples()
     {
         var tab = await PairAnaAsync();

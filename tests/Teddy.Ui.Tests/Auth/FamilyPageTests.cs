@@ -63,7 +63,7 @@ public class FamilyPageTests : UiTestContext
     {
         var cards = Open().FindAll(".family-member");
 
-        Assert.Equal(["--swatch: #5BD46A", "--swatch: #B69CFF", "--swatch: #7FB2FF"], cards.Select(c => c.QuerySelector(".family-avatar")!.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#5BD46A"), Swatches.Style("#B69CFF"), Swatches.Style("#7FB2FF")], cards.Select(c => c.QuerySelector(".family-avatar")!.GetAttribute("style")));
         Assert.Equal(["A", "L", "E"], cards.Select(c => c.QuerySelector(".family-avatar")!.TextContent));
     }
 

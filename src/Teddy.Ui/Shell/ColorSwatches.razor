@@ -7,7 +7,7 @@
     <div class="swatches">
         @foreach (var swatch in Palette)
         {
-            <label @key="swatch" class="swatch @(swatch == Value ? "chosen" : "")" style="--swatch: @swatch" title="@ColorNames.Of(swatch)">
+            <label @key="swatch" class="swatch @(swatch == Value ? "chosen" : "")" style="@Swatches.Style(swatch)" title="@ColorNames.Of(swatch)">
                 <input type="radio" name="@Name" class="visually-hidden" value="@swatch" checked="@(swatch == Value)"
                        aria-label="@ColorNames.Of(swatch)" @onchange="() => ValueChanged.InvokeAsync(swatch)" />
             </label>

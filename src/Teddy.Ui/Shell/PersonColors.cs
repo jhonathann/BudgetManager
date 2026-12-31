@@ -10,5 +10,5 @@ public static class PersonColors
     /// anything else gets the plain look.
     /// </summary>
     public static string? Swatch(string? color) =>
-        color is not null && (MemberColors.Palette.Contains(color) || color == MemberColors.Household) ? $"--swatch: {color}" : null;
+        color is not null && (MemberColors.Palette.Contains(color) || color == MemberColors.Household) ? Swatches.Style(color) : null;
 }

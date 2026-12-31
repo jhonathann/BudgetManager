@@ -1,7 +1,7 @@
 @* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs, closed on
    leaving a page, snackbars) whatever its layout, then, once the device is signed in (AuthGate), the screens of this library
    as routes; unknown paths show NotFound. *@
-<MudThemeProvider Theme="BudgetTheme.Theme" IsDarkMode="true" />
+<MudThemeProvider @ref="theme" Theme="BudgetTheme.Theme" @bind-IsDarkMode="dark" />
 <MudPopoverProvider />
 <AppDialogProvider />
 <MudSnackbarProvider />
@@ -14,3 +14,19 @@
         </Found>
     </Router>
 </AuthGate>
+
+@code {
+    private MudThemeProvider theme = null!;
+    private bool dark = true;
+
+    // MudBlazor's colours in light or dark, as the device is set (#212): read once the page is there, and from then on
+    // the theme provider follows the device's changes by itself. budget.css's own colours follow it without the app.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            dark = await theme.GetSystemDarkModeAsync();
+            StateHasChanged();
+        }
+    }
+}
