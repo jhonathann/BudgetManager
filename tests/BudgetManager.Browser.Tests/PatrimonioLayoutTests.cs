@@ -22,11 +22,78 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
         var composition = (await tab.Locator(".wealth-composition").BoundingBoxAsync())!;
         Assert.True(composition.X > hero.X + hero.Width - 1 && Math.Abs(composition.Y - hero.Y) < 1); // side by side
-        var kinds = await tab.Locator(".wealth-section").AllAsync();
-        Assert.True((await kinds[1].BoundingBoxAsync())!.X > (await kinds[0].BoundingBoxAsync())!.X); // two columns
+        var columns = await tab.Locator(".wealth-column").AllAsync();
+        Assert.True((await columns[1].BoundingBoxAsync())!.X > (await columns[0].BoundingBoxAsync())!.X); // side by side too
 
         await tab.Locator(".line-chart-hit").Last.HoverAsync();
         await Expect(tab.Locator(".line-chart-tip")).ToBeVisibleAsync();
+    }
+
+    [BrowserFact]
+    public async Task Opening_a_provider_moves_only_the_cards_of_its_column()
+    {
+        var tab = await OpenWithAccountsAsync(1280, 900); // Disponible and Pensiones on the left, Inversiones and Bienes on the right
+        var (pensions, assets) = (await TopAsync(tab, "pensions"), await TopAsync(tab, "assets"));
+
+        await tab.Locator(".wealth-group-toggle").ClickAsync(); // Fondora, in Inversiones
+        await Expect(tab.Locator(".wealth-account")).ToHaveCountAsync(2);
+
+        Assert.Equal(pensions, await TopAsync(tab, "pensions"));
+        Assert.True(await TopAsync(tab, "assets") > assets + 40);
+    }
+
+    [BrowserFact]
+    public async Task A_small_window_s_month_names_have_room_beside_the_axis()
+    {
+        var tab = await OpenWithAccountsAsync(870, 900); // the narrowest with the sidebar and two columns
+
+        await AssertMonthsApartAsync(tab);
+    }
+
+    private static async Task AssertMonthsApartAsync(IPage tab)
+    {
+        var months = await tab.EvaluateAsync<double[][]>(
+            "() => [...document.querySelectorAll('.line-chart-months span')].map(m => m.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left, r.right])");
+        Assert.True(months.Length > 1);
+        Assert.All(months.Zip(months.Skip(1)), pair => Assert.True(pair.First[1] + 4 <= pair.Second[0], "two months run together"));
+        await Expect(tab.Locator(".line-chart-months span").Last).ToBeVisibleAsync(); // the latest always has its name
+    }
+
+    private static async Task<double> TopAsync(IPage tab, string kind) =>
+        (await tab.Locator($"[aria-labelledby=wealth-section-{kind}]").BoundingBoxAsync())!.Y;
+
+    [BrowserFact]
+    public async Task On_a_phone_the_kinds_follow_their_order_the_axis_can_be_read_and_the_icons_are_centered()
+    {
+        var tab = await OpenWithAccountsAsync(390, 844);
+
+        var tops = new List<double>();
+        foreach (var kind in new[] { "available", "investments", "pensions", "assets", "debts" })
+        {
+            tops.Add(await TopAsync(tab, kind));
+        }
+
+        Assert.Equal(tops.Order(), tops);
+        var ticks = await tab.EvaluateAsync<double[][]>(
+            "() => [...document.querySelectorAll('.line-chart-tick')].map(t => t.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])");
+        var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
+        Assert.InRange(ticks.Length, 2, 6);
+        Assert.True((await tab.Locator(".line-chart-drawing").BoundingBoxAsync())!.Height >= 6 * 28, "too low for six figures");
+        Assert.All(ticks, t => Assert.True(t[0] >= hero.X, "a figure spills out of the card"));
+        Assert.All(ticks.Zip(ticks.Skip(1)), pair => Assert.True(pair.Second[3] <= pair.First[1], "two figures overlap")); // from the bottom up
+        await AssertMonthsApartAsync(tab);
+        foreach (var month in new[] { 0, 3, 6, 11 }) // the box over it stays within the chart
+        {
+            await tab.Locator(".line-chart-hit").Nth(month).HoverAsync();
+            var (tip, chart) = ((await tab.Locator(".line-chart-tip").BoundingBoxAsync())!, (await tab.Locator(".line-chart").BoundingBoxAsync())!);
+            Assert.True(tip.X >= chart.X - 1 && tip.X + tip.Width <= chart.X + chart.Width + 1, $"month {month}: {tip.X} to {tip.X + tip.Width}");
+            Assert.True(tip.Height <= 80, $"month {month}: squeezed, {tip.Height}px high"); // its three lines
+        }
+
+        foreach (var button in new[] { ".wealth-update-balances", ".wealth-add-account" })
+        {
+            await AssertIconCenteredAsync(tab.Locator(button));
+        }
     }
 
     [BrowserFact]

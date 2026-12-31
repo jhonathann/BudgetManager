@@ -28,6 +28,7 @@ public sealed class FamilyLayoutTests(BrowserDatabase database, BrowserFixture b
         await Expect(code.Locator(".wide-only")).ToBeHiddenAsync(); // the key alone, its name in aria-label
         var box = (await code.BoundingBoxAsync())!;
         Assert.Equal((44, 44), ((int)Math.Round(box.Width), (int)Math.Round(box.Height)));
+        await AssertIconCenteredAsync(code);
 
         var toggle = luis.Locator(".device-revoked-toggle");
         Assert.True((await toggle.BoundingBoxAsync())!.Height >= 44);

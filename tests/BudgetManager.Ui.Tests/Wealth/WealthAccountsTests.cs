@@ -432,6 +432,21 @@ public class WealthAccountsTests : UiTestContext
     }
 
     [Fact]
+    public void A_provider_stays_open_when_its_card_moves_to_the_other_column()
+    {
+        Api.Respond($"api/wealth/accounts/{Old.Id}/restore", HttpStatusCode.NoContent, "POST");
+        var page = Open();
+        page.Find(".wealth-group-toggle").Click(); // Fondora
+        Assert.NotEmpty(page.FindAll(".wealth-column")[1].QuerySelectorAll(".wealth-account"));
+        page.Find(".wealth-show-archived input").Change(true);
+        Api.Answer("api/wealth", Wealth(Savings, Conservative, Moderate, Old with { Archived = false })); // «Ahorro y fondos» comes before it
+
+        MenuAction(page, MenuLabel("Vieja"), "Restaurar");
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".wealth-column")[0].QuerySelectorAll(".wealth-account")));
+    }
+
+    [Fact]
     public void The_archived_accounts_stay_shown_while_inversiones_is_looked_at()
     {
         var page = Open();

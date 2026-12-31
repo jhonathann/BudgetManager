@@ -33,10 +33,20 @@ else
         </section>
     </div>
 
-    <div class="wealth-sections">
-        @foreach (var section in View.Sections)
+    @* Two columns, each its own, so opening a provider's accounts pushes only the cards under it; on a phone, one, in the
+       classes' order (budget.css). *@
+    <div class="wealth-sections wealth-columns">
+        @for (var c = 0; c < 2; c++)
         {
-            <WealthSectionCard @key="section.Class" Section="section" Actions="@(IsAdmin ? Menu : null)" />
+            <div @key="c" class="wealth-column">
+                @for (var i = c; i < View.Sections.Count; i += 2)
+                {
+                    var section = View.Sections[i];
+                    <div @key="section.Class" style="@($"order: {i}")">
+                        <WealthSectionCard Section="section" Opened="OpenedIn(section.Class)" Actions="@(IsAdmin ? Menu : null)" />
+                    </div>
+                }
+            </div>
         }
     </div>
 }
@@ -99,6 +109,19 @@ else
     public bool Busy { get; set; }
 
     private WealthView View { get; set; } = null!;
+
+    // The providers opened in each class' card.
+    private readonly Dictionary<AccountClass, HashSet<string>> opened = [];
+
+    private HashSet<string> OpenedIn(AccountClass accountClass)
+    {
+        if (!opened.TryGetValue(accountClass, out var providers))
+        {
+            opened[accountClass] = providers = new(Institutions.Comparer);
+        }
+
+        return providers;
+    }
 
     protected override void OnParametersSet() => View = WealthView.Of(Wealth, Names, Period);
 }

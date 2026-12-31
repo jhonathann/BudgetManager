@@ -53,6 +53,14 @@ public abstract class BrowserTest(BrowserDatabase database, BrowserFixture brows
         }
     }
 
+    /// <summary>A button left with its icon alone (its text hidden on a phone) has it in the middle (#203).</summary>
+    protected static async Task AssertIconCenteredAsync(ILocator button)
+    {
+        var box = (await button.BoundingBoxAsync())!;
+        var icon = (await button.Locator("svg").BoundingBoxAsync())!;
+        Assert.Equal(box.X + (box.Width / 2), icon.X + (icon.Width / 2), 0.6);
+    }
+
     /// <summary>Whether it shows within a few seconds (for what the app does once it is listening, tried again until then).</summary>
     protected static async Task<bool> ShowsWithinAsync(ILocator locator)
     {

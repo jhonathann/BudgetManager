@@ -1364,6 +1364,11 @@ div.mud-input-slot.mud-input-root::placeholder {
         display: none !important;
     }
 
+    /* A button left with its icon alone: centered, without the gap kept for its text. */
+    .mud-button-label > .mud-button-icon-start:has(+ .wide-only:last-child) {
+        margin: 0;
+    }
+
     .month-switcher {
         display: flex;
         justify-content: space-between;
@@ -2605,22 +2610,49 @@ button.overview-card,
 }
 
 
-/* A chart of months on a «Patrimonio» hero card (LineChart: net worth, #179, and «Inversiones», #180): its main line,
+/* A chart of months on a «Patrimonio» hero card (LineChart: net worth, #179, and «Inversiones», #180): the axis' figures
+   on its left with a faint line at each (#203; as wide as the longest, set by the chart), its main line,
    solid with the area under it, one to compare it with, dashed, their points, the slider over it, the months' labels,
    the box over a month, the legend and how to use it. */
 .line-chart {
     position: relative;
+    margin-left: calc(var(--line-chart-axis) + 8px);
+    font-size: 11px; /* the figures' too: the axis' width is in its ch */
+    container-type: inline-size; /* its narrow rules, below, go by its own width */
 }
 
-    .line-chart svg {
+.line-chart-drawing {
+    position: relative;
+}
+
+    /* Stretched to its box: no lower than its figures need on a phone. */
+    .line-chart-drawing svg {
         display: block;
         width: 100%;
         height: auto;
+        min-height: 170px;
         overflow: visible;
     }
 
+.line-chart-grid {
+    stroke: color-mix(in srgb, var(--on-brand-muted) 22%, transparent);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.line-chart-tick {
+    position: absolute;
+    right: 100%;
+    margin-right: 8px;
+    transform: translateY(-50%);
+    color: var(--on-brand-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .line-chart-line {
     fill: none;
+    vector-effect: non-scaling-stroke;
     stroke-width: 3;
     stroke-linejoin: round;
 }
@@ -2630,21 +2662,31 @@ button.overview-card,
 }
 
 .line-chart-point {
-    fill: var(--brand);
-    stroke-width: 2;
+    position: absolute;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border: 2px solid;
+    border-radius: 50%;
+    background: var(--brand);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 
 .line-chart-area {
     fill: color-mix(in srgb, var(--series-5) 18%, transparent);
 }
 
-.line-chart-line.line-chart-main,
-.line-chart-point.line-chart-main {
+.line-chart-line.line-chart-main {
     stroke: var(--series-5);
 }
 
+.line-chart-point.line-chart-main {
+    border-color: var(--series-5);
+}
+
     .line-chart-point.line-chart-main.shown {
-        fill: var(--series-5);
+        background: var(--series-5);
     }
 
 .line-chart-line.line-chart-reference {
@@ -2654,11 +2696,11 @@ button.overview-card,
 }
 
 .line-chart-point.line-chart-reference {
-    stroke: var(--on-brand-muted);
+    border-color: var(--on-brand-muted);
 }
 
     .line-chart-point.line-chart-reference.shown {
-        fill: var(--on-brand-muted);
+        background: var(--on-brand-muted);
     }
 
 /* The chart's slider (the keyboard's and screen readers' way through the months): over the chart, unseen, its focus
@@ -2683,7 +2725,6 @@ button.overview-card,
     position: relative;
     height: 16px;
     color: var(--on-brand-muted);
-    font-size: 11px;
 }
 
     .line-chart-months span {
@@ -2710,6 +2751,34 @@ button.overview-card,
     .line-chart-tip.left {
         transform: translateX(calc(-100% - 24px));
     }
+
+/* A narrow chart (a phone, or a small window): a name for every other month, the latest always; with many months,
+   points small enough not to merge; and the box over a month within the chart, on the side away from it. */
+@container (max-width: 420px) {
+    .line-chart-months.close span:nth-last-child(even) {
+        display: none;
+    }
+
+    .line-chart-drawing.many .line-chart-point:not(.shown) {
+        width: 4px;
+        height: 4px;
+        border-width: 1px;
+    }
+
+    .line-chart-tip {
+        right: 0;
+        left: auto !important; /* over its month's, inline */
+        max-width: 100%;
+        margin-left: 0;
+        white-space: normal;
+    }
+
+        .line-chart-tip.left {
+            right: auto;
+            left: 0 !important;
+            transform: none;
+        }
+}
 
 .line-chart-tip-month {
     color: var(--on-brand-muted);
@@ -2806,6 +2875,14 @@ button.overview-card,
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 16px;
+}
+
+/* «Resumen»'s two columns (#203), each stacking its own cards. */
+.wealth-column {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
 }
 
 .wealth-section {
@@ -3193,6 +3270,15 @@ button.overview-card,
         grid-template-columns: minmax(0, 1fr);
     }
 
+    /* One column in the classes' order (each card's own); the Tab key follows it where the browser can. */
+    .wealth-columns {
+        reading-flow: grid-order;
+    }
+
+    .wealth-column {
+        display: contents;
+    }
+
     /* Tight, so real amounts and an XIRR on every row fit a phone's card. */
     .wealth-table {
         font-size: 12px;
@@ -3434,10 +3520,6 @@ button.overview-card,
         padding: 0;
     }
 
-        .tree-add-category .mud-button-icon-start {
-            margin: 0;
-        }
-
     .tree-balance-label {
         display: none;
     }
@@ -3588,10 +3670,6 @@ button.overview-card,
         height: 44px;
         padding: 0;
     }
-
-        .family-new-code .mud-button-icon-start {
-            margin: 0;
-        }
 }
 
 @media (prefers-reduced-motion: no-preference) {

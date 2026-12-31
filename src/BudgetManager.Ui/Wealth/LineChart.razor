@@ -3,7 +3,9 @@
    in a box on hover, or from the keyboard: the chart is a slider (a native range input over it, visually hidden: the
    user's choice, #179), one stop for the Tab key on the latest month, the arrows, Home and End going month by month,
    and screen readers (TalkBack's swipes too) reading each month's figures as its value. Drawn in the app's own
-   markup, every line on one scale, set once for the points given; with many months, only each January's year is
+   markup, every line on one scale (AxisScale: round figures on the left, a faint line at each), set once for the points
+   given; the drawing stretches to its box (taller than wide screens' shape on a phone), so what must not stretch, the
+   points and the figures, is laid over it; with many months, only each January's year is
    labelled. The month shown is kept by its date, so other points show it where it is, or not at all. Net worth
    (#179) and «Inversiones»' value against what was put in (#180). *@
 @typeparam TPoint
@@ -12,8 +14,13 @@
 @{
     var current = Shown(); // once per render: every point reads it
 }
-<div class="line-chart" @onmouseleave="Hide">
-    <svg viewBox="0 0 @Width @Height" aria-hidden="true" focusable="false">
+<div class="line-chart" style="@($"--line-chart-axis: {axisLabels.Max(l => l.Length)}ch")" @onmouseleave="Hide">
+    <div class="@($"line-chart-drawing{(NamesMonths ? "" : " many")}")" aria-hidden="true">
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" focusable="false">
+        @foreach (var tick in scale.Ticks)
+        {
+            <line class="line-chart-grid" x1="0" x2="@Width" y1="@F(Y(tick))" y2="@F(Y(tick))" />
+        }
         @if (Points.Count > 1)
         {
             @for (var l = 0; l < Lines.Count; l++)
@@ -33,24 +40,32 @@
         {
             var index = i;
             <rect class="line-chart-hit" x="@F(xs[index] - (step / 2))" y="0" width="@F(step)" height="@F(Bottom)" @onmouseenter="() => Show(index)" />
-            @for (var l = 0; l < Lines.Count; l++)
-            {
-                <circle class="@($"line-chart-point {Look(l)}{(index == current ? " shown" : "")}")" cx="@F(xs[index])" cy="@F(ys[l][index])" r="4" />
-            }
         }
     </svg>
+    @for (var i = 0; i < Points.Count; i++)
+    {
+        @for (var l = 0; l < Lines.Count; l++)
+        {
+            <span class="@($"line-chart-point {Look(l)}{(i == current ? " shown" : "")}")" style="@($"left: {Across(xs[i])}; top: {Down(ys[l][i])}")"></span>
+        }
+    }
+    @for (var t = 0; t < scale.Ticks.Count; t++)
+    {
+        <span class="line-chart-tick" style="@($"top: {Down(Y(scale.Ticks[t]))}")">@axisLabels[t]</span>
+    }
+    </div>
     <input type="range" class="line-chart-slider" min="0" max="@(Points.Count - 1)" step="1" value="@(current ?? Points.Count - 1)"
            aria-label="@Label" aria-valuetext="@Spoken(Points[current ?? Points.Count - 1])"
            @oninput="Pick" @onfocus="ShowLatest" @onblur="Hide" />
-    <div class="line-chart-months" aria-hidden="true">
+    <div class="@($"line-chart-months{(NamesMonths && months.Length > MostOnAPhone ? " close" : "")}")" aria-hidden="true">
         @for (var i = 0; i < Points.Count; i++)
         {
-            <span style="@($"left: {CompositionBar.Percent((decimal)(xs[i] / Width))}")">@MonthLabel(i)</span>
+            <span style="@($"left: {Across(xs[i])}")">@MonthLabel(i)</span>
         }
     </div>
     @if (current is { } at)
     {
-        <div class="@($"line-chart-tip{(xs[at] > Width * 0.7 ? " left" : "")}")" style="@($"left: {CompositionBar.Percent((decimal)(xs[at] / Width))}")" aria-hidden="true">
+        <div class="@($"line-chart-tip{(xs[at] > Width * 0.7 ? " left" : "")}")" style="@($"left: {Across(xs[at])}")" aria-hidden="true">
             <span class="line-chart-tip-month">@Formats.Month(months[at])</span>
             @Tip(Points[at])
         </div>
@@ -69,6 +84,11 @@
 
 @code {
     private const double Width = 640, Height = 150, Top = 10, Bottom = 140, Pad = 12;
+
+    /// <summary>The most months whose names are written, and the most of those that fit a phone (budget.css skips every other one there).</summary>
+    private const int MostNamed = 13, MostOnAPhone = 7;
+
+    private bool NamesMonths => months.Length <= MostNamed;
 
     /// <summary>The points to draw, oldest first, one a month: at least one.</summary>
     [Parameter, EditorRequired]
@@ -96,6 +116,8 @@
 
     private DateOnly? shown; // the month shown, by its date
     private DateOnly[] months = [];
+    private AxisScale scale = null!;
+    private string[] axisLabels = [];
     private double step;
     private double[] xs = [];
     private double[][] ys = [];
@@ -109,13 +131,20 @@
         months = [.. Points.Select(Month)];
         var values = Lines.Select(l => Points.Select(l.Value).ToArray()).ToArray();
         step = count > 1 ? (Width - (2 * Pad)) / (count - 1) : Width;
-        var low = values.Min(v => v.Min());
-        var span = values.Max(v => v.Max()) - low;
+        scale = AxisScale.Around(values.Min(v => v.Min()), values.Max(v => v.Max()));
+        axisLabels = [.. scale.Ticks.Select(Formats.AxisMoney)];
         xs = [.. Points.Select((_, i) => count > 1 ? Pad + (i * step) : Width / 2)];
-        ys = [.. values.Select(line => line.Select(v => span == 0 ? (Top + Bottom) / 2 : Bottom - ((double)((v - low) / span) * (Bottom - Top))).ToArray())];
+        ys = [.. values.Select(line => line.Select(Y).ToArray())];
         paths = [.. ys.Select(y => string.Join(" ", xs.Select((x, i) => $"{(i == 0 ? "M" : "L")} {F(x)} {F(y[i])}")))];
         areas = [.. paths.Select(p => $"{p} L {F(xs[^1])} {F(Bottom)} L {F(xs[0])} {F(Bottom)} Z")];
     }
+
+    private double Y(decimal value) => Bottom - (scale.At(value) * (Bottom - Top));
+
+    // A place in the drawing, as a share of its box.
+    private static string Across(double x) => CompositionBar.Percent((decimal)(x / Width));
+
+    private static string Down(double y) => CompositionBar.Percent((decimal)(y / Height));
 
     private string Look(int line) => Lines[line].Look == LineLook.Main ? "line-chart-main" : "line-chart-reference";
 
@@ -141,16 +170,17 @@
         }
     }
 
-    // Each month's short name, or with many months each January's year (and the first month's, when no January is near).
+    // Each month's short name, or with many months each January's year (and the first month's, when the next
+    // January is far enough for both years to fit a phone's chart: an eighth of it).
     private string MonthLabel(int i)
     {
-        if (months.Length <= 13)
+        if (NamesMonths)
         {
             return Formats.MonthShort(months[i]);
         }
 
         var month = months[i];
-        return month.Month == 1 || (i == 0 && month.Month < 11) ? month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        return month.Month == 1 || (i == 0 && (13 - month.Month) * 8 >= months.Length - 1) ? month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
     }
 
     private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);

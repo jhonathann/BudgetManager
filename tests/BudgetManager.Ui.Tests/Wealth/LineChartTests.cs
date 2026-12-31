@@ -42,7 +42,7 @@ public class LineChartTests : UiTestContext
         var chart = Chart(Months(1), TwoLines);
 
         Assert.Empty(chart.FindAll(".line-chart-line, .line-chart-area"));
-        Assert.All(chart.FindAll(".line-chart-point"), p => Assert.Equal(("320", "75"), (p.GetAttribute("cx"), p.GetAttribute("cy"))));
+        Assert.All(chart.FindAll(".line-chart-point"), p => Assert.Equal("left: 50%; top: 50%", p.GetAttribute("style")));
     }
 
     [Fact]
@@ -50,13 +50,26 @@ public class LineChartTests : UiTestContext
     {
         var chart = Chart(Months(2, step: 0m), TwoLines); // 1.000 everywhere
 
-        Assert.All(chart.FindAll(".line-chart-point"), p => Assert.Equal("75", p.GetAttribute("cy")));
+        Assert.All(chart.FindAll(".line-chart-point"), p => Assert.EndsWith("top: 50%", p.GetAttribute("style"), StringComparison.Ordinal));
+        Assert.Equal(["$ 1 mil"], Axis(chart));
 
         chart = Chart(Months(2), TwoLines); // the value goes 1.000 to 1.100, what was put in stays at 1.000
-        var main = chart.FindAll(".line-chart-point.line-chart-main").Select(p => p.GetAttribute("cy")).ToList();
-        var reference = chart.FindAll(".line-chart-point.line-chart-reference").Select(p => p.GetAttribute("cy")).ToList();
-        Assert.Equal(["140", "10"], main); // the lowest at the bottom, the highest at the top
-        Assert.Equal(["140", "140"], reference);
+        var main = chart.FindAll(".line-chart-point.line-chart-main").Select(p => p.GetAttribute("style")).ToList();
+        var reference = chart.FindAll(".line-chart-point.line-chart-reference").Select(p => p.GetAttribute("style")).ToList();
+        Assert.Equal(["left: 1.88%; top: 93.33%", "left: 98.13%; top: 6.67%"], main); // the lowest at the bottom, the highest at the top
+        Assert.Equal(["left: 1.88%; top: 93.33%", "left: 98.13%; top: 93.33%"], reference);
+    }
+
+    [Fact]
+    public void Its_axis_has_round_figures_each_beside_its_line_with_room_for_the_longest()
+    {
+        var chart = Chart(Months(2), TwoLines); // 1.000 to 1.100
+
+        Assert.Equal(["$ 1 mil", "$ 1,05 mil", "$ 1,1 mil"], Axis(chart));
+        Assert.Equal(["top: 93.33%", "top: 50%", "top: 6.67%"], chart.FindAll(".line-chart-tick").Select(t => t.GetAttribute("style")));
+        Assert.Equal(["140", "75", "10"], chart.FindAll(".line-chart-grid").Select(g => g.GetAttribute("y1")));
+        Assert.Equal("--line-chart-axis: 10ch", chart.Find(".line-chart").GetAttribute("style"));
+        Assert.Equal("true", chart.Find(".line-chart-drawing").GetAttribute("aria-hidden")); // the slider says each month's figures
     }
 
     [Fact]
@@ -112,6 +125,40 @@ public class LineChartTests : UiTestContext
         Assert.Equal(("2026", "2027"), (labels[0], labels[12]));
         Assert.Equal(2, labels.Count(l => l.Length > 0));
     }
+
+    [Theory]
+    [InlineData(6, 49, "2026")] // seven months to January, an eighth of 48 or more: both years fit
+    [InlineData(7, 49, "2026")]
+    [InlineData(8, 49, "")]
+    [InlineData(11, 17, "2026")]
+    [InlineData(11, 18, "")]
+    public void The_first_month_has_its_year_only_when_the_next_january_is_far_enough(int first, int count, string label)
+    {
+        var points = Enumerable.Range(0, count).Select(i => new Point(new DateOnly(2026, first, 1).AddMonths(i), 1_000m + i, 1_000m)).ToArray();
+
+        Assert.Equal(label, Chart(points, TwoLines).FindAll(".line-chart-months span")[0].TextContent);
+    }
+
+    [Theory]
+    [InlineData(13, false)]
+    [InlineData(14, true)]
+    public void With_more_months_than_names_the_points_are_marked_as_many(int count, bool many)
+    {
+        Assert.Equal(many, Chart(Months(count), TwoLines).Find(".line-chart-drawing").ClassList.Contains("many"));
+    }
+
+    [Theory]
+    [InlineData(7, false)]
+    [InlineData(8, true)]
+    [InlineData(13, true)]
+    [InlineData(14, false)] // only the years
+    public void Many_month_names_are_marked_so_a_phone_shows_every_other_one(int count, bool close)
+    {
+        Assert.Equal(close, Chart(Months(count), TwoLines).Find(".line-chart-months").ClassList.Contains("close"));
+    }
+
+    private static IEnumerable<string> Axis(IRenderedComponent<LineChart<Point>> chart) =>
+        chart.FindAll(".line-chart-tick").Select(t => t.TextContent.Replace('\u00A0', ' '));
 
     private IRenderedComponent<LineChart<Point>> Chart(IReadOnlyList<Point> points, IReadOnlyList<LineSeries<Point>> lines) =>
         Render<LineChart<Point>>(ps => ps
