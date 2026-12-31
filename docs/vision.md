@@ -40,9 +40,9 @@ An app that:
 | **1. MVP — replace the sheet** | Category tree CRUD, income entries, monthly budget %, manual movements, carry-over, monthly view, import of the existing spreadsheet history |
 | **2. Android app + capture** | MAUI Android head sharing the UI; offline outbox; notification listener in "record raw" mode for all banks; first bank parser; review inbox; merchant → rubro memory; signed APK releases with in-app update check |
 | **3. Dashboards** | Year view (rubro × month, averages, shares), budget vs actual, trends, per-member views |
-| **4. Wealth** | Accounts and balances, net-worth statement, investment accounts with contributions + valuations and XIRR (per account and for the combined portfolio), goals and earmarked money, monthly savings allocation helper |
+| **4. Wealth** | Accounts and balances, net-worth statement, investment accounts with contributions + valuations and XIRR (per account and for the combined portfolio), monthly savings allocation helper |
 | **5. Smarts** | Fast text classifier for categorization (trained on own data), optional self-hosted LLM, insights and alerts |
 
 Phases 3–5 are intentionally loose and will be refined once the MVP is in daily use. Phase 3 starts with
 «Resumen» and its year view (D34). Phase 4 is «Patrimonio» (D35): the net-worth statement and the investments tracker
-first, the savings allocation helper last, goals after it.
+first, the savings allocation helper last; goals and earmarked money aren't built (the user's choice, D35).

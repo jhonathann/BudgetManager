@@ -69,7 +69,7 @@ A second workbook, based on a common investment-tracker template:
   broken into parts; a small loans section.
 
 → **App (phase 4):** `accounts` with their records (values and contributions, `account_entries`); XIRR computed per account and for
-the true combined portfolio (from all cash flows together); goals; an allocation helper with
+the true combined portfolio (from all cash flows together); no goals (D35); an allocation helper with
 proportional-to-return and fixed-target options. See [data-model.md](data-model.md).
 
 ## Implications for the data model
