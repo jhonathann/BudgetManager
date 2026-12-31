@@ -111,6 +111,12 @@ public class CapturedNotificationsTests
 
         Assert.Equal(new CaptureAppSummary("com.example.bank", "Banco Ejemplo", Recording: true, Kept: 0), (await captured.AppsAsync()).Single());
         Assert.Equal(writes, _store.Writes);
+
+        _clock.Advance(TimeSpan.FromDays(1));
+        await captured.ShowingAsync([Showing("com.example.bank", at: Now.AddDays(1))]); // seen later: noted again
+
+        Assert.Equal(new CaptureAppSummary("com.example.bank", "Banco Ejemplo", Recording: true, Kept: 0), (await captured.AppsAsync()).Single());
+        Assert.Equal(writes + 1, _store.Writes);
     }
 
     [Fact]

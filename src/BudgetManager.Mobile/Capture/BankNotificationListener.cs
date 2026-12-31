@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Android.App;
 using Android.Content;
@@ -21,7 +22,7 @@ namespace BudgetManager.Mobile.Capture;
 [ExcludeFromCodeCoverage(Justification = "Android's notification plumbing: tried on the phone (docs/development.md); what is noted and kept, and which notifications count, is CapturedNotifications', tested in BudgetManager.Ui.Tests.")]
 public sealed class BankNotificationListener : NotificationListenerService
 {
-    private readonly Dictionary<string, string> _labels = [];
+    private readonly ConcurrentDictionary<string, string> _labels = []; // read on the main thread and, on connecting, off it
 
     /// <summary>Whether Android has the listener connected now (AndroidCaptureDevice reconnects it when not).</summary>
     internal static bool Connected => _connected;
@@ -32,7 +33,7 @@ public sealed class BankNotificationListener : NotificationListenerService
     {
         base.OnListenerConnected();
         _connected = true;
-        NoteShowing();
+        _ = Task.Run(NoteShowing); // not on the main thread: every app's name is loaded, often as Teddy is starting
     }
 
     public override void OnListenerDisconnected()
@@ -44,28 +45,25 @@ public sealed class BankNotificationListener : NotificationListenerService
     // The apps of the notifications already showing (#151): their titles and texts aren't read.
     private void NoteShowing()
     {
-        StatusBarNotification[]? active;
         try
         {
-            active = GetActiveNotifications();
+            var showing = new List<ShowingNotification>();
+            foreach (var sbn in GetActiveNotifications() ?? [])
+            {
+                if (sbn?.Notification is { } notification && sbn.PackageName is { } app && app != PackageName)
+                {
+                    showing.Add(new ShowingNotification(
+                        app, Label(notification, app), PostedAt(sbn), Ongoing: sbn.IsOngoing, Summary: IsSummary(notification)));
+                }
+            }
+
+            // Not awaited: it never throws (a storage failure only leaves them out).
+            _ = Captured?.ShowingAsync(showing);
         }
         catch (Java.Lang.Exception)
         {
-            return; // disconnected again meanwhile, or too many for Android to hand over: each app is noted when it next posts
+            // Disconnected again meanwhile, or too many for Android to hand over: each app is noted when it next posts.
         }
-
-        var showing = new List<ShowingNotification>();
-        foreach (var sbn in active ?? [])
-        {
-            if (sbn?.Notification is { } notification && sbn.PackageName is { } app && app != PackageName)
-            {
-                showing.Add(new ShowingNotification(
-                    app, Label(notification, app), PostedAt(sbn), Ongoing: sbn.IsOngoing, Summary: IsSummary(notification)));
-            }
-        }
-
-        // Not awaited: it never throws (a storage failure only leaves them out).
-        _ = Captured?.ShowingAsync(showing);
     }
 
     public override void OnNotificationPosted(StatusBarNotification? sbn)

@@ -159,7 +159,7 @@ when online. Each entry carries a client-generated ID so retries are idempotent.
   - **Only the apps the user switches on**: Teddy lists the apps that posted a notification since it was given access
     (their names and packages only, kept 30 days after their last notification unless switched on), and those already
     showing one when Android connects it (#151: the banks can be switched on right away; what those say is neither read
-    nor kept, a switched-on app's too), and records the switched-on ones, per phone. The Android app only. The screen
+    nor kept, a switched-on app's too; after signing in again they wait for that, or for each to post), and records the switched-on ones, per phone. The Android app only. The screen
     says that an app switched on keeps all of its notifications (an SMS app: every message); the rows keep their place
     while it is open, so a tap never lands on a row that moved. Ongoing notifications and group summaries aren't noted,
     and a notification Android reports again unchanged (its key, title and text) is kept once. That can also merge two
