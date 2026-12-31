@@ -1290,6 +1290,11 @@ div.mud-input-slot.mud-input-root::placeholder {
         outline-offset: 2px;
     }
 
+/* «Apariencia» (ThemePicker): no wider than its three words need. */
+.theme-picker .segmented {
+    max-width: 360px;
+}
+
 /* A money field that takes a sign: the «−» beside it, on when the amount is negative. */
 .money-field-signed {
     display: flex;

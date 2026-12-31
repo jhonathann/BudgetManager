@@ -218,6 +218,17 @@ public class ShellTests : UiTestContext
         Assert.Contains("<script src=\"_content/Teddy.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view; #139: the tabs step aside
     }
 
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Android")]
+    public void A_page_applies_the_look_chosen_on_the_device_before_showing_anything(string app)
+    {
+        // #212: in the <head>, after the tags it reads (the browser's bar), and not deferred: the loading screen comes in it.
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
+
+        Assert.Matches("(?s)<meta name=\"color-scheme\".*<script src=\"_content/Teddy.Ui/theme.js\"></script>[^\n]*\n</head>", page.ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void The_android_apps_window_resizes_for_the_keyboard_rather_than_panning()
     {

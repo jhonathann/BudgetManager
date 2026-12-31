@@ -1,0 +1,22 @@
+@* «Apariencia» (#212): light, dark, or as the device is set, for this device alone (ShownTheme); applied when picked. The
+   app's segmented control. *@
+@inject ShownTheme Theme
+
+<div class="@($"theme-picker {Class}".TrimEnd())">
+    <MudText Typo="Typo.caption" Class="d-block mb-2 mud-text-secondary">Apariencia en este dispositivo</MudText>
+    <MudRadioGroup T="ThemeChoice" Value="Theme.Choice" ValueChanged="Theme.ChooseAsync" Class="segmented" aria-label="Apariencia en este dispositivo">
+        @foreach (var (choice, text) in Choices)
+        {
+            <MudRadio @key="choice" T="ThemeChoice" Value="choice">@text</MudRadio>
+        }
+    </MudRadioGroup>
+    <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">Con «Automático» cambia entre claro y oscuro como el dispositivo.</MudText>
+</div>
+
+@code {
+    private static readonly (ThemeChoice Choice, string Text)[] Choices =
+        [(ThemeChoice.Automatic, "Automático"), (ThemeChoice.Light, "Claro"), (ThemeChoice.Dark, "Oscuro")];
+
+    [Parameter]
+    public string? Class { get; set; }
+}

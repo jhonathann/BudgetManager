@@ -804,7 +804,7 @@ Budget transfers between categories are planned for after the MVP.
     Revoked devices stay stored (above: they keep the history that catches a reused token), but signing out revokes a
     device too, so they pile up: they fold under «Revocados (N)» after the active ones, quieter when opened (the user's
     choice). Its rules carry the `device-` prefix.
-  - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color», the devices in
+  - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color» (and, since #212, «Apariencia»), the devices in
     a card, and a plain note on who can revoke a lost one.
   - **Familia:** «Nuevo miembro» in a card; an empty name is pointed out once «Agregar» is tried, which stays
     clickable, as in Categorías (the user's choice). A card per member: their avatar in their colour, name, role tag
@@ -1267,6 +1267,11 @@ Budget transfers between categories are planned for after the MVP.
     (`Swatches`; the user's choice), 4.5:1 or more as a letter on its own tint. What is stored doesn't change, and a
     colour added to a palette needs its darker version (a test checks it). A colour's name is the stored one's in both
     themes, though the light theme's «Amarillo» is a brown and its «Limón» an olive (the user's choice).
+  - **The choice** (part 2): «Automático» (the default), «Claro» or «Oscuro» under «Tu color» on Mis dispositivos (the
+    user's choice of place). It is the device's, whoever is signed in: signing out keeps it. `theme.js`, in both pages'
+    `<head>`, keeps it in localStorage and applies it before anything shows, the loading screen and the browser's own bar
+    included; `ShownTheme` tells the screens, so MudBlazor's colours go with it. Where nothing can be stored it lasts
+    until the page is reloaded. A tab already open takes a choice made in another when it is reloaded.
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
@@ -1491,7 +1496,8 @@ no push (#63):
   10 seconds), `connection.js` (D6: the connection coming back sends it), `memory.js` (D6: what the device remembers
   between starts), `keyboard.js` (#143: the field typed in brought back into view when the window shrinks; #139: the page marked
   while the keyboard is up),
-  `new-movement-key.js` (#135: Ctrl+Enter opens «Nuevo movimiento» on a computer) and the
+  `new-movement-key.js` (#135: Ctrl+Enter opens «Nuevo movimiento» on a computer), `theme.js` (#212: the look chosen on
+  the device) and the
   published offline worker (#58).
   Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.

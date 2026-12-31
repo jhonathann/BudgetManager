@@ -43,6 +43,21 @@ public class DevicesTests : UiTestContext
     }
 
     [Fact]
+    public void The_look_of_this_device_is_picked_here_automatic_at_first()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.Equal(["Automático", "Claro", "Oscuro"], app.FindAll(".theme-picker .mud-radio").Select(r => r.TextContent.Trim())));
+        Assert.Equal([true, false, false], app.FindAll(".theme-picker input").Select(i => i.HasAttribute("checked")));
+
+        app.FindAll(".theme-picker input")[2].Click();
+
+        app.WaitForAssertion(() => Assert.Equal([false, false, true], app.FindAll(".theme-picker input").Select(i => i.HasAttribute("checked"))));
+        Assert.Equal("dark", JSInterop.Invocations["teddyTheme.choose"].Single().Arguments[0]);
+    }
+
+    [Fact]
     public void A_colour_refused_says_to_pick_one_of_these()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
