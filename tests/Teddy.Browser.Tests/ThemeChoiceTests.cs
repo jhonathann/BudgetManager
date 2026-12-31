@@ -16,7 +16,7 @@ public sealed class ThemeChoiceTests(BrowserDatabase database, BrowserFixture br
     public async Task A_look_chosen_stays_whatever_the_device_does_and_automatic_follows_it_again()
     {
         var tab = await PairAnaAsync();
-        await tab.GotoAsync("/devices");
+        await tab.GotoAsync("/profile");
         await ShowsAsync(tab, DarkPage, DarkCard, [LightBar, DarkBar]); // as the device
 
         await PickAsync(tab, "Claro");
@@ -39,7 +39,7 @@ public sealed class ThemeChoiceTests(BrowserDatabase database, BrowserFixture br
     public async Task It_shows_from_the_loading_screen_on_and_signing_out_keeps_it()
     {
         var tab = await PairAnaAsync();
-        await tab.GotoAsync("/devices");
+        await tab.GotoAsync("/profile");
         await PickAsync(tab, "Claro");
         await Expect(tab.Locator("body")).ToHaveCSSAsync("background-color", LightPage);
         await tab.EvaluateAsync("async () => (await import('/_content/Teddy.Ui/memory.js')).forgetAll()"); // as signing out does

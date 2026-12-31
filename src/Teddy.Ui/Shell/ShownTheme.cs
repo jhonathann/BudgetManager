@@ -16,29 +16,38 @@ public sealed class ShownTheme(IJSRuntime js)
 
     public ThemeChoice Choice { get; private set; }
 
-    /// <summary>Reads what the page started with.</summary>
-    public async Task LoadAsync() => Set(await js.InvokeAsync<string?>("teddyTheme.chosen") switch
+    /// <summary>Reads what the page started with. Without the script (it didn't load) nothing was chosen: as the device is set.</summary>
+    public async Task LoadAsync()
     {
-        Light => ThemeChoice.Light,
-        Dark => ThemeChoice.Dark,
-        _ => ThemeChoice.Automatic,
-    });
+        string? chosen;
+        try
+        {
+            chosen = await js.InvokeAsync<string?>("teddyTheme.chosen");
+        }
+        catch (JSException)
+        {
+            chosen = null;
+        }
+
+        Choice = chosen switch
+        {
+            Light => ThemeChoice.Light,
+            Dark => ThemeChoice.Dark,
+            _ => ThemeChoice.Automatic,
+        };
+        Changed?.Invoke();
+    }
 
     /// <summary>Shows the app this way from now on, on this device.</summary>
     public async Task ChooseAsync(ThemeChoice choice)
     {
+        Choice = choice; // before the script answers: the picker is drawn meanwhile, and shows what was just picked
         await js.InvokeVoidAsync("teddyTheme.choose", choice switch
         {
             ThemeChoice.Light => Light,
             ThemeChoice.Dark => Dark,
             _ => null,
         });
-        Set(choice);
-    }
-
-    private void Set(ThemeChoice choice)
-    {
-        Choice = choice;
         Changed?.Invoke();
     }
 }

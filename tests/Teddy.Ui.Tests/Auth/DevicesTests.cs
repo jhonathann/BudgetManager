@@ -17,7 +17,7 @@ public class DevicesTests : UiTestContext
     public void My_colour_shows_picked_among_the_members_palette()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
 
         var app = Render<Routes>();
 
@@ -31,7 +31,7 @@ public class DevicesTests : UiTestContext
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
         Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
         Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#FF7FA8") }); // as saved
@@ -46,7 +46,7 @@ public class DevicesTests : UiTestContext
     public void The_look_of_this_device_is_picked_here_automatic_at_first()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.Equal(["Automático", "Claro", "Oscuro"], app.FindAll(".theme-picker .mud-radio").Select(r => r.TextContent.Trim())));
         Assert.Equal([true, false, false], app.FindAll(".theme-picker input").Select(i => i.HasAttribute("checked")));
@@ -58,11 +58,48 @@ public class DevicesTests : UiTestContext
     }
 
     [Fact]
+    public void The_look_just_picked_shows_picked_while_it_is_applied()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse>());
+        JSInterop.SetupVoid("teddyTheme.choose", _ => true); // not answered yet
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.Equal(3, app.FindAll(".theme-picker input").Count));
+
+        app.FindAll(".theme-picker input")[1].Click();
+
+        app.WaitForAssertion(() => Assert.Equal([false, true, false], app.FindAll(".theme-picker input").Select(i => i.HasAttribute("checked"))));
+    }
+
+    [Fact]
+    public void The_look_of_this_device_is_there_when_nothing_loads()
+    {
+        Api.Respond("api/me/devices", HttpStatusCode.InternalServerError); // no connection, say
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Contains("Reintentar", app.Markup, StringComparison.Ordinal));
+        Assert.Equal(3, app.FindAll(".theme-picker input").Count);
+    }
+
+    [Fact]
+    public void The_address_it_had_as_mis_dispositivos_still_opens_it()
+    {
+        Api.Answer("api/me/devices", new List<DeviceResponse>());
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+
+        var app = Render<Routes>();
+
+        app.WaitForAssertion(() => Assert.Equal("Mi perfil", app.Find("h1").TextContent));
+    }
+
+    [Fact]
     public void A_colour_refused_says_to_pick_one_of_these()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
         Api.Raw("api/me/color", HttpStatusCode.BadRequest, FakeApi.Problem("color"), "PUT");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
@@ -87,10 +124,10 @@ public class DevicesTests : UiTestContext
             Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Guid.CreateVersion7(), "Luis", true, "#5BD46A") });
         }
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
+        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tu color y tus dispositivos", app.Markup, StringComparison.Ordinal));
         Assert.Contains(app.FindAll("button"), b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal));
         Assert.Empty(app.FindAll(".device-my-color"));
     }
@@ -101,7 +138,7 @@ public class DevicesTests : UiTestContext
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
         var first = Api.Hold("api/me/color", "PUT");
         Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
@@ -125,7 +162,7 @@ public class DevicesTests : UiTestContext
         var first = Api.Hold("api/me/color", "PUT");
         Api.Respond("api/me/color", HttpStatusCode.NoContent, "PUT");
         Api.FailOnce("api/me/color", HttpStatusCode.InternalServerError, "PUT");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.NotEmpty(app.FindAll(".device-my-color input")));
 
@@ -146,13 +183,13 @@ public class DevicesTests : UiTestContext
             Device("Mi portátil", Member.DeviceId),
             Device("Teléfono viejo") with { RevokedAt = Now, RevokedReason = RevocationReason.Idle },
         });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
 
         var app = Render<Routes>();
 
         app.WaitForAssertion(() => Assert.Single(app.FindAll(".device"))); // the revoked one folded
-        Assert.Equal("Mis dispositivos", app.Find("h1").TextContent);
-        Assert.Equal("Navegadores y teléfonos vinculados a tu cuenta.", app.Find(".screen-subtitle").TextContent);
+        Assert.Equal("Mi perfil", app.Find("h1").TextContent);
+        Assert.Equal("Ana", app.Find(".screen-subtitle").TextContent);
         Assert.Contains("Este dispositivo", app.Find(".device.this").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Revocar", app.Markup, StringComparison.Ordinal); // only an admin, from Familia
 
@@ -193,7 +230,7 @@ public class DevicesTests : UiTestContext
     public async Task My_devices_reload_when_the_app_returns_and_with_actualizar_keeping_the_list_if_a_reload_fails()
     {
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
         app.WaitForAssertion(() => Assert.Single(app.FindAll(".device")));
 
@@ -211,11 +248,11 @@ public class DevicesTests : UiTestContext
     {
         var release = Api.Hold("api/me/devices");
         Api.Answer("api/me/devices", new List<DeviceResponse>());
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
 
         var app = Render<Routes>();
 
-        app.WaitForAssertion(() => Assert.Equal("Mis dispositivos", app.Find("h1").TextContent));
+        app.WaitForAssertion(() => Assert.Equal("Mi perfil", app.Find("h1").TextContent));
         Assert.NotNull(app.Find("[aria-label='Cargando']"));
         release.SetResult();
         app.WaitForAssertion(() => Assert.Contains("Sin dispositivos vinculados", app.Markup, StringComparison.Ordinal));
@@ -225,9 +262,9 @@ public class DevicesTests : UiTestContext
     public void My_devices_that_cannot_be_loaded_offer_to_retry()
     {
         Api.Respond("api/me/devices", HttpStatusCode.InternalServerError);
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         var app = Render<Routes>();
-        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tus dispositivos", app.Markup, StringComparison.Ordinal));
+        app.WaitForAssertion(() => Assert.Contains("No se pudieron cargar tu color y tus dispositivos", app.Markup, StringComparison.Ordinal));
 
         Api.Answer("api/me/devices", new List<DeviceResponse>());
         app.FindAll("button").Single(b => b.TextContent.Contains("Reintentar", StringComparison.Ordinal)).Click();
@@ -301,7 +338,7 @@ public class DevicesTests : UiTestContext
     {
         Api.Answer("api/me", Member with { Role = role });
         Api.Answer("api/me/devices", new List<DeviceResponse> { Device("Mi portátil", Member.DeviceId) });
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
 
         var app = Render<Routes>();
 
@@ -312,7 +349,7 @@ public class DevicesTests : UiTestContext
     public void The_menu_shows_familia_only_to_an_admin()
     {
         var member = Render<Routes>();
-        member.WaitForAssertion(() => Assert.Contains("Mis dispositivos", member.Markup, StringComparison.Ordinal));
+        member.WaitForAssertion(() => Assert.Contains("Mi perfil", member.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain("Familia", member.Markup, StringComparison.Ordinal);
     }
 

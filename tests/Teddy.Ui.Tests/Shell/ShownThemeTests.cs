@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using MudBlazor;
 using MudBlazor.Extensions;
 using Teddy.Ui.Shell;
@@ -57,6 +58,46 @@ public sealed class ShownThemeTests : UiTestContext
         Assert.True(Follows(app));
 
         Assert.Equal([name, null], JSInterop.Invocations["teddyTheme.choose"].Select(i => (string?)i.Arguments[0]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Without_the_script_the_app_follows_the_device(bool dark)
+    {
+        JSInterop.Setup<string?>("teddyTheme.chosen").SetException(new JSException("teddyTheme is undefined")); // it didn't load
+        DeviceIs(dark);
+
+        var app = Render<Routes>();
+
+        Shows(app, dark);
+        Assert.True(Follows(app));
+    }
+
+    [Fact]
+    public async Task The_choice_is_read_and_changed_with_no_screen_shown_too()
+    {
+        JSInterop.Setup<string?>("teddyTheme.chosen").SetResult("dark");
+
+        await Theme.LoadAsync();
+
+        Assert.Equal(ThemeChoice.Dark, Theme.Choice);
+        await Theme.ChooseAsync(ThemeChoice.Light);
+        Assert.Equal(ThemeChoice.Light, Theme.Choice);
+    }
+
+    [Fact]
+    public async Task The_picker_shows_a_choice_read_after_it()
+    {
+        JSInterop.Setup<string?>("teddyTheme.chosen").SetResult("light");
+        var picker = Render<ThemePicker>();
+        Assert.Equal([true, false, false], Picked());
+
+        await picker.InvokeAsync(Theme.LoadAsync);
+
+        picker.WaitForAssertion(() => Assert.Equal([false, true, false], Picked()));
+
+        IEnumerable<bool> Picked() => picker.FindAll("input").Select(i => i.HasAttribute("checked"));
     }
 
     private ShownTheme Theme => Services.GetRequiredService<ShownTheme>();

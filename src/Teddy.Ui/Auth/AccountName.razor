@@ -1,0 +1,14 @@
+@* Who is signed in, at the foot of the sidebar and of "Más": tapping it opens «Mi perfil» (#212). *@
+@using Teddy.Ui.Shell
+@inject DeviceSession Session
+
+<a class="shell-user-link" href="@ShellLinks.Profile.Href" aria-label="@($"{Session.Me!.DisplayName}: {ShellLinks.Profile.Text}")" @onclick="OnClick">
+    <Avatar Name="@Session.Me!.DisplayName" />
+    <span class="shell-user-name">@Session.Me!.DisplayName</span>
+</a>
+
+@code {
+    /// <summary>Called when it is tapped (the sheet closes); the browser follows the link either way.</summary>
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+}

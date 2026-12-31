@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace Teddy.Browser.Tests;
 
 /// <summary>
-/// «Tu color» on Mis dispositivos (#91), in a real browser: a colour that didn't save leaves the swatches showing the
+/// «Tu color» on «Mi perfil» (#91), in a real browser: a colour that didn't save leaves the swatches showing the
 /// saved one, for screen readers too (the browser's own radio state, which bUnit doesn't have), and can be picked again.
 /// </summary>
 public sealed class MyColorTests(BrowserDatabase database, BrowserFixture browser) : BrowserTest(database, browser)
@@ -13,7 +13,7 @@ public sealed class MyColorTests(BrowserDatabase database, BrowserFixture browse
     public async Task A_colour_that_did_not_save_leaves_the_saved_one_checked_keeps_the_keyboard_s_place_and_can_be_picked_again()
     {
         var tab = await PairAnaAsync(); // the first member: the first colour, «Verde»
-        await tab.GotoAsync("/devices");
+        await tab.GotoAsync("/profile");
         var verde = tab.Locator(".device-my-color input[aria-label='Verde']");
         var lila = tab.Locator(".device-my-color input[aria-label='Lila']");
         await Expect(verde).ToBeCheckedAsync();

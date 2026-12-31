@@ -34,7 +34,8 @@
 /* The names are the design spec's, so a screen maps one to one to its mock-up. Unused ones go in #91's last PR. */
 :root {
     /* Light or dark, as the device is set (#212): light-dark() takes its first colour in light and its second in dark,
-       and MudBlazor's variables follow the same setting (Routes). */
+       and MudBlazor's variables go with it (Routes). A look chosen on the device is theme.js's: its color-scheme on
+       <html> wins over this one. */
     color-scheme: light dark;
 
     /* Surfaces, darkest first in dark */
@@ -456,6 +457,19 @@ div.mud-input-slot.mud-input-root::placeholder {
     background: var(--bg-surface);
     color: var(--text);
     font-weight: 600;
+}
+
+/* Who is signed in, a link to «Mi perfil» (AccountName), in the sidebar and in "Más". */
+.shell-user-link {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: var(--touch-min);
+    border-radius: var(--r-10);
+    color: inherit;
+    text-decoration: none;
 }
 
 .shell-user-name {

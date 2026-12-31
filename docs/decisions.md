@@ -734,7 +734,7 @@ Budget transfers between categories are planned for after the MVP.
   member (`members.color`), from the members' palette (`MemberColors`): the design's four person colours, then four
   of the category palette's free ones. Existing members took them in the family's order (by name, the deactivated
   last); a new member gets the first colour no active member has, so up to eight start apart. **Each member picks
-  their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos), any of the eight, even one someone else has (the
+  their own** (`PUT /api/me/color`, «Tu color» on Mis dispositivos, since #212 «Mi perfil»), any of the eight, even one someone else has (the
   user's choice: nothing is refused or marked as taken); it saves when picked, and the swatches stay usable while it
   saves, so the last one picked is what stays. An admin can change any active member's from Familia (PR 9,
   `PUT /api/members/{id}/color`, logged like every admin action). «Hogar», which isn't a member, has a fixed colour no member can have. The family's names
@@ -804,8 +804,12 @@ Budget transfers between categories are planned for after the MVP.
     Revoked devices stay stored (above: they keep the history that catches a reused token), but signing out revokes a
     device too, so they pile up: they fold under «Revocados (N)» after the active ones, quieter when opened (the user's
     choice). Its rules carry the `device-` prefix.
-  - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color» (and, since #212, «Apariencia»), the devices in
+  - **Mis dispositivos:** the title with «Navegadores y teléfonos vinculados a tu cuenta.», «Tu color», the devices in
     a card, and a plain note on who can revoke a lost one.
+  - **Amended 2026-12-31 (#212): it is «Mi perfil»** (the user's choice, over a separate settings screen: the colour is
+    the person's, not the device's, and the menu doesn't grow). The member's name, «Tu color», «Apariencia en este
+    dispositivo» (D28; shown without a connection too) and «Mis dispositivos», at `/profile` (`/devices` still opens
+    it). It takes the old screen's place in the menu, and tapping your name, in the sidebar or in "Más", opens it too.
   - **Familia:** «Nuevo miembro» in a card; an empty name is pointed out once «Agregar» is tried, which stays
     clickable, as in Categorías (the user's choice). A card per member: their avatar in their colour, name, role tag
     (Administrador in purple) and «N dispositivos activos»; «Nuevo código» (a 44px key on phones); and on every other
@@ -1250,7 +1254,7 @@ Budget transfers between categories are planned for after the MVP.
   which any screen may use. By convention a screen's own rules carry its prefix
   (`overview-`, `breakdown-`, ...) so they don't reach another screen; each redesign PR prefixes its screen's older,
   generic class names. Nothing enforces the convention; since PR 8 every redesigned screen's own rules carry their
-  prefix (Categorías': `tree-`, the category tree; Mis dispositivos' and Familia's: `device-` and `family-`), so no
+  prefix (Categorías': `tree-`, the category tree; «Mi perfil»'s and Familia's: `device-` and `family-`), so no
   screen's rules reach another's.
 - **Amended 2026-12-31 (#212): a light theme, following the device.** The app is light or dark as the device is set and
   changes with it while open (a phone that turns light in the morning and dark at night), losing nothing being typed. The
@@ -1267,7 +1271,7 @@ Budget transfers between categories are planned for after the MVP.
     (`Swatches`; the user's choice), 4.5:1 or more as a letter on its own tint. What is stored doesn't change, and a
     colour added to a palette needs its darker version (a test checks it). A colour's name is the stored one's in both
     themes, though the light theme's «Amarillo» is a brown and its «Limón» an olive (the user's choice).
-  - **The choice** (part 2): «Automático» (the default), «Claro» or «Oscuro» under «Tu color» on Mis dispositivos (the
+  - **The choice** (part 2): «Automático» (the default), «Claro» or «Oscuro» under «Tu color» on «Mi perfil» (the
     user's choice of place). It is the device's, whoever is signed in: signing out keeps it. `theme.js`, in both pages'
     `<head>`, keeps it in localStorage and applies it before anything shows, the loading screen and the browser's own bar
     included; `ShownTheme` tells the screens, so MudBlazor's colours go with it. Where nothing can be stored it lasts
@@ -1280,7 +1284,7 @@ Budget transfers between categories are planned for after the MVP.
   Inicio, Movimientos, "+", Presupuesto and "Más". "+" opens Movimientos with "Nuevo movimiento" open, on the month
   being looked at, so it is the same add flow as the screen's own button ("Agregar otro", the list filling in
   behind); with no rubro it opens nothing and the screen says why. "Más" is a sheet from the bottom (a MudDialog
-  at the bottom: focus kept inside, Escape and the backdrop close it) with Ingresos, Categorías, Mis dispositivos,
+  at the bottom: focus kept inside, Escape and the backdrop close it) with Ingresos, Categorías, Mis dispositivos (now «Mi perfil»),
   Familia, and who is signed in with "Cerrar sesión"; it looks current while on one of its screens. The current
   screen is marked for screen readers too (`aria-current`). Both navigations are always rendered and CSS shows one,
   so the hidden one is out of reach of the keyboard and screen readers. **One month for every month screen**
@@ -1320,7 +1324,7 @@ Budget transfers between categories are planned for after the MVP.
 - **Implemented (#19, part 4): the family and device screens.** "Familia" (admins): members and their devices,
   adding a member, a new pairing code, deactivating a member and revoking a device (those two confirmed first;
   not yourself, not the device you're using), one action at a time; making a member an admin or not came with
-  #62 (D15), also confirmed first. "Mis dispositivos" (everyone): «Tu color» (saved when picked, #91) and your own
+  #62 (D15), also confirmed first. "Mis dispositivos" (everyone; «Mi perfil» since #212): «Tu color» (saved when picked, #91) and your own
   devices, read only. A new code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it
   with its own camera app, which opens `/pair#CODE` (in Teddy when it is installed: D32, #122); the pairing screen fills in the code and the person still
   taps "Vincular", then lands on the home page. So the app needs no camera access (camera stays off). When the
@@ -1405,7 +1409,7 @@ no push (#63):
   so a late, older one can't undo a newer screen; a failed first load offers "Reintentar" (the loading placeholders, a spinner before #91, while it
   retries); a failed reload keeps what was shown, with a warning. `Changes` hands a refusal about a field to the
   screen's own form (`atField`), and can run a step before its reload (`done`: a new pairing code shows at once).
-  Categorías, Familia, Mis dispositivos, Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one
+  Categorías, Familia, «Mi perfil», Ingresos (#22), Presupuesto (#23), Movimientos (#25) and Inicio (#26) all follow it the same way: the `Loads` named after its data, one
   `ReloadAsync` for "Actualizar", "Reintentar" and `Changes`. In Categorías, "Mostrar archivadas" shows whether
   the tree on screen includes archived items.
 - **Amended 2026-12-21 (#91):** the refresh button shows only on wide screens. On a phone the screens reload as

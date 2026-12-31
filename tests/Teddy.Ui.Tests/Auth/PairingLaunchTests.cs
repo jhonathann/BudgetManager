@@ -106,7 +106,7 @@ public class PairingLaunchTests : UiTestContext
             Launch.Open(PairingLink.For(Site, "K7QM-2XPF"));
         }
 
-        Navigation.NavigateTo("/devices");
+        Navigation.NavigateTo("/profile");
         var app = Render<Routes>();
         if (!starting)
         {
@@ -115,7 +115,7 @@ public class PairingLaunchTests : UiTestContext
         }
 
         app.WaitForAssertion(() => Assert.Contains("Este dispositivo ya está vinculado: el código es para otro.", app.Markup, StringComparison.Ordinal));
-        Assert.Equal("/devices", new Uri(Navigation.Uri).AbsolutePath);
+        Assert.Equal("/profile", new Uri(Navigation.Uri).AbsolutePath);
         Assert.False(Launch.Waiting); // let go
     }
 

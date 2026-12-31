@@ -32,12 +32,12 @@ public static class ShellLinks
     public static readonly ShellLink Summary = new("summary", "Resumen", Icons.Material.Outlined.Insights);
     public static readonly ShellLink Wealth = new("wealth", "Patrimonio", Icons.Material.Outlined.AccountBalance);
     public static readonly ShellLink Categories = new("categories", "Categorías", Icons.Material.Outlined.GridView);
-    public static readonly ShellLink Devices = new("devices", "Mis dispositivos", Icons.Material.Outlined.Devices);
+    public static readonly ShellLink Profile = new("profile", "Mi perfil", Icons.Material.Outlined.AccountCircle);
     public static readonly ShellLink Family = new("members", "Familia", Icons.Material.Outlined.People, AdminOnly: true);
     public static readonly ShellLink Capture = new("capture", "Notificaciones", Icons.Material.Outlined.NotificationsActive, CaptureOnly: true);
 
     /// <summary>Every screen, for the sidebar.</summary>
-    public static IReadOnlyList<ShellLink> All { get; } = [Home, Movements, Income, Budget, Summary, Wealth, Categories, Devices, Capture, Family];
+    public static IReadOnlyList<ShellLink> All { get; } = [Home, Movements, Income, Budget, Summary, Wealth, Categories, Profile, Capture, Family];
 
     /// <summary>The screens in the bottom tabs on a phone, in order ("+" goes after the second).</summary>
     public static IReadOnlyList<ShellLink> Tabs { get; } = [Home, Movements, Budget];

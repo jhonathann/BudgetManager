@@ -103,7 +103,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
         var tab = await PairAnaAsync();
         await Expect(tab.Locator(".shell-sidebar a[aria-current='page']")).ToHaveCSSAsync("color", PrimaryTextStrong); // Inicio
 
-        await tab.GotoAsync("/devices"); // «Revócalo desde Familia», a link in the text
+        await tab.GotoAsync("/profile"); // «Revócalo desde Familia», a link in the text
         await Expect(tab.Locator(".info-banner").GetByRole(AriaRole.Link, new() { Name = "Familia" })).ToHaveCSSAsync("color", PrimaryText);
     }
 

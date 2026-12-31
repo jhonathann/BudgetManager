@@ -3,7 +3,7 @@ using MudBlazor;
 namespace Teddy.Ui.Shell;
 
 /// <summary>
-/// The app's look: MudBlazor's theme in the redesign's palette (#91), light or dark as the device is set (#212, Routes),
+/// The app's look: MudBlazor's theme in the redesign's palette (#91), light or dark as the device is set or as chosen on it (#212, ShownTheme),
 /// with Inter for text and Space Grotesk for headings and money. Both fonts come with the app (wwwroot/fonts, D28), so
 /// nothing is downloaded from another site (the browser security policy allows this origin only). What a theme can't say
 /// (the fonts' files, the design's tokens for the screens, focus and scrollbars, the purples for text) is in
