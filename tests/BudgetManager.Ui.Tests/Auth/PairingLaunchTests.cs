@@ -76,6 +76,26 @@ public class PairingLaunchTests : UiTestContext
         Assert.Empty(app.FindAll(".mud-alert-message"));
     }
 
+    [Fact]
+    public void An_answer_about_the_code_before_says_nothing_about_the_new_one()
+    {
+        SignIn.SetResult(new AuthResult(401));
+        var pairing = Auth.Setup<AuthResult>("pair", _ => true);
+        Launch.Open(PairingLink.For(Site, "OLD1-CODE"));
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => app.Find("input"));
+        app.Find("form").Submit();
+        app.WaitForAssertion(() => Assert.True(app.Find("button[type=submit]").HasAttribute("disabled")));
+        Launch.Open(PairingLink.For(Site, "NEW2-CODE"));
+        app.WaitForAssertion(() => Assert.Equal("NEW2-CODE", Code(app)));
+
+        pairing.SetResult(new AuthResult(429));
+
+        app.WaitForAssertion(() => Assert.False(app.Find("button[type=submit]").HasAttribute("disabled"))); // answered
+        Assert.Empty(app.FindAll(".mud-alert-message"));
+        Assert.Equal("NEW2-CODE", Code(app));
+    }
+
     [Theory]
     [InlineData(true)] // opened by the link
     [InlineData(false)] // already open

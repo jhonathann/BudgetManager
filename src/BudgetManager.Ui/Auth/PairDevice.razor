@@ -101,7 +101,8 @@
         }
 
         busy = true;
-        error = await Session.PairAsync(code, deviceName) switch
+        var sent = code;
+        var failure = await Session.PairAsync(sent, deviceName) switch
         {
             PairingOutcome.InvalidCode => "El código no es válido o ya venció. Pide uno nuevo.",
             PairingOutcome.Rejected => "Revisa el código y el nombre del dispositivo.",
@@ -111,7 +112,12 @@
             _ => null, // paired: the app (or its retry screen) replaces this one
         };
         busy = false;
-        if (error is null)
+        if (failure is null || code == sent) // a link may have brought another code meanwhile: this answer isn't about it
+        {
+            error = failure;
+        }
+
+        if (failure is null)
         {
             Navigation.NavigateTo("", replace: true); // home, and off any pairing link (it would say "ya está vinculado")
         }
