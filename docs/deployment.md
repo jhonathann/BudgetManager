@@ -180,7 +180,7 @@ Download them to a temporary folder first, and read the scripts before installin
 
 ```sh
 sha=<commit sha from GitHub>
-base=https://raw.githubusercontent.com/jhonathann/BudgetManager/$sha/deploy
+base=https://raw.githubusercontent.com/jhonathann/Teddy/$sha/deploy
 tmp=$(mktemp -d)
 for f in compose.yaml Caddyfile deploy-budget backup-budget restore-budget initdb/10-roles.sh \
   systemd/budget-backup.service systemd/budget-backup.timer \
@@ -285,7 +285,7 @@ makes GitHub deploy it too. For this first deploy, by hand:
    page is https://github.com/users/jhonathann/packages/container/budgetmanager/settings (not the
    repository's settings) → **Danger Zone → Change visibility → Public**. (A public package can't be made
    private again, which is fine: the code is public too.) While there, check under **Manage Actions
-   access** that only `BudgetManager` can write to it.
+   access** that only `Teddy` can write to it.
 2. **Find the digest** of the latest image: Actions → **Deploy** → the latest run → its summary says
    "Published `ghcr.io/jhonathann/budgetmanager@sha256:…`".
 3. **Deploy it:**
