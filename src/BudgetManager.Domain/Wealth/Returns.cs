@@ -65,9 +65,15 @@ public static class Returns
         var history = Checked(records);
         return [.. history.Select((record, i) =>
         {
-            decimal? before = i == 0 ? null : history[i - 1].ValueAfter;
-            var change = record.ValueBefore - before; // none for the first
-            return new RecordFigures(Of(history.Take(i + 1)), change, before > 0m ? change / before : null);
+            var toDate = Of(history.Take(i + 1));
+            if (i == 0)
+            {
+                return new RecordFigures(toDate, null, null);
+            }
+
+            var before = history[i - 1].ValueAfter;
+            var change = record.ValueBefore - before;
+            return new RecordFigures(toDate, change, before > 0m ? change / before : null);
         })];
     }
 
