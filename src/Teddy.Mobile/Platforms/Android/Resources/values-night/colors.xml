@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark theme's page colour, for the bars and the splash screen (#212): values/colors.xml has the light one, and what takes it. -->
+<resources>
+    <color name="teddy_page">#07120A</color>
+</resources>

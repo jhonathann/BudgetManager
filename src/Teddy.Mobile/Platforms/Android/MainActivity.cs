@@ -2,8 +2,10 @@ using System.Diagnostics.CodeAnalysis;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.OS;
 using Android.Views;
+using AndroidX.Core.View;
 using Teddy.Ui.Auth;
 using Teddy.Ui.Movements;
 
@@ -20,7 +22,7 @@ namespace Teddy.Mobile;
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
     WindowSoftInputMode = SoftInput.AdjustResize)]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
-[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» and pairing links to the screens (NewMovementLaunch and PairingLaunch, tested in Teddy.Ui.Tests); tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» and pairing links to the screens (NewMovementLaunch and PairingLaunch, tested in Teddy.Ui.Tests), and the bars' icons in light or dark (#212, source-checked in ShellTests); tried on the phone.")]
 public class MainActivity : MauiAppCompatActivity
 {
     /// <summary>The activity's name on the phone (it was .NET's own for it before, so the launcher's icon still finds it).</summary>
@@ -63,6 +65,7 @@ public class MainActivity : MauiAppCompatActivity
         }
 
         base.OnCreate(savedInstanceState);
+        Window!.NavigationBarContrastEnforced = false; // the page is never under the bar: no veil over its colour (#212)
         Capture.AndroidCaptureDevice.Reconnect(); // a stopped app's listener stays disconnected until asked (D7)
     }
 
@@ -70,6 +73,17 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnNewIntent(intent);
         HandOver(intent);
+    }
+
+    // Light or dark while open (#212): the bars' icons (time, battery, gestures) go with the page behind them. MAUI sets
+    // them only when the window is made.
+    public override void OnConfigurationChanged(Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        var light = (newConfig.UiMode & UiMode.NightMask) != UiMode.NightYes;
+        var bars = WindowCompat.GetInsetsController(Window!, Window!.DecorView)!; // null only without a window
+        bars.AppearanceLightStatusBars = light;
+        bars.AppearanceLightNavigationBars = light;
     }
 
     // Leaving Teddy drops a request not acted on yet (not signed in, no connection, Movimientos still loading), so it

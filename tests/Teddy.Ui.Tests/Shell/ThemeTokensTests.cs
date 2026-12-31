@@ -55,6 +55,36 @@ public sealed partial class ThemeTokensTests : ThemeTestContext
     }
 
     [Theory]
+    [InlineData("values", false)]
+    [InlineData("values-night", true)]
+    public void The_android_app_s_bars_and_splash_screen_take_each_theme_s_page_colour(string folder, bool dark)
+    {
+        Assert.Equal(Hex(PaletteOf(dark).Background), AndroidColors(folder)["teddy_page"]);
+        Assert.All(["colorPrimary", "colorPrimaryDark", "maui_splash_color"], name => Assert.Equal("@color/teddy_page", AndroidColors("values")[name]));
+
+        static Dictionary<string, string> AndroidColors(string folder) =>
+            System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", folder, "colors.xml"))
+                .Descendants("color").ToDictionary(c => c.Attribute("name")!.Value, c => c.Value);
+    }
+
+    [Fact]
+    public void The_android_app_s_splash_image_has_no_colour_of_its_own()
+    {
+        // MAUI would paint it into the image: a square around the coin in the other theme.
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "Teddy.Mobile.csproj"));
+
+        Assert.Null(project.Descendants("MauiSplashScreen").Single().Attribute("Color"));
+    }
+
+    [Fact]
+    public void The_android_app_s_window_takes_each_theme_s_page_colour()
+    {
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+
+        Assert.Contains($"page.SetAppThemeColor(VisualElement.BackgroundColorProperty, Color.FromArgb(\"{Hex(Theme.PaletteLight.Background)}\"), Color.FromArgb(\"{Hex(Theme.PaletteDark.Background)}\"));", app, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void No_other_token_repeats_a_theme_colour(bool dark)

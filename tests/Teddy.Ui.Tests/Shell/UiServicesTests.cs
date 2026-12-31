@@ -105,6 +105,21 @@ public class UiServicesTests
             .GetRequiredService<Teddy.Ui.Capture.ICaptureDevice>());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_app_with_parts_of_its_own_shows_them_in_the_look_chosen(bool appFirst)
+    {
+        // #212: the Android app's; a browser has only the page.
+        var site = new Uri("https://budget.example/");
+        var app = appFirst
+            ? new ServiceCollection().AddAppTheme<FakeDeviceTheme>().AddBudgetUi(site)
+            : new ServiceCollection().AddBudgetUi(site).AddAppTheme<FakeDeviceTheme>();
+
+        Assert.IsType<FakeDeviceTheme>(app.BuildServiceProvider().GetRequiredService<IDeviceTheme>());
+        Assert.IsType<NoDeviceTheme>(new ServiceCollection().AddBudgetUi(site).BuildServiceProvider().GetRequiredService<IDeviceTheme>());
+    }
+
     [Fact]
     public void The_web_app_installs_no_updates_of_its_own()
     {

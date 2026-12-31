@@ -22,6 +22,7 @@ public static class MauiProgram
         builder.Services.AddAppOutbox<Outbox.FileOutboxStore>();
         builder.Services.AddAppMemory<Storage.PreferencesMemory>();
         builder.Services.AddAppCapture<Capture.AndroidCaptureDevice, Capture.FileCaptureStore>(); // D7: only on the phone
+        builder.Services.AddAppTheme<Shell.AndroidTheme>(); // #212: the splash screen and the bars, in the look chosen
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
 #else

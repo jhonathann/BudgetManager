@@ -122,6 +122,41 @@ public sealed class ShownThemeTests : UiTestContext
         IEnumerable<bool> Picked() => picker.FindAll("input").Select(i => i.HasAttribute("checked"));
     }
 
+    [Fact]
+    public async Task The_device_s_own_parts_go_with_it_before_the_screens_ask_the_device()
+    {
+        var device = new FakeDeviceTheme();
+        Services.AddSingleton<IDeviceTheme>(device);
+        JSInterop.Setup<string?>("teddyTheme.chosen").SetResult("light");
+        var toldFirst = new List<int>();
+        Theme.Changed += () => toldFirst.Add(device.Shown.Count);
+
+        await Theme.LoadAsync(); // the next start too: what the page keeps is what counts
+        await Theme.ChooseAsync(ThemeChoice.Dark);
+        await Theme.ChooseAsync(ThemeChoice.Automatic);
+
+        Assert.Equal([ThemeChoice.Light, ThemeChoice.Dark, ThemeChoice.Automatic], device.Shown);
+        Assert.Equal([1, 2, 3], toldFirst);
+    }
+
+    [Fact]
+    public async Task Going_back_to_automatic_follows_the_device_before_it_says_how_it_is_set()
+    {
+        // Followed only once it answers, a change in between would be lost (in the Android app the choice itself makes one).
+        JSInterop.Setup<string?>("teddyTheme.chosen").SetResult("light");
+        DeviceIs(true);
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => Assert.False(Follows(app)));
+        var answer = JSInterop.Setup<bool>("mudThemeProvider.isDarkMode");
+
+        await app.InvokeAsync(() => Theme.ChooseAsync(ThemeChoice.Automatic));
+
+        app.WaitForAssertion(() => Assert.True(Follows(app)));
+        Shows(app, false); // not answered yet
+        answer.SetResult(true);
+        Shows(app, true);
+    }
+
     private ShownTheme Theme => Services.GetRequiredService<ShownTheme>();
 
     private void DeviceIs(bool dark) => JSInterop.Setup<bool>("mudThemeProvider.isDarkMode").SetResult(dark);

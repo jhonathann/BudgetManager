@@ -4,9 +4,10 @@ namespace Teddy.Ui.Shell;
 
 /// <summary>
 /// The look chosen on this device (#212): kept by theme.js, which applies it to budget.css's colours before the app
-/// starts; <c>Routes</c> gives MudBlazor's the same. It is the device's, whoever is signed in, so signing out keeps it.
+/// starts; <c>Routes</c> gives MudBlazor's the same, and <see cref="IDeviceTheme"/> the device's own
+/// parts. It is the device's, whoever is signed in, so signing out keeps it.
 /// </summary>
-public sealed class ShownTheme(IJSRuntime js)
+public sealed class ShownTheme(IJSRuntime js, IDeviceTheme device)
 {
     private const string Light = "light"; // theme.js's names
     private const string Dark = "dark";
@@ -35,7 +36,7 @@ public sealed class ShownTheme(IJSRuntime js)
             Dark => ThemeChoice.Dark,
             _ => ThemeChoice.Automatic,
         };
-        Changed?.Invoke();
+        Show();
     }
 
     /// <summary>Shows the app this way from now on, on this device. Without the script nothing changes.</summary>
@@ -57,6 +58,13 @@ public sealed class ShownTheme(IJSRuntime js)
             Choice = before; // what is still shown: MudBlazor's colours alone would leave the page half in each theme
         }
 
+        Show();
+    }
+
+    // The device first: in the Android app the page reads the device's setting through it (Routes asks it on Changed).
+    private void Show()
+    {
+        device.Show(Choice);
         Changed?.Invoke();
     }
 }

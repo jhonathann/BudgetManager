@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The bars around the app on the dark page colour (budget.css's page background), the accent its purple. -->
+<!-- The bars around the app and the splash screen on the light page colour (budget.css's page background), the accent
+     its purple. The dark theme's page colour is in values-night (#212). -->
 <resources>
-    <color name="colorPrimary">#07120A</color>
-    <color name="colorPrimaryDark">#07120A</color>
+    <color name="teddy_page">#EFF5F0</color>
+    <color name="colorPrimary">@color/teddy_page</color>
+    <color name="colorPrimaryDark">@color/teddy_page</color>
+    <color name="maui_splash_color">@color/teddy_page</color>
     <color name="colorAccent">#7346E0</color>
 </resources>

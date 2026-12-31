@@ -7,9 +7,9 @@ using Teddy.Ui.Updates;
 namespace Teddy.Mobile;
 
 /// <summary>
-/// The app's one window: the shared screens (Routes) in a WebView, on the dark page colour while they load. The page
-/// keeps clear of the status and navigation bars and of the keyboard (since Android 15 an app draws under them unless it
-/// says otherwise), so the bars sit on the page colour. For the keyboard that takes the window resizing rather than
+/// The app's one window: the shared screens (Routes) in a WebView, on the page colour while they load, light or dark as
+/// Android shows the app (#212). The page keeps clear of the status and navigation bars and of the keyboard (since
+/// Android 15 an app draws under them unless it says otherwise), so the bars sit on the page colour. For the keyboard that takes the window resizing rather than
 /// panning (#136): MAUI applies its own setting when the window starts, over the activity's, and keeps the page clear
 /// of the keyboard only then. A window Android destroys takes its screens with it (#142).
 /// </summary>
@@ -22,6 +22,8 @@ public sealed class App : Microsoft.Maui.Controls.Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        // MAUI hears the phone turn light or dark only while a window is open: one opened after that asks again (#212).
+        ((IApplication)this).ThemeChanged();
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
         // Opened by the widget or the icon's shortcut (#126), the screens start on Movimientos: nothing to navigate while
         // the first screen loads (#142).
@@ -40,9 +42,9 @@ public sealed class App : Microsoft.Maui.Controls.Application
         var page = new ContentPage
         {
             Content = screens,
-            BackgroundColor = Color.FromArgb("#07120A"),
             SafeAreaEdges = SafeAreaEdges.All,
         };
+        page.SetAppThemeColor(VisualElement.BackgroundColorProperty, Color.FromArgb("#EFF5F0"), Color.FromArgb("#07120A"));
         var window = new Window(page) { Title = AppName.Value };
         // Back closes the window while the app lives on, and MAUI doesn't dispose a closed window's screens by itself:
         // they would go on acting unseen (taking the widget's request, sending, reloading, #142). Disconnecting the web
