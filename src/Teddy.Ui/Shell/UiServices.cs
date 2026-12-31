@@ -32,6 +32,7 @@ public static class UiServices
         services.AddScoped<AppConnection>();
         services.AddScoped<SignOut>();
         services.AddScoped(sp => new ShownMonth(sp.GetRequiredService<Formats>().Today)); // one for the app (#91)
+        services.AddScoped<ShownTheme>(); // likewise (#212)
         services.AddScoped<NewMovementShortcut>();
         services.AddSingleton<NewMovementLaunch>(); // asked from outside the screens (#126), before they exist too
         services.AddSingleton<PairingLaunch>(); // likewise (#122): a pairing link opened in the app

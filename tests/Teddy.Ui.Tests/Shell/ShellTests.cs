@@ -43,7 +43,7 @@ public class ShellTests : UiTestContext
         Assert.Equal("Teddy", layout.Find(".shell-brand").TextContent.Trim());
         var logo = layout.Find(".shell-brand .shell-logo img");
         Assert.Equal(("_content/Teddy.Ui/teddy-96.png", ""), (logo.GetAttribute("src"), logo.GetAttribute("alt"))); // decorative: the name is beside it
-        Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Resumen", "Patrimonio", "Categorías", "Mis dispositivos"], Texts(layout, ".shell-sidebar nav a"));
+        Assert.Equal(["Inicio", "Movimientos", "Ingresos", "Presupuesto", "Resumen", "Patrimonio", "Categorías", "Mi perfil"], Texts(layout, ".shell-sidebar nav a"));
         Assert.Equal("Ana", layout.Find(".shell-sidebar .shell-user-name").TextContent);
         Assert.NotNull(layout.Find(".shell-sidebar .shell-user button[aria-label='Cerrar sesión']"));
         Assert.Equal("Contenido", layout.Find("main .shell-content").TextContent.Trim());
@@ -79,7 +79,7 @@ public class ShellTests : UiTestContext
     [Theory]
     [InlineData("/income", true)]
     [InlineData("/categories", true)]
-    [InlineData("/devices", true)]
+    [InlineData("/profile", true)]
     [InlineData("/", false)]
     [InlineData("/budget", false)]
     public void Mas_looks_current_on_the_screens_it_holds(string path, bool current)
@@ -108,7 +108,7 @@ public class ShellTests : UiTestContext
 
         OpenMore(app);
 
-        Assert.Equal(["Ingresos", "Resumen", "Patrimonio", "Categorías", "Mis dispositivos"], Texts(app, ".bottom-sheet nav a")); // Familia: admins only
+        Assert.Equal(["Ingresos", "Resumen", "Patrimonio", "Categorías", "Mi perfil"], Texts(app, ".bottom-sheet nav a")); // Familia: admins only
         Assert.Equal("Ana", app.Find(".bottom-sheet .shell-user-name").TextContent);
         Assert.Contains("Cerrar sesión", app.Find(".bottom-sheet .sheet-account button").TextContent, StringComparison.Ordinal);
     }
@@ -121,7 +121,7 @@ public class ShellTests : UiTestContext
 
         OpenMore(app);
 
-        Assert.Equal(["Ingresos", "Resumen", "Patrimonio", "Categorías", "Mis dispositivos", "Familia"], Texts(app, ".bottom-sheet nav a"));
+        Assert.Equal(["Ingresos", "Resumen", "Patrimonio", "Categorías", "Mi perfil", "Familia"], Texts(app, ".bottom-sheet nav a"));
     }
 
     [Fact]
@@ -133,6 +133,25 @@ public class ShellTests : UiTestContext
         app.FindAll(".bottom-sheet nav a").Single(a => a.TextContent.Trim() == "Categorías").Click(); // the browser follows the link
 
         app.WaitForAssertion(() => Assert.Empty(app.FindAll(".bottom-sheet")));
+    }
+
+    [Fact]
+    public void The_name_of_who_is_signed_in_opens_their_profile_and_closes_the_sheet()
+    {
+        var app = Open("/");
+        Assert.Equal(("profile", "Ana: Mi perfil"), Name(app, ".shell-sidebar"));
+        OpenMore(app);
+        Assert.Equal(("profile", "Ana: Mi perfil"), Name(app, ".bottom-sheet"));
+
+        app.Find(".bottom-sheet .shell-user-link").Click(); // the browser follows the link
+
+        app.WaitForAssertion(() => Assert.Empty(app.FindAll(".bottom-sheet")));
+
+        static (string?, string?) Name(IRenderedComponent<IComponent> app, string place)
+        {
+            var link = app.Find($"{place} .shell-user-link");
+            return (link.GetAttribute("href"), link.GetAttribute("aria-label"));
+        }
     }
 
     [Fact]
@@ -216,6 +235,17 @@ public class ShellTests : UiTestContext
 
         Assert.Matches("<meta name=\"viewport\" content=\"[^\"]*\\binteractive-widget=resizes-content\\b", page);
         Assert.Contains("<script src=\"_content/Teddy.Ui/keyboard.js\"></script>", page, StringComparison.Ordinal); // #143: the field stays in view; #139: the tabs step aside
+    }
+
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Android")]
+    public void A_page_applies_the_look_chosen_on_the_device_before_showing_anything(string app)
+    {
+        // #212: in the <head>, after the tags it reads (the browser's bar), and not deferred: the loading screen comes in it.
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, app, "index.html"));
+
+        Assert.Matches("(?s)<meta name=\"color-scheme\".*<script src=\"_content/Teddy.Ui/theme.js\"></script>[^\n]*\n</head>", page.ReplaceLineEndings("\n"));
     }
 
     [Fact]

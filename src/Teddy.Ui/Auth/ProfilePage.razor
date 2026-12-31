@@ -1,6 +1,7 @@
-@page "/devices"
-@* The signed-in member's own colour and devices (redesigned in #91). Each member picks their colour (theirs on every
-   screen, e.g. Ingresos), saved when picked. The devices are a card of rows (DeviceList: revoked ones folded). Only an
+@page "/profile"
+@* «Mi perfil» (#212; Mis dispositivos until then): the signed-in member's own colour (theirs
+   on every screen, e.g. Ingresos), saved when picked, how this device shows the app (ThemePicker, which needs no
+   connection: it is there whatever loads), and their devices, a card of rows (DeviceList: revoked ones folded). Only an
    admin can revoke a device, from Familia (D15). Kept fresh as D29 says: loaded when the page opens, when the app comes
    back to the front, and with "Actualizar". *@
 @using System.Net
@@ -12,26 +13,35 @@
 @inject ApiClient Api
 @inject ISnackbar Snackbar
 
-<ScreenTitle Name="Mis dispositivos" />
+<ScreenTitle Name="Mi perfil" />
 
 <div class="screen-wide">
 <div class="screen-header">
     <div>
-        <MudText Typo="Typo.h4" HtmlTag="h1">Mis dispositivos</MudText>
-        <MudText Typo="Typo.body2" Class="screen-subtitle">Navegadores y teléfonos vinculados a tu cuenta.</MudText>
+        <MudText Typo="Typo.h4" HtmlTag="h1">Mi perfil</MudText>
+        <MudText Typo="Typo.body2" Class="screen-subtitle">@Session.Me!.DisplayName</MudText>
     </div>
     <MudSpacer />
     <RefreshButton OnRefresh="ReloadAsync" Disabled="changes.Busy" />
 </div>
 
-<Loading Loaded="mine.Value is not null" Failed="mine.Failed" FailedText="No se pudieron cargar tus dispositivos." OnRetry="ReloadAsync">
-    @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
-       picked is what stays. *@
-    <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
-                   Label="Tu color" Class="device-my-color mb-1" />
-    <MudText Typo="Typo.caption" Class="d-block mb-6 mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
+<div class="mb-6">
+    <Loading Loaded="mine.Value is not null" Failed="mine.Failed" FailedText="No se pudieron cargar tu color y tus dispositivos." OnRetry="ReloadAsync">
+        @* Not disabled while saving: the keyboard keeps its place (each arrow picks the next colour), and the last one
+           picked is what stays. *@
+        <ColorSwatches Palette="MemberColors.Palette" Value="@(showingNone ? null : mine.Value!.Color)" ValueChanged="PickAsync" Name="my-color"
+                       Label="Tu color" Class="device-my-color mb-1" />
+        <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">Es el tuyo en todo el presupuesto, por ejemplo en Ingresos.</MudText>
+    </Loading>
+</div>
+
+<ThemePicker Class="mb-6" />
+
+@if (mine.Value is { } loaded)
+{
+    <MudText Typo="Typo.caption" HtmlTag="h2" Class="d-block mb-2 mud-text-secondary">Mis dispositivos</MudText>
     <div class="list-card device-card">
-        <DeviceList Devices="mine.Value!.Devices" ThisDeviceId="Session.Me!.DeviceId" />
+        <DeviceList Devices="loaded.Devices" ThisDeviceId="Session.Me!.DeviceId" />
     </div>
     <div class="info-banner neutral" role="note">
         <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" aria-hidden="true" />
@@ -44,7 +54,7 @@
             <span>¿Perdiste un dispositivo? Pide a quien administra el presupuesto que lo revoque.</span>
         }
     </div>
-</Loading>
+}
 </div>
 
 @code {

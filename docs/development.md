@@ -76,7 +76,8 @@ must be running for `dotnet test`.
 (`src/Teddy.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
 `memory.js`, D6), the field typed in kept in view when the window shrinks and the tabs stepping aside for the keyboard
-(`keyboard.js`, #143, #139), Ctrl+Enter for «Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the
+(`keyboard.js`, #143, #139), Ctrl+Enter for «Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the look chosen
+on the device (`theme.js`, #212), the
 loading screen's ring with reduced motion and its words while signing in (`host.css`, #127) and the published
 offline worker's checks (#58, on a small site of its own). They run apart,
 after the other tests: `./scripts/coverage.sh` does both, and a plain `dotnet test` lists them as skipped. To run

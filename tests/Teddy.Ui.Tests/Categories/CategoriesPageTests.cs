@@ -121,7 +121,7 @@ public class CategoriesPageTests : UiTestContext
     public void Leaving_the_page_stops_reloading_when_the_app_returns()
     {
         var page = Open();
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".tree-category")));
 
         page.InvokeAsync(() => Services.GetRequiredService<AppFocus>().OnReturned());

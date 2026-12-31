@@ -20,7 +20,7 @@ public sealed partial class AdminAudit(ILogger<AdminAudit> logger)
 
     /// <summary>
     /// A member's colour, set by an admin from Familia (#91): another member's, or their own through this route. Setting
-    /// one's own from Mis dispositivos is no admin action and isn't logged.
+    /// one's own from «Mi perfil» is no admin action and isn't logged.
     /// </summary>
     public void MemberColorSet(Guid admin, Guid device, Guid member) => LogMemberColorSet(logger, admin, device, member);
 

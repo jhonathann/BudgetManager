@@ -18,8 +18,7 @@
             }
         </nav>
         <div class="sheet-account">
-            <Avatar Name="@Session.Me!.DisplayName" />
-            <span class="shell-user-name">@Session.Me!.DisplayName</span>
+            <AccountName OnClick="Close" />
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Logout" OnClick="SignOutAsync">Cerrar sesión</MudButton>
         </div>
     </DialogContent>

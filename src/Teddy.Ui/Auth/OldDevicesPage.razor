@@ -1,0 +1,8 @@
+@page "/devices"
+@* The address «Mi perfil» had as Mis dispositivos (until #212): a bookmark, or a tab reloaded there, goes on to it. *@
+@using Teddy.Ui.Shell
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized() => Navigation.NavigateTo(ShellLinks.Profile.Href, replace: true);
+}

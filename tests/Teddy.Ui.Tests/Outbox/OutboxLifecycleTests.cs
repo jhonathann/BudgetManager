@@ -25,7 +25,7 @@ public sealed class OutboxLifecycleTests : UiTestContext
 
     private IRenderedComponent<Routes> Open()
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/devices");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/profile");
         return Render<Routes>();
     }
 

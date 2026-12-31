@@ -1,7 +1,11 @@
 @* The app's root, mounted by each app: the services every screen relies on (theme, popovers, dialogs, closed on
    leaving a page, snackbars) whatever its layout, then, once the device is signed in (AuthGate), the screens of this library
    as routes; unknown paths show NotFound. *@
-<MudThemeProvider @ref="theme" Theme="BudgetTheme.Theme" @bind-IsDarkMode="dark" />
+@implements IDisposable
+@inject ShownTheme Shown
+
+<MudThemeProvider @ref="theme" Theme="BudgetTheme.Theme" @bind-IsDarkMode="dark"
+                  ObserveSystemDarkModeChange="Shown.Choice == ThemeChoice.Automatic" />
 <MudPopoverProvider />
 <AppDialogProvider />
 <MudSnackbarProvider />
@@ -19,14 +23,31 @@
     private MudThemeProvider theme = null!;
     private bool dark = true;
 
-    // MudBlazor's colours in light or dark, as the device is set (#212): read once the page is there, and from then on
-    // the theme provider follows the device's changes by itself. budget.css's own colours follow it without the app.
+    protected override void OnInitialized() => Shown.Changed += Follow;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            dark = await theme.GetSystemDarkModeAsync();
-            StateHasChanged();
+            await Shown.LoadAsync();
         }
+    }
+
+    public void Dispose() => Shown.Changed -= Follow;
+
+    private void Follow() => _ = InvokeAsync(FollowAsync);
+
+    // MudBlazor's colours in light or dark, as chosen on this device or as it is set (#212). With «Automático» the theme
+    // provider then follows the device's changes by itself. budget.css's own colours don't wait for the app (theme.js).
+    private async Task FollowAsync()
+    {
+        var device = await theme.GetSystemDarkModeAsync();
+        dark = Shown.Choice switch // the choice now: it may have changed while the device answered
+        {
+            ThemeChoice.Light => false,
+            ThemeChoice.Dark => true,
+            _ => device,
+        };
+        StateHasChanged();
     }
 }
