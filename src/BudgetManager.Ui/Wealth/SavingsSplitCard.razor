@@ -1,7 +1,9 @@
 @* «Repartir el ahorro» (D35, #183), on «Actualizar saldos»: the month's savings budget with what it carried, the fixed
-   contributions taken out of it, and the amount to split, which can be changed. «Calcular» splits it; the parts then
-   stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the returns, and so the
-   parts). Each account's part is offered at its row, to use with a tap; nothing is saved from here. *@
+   contributions taken out of it, and the amount to split, which can be changed. «Calcular» has the API split it and keep
+   the parts, which stay as they are, whatever is saved, until «Recalcular» (the user's choice: a new balance moves the
+   returns, and so the parts). Each account's part is offered at its row, to use with a tap. Until it is known whether the
+   month has a calculation it can't be split (the user's choice: another one would replace the parts the other member may
+   be investing by). *@
 @using BudgetManager.Domain.Refusals
 @using BudgetManager.Domain.Wealth
 @using BudgetManager.Ui.Shell
@@ -36,13 +38,10 @@
             <MoneyField Value="Amount" ValueChanged="AmountChanged" Label="Monto a repartir" Class="balances-split-amount"
                         Error="Refused is not null" ErrorText="@Refused" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="balances-split-button" OnClick="OnCalculate"
-                       Disabled="View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Last is null ? "Calcular" : "Recalcular")</MudButton>
-            @if (Last is { } last)
-            {
-                <span class="wealth-detail balances-split-last" role="status">Último cálculo: @Formats.When(last.At) · @Formats.Money(last.Total)</span>
-            }
+                       Disabled="Calculated is null || View.Nobody || Refused is not null || !(Amount >= SavingsSplit.Least)">@(Calculated == true ? "Recalcular" : "Calcular")</MudButton>
         </div>
     </div>
+    @ChildContent
 </section>
 
 @code {
@@ -62,9 +61,13 @@
     [Parameter]
     public EventCallback<decimal?> AmountChanged { get; set; }
 
-    /// <summary>The month's last calculation, if any.</summary>
+    /// <summary>Whether the month has a calculation already; null while that isn't known.</summary>
+    [Parameter, EditorRequired]
+    public bool? Calculated { get; set; }
+
+    /// <summary>What goes under it: the month's calculations.</summary>
     [Parameter]
-    public SplitCalculation? Last { get; set; }
+    public RenderFragment? ChildContent { get; set; }
 
     [Parameter]
     public EventCallback OnCalculate { get; set; }

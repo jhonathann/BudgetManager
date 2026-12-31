@@ -1,4 +1,5 @@
 using System.Net;
+using BudgetManager.Contracts.Auth;
 using BudgetManager.Contracts.Budgeting;
 using BudgetManager.Contracts.Wealth;
 using BudgetManager.Domain.Accounts;
@@ -34,7 +35,12 @@ public class UpdateBalancesPageTests : UiTestContext
         Api.Answer("api/wealth/logged-contributions?month=2026-11", new List<LoggedContributionResponse> { new(Fund.Id, 700_000m) });
         Api.Answer("api/overview/2026-12", Budget(12));
         Api.Answer("api/overview/2026-11", Budget(11));
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse>());
+        Api.Answer("api/wealth/splits/2026-11", new List<SplitCalculationResponse>());
+        Api.Answer("api/members/names", new List<FamilyMemberResponse> { new(Member.MemberId, "Ana", true, "#336699"), new(Luis, "Luis", true, "#993366") });
     }
+
+    private static readonly Guid Luis = Guid.CreateVersion7();
 
     private static MonthOverviewResponse Budget(int month, params (CategoryKind Kind, decimal Available)[] categories) =>
         new(new DateOnly(2026, month, 1), new DateOnly(2026, 1, 1), 10_000_000m,
@@ -271,7 +277,7 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.Empty(page.FindAll(".balances-logged")); // nothing logged in December
 
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
-        page.WaitForAssertion(() => Assert.Equal("Del presupuesto en noviembre: $ 700.000 Usar", Clean(page.Find(".balances-logged").TextContent)));
+        page.WaitForAssertion(() => Assert.Equal("Del presupuesto en noviembre: $ 700.000 Usar", OfferText(page.Find(".balances-logged"))));
         page.Find(".balances-use").Click();
 
         page.WaitForAssertion(() => Assert.Empty(page.FindAll(".balances-logged"))); // used: nothing more to offer
@@ -298,7 +304,7 @@ public class UpdateBalancesPageTests : UiTestContext
         Thread.Sleep(100); // and read by the page
         page.Render();
 
-        Assert.Equal("Del presupuesto en diciembre: $ 50.000 Usar", Clean(page.Find(".balances-logged").TextContent));
+        Assert.Equal("Del presupuesto en diciembre: $ 50.000 Usar", OfferText(page.Find(".balances-logged")));
     }
 
     [Fact]
@@ -356,23 +362,230 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.Equal("Ahorro del mes: $ 1.400.000 · Aportes fijos: $ 400.000", Clean(page.Find(".balances-split-savings").TextContent));
         Assert.Empty(OffersOf(page, High)); // not calculated yet
         Assert.Equal("Calcular", Clean(CalculateButton(page).TextContent));
-        Assert.Empty(page.FindAll(".balances-split-last"));
+        Assert.Empty(page.FindAll(".split-history"));
 
-        CalculateButton(page).Click();
+        Calculate(page, "2026-12", Split(Member.MemberId, (Low, 62_500m), (High, 187_500m), (Pension, 750_000m), (Policy, 1m)));
 
         page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 62.500 Usar"], OffersOf(page, Low)));
         Assert.Equal(["Del reparto del ahorro: $ 187.500 Usar"], OffersOf(page, High));
         Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension));
-        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy));
+        Assert.Equal(["Aporte fijo mensual: $ 300.000 Usar"], OffersOf(page, Policy)); // fixed since: not its part
         Assert.Empty(OffersOf(page, Bank)); // not followed: no contributions
-        Assert.StartsWith("Último cálculo: 13 dic 2026", Clean(page.Find(".balances-split-last").TextContent), StringComparison.Ordinal);
-        Assert.EndsWith("· $ 1.000.000", Clean(page.Find(".balances-split-last").TextContent), StringComparison.Ordinal);
+        Assert.Equal(1_000_000m, Api.Body<SplitCalculationRequest>(Api.To("api/wealth/splits/2026-12", "POST").Single()).Amount);
 
         RowOf(page, High).QuerySelector(".balances-use")!.Click();
 
         page.WaitForAssertion(() => Assert.Empty(OffersOf(page, High)));
         Assert.Equal("187.500", RowOf(page, High).QuerySelector(".balances-contribution input")!.GetAttribute("value"));
         Assert.True(SaveButton(page).HasAttribute("disabled")); // never saved by itself
+    }
+
+    [Fact]
+    public void Another_member_s_calculation_is_offered_and_a_part_already_noted_says_when()
+    {
+        var left = Followed("Aparte", "Banco", -0.1m);
+        Api.Answer("api/wealth", Wealth(Low, High, Pension, left));
+        Api.Answer("api/wealth/logged-contributions?month=2026-12", new List<LoggedContributionResponse> { new(High.Id, 187_500m), new(Pension.Id, 90_000m) }); // the first, the same money
+        var split = Split(Luis, (Low, 62_500m), (High, 187_500m), (Pension, 750_000m));
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse>
+        {
+            split with { Parts = [split.Parts[0], split.Parts[1] with { NotedOn = new DateOnly(2026, 12, 12) }, split.Parts[2] with { NotedOn = new DateOnly(2026, 12, 13) }] },
+            Split(Luis, (left, 40_000m)) with { CalculatedAt = Now.AddDays(-1) },
+        });
+        Api.Answer("api/wealth/entries?on=2026-12-13", new List<AccountDayRecordResponse> { new(Pension.Id, 1_000_000m, 750_000m) });
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 62.500 Usar"], OffersOf(page, Low)));
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 187.500 Aporte anotado el 12 dic"], OffersOf(page, High)));
+        page.WaitForAssertion(() => Assert.Equal(["Del presupuesto en diciembre: $ 90.000 Usar", "Del reparto del ahorro: $ 750.000 Aporte anotado el 13 dic"], OffersOf(page, Pension))); // said even when the row has it
+        Assert.Empty(OffersOf(page, left)); // only the last calculation is offered
+        Assert.Equal("Recalcular", Clean(CalculateButton(page).TextContent));
+    }
+
+    [Fact]
+    public void The_month_s_calculations_show_when_who_and_how_much_and_open_to_what_each_account_got()
+    {
+        Api.Answer("api/wealth", Wealth(Low, High, Pension, Old));
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse>
+        {
+            Split(Luis, (Low, 62_500m), (High, 187_500m), (Pension, 750_000m)),
+            Split(Member.MemberId, (Old, 100_000m), (Pension, 100_000m)) with { CalculatedAt = Now.AddDays(-2) },
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), Now.AddDays(-3), [new(Guid.CreateVersion7(), 50_000m, null)]), // neither read yet
+        });
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(["Último cálculo: 13 dic 2026, 3:00 p. m. · Luis · $ 1.000.000"], History(page)));
+        Assert.NotNull(page.Find("[role=status] .split-history-one"));
+        Assert.Empty(page.FindAll(".split-history-parts"));
+        page.Find(".split-history-one").Click();
+        page.WaitForAssertion(() => Assert.Equal(["Pensión $ 750.000", "Alto $ 187.500", "Bajo $ 62.500"], Parts(page)));
+        Assert.Equal("true", page.Find(".split-history-one").GetAttribute("aria-expanded"));
+        page.Find(".split-history-one").Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".split-history-parts")));
+
+        Assert.Equal("Cálculos anteriores (2)", Clean(page.Find(".split-history-earlier").TextContent));
+        page.Find(".split-history-earlier").Click();
+        page.WaitForAssertion(() => Assert.Equal(
+            ["11 dic 2026, 3:00 p. m. · Ana · $ 200.000", "10 dic 2026, 3:00 p. m. · — · $ 50.000"], History(page).Skip(1)));
+        page.FindAll(".split-history-one")[1].Click();
+        page.WaitForAssertion(() => Assert.Equal(["Pensión $ 100.000", "Vieja $ 100.000"], Parts(page))); // an archived one is named too
+        page.FindAll(".split-history-one")[1].Click();
+        page.FindAll(".split-history-one")[2].Click();
+        page.WaitForAssertion(() => Assert.Equal(["— $ 50.000"], Parts(page)));
+        page.Find(".split-history-earlier").Click();
+        page.WaitForAssertion(() => Assert.Single(History(page)));
+    }
+
+    [Fact]
+    public void With_one_calculation_there_are_no_earlier_ones_and_without_names_it_still_shows()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Respond("api/members/names", HttpStatusCode.InternalServerError);
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse> { Split(Luis, (Pension, 100_000m)) });
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(["Último cálculo: 13 dic 2026, 3:00 p. m. · — · $ 100.000"], History(page)));
+        Assert.Empty(page.FindAll(".split-history-earlier"));
+    }
+
+    [Fact]
+    public void A_month_s_calculations_don_t_show_in_another_one_while_its_own_are_read()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse> { Split(Luis, (Pension, 100_000m)) });
+        Api.Answer("api/wealth/splits/2026-11", new List<SplitCalculationResponse> { Split(Luis, (Pension, 200_000m)) });
+        var november = Api.Hold("api/wealth/splits/2026-11");
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Single(History(page)));
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Repartir el ahorro de noviembre", page.Find(".balances-split h2").TextContent));
+        Assert.Empty(History(page));
+        Assert.Empty(page.FindAll(".split-history"));
+        page.Find(".balances-split-amount input").Input("500000");
+        Assert.True(CalculateButton(page).HasAttribute("disabled")); // there may be one already
+        Assert.DoesNotContain(OffersOf(page, Pension), o => o.StartsWith("Del reparto", StringComparison.Ordinal));
+        november.SetResult();
+        page.WaitForAssertion(() => Assert.EndsWith("· $ 200.000", Assert.Single(History(page)), StringComparison.Ordinal));
+        Assert.False(CalculateButton(page).HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Calculations_that_can_t_be_read_say_so_and_are_read_when_the_date_is_chosen_again()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.FailOnce("api/wealth/splits/2026-12", HttpStatusCode.InternalServerError);
+        var page = Open();
+        page.WaitForAssertion(() => Assert.Contains("No se pudieron leer los cálculos del mes", page.Find(".balances-split-unread").TextContent, StringComparison.Ordinal));
+        page.Find(".balances-split-amount input").Input("500000");
+        Assert.True(CalculateButton(page).HasAttribute("disabled"));
+        Api.Answer("api/wealth/splits/2026-12", new List<SplitCalculationResponse> { Split(Luis, (Pension, 100_000m)) });
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+
+        page.WaitForAssertion(() => Assert.Single(History(page)));
+        Assert.Empty(page.FindAll(".balances-split-unread"));
+        Assert.False(CalculateButton(page).HasAttribute("disabled"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "No se pudo calcular el reparto. Inténtalo de nuevo.")]
+    [InlineData(HttpStatusCode.Forbidden, "Ya no puedes calcular el reparto.")]
+    [InlineData(HttpStatusCode.Conflict, "Ninguna cuenta tiene una rentabilidad positiva: no hay entre quiénes repartir.")]
+    public void A_calculation_refused_says_why_and_keeps_what_was_typed(HttpStatusCode status, string message)
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Raw("api/wealth/splits/2026-12", status, FakeApi.Problem(), "POST");
+        var page = Open();
+        page.Find(".balances-split-amount input").Input("2000000");
+        Value(page, Pension, "1200000");
+
+        CalculateButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Contains(message, page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal("2.000.000", SplitAmount(page)));
+        Assert.Equal("1.200.000", RowOf(page, Pension).QuerySelector(".balances-value input")!.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void A_calculation_tried_again_after_no_answer_is_the_same_one_and_any_other_is_new()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Unreachable("api/wealth/splits/2026-12", "POST");
+        Api.Unreachable("api/wealth/splits/2026-11", "POST");
+        var page = Open();
+        page.Find(".balances-split-amount input").Input("2000000");
+        Send(1); // no answer
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // the same month: not read again
+        Send(2); // tried again: the same
+        page.Find(".balances-split-amount input").Input("3000000");
+        Send(3); // another amount
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("Repartir el ahorro de noviembre", page.Find(".balances-split h2").TextContent));
+        page.Find(".balances-split-amount input").Input("3000000");
+        Send(1, "2026-11"); // another month
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        page.WaitForAssertion(() => Assert.Equal("3.000.000", SplitAmount(page)));
+        Send(4);
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Equal("Repartir el ahorro de noviembre", page.Find(".balances-split h2").TextContent));
+        page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
+        Send(5); // the month read again: a new one, by the returns now
+
+        var ids = Api.To("api/wealth/splits/2026-12", "POST").Concat(Api.To("api/wealth/splits/2026-11", "POST")).Select(r => Api.Body<SplitCalculationRequest>(r).Id!.Value).ToList();
+        Assert.All(ids, id => Assert.Equal(7, id.Version));
+        Assert.Equal(ids[0], ids[1]);
+        Assert.Equal(5, ids.Distinct().Count());
+
+        void Send(int nth, string month = "2026-12")
+        {
+            page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+            CalculateButton(page).Click();
+            page.WaitForAssertion(() => Assert.Equal(nth, Api.To($"api/wealth/splits/{month}", "POST").Count()));
+            page.WaitForAssertion(() => Assert.False(page.Find(".balances-fields").HasAttribute("disabled")));
+        }
+    }
+
+    [Fact]
+    public void A_calculation_tried_again_after_a_look_at_another_month_not_read_yet_is_the_same_one()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        Api.Unreachable("api/wealth/splits/2026-12", "POST");
+        Api.Hold("api/wealth/splits/2026-11");
+        var page = Open();
+        page.Find(".balances-split-amount input").Input("2000000");
+        CalculateButton(page).Click();
+        page.WaitForAssertion(() => Assert.False(page.Find(".balances-fields").HasAttribute("disabled")));
+
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click();
+        page.WaitForAssertion(() => Assert.Single(Api.To("api/wealth/splits/2026-11")));
+        page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click(); // December's are still held: not read again
+        page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+        CalculateButton(page).Click();
+
+        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/wealth/splits/2026-12", "POST").Count()));
+        Assert.Single(Api.To("api/wealth/splits/2026-12", "POST").Select(r => Api.Body<SplitCalculationRequest>(r).Id).Distinct());
+        Assert.Single(Api.To("api/wealth/splits/2026-12"));
+    }
+
+    [Fact]
+    public void While_it_calculates_nothing_can_be_typed_nor_calculated_twice()
+    {
+        Api.Answer("api/wealth", Wealth(Pension));
+        var release = Api.Hold("api/wealth/splits/2026-12", "POST");
+        var page = Open();
+        page.Find(".balances-split-amount input").Input("100000");
+
+        Calculate(page, "2026-12", Split(Member.MemberId, (Pension, 100_000m)));
+
+        page.WaitForAssertion(() => Assert.True(page.Find(".balances-fields").HasAttribute("disabled")));
+        release.SetResult();
+        page.WaitForAssertion(() => Assert.Single(History(page)));
+        page.WaitForAssertion(() => Assert.False(page.Find(".balances-fields").HasAttribute("disabled")));
     }
 
     [Fact]
@@ -383,18 +596,24 @@ public class UpdateBalancesPageTests : UiTestContext
         Api.Respond("api/wealth/entries", HttpStatusCode.NoContent, "PUT");
         var page = Open();
         page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
-        CalculateButton(page).Click();
+        Calculate(page, "2026-12", Split(Member.MemberId, (Low, 62_500m), (High, 187_500m), (Pension, 750_000m)));
         page.WaitForAssertion(() => Assert.NotEmpty(OffersOf(page, Pension)));
+        page.Find(".split-history-one").Click();
 
         Api.Answer("api/wealth", Wealth(Low, High, Pension with { Returns = Returns with { Xirr = 0.10m } })); // its new value moves its return
         Value(page, Low, "1200000");
+        var again = Api.Hold("api/wealth/splits/2026-12");
         SaveButton(page).Click();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".split-history"))); // while they are read again
+        again.SetResult();
 
-        page.WaitForAssertion(() => Assert.Equal(2, Api.To("api/overview/2026-12").Count())); // read again
+        page.WaitForAssertion(() => Assert.Equal(3, Api.To("api/wealth/splits/2026-12").Count())); // read again: a part may be noted now
         page.WaitForAssertion(() => Assert.Equal("1.000.000", SplitAmount(page)));
-        Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension));
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 750.000 Usar"], OffersOf(page, Pension)));
+        Assert.Equal(3, Parts(page).Count()); // what was open stays open
         Assert.Equal("Recalcular", Clean(CalculateButton(page).TextContent));
-        CalculateButton(page).Click();
+        page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
+        Calculate(page, "2026-12", Split(Member.MemberId, (Low, 125_000m), (High, 375_000m), (Pension, 500_000m)));
         page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 500.000 Usar"], OffersOf(page, Pension)));
     }
 
@@ -407,7 +626,7 @@ public class UpdateBalancesPageTests : UiTestContext
         var page = Open();
 
         page.Find(".balances-split-amount input").Input("2000000");
-        CalculateButton(page).Click();
+        Calculate(page, "2026-12", Split(Member.MemberId, (Low, 125_000m), (High, 375_000m), (Pension, 1_500_000m)));
         page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension)));
 
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // November: its own
@@ -415,7 +634,7 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.Empty(OffersOf(page, Pension));
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Hoy").Click();
         page.WaitForAssertion(() => Assert.Equal("2.000.000", SplitAmount(page)));
-        Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension));
+        page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 1.500.000 Usar"], OffersOf(page, Pension)));
 
         page.Find(".balances-split-amount input").Input(""); // emptied: nothing to calculate
         page.WaitForAssertion(() => Assert.True(CalculateButton(page).HasAttribute("disabled")));
@@ -446,7 +665,7 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.True(CalculateButton(page).HasAttribute("disabled"));
 
         page.Find(".balances-split-amount input").Input("100000");
-        CalculateButton(page).Click();
+        Calculate(page, "2026-12", Split(Member.MemberId, (Pension, 100_000m)));
 
         page.WaitForAssertion(() => Assert.Equal(["Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Pension)));
         page.FindAll(".balances-day .chip").Single(c => c.TextContent == "Fin del mes pasado").Click(); // asked, not failed
@@ -503,7 +722,7 @@ public class UpdateBalancesPageTests : UiTestContext
         var page = Open();
         page.WaitForAssertion(() => Assert.False(CalculateButton(page).HasAttribute("disabled")));
 
-        CalculateButton(page).Click();
+        Calculate(page, "2026-12", Split(Member.MemberId, (Low, 100_000m), (Pension, 600_000m)));
 
         page.WaitForAssertion(() => Assert.Equal(["Del presupuesto en diciembre: $ 90.000 Usar", "Del reparto del ahorro: $ 100.000 Usar"], OffersOf(page, Low)));
         Assert.Equal(["Del presupuesto en diciembre: $ 600.000 Usar"], OffersOf(page, Pension));
@@ -622,12 +841,29 @@ public class UpdateBalancesPageTests : UiTestContext
         page.WaitForAssertion(() => Assert.False(SaveButton(page).HasAttribute("disabled")));
     }
 
+    private static SplitCalculationResponse Split(Guid by, params (AccountResponse Account, decimal Amount)[] parts) =>
+        new(Guid.CreateVersion7(), by, Now, [.. parts.Select(p => new SplitPartResponse(p.Account.Id, p.Amount, null))]);
+
+    /// <summary>Taps «Calcular»; the API answers with this calculation and lists it from then on.</summary>
+    private void Calculate(IRenderedComponent<Routes> page, string month, SplitCalculationResponse kept)
+    {
+        Api.Answer($"api/wealth/splits/{month}", kept, "POST", HttpStatusCode.Created);
+        Api.Answer($"api/wealth/splits/{month}", new List<SplitCalculationResponse> { kept });
+        CalculateButton(page).Click();
+    }
+
+    private static IEnumerable<string> History(IRenderedComponent<Routes> page) => page.FindAll(".split-history-one").Select(h => Clean(h.TextContent));
+
+    private static IEnumerable<string> Parts(IRenderedComponent<Routes> page) => page.FindAll(".split-history-parts li").Select(p => Clean(p.TextContent));
+
     private static AngleSharp.Dom.IElement CalculateButton(IRenderedComponent<Routes> page) => page.Find(".balances-split-button");
 
     private static string? SplitAmount(IRenderedComponent<Routes> page) => page.Find(".balances-split-amount input").GetAttribute("value");
 
     private static IEnumerable<string> OffersOf(IRenderedComponent<Routes> page, AccountResponse account) =>
-        RowOf(page, account).QuerySelectorAll(".balances-offer").Select(o => Clean(o.TextContent));
+        RowOf(page, account).QuerySelectorAll(".balances-offer").Select(OfferText);
+
+    private static string OfferText(AngleSharp.Dom.IElement offer) => Clean(string.Join(" ", offer.Children.Select(c => c.TextContent)));
 
     // ---- What it checks itself
 

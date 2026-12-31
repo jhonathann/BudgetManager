@@ -27,9 +27,3 @@ public sealed record SavingsSplitView(decimal? Savings, decimal Fixed, IReadOnly
 
     public bool Nobody => !SavingsSplit.AnyEarning(Sharing);
 }
-
-/// <summary>A split as it was calculated: when, and each account's part. It stays as it is until calculated again (the user's choice).</summary>
-public sealed record SplitCalculation(DateTimeOffset At, IReadOnlyDictionary<Guid, decimal> Parts)
-{
-    public decimal Total => Parts.Values.Sum();
-}

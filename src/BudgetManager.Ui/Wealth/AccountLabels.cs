@@ -11,7 +11,7 @@ public static class AccountLabels
     /// <summary>The owner of an account no member owns.</summary>
     public const string Family = "Familia";
 
-    /// <summary>An owner whose name isn't known (the members' names didn't load).</summary>
+    /// <summary>A name that isn't known: a member's (the names didn't load), or an account's added since.</summary>
     public const string Unknown = "—";
 
     /// <summary>The kinds in the order the account form offers them: «Patrimonio»'s classes' order (<see cref="AccountClasses"/>).</summary>
