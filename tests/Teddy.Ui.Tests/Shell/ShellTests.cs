@@ -255,8 +255,12 @@ public class ShellTests : UiTestContext
         // the start), or they would be white on the light page.
         var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
         var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+        var theme = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "AndroidTheme.cs.txt"));
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
 
-        Assert.Matches(@"builder\.Services\.AddAppTheme<Shell\.AndroidTheme>\(\);[^#]*#212[^#]*#if DEBUG", program);
+        Assert.Contains("builder.Services.AddAppTheme<Shell.AndroidTheme>();", program[..program.IndexOf("#if DEBUG", StringComparison.Ordinal)], StringComparison.Ordinal); // in both builds
+        Assert.Matches(@"SetApplicationNightMode\(\(int\)\(choice switch\s*\{\s*ThemeChoice\.Light => UiNightMode\.No,\s*ThemeChoice\.Dark => UiNightMode\.Yes,\s*_ => UiNightMode\.Auto,", theme); // D28: Auto is as the phone is set
+        Assert.Matches(@"CreateWindow\([^)]*\)\s*\{\s*(//[^\n]*\s*)*\(\(IApplication\)this\)\.ThemeChanged\(\);", app); // a window opened after the phone changed with none open
         Assert.Matches(@"override void OnConfigurationChanged[^}]*!= UiMode\.NightYes;[^}]*AppearanceLightStatusBars = light;\s*bars\.AppearanceLightNavigationBars = light;", activity);
         Assert.Contains("ConfigChanges.UiMode", activity, StringComparison.Ordinal); // the window stays: nothing typed is lost
         Assert.Contains("NavigationBarContrastEnforced = false;", activity, StringComparison.Ordinal);

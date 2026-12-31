@@ -59,20 +59,29 @@ public sealed partial class ThemeTokensTests : ThemeTestContext
     [InlineData("values-night", true)]
     public void The_android_app_s_bars_and_splash_screen_take_each_theme_s_page_colour(string folder, bool dark)
     {
-        var colors = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", folder, "colors.xml"))
-            .Descendants("color").ToDictionary(c => c.Attribute("name")!.Value, c => c.Value);
+        Assert.Equal(Hex(PaletteOf(dark).Background), AndroidColors(folder)["teddy_page"]);
+        Assert.All(["colorPrimary", "colorPrimaryDark", "maui_splash_color"], name => Assert.Equal("@color/teddy_page", AndroidColors("values")[name]));
 
-        Assert.All(["colorPrimary", "colorPrimaryDark", "maui_splash_color"], name => Assert.Equal(Hex(PaletteOf(dark).Background), colors[name]));
+        static Dictionary<string, string> AndroidColors(string folder) =>
+            System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", folder, "colors.xml"))
+                .Descendants("color").ToDictionary(c => c.Attribute("name")!.Value, c => c.Value);
     }
 
     [Fact]
-    public void The_android_app_s_window_takes_each_theme_s_page_colour_and_its_splash_image_none()
+    public void The_android_app_s_splash_image_has_no_colour_of_its_own()
     {
-        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+        // MAUI would paint it into the image: a square around the coin in the other theme.
         var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "Teddy.Mobile.csproj"));
 
+        Assert.Null(project.Descendants("MauiSplashScreen").Single().Attribute("Color"));
+    }
+
+    [Fact]
+    public void The_android_app_s_window_takes_each_theme_s_page_colour()
+    {
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+
         Assert.Contains($"page.SetAppThemeColor(VisualElement.BackgroundColorProperty, Color.FromArgb(\"{Hex(Theme.PaletteLight.Background)}\"), Color.FromArgb(\"{Hex(Theme.PaletteDark.Background)}\"));", app, StringComparison.Ordinal);
-        Assert.Null(project.Descendants("MauiSplashScreen").Single().Attribute("Color")); // painted into the image: a square in the other theme
     }
 
     [Theory]

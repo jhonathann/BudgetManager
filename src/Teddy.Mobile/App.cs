@@ -22,6 +22,8 @@ public sealed class App : Microsoft.Maui.Controls.Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        // MAUI hears the phone turn light or dark only while a window is open: one opened after that asks again (#212).
+        ((IApplication)this).ThemeChanged();
         var screens = new BlazorWebView { HostPage = "wwwroot/index.html" };
         // Opened by the widget or the icon's shortcut (#126), the screens start on Movimientos: nothing to navigate while
         // the first screen loads (#142).

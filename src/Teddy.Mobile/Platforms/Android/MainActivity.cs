@@ -22,7 +22,7 @@ namespace Teddy.Mobile;
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
     WindowSoftInputMode = SoftInput.AdjustResize)]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
-[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» and pairing links to the screens (NewMovementLaunch and PairingLaunch, tested in Teddy.Ui.Tests); tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» and pairing links to the screens (NewMovementLaunch and PairingLaunch, tested in Teddy.Ui.Tests), and the bars' icons in light or dark (#212, source-checked in ShellTests); tried on the phone.")]
 public class MainActivity : MauiAppCompatActivity
 {
     /// <summary>The activity's name on the phone (it was .NET's own for it before, so the launcher's icon still finds it).</summary>

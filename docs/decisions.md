@@ -1280,7 +1280,7 @@ Budget transfers between categories are planned for after the MVP.
     for the app (`UiModeManager.setApplicationNightMode`). Android keeps it, so the splash screen has it before the app
     runs; `theme.js`'s choice stays the one that counts, told to Android at each start. Going back to «Automático» is
     Android's `MODE_NIGHT_AUTO`, which for one app means none of its own (its documentation is unclear; read in Android
-    15's source and tried on a phone).
+    15's and 16's source, and tried on a phone).
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
