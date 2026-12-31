@@ -46,6 +46,7 @@ public sealed class BrowserFixture : IAsyncLifetime
             IgnoreHTTPSErrors = true, // the test's own certificate
             Locale = "es-CO",
             TimezoneId = "America/Bogota",
+            ColorScheme = ColorScheme.Dark, // the tests' colours are the dark theme's, unless one says otherwise (#212)
         }));
     }
 

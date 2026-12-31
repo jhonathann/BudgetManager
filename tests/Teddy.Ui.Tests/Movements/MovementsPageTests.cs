@@ -318,7 +318,7 @@ public partial class MovementsPageTests : UiTestContext
         Api.Answer(MonthPath("2026-12"), new MovementMonthResponse(new(2026, 12, 1), 0m, [Movement(Tinto, new(2026, 12, 2), 3_000m, null, null, AnaId), Lunch], [])); // as they happened
         var page = Open();
 
-        Assert.Equal(["--swatch: #F49AC1", null], page.FindAll(".movement .row-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
+        Assert.Equal(["--swatch: light-dark(#B8346F, #F49AC1)", null], page.FindAll(".movement .row-tile").Select(t => t.GetAttribute("style"))); // only a palette colour
         Assert.Equal(["A", "T"], page.FindAll(".movement .row-tile").Select(t => t.TextContent));
         page.FindAll("button[aria-label]").First(b => b.GetAttribute("aria-label")!.StartsWith("Acciones: Almuerzos", StringComparison.Ordinal)).Click();
         page.WaitForAssertion(() => Assert.Contains("Comida › Restaurantes · $ 23.000", Spaces(page.Find(".sheet-menu-what").TextContent), StringComparison.Ordinal));

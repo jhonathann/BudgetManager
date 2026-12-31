@@ -36,7 +36,7 @@ public class YearChartsTests : UiTestContext
         var segments = january.QuerySelectorAll(".summary-chart-segment");
         Assert.Equal($"movements?mes=2026-01&categoria={HomeId}", segments[0].GetAttribute("href"));
         Assert.Equal("Hogar, enero de 2026: $ 600.000 · 75 % del mes", Spaces(segments[0].GetAttribute("title")!));
-        Assert.Equal(("--swatch: #7FB2FF; flex-grow: 75", "flex-grow: 25"), (segments[0].GetAttribute("style"), segments[1].GetAttribute("style"))); // CompositionBar's weights
+        Assert.Equal(("--swatch: light-dark(#1D5FD1, #7FB2FF); flex-grow: 75", "flex-grow: 25"), (segments[0].GetAttribute("style"), segments[1].GetAttribute("style"))); // CompositionBar's weights
         Assert.Equal("-1", segments[0].GetAttribute("tabindex")); // the table below has the same links for the keyboard
         Assert.Equal(["Hogar", "Viajes"], chart.FindAll(".summary-legend-item").Select(l => l.TextContent.Trim())); // no savings
         Assert.Empty(chart.FindAll(".summary-chart-column")[2].QuerySelectorAll(".summary-chart-segment"));

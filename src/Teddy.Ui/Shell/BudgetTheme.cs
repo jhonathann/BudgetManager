@@ -3,37 +3,122 @@ using MudBlazor;
 namespace Teddy.Ui.Shell;
 
 /// <summary>
-/// The app's look: MudBlazor's theme in the redesign's dark palette (#91), with Inter for text and Space Grotesk for
-/// headings and money. The app is dark only: there is no light palette (MudBlazor's own default would show), so the
-/// theme provider is always in dark mode. Both fonts come with the app (wwwroot/fonts, D28), so nothing is downloaded
-/// from another site (the browser security policy allows this origin only). What a theme can't say (the fonts' files,
-/// the design's tokens for the screens, focus and scrollbars, the lighter purples for text) is in wwwroot/budget.css,
-/// whose tokens read these colours from MudBlazor's variables (ThemeTokensTests). Tertiary and Info aren't set: no
-/// screen uses them, and their purples are budget.css's own (--primary-text, --primary-focus).
+/// The app's look: MudBlazor's theme in the redesign's palette (#91), light or dark as the device is set (#212, Routes),
+/// with Inter for text and Space Grotesk for headings and money. Both fonts come with the app (wwwroot/fonts, D28), so
+/// nothing is downloaded from another site (the browser security policy allows this origin only). What a theme can't say
+/// (the fonts' files, the design's tokens for the screens, focus and scrollbars, the purples for text) is in
+/// wwwroot/budget.css, whose tokens read these colours from MudBlazor's variables (ThemeTokensTests). Tertiary and Info
+/// aren't set: no screen uses them, and their purples are budget.css's own (--primary-text, --primary-focus).
 /// </summary>
 internal static class BudgetTheme
 {
-    // Named after budget.css's tokens, so one search finds a colour's uses: where one fills two of MudBlazor's slots,
-    // changing it changes both. budget.css repeats Page, Raised, Track, Text, TextMuted, Primary and Error (the page
-    // shows them before the app starts, when MudBlazor's variables don't exist yet; ThemeTokensTests checks them), and
-    // index.html's theme-color and manifest.webmanifest repeat Page, as the Android app does (App.cs's page, the
-    // splash screen's Color in its csproj, and Platforms/Android/Resources/values/colors.xml).
-    private const string Page = "#07120A";
-    private const string Nav = "#0A170D"; // --bg-nav
-    private const string NavHover = "#132617"; // --bg-nav-hover
-    private const string Raised = "#142917"; // --bg-raised
-    private const string Track = "#1C331F"; // --bg-track
-    private const string Divider = "#1B2E1F"; // --divider
-    private const string Text = "#E8F0EB"; // --text
-    private const string Text2 = "#C6D4C8"; // --text-2
-    private const string Text3 = "#A5B8A7"; // --text-3
-    private const string TextMuted = "#95A897"; // --text-muted
-    private const string TextFaint = "#819683"; // --text-faint and --idle ("Sin gastos")
-    private const string Error = "#FF8B7B"; // --danger
+    /// <summary>
+    /// One theme's colours, named after budget.css's tokens, so one search finds a colour's uses: where one fills two of
+    /// MudBlazor's slots, changing it changes both. budget.css repeats Page, Raised, Track, Text, TextMuted, Primary and
+    /// Error (the page shows them before the app starts, when MudBlazor's variables don't exist yet; ThemeTokensTests
+    /// checks them), and index.html's theme-color repeats Page. manifest.webmanifest and the Android app (App.cs's page,
+    /// the splash screen's Color in its csproj, and Platforms/Android/Resources/values/colors.xml) repeat the dark Page.
+    /// </summary>
+    private sealed record Colors
+    {
+        public required string Page { get; init; }
 
-    // The purple of buttons and the selected option, always with white text on it. As text on the dark surfaces it is
-    // too dark to read, so budget.css gives text and borders lighter purples.
+        public required string Surface { get; init; }
+
+        public required string Nav { get; init; } // --bg-nav
+
+        public required string NavHover { get; init; } // --bg-nav-hover
+
+        public required string Raised { get; init; } // --bg-raised
+
+        public required string Track { get; init; } // --bg-track
+
+        public required string Border { get; init; } // --border
+
+        public required string BorderInput { get; init; } // --border-input: 3:1 on cards and page, so an empty field shows
+
+        public required string Divider { get; init; } // --divider
+
+        public required string Text { get; init; } // --text
+
+        public required string Text2 { get; init; } // --text-2
+
+        public required string Text3 { get; init; } // --text-3
+
+        public required string TextMuted { get; init; } // --text-muted
+
+        public required string TextFaint { get; init; } // --text-faint and --idle ("Sin gastos")
+
+        public required string TextDisabled { get; init; } // --text-disabled
+
+        public required string Brand { get; init; } // --brand: dark green in both, its text light (OnBrand)
+
+        public required string Success { get; init; }
+
+        public required string Warning { get; init; }
+
+        public required string Error { get; init; } // --danger
+
+        public required string OnStatus { get; init; } // text on a fill of the three above
+
+        public required string Scrim { get; init; } // --scrim-dialog
+    }
+
+    private static readonly Colors Light = new()
+    {
+        Page = "#EFF5F0",
+        Surface = "#FFFFFF",
+        Nav = "#FFFFFF",
+        NavHover = "#E6F0E8",
+        Raised = "#E9F2EB",
+        Track = "#DDE8DF",
+        Border = "#D3E0D6",
+        BorderInput = "#7C917F",
+        Divider = "#E1EAE3",
+        Text = "#14231A",
+        Text2 = "#2E4335",
+        Text3 = "#3E5446",
+        TextMuted = "#53685A",
+        TextFaint = "#5F7265",
+        TextDisabled = "#9DABA1",
+        Brand = "#14532D",
+        Success = "#1B7A34",
+        Warning = "#8A5A00",
+        Error = "#C2362B",
+        OnStatus = "#FFFFFF",
+        Scrim = "#14231A73",
+    };
+
+    private static readonly Colors Dark = new()
+    {
+        Page = "#07120A",
+        Surface = "#0F1F13",
+        Nav = "#0A170D",
+        NavHover = "#132617",
+        Raised = "#142917",
+        Track = "#1C331F",
+        Border = "#1F3A24",
+        BorderInput = "#4A7351", // lighter than the design's #2A4A30
+        Divider = "#1B2E1F",
+        Text = "#E8F0EB",
+        Text2 = "#C6D4C8",
+        Text3 = "#A5B8A7",
+        TextMuted = "#95A897",
+        TextFaint = "#819683",
+        TextDisabled = "#4E6553",
+        Brand = "#104416",
+        Success = "#5BD46A",
+        Warning = "#F5C451",
+        Error = "#FF8B7B",
+        OnStatus = "#07120A",
+        Scrim = "#040A06EB",
+    };
+
+    // The purple of buttons and the selected option in both themes, always with white text on it. As text it is too dark
+    // on the dark surfaces, so budget.css gives text and borders their own purples.
     private const string Primary = "#7346E0";
+
+    private const string OnBrand = "#E8F0EB";
 
     private static readonly string[] Body = ["Inter", "system-ui", "sans-serif"];
 
@@ -41,47 +126,8 @@ internal static class BudgetTheme
 
     internal static MudTheme Theme { get; } = new()
     {
-        PaletteDark = new PaletteDark
-        {
-            Primary = Primary,
-            PrimaryContrastText = "#FFFFFF",
-            Secondary = "#104416",
-            SecondaryContrastText = Text,
-            Success = "#5BD46A",
-            SuccessContrastText = Page,
-            Warning = "#F5C451",
-            WarningContrastText = Page,
-            Error = Error,
-            ErrorContrastText = Page,
-            Dark = Nav,
-            DarkContrastText = Text,
-            Black = Page,
-            White = "#FFFFFF",
-            Background = Page,
-            BackgroundGray = Raised,
-            Surface = "#0F1F13",
-            DrawerBackground = Nav,
-            DrawerText = Text3,
-            DrawerIcon = Text3,
-            AppbarBackground = Nav,
-            AppbarText = Text,
-            TextPrimary = Text,
-            TextSecondary = TextMuted,
-            TextDisabled = TextFaint,
-            ActionDefault = Text2,
-            ActionDisabled = "#4E6553",
-            ActionDisabledBackground = Track,
-            LinesDefault = "#1F3A24",
-            // A field's outline: lighter than the design's #2A4A30, so an empty field shows (3:1 on cards and page).
-            LinesInputs = "#4A7351",
-            TableLines = Divider,
-            TableStriped = Nav,
-            TableHover = NavHover,
-            Divider = Divider,
-            DividerLight = Divider,
-            Skeleton = Track,
-            OverlayDark = "#040A06EB",
-        },
+        PaletteLight = Fill(new PaletteLight(), Light),
+        PaletteDark = Fill(new PaletteDark(), Dark),
         LayoutProperties = new LayoutProperties
         {
             DefaultBorderRadius = "12px",
@@ -118,4 +164,47 @@ internal static class BudgetTheme
             Overline = new OverlineTypography { FontFamily = Body, FontSize = "0.75rem", FontWeight = "600", LineHeight = "1.4", LetterSpacing = "0.06em", TextTransform = "uppercase" },
         },
     };
+
+    private static T Fill<T>(T palette, Colors colors)
+        where T : Palette
+    {
+        palette.Primary = Primary;
+        palette.PrimaryContrastText = "#FFFFFF";
+        palette.Secondary = colors.Brand;
+        palette.SecondaryContrastText = OnBrand;
+        palette.Success = colors.Success;
+        palette.SuccessContrastText = colors.OnStatus;
+        palette.Warning = colors.Warning;
+        palette.WarningContrastText = colors.OnStatus;
+        palette.Error = colors.Error;
+        palette.ErrorContrastText = colors.OnStatus;
+        palette.Dark = colors.Nav;
+        palette.DarkContrastText = colors.Text;
+        palette.Black = Dark.Page;
+        palette.White = "#FFFFFF";
+        palette.Background = colors.Page;
+        palette.BackgroundGray = colors.Raised;
+        palette.Surface = colors.Surface;
+        palette.DrawerBackground = colors.Nav;
+        palette.DrawerText = colors.Text3;
+        palette.DrawerIcon = colors.Text3;
+        palette.AppbarBackground = colors.Nav;
+        palette.AppbarText = colors.Text;
+        palette.TextPrimary = colors.Text;
+        palette.TextSecondary = colors.TextMuted;
+        palette.TextDisabled = colors.TextFaint;
+        palette.ActionDefault = colors.Text2;
+        palette.ActionDisabled = colors.TextDisabled;
+        palette.ActionDisabledBackground = colors.Track;
+        palette.LinesDefault = colors.Border;
+        palette.LinesInputs = colors.BorderInput;
+        palette.TableLines = colors.Divider;
+        palette.TableStriped = colors.Nav;
+        palette.TableHover = colors.NavHover;
+        palette.Divider = colors.Divider;
+        palette.DividerLight = colors.Divider;
+        palette.Skeleton = colors.Track;
+        palette.OverlayDark = colors.Scrim;
+        return palette;
+    }
 }

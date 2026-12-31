@@ -608,8 +608,8 @@ Budget transfers between categories are planned for after the MVP.
 
 - **Amended 2026-12-21 (#91): a category has a colour and may be a savings category.** The colour is one of the
   redesign's 14 (the eight its mock-ups use, then the six it offers for new ones), refused otherwise (400 on
-  `color`), so every colour reads on the dark theme and stays apart from the status colours. A new category (from
-  the screen, the API or the import) gets the first colour no active category has, the palette starting again when
+  `color`), so every colour reads on the dark theme (the light one shows a darker version of each, D28) and stays
+  apart from the status colours. A new category (from the screen, the API or the import) gets the first colour no active category has, the palette starting again when
   all are used; the screen preselects it, and an admin may pick another. When colours came in, the existing
   categories took the palette in the family's order (active ones by their order, then archived ones), with no
   category names in the migration. "Es ahorro" is a switch for admins in the category dialog; every category
@@ -1231,7 +1231,7 @@ Budget transfers between categories are planned for after the MVP.
   for offline use like the rest of the app (the worker keeps `.woff2` files and checks their hashes, #58). The
   design's tokens the screens use (colours, radius, layout sizes), focus outlines, thin scrollbars, aligned digits,
   reduced motion and lighter purples for text (the button purple is too dark to read on the dark surfaces) are in
-  the Ui library's `budget.css`. The app is dark only (no light palette; a light one later is a second palette).
+  the Ui library's `budget.css`. The app was dark only until #212 (below).
   Each colour is written once: a token MudBlazor also has reads MudBlazor's variable, written from `BudgetTheme`,
   and only the design's own colours and the seven the page shows before the app starts (the loading screen, the
   new-version bar and the error bar of a failed start) have their value in `budget.css` (tests check those match the
@@ -1252,6 +1252,21 @@ Budget transfers between categories are planned for after the MVP.
   generic class names. Nothing enforces the convention; since PR 8 every redesigned screen's own rules carry their
   prefix (Categorías': `tree-`, the category tree; Mis dispositivos' and Familia's: `device-` and `family-`), so no
   screen's rules reach another's.
+- **Amended 2026-12-31 (#212): a light theme, following the device.** The app is light or dark as the device is set and
+  changes with it while open (a phone that turns light in the morning and dark at night), losing nothing being typed. The
+  user chose the look from mock-ups: a pale green page, white cards, the same purple, and the main card dark green in
+  both themes. Built in parts: the two palettes and following the device first; then «Automático», «Claro» or «Oscuro» to
+  choose, kept on each device; then the Android app's own parts (its splash screen, system bars and the page's colour
+  while it loads), which stay dark until then, so no Android version is released in between.
+  - Each colour is still written once, now as a pair: `BudgetTheme` has a light and a dark set of MudBlazor's colours, and
+    `budget.css`'s own are `light-dark(light, dark)`, so they change without the app's code, before it starts too. The
+    main card asks for the dark set (`color-scheme: dark`), so what is on it needs no rules of its own. `light-dark()`
+    needs a browser or Android WebView from 2024 on (Chromium 123, Safari 17.5, Firefox 120).
+  - Categories' and members' colours were chosen for dark surfaces: the light theme draws a darker version of each
+    (`Swatches`; the user's choice), 4.5:1 or more as a letter on its own tint. What is stored doesn't change, and a
+    colour added to a palette needs its darker version (a test checks it).
+  - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
+    stays dark.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:

@@ -57,12 +57,12 @@ public class BudgetPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(["--swatch: #5BD46A", null, "--swatch: #A6EBAE", "--swatch: #7FB2FF"], page.FindAll(".budget-row .category-dot").Select(d => d.GetAttribute("style")));
+        Assert.Equal(["--swatch: light-dark(#1E772C, #5BD46A)", null, "--swatch: light-dark(#4A7210, #A6EBAE)", "--swatch: light-dark(#1D5FD1, #7FB2FF)"], page.FindAll(".budget-row .category-dot").Select(d => d.GetAttribute("style")));
         Assert.Equal(
-            ["width: 35%; --swatch: #5BD46A", "width: 30%", "width: 25%; --swatch: #A6EBAE", "width: 0%; --swatch: #7FB2FF"], // one not the palette's in the plain colour
+            ["width: 35%; --swatch: light-dark(#1E772C, #5BD46A)", "width: 30%", "width: 25%; --swatch: light-dark(#4A7210, #A6EBAE)", "width: 0%; --swatch: light-dark(#1D5FD1, #7FB2FF)"], // one not the palette's in the plain colour
             page.FindAll(".budget-row .meter-fill").Select(f => f.GetAttribute("style")));
         Assert.Equal( // the month's bar: the categories with a share, in their colours (one not the palette's in the plain one)
-            ["--swatch: #5BD46A; flex-grow: 38.889", "flex-grow: 33.333", "--swatch: #A6EBAE; flex-grow: 27.778"],
+            ["--swatch: light-dark(#1E772C, #5BD46A); flex-grow: 38.889", "flex-grow: 33.333", "--swatch: light-dark(#4A7210, #A6EBAE); flex-grow: 27.778"],
             page.FindAll(".budget-shares .composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("Vivienda: 35 %", Spaces(page.FindAll(".budget-shares .composition-segment")[0].GetAttribute("title")!));
     }
@@ -276,7 +276,7 @@ public class BudgetPageTests : UiTestContext
         Percent(page, 1, "abc"); // can't be read: counts as 0
 
         page.WaitForAssertion(() => Assert.Equal(
-            ["--swatch: #5BD46A; flex-grow: 63.158", "--swatch: #A6EBAE; flex-grow: 26.316", "--swatch: #7FB2FF; flex-grow: 10.526"],
+            ["--swatch: light-dark(#1E772C, #5BD46A); flex-grow: 63.158", "--swatch: light-dark(#4A7210, #A6EBAE); flex-grow: 26.316", "--swatch: light-dark(#1D5FD1, #7FB2FF); flex-grow: 10.526"],
             page.FindAll(".budget-shares .composition-segment").Select(s => s.GetAttribute("style"))));
         page.Find(".budget-cancel").Click();
         page.WaitForAssertion(() => Assert.Equal(4, page.FindAll(".budget-shares .composition-segment").Count)); // back to what's saved
