@@ -50,10 +50,10 @@
     protected override void OnInitialized()
     {
         deviceName = Labels.DefaultDeviceName(Session.Platform); // «Teléfono» in the app, «Navegador» in a browser
-        FillFromLink();
-        FillFromOutside();
         Navigation.LocationChanged += OnLocationChanged;
         Launch.Asked += OnLinkOpened;
+        FillFromLink();
+        FillFromOutside();
     }
 
     public void Dispose()
@@ -75,9 +75,19 @@
         StateHasChanged();
     });
 
-    private void FillFromOutside() => code = Launch.Take() ?? code;
+    private void FillFromOutside() => Fill(Launch.Take());
 
-    private void FillFromLink() => code = PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) ?? code;
+    private void FillFromLink() => Fill(PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri));
+
+    // A new code starts clean: an error shown was about the one before.
+    private void Fill(string? linked)
+    {
+        if (linked is not null)
+        {
+            (code, error) = (linked, null);
+        }
+    }
+
     private string deviceName = "";
     private string? error;
     private bool busy;

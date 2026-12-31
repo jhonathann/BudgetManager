@@ -4,7 +4,7 @@ namespace BudgetManager.Ui.Shell;
 
 /// <summary>
 /// Whether the screen holds something a request from outside the screens (#126: «Nuevo movimiento» from the Android
-/// widget or icon shortcut; #135: Ctrl+Enter on a computer, NewMovementKey; #122: a pairing link opened in the app) must not take it away from: an open dialog (a second form over a first could save a
+/// widget or icon shortcut; #135: Ctrl+Enter on a computer, NewMovementKey) must not take it away from: an open dialog (a second form over a first could save a
 /// movement twice, and leaving a screen closes its dialogs) or the budget editor (shares typed, a save under way). One
 /// for the app, as the dialogs are (they live above the screens, Routes), so a dialog still open when the screens are
 /// rebuilt (a role change, AuthGate) still counts.

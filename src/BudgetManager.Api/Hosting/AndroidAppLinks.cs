@@ -8,7 +8,7 @@ namespace BudgetManager.Api.Hosting;
 /// </summary>
 internal static class AndroidAppLinks
 {
-    public const string Path = "/.well-known/assetlinks.json";
+    private const string Path = "/.well-known/assetlinks.json";
 
     private const string Statement = """
         [{

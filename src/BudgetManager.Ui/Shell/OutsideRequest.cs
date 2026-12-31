@@ -6,11 +6,9 @@ namespace BudgetManager.Ui.Shell;
 /// while they show, from any thread; it is kept until the screens take it, or the app leaves the front
 /// (<see cref="Drop"/>). One for the app; asked again before it is taken, the last one counts.
 /// </summary>
-/// <typeparam name="T">What is asked for.</typeparam>
-public abstract class OutsideRequest<T>
-    where T : class
+public abstract class OutsideRequest
 {
-    private T? _pending;
+    private string? _pending; // what it carries: empty when being asked is all
 
     /// <summary>Raised when it is asked, for screens already showing (on the thread that asked).</summary>
     public event Action? Asked;
@@ -39,12 +37,12 @@ public abstract class OutsideRequest<T>
         Dropped?.Invoke();
     }
 
-    protected void Put(T request)
+    protected void Put(string request)
     {
         Interlocked.Exchange(ref _pending, request);
         Asked?.Invoke();
     }
 
     /// <summary>What was asked since it was last taken, if anything; taken either way.</summary>
-    protected T? TakePending() => Interlocked.Exchange(ref _pending, null);
+    protected string? TakePending() => Interlocked.Exchange(ref _pending, null);
 }

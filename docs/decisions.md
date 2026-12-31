@@ -1600,9 +1600,11 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
     the release key changes that file too.
   - An invisible activity (`PairingLinkActivity`) hands the link to Teddy, as the icon's shortcut does, and the screens
     take its code (`PairingLaunch`): «Vincular este dispositivo» fills it in and the person still taps «Vincular». On a
-    phone already paired it says so, unless a dialog or the budget editor is open (then nothing changes). The code is
+    phone already paired a message says so and the screen stays (the user's choice: leaving it would lose what is
+    typed there). The code is
     never in the page's address, and leaving Teddy before a screen takes it drops it. The activity is open to other
-    apps, as any link's must be: the most one can do is fill in a code.
+    apps, as any link's must be: the most one can do is fill in a code, or show
+    that message.
   - A phone with Teddy always opens the QR in it: to pair that phone's browser, the code is typed there.
 - **The API** is `https://budget.jhonathann.com/`, as the web app's, always over HTTPS (the device token travels in the
   request's body). The app's requests come from .NET, not from the WebView, so no CORS rule is needed.

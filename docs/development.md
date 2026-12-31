@@ -217,8 +217,9 @@ when Teddy is reopened (#142).
 A pairing link (#122): «Teddy dev» isn't the app the site names, so Android won't give it a scanned QR; send it the link
 instead, with a made-up code:
 `adb shell am start -a android.intent.action.VIEW -d "https://budget.jhonathann.com/pair#K7QM-2XPF" com.jhonathann.budget.dev`.
-Not paired yet, with the app closed and with it open: «Vincular este dispositivo» shows the code. Paired: «Este dispositivo
-ya está vinculado»; with a dialog open, nothing changes. In Recents there is one Teddy dev, not two. In Teddy itself,
+Not paired yet, with the app closed and with it open: «Vincular este dispositivo» shows the code. Paired: a message says «Este
+dispositivo ya está vinculado» and the screen stays, also with the app closed before. Left with Back and reopened from
+Recents, the code doesn't come back. In Recents there is one Teddy dev, not two. In Teddy itself,
 `adb shell pm get-app-links com.jhonathann.budget` says `verified` for the site.
 
 Notification capture (D7, #111), in «Teddy dev» or Teddy: «Más» → «Notificaciones» asks for access («Dar acceso»

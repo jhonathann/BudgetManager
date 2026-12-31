@@ -1,29 +1,27 @@
-@* A pairing link opened in the Android app (#122, PairingLaunch) on a device already signed in: it goes to the page that
-   says so, as the web app does, unless the screen is busy (BusyScreen): then what is open stays. Either way the code is
-   let go. It sits in the signed-in frame (MainLayout); a device not paired fills the code in (PairDevice). Nothing to show. *@
+@* A pairing link opened in the Android app (#122, PairingLaunch) on a device already signed in: a message says so and the
+   code is let go. The screen stays (the user's choice: what is typed there would be lost by leaving it). It sits in the
+   signed-in frame (MainLayout); a device not paired fills the code in (PairDevice). Nothing to show. *@
 @implements IDisposable
-@using BudgetManager.Ui.Shell
 @inject PairingLaunch Launch
-@inject BusyScreen Screen
-@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
 
 @code {
     protected override void OnInitialized()
     {
         Launch.Asked += OnAsked;
-        OpenIfAsked();
+        SayIfAsked();
     }
 
     public void Dispose() => Launch.Asked -= OnAsked;
 
     // Android asks from another thread.
-    private void OnAsked() => _ = InvokeAsync(OpenIfAsked);
+    private void OnAsked() => _ = InvokeAsync(SayIfAsked);
 
-    private void OpenIfAsked()
+    private void SayIfAsked()
     {
-        if (Launch.Take() is not null && !Screen.IsBusy)
+        if (Launch.Take() is not null)
         {
-            Navigation.NavigateTo(PairingLink.Path);
+            Snackbar.Add("Este dispositivo ya está vinculado: el código es para otro.", Severity.Info);
         }
     }
 }

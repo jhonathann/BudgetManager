@@ -1,9 +1,7 @@
-using BudgetManager.Contracts.Auth;
 using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using MudBlazor;
 
 namespace BudgetManager.Ui.Tests.Auth;
 
@@ -61,16 +59,34 @@ public class PairingLaunchTests : UiTestContext
         Assert.Null(Launch.Take());
     }
 
+    [Fact]
+    public void A_new_code_takes_away_the_error_about_the_one_before()
+    {
+        SignIn.SetResult(new AuthResult(401));
+        Auth.Setup<AuthResult>("pair", _ => true).SetResult(new AuthResult(429));
+        Launch.Open(PairingLink.For(Site, "OLD1-CODE"));
+        var app = Render<Routes>();
+        app.WaitForAssertion(() => app.Find("input"));
+        app.Find("form").Submit();
+        app.WaitForAssertion(() => app.Find(".mud-alert-message"));
+
+        Launch.Open(PairingLink.For(Site, "NEW2-CODE"));
+
+        app.WaitForAssertion(() => Assert.Equal("NEW2-CODE", Code(app)));
+        Assert.Empty(app.FindAll(".mud-alert-message"));
+    }
+
     [Theory]
     [InlineData(true)] // opened by the link
     [InlineData(false)] // already open
-    public void On_a_device_already_paired_it_says_so_and_the_code_is_let_go(bool starting)
+    public void On_a_device_already_paired_a_message_says_so_and_the_screen_stays(bool starting)
     {
         if (starting)
         {
             Launch.Open(PairingLink.For(Site, "K7QM-2XPF"));
         }
 
+        Navigation.NavigateTo("/devices");
         var app = Render<Routes>();
         if (!starting)
         {
@@ -78,26 +94,9 @@ public class PairingLaunchTests : UiTestContext
             Launch.Open(PairingLink.For(Site, "K7QM-2XPF"));
         }
 
-        app.WaitForAssertion(() => Assert.Equal("Este dispositivo ya está vinculado", app.Find("h1").TextContent));
-        Assert.Equal(PairingLink.Route, new Uri(Navigation.Uri).AbsolutePath); // Inicio may still add its month to it
-        Assert.DoesNotContain("K7QM", Navigation.Uri, StringComparison.Ordinal);
-        Assert.False(Launch.Waiting);
-    }
-
-    [Fact]
-    public async Task Over_an_open_dialog_it_leaves_the_screen_as_it_is()
-    {
-        var app = Render<Routes>();
-        app.WaitForAssertion(() => app.Find(".shell-fab"));
-        var before = Navigation.Uri;
-        await app.InvokeAsync(() => Services.GetRequiredService<IDialogService>().ShowMessageBoxAsync("Título", "Texto").ContinueWith(_ => { }, TaskScheduler.Default) is null);
-        app.WaitForAssertion(() => app.Find(".mud-dialog"));
-
-        await app.InvokeAsync(() => Launch.Open(PairingLink.For(Site, "K7QM-2XPF")));
-
-        Assert.NotEmpty(app.FindAll(".mud-dialog"));
-        Assert.Equal(before, Navigation.Uri);
-        Assert.False(Launch.Waiting); // dropped, not kept for later
+        app.WaitForAssertion(() => Assert.Contains("Este dispositivo ya está vinculado: el código es para otro.", app.Markup, StringComparison.Ordinal));
+        Assert.Equal("/devices", new Uri(Navigation.Uri).AbsolutePath);
+        Assert.False(Launch.Waiting); // let go
     }
 
     [Fact]

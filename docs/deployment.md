@@ -492,6 +492,11 @@ job's log says why its check failed: apksigner's errors, or the certificates it 
 when the fix had to reach `main` first (a re-run uses the tag's own workflow), delete the tag and release the next
 version; then check that the newest release is one **github-actions** published.
 
+A phone checks the pairing links (#122) with the site when it installs or updates Teddy, so the server must already have
+the version being released: `curl -i https://budget.jhonathann.com/.well-known/assetlinks.json` answers 200 with
+`application/json`. If a phone updated before that, `adb shell pm verify-app-links --re-verify com.jhonathann.budget`
+makes it check again.
+
 ### The release key
 
 The key that signs every APK lives in two places only:

@@ -8,7 +8,7 @@ namespace BudgetManager.Ui.Auth;
 /// «Vincular»), and a device already signed in says so (PairingFromOutside).
 /// </summary>
 /// <param name="site">The site the links are on: any other address is left.</param>
-public sealed class PairingLaunch(SiteAddress site) : OutsideRequest<string>
+public sealed class PairingLaunch(SiteAddress site) : OutsideRequest
 {
     /// <summary>Asks for the code the link carries; an address that isn't a pairing link with a code asks nothing.</summary>
     public void Open(string? link)
