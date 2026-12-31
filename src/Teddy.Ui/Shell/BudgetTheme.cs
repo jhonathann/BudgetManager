@@ -16,8 +16,8 @@ internal static class BudgetTheme
     /// One theme's colours, named after budget.css's tokens, so one search finds a colour's uses: where one fills two of
     /// MudBlazor's slots, changing it changes both. budget.css repeats Page, Raised, Track, Text, TextMuted, Primary and
     /// Error (the page shows them before the app starts, when MudBlazor's variables don't exist yet; ThemeTokensTests
-    /// checks them), and index.html's theme-color repeats Page. manifest.webmanifest and the Android app (App.cs's page,
-    /// the splash screen's Color in its csproj, and Platforms/Android/Resources/values/colors.xml) repeat the dark Page.
+    /// checks them), and index.html's theme-color repeats Page, as the Android app does (App.cs's page, and colors.xml in
+    /// Platforms/Android/Resources/values and values-night). manifest.webmanifest repeats the dark Page.
     /// </summary>
     private sealed record Colors
     {

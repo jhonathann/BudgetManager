@@ -41,6 +41,7 @@
     // provider then follows the device's changes by itself. budget.css's own colours don't wait for the app (theme.js).
     private async Task FollowAsync()
     {
+        StateHasChanged(); // first the provider starts or stops following the device, so no change is lost after asking it
         var device = await theme.GetSystemDarkModeAsync();
         dark = Shown.Choice switch // the choice now: it may have changed while the device answered
         {

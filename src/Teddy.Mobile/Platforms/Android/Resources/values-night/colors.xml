@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark theme's page colour, for the bars and the splash screen (#212): values/colors.xml has the light one's. -->
+<resources>
+    <color name="colorPrimary">#07120A</color>
+    <color name="colorPrimaryDark">#07120A</color>
+    <color name="maui_splash_color">#07120A</color>
+</resources>

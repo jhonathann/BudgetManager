@@ -2,8 +2,10 @@ using System.Diagnostics.CodeAnalysis;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.OS;
 using Android.Views;
+using AndroidX.Core.View;
 using Teddy.Ui.Auth;
 using Teddy.Ui.Movements;
 
@@ -63,6 +65,7 @@ public class MainActivity : MauiAppCompatActivity
         }
 
         base.OnCreate(savedInstanceState);
+        Window!.NavigationBarContrastEnforced = false; // the page is never under the bar: no veil over its colour (#212)
         Capture.AndroidCaptureDevice.Reconnect(); // a stopped app's listener stays disconnected until asked (D7)
     }
 
@@ -70,6 +73,17 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnNewIntent(intent);
         HandOver(intent);
+    }
+
+    // Light or dark while open (#212): the bars' icons (time, battery, gestures) go with the page behind them. MAUI sets
+    // them only when the window is made.
+    public override void OnConfigurationChanged(Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        var light = (newConfig.UiMode & UiMode.NightMask) != UiMode.NightYes;
+        var bars = WindowCompat.GetInsetsController(Window!, Window!.DecorView)!; // null only without a window
+        bars.AppearanceLightStatusBars = light;
+        bars.AppearanceLightNavigationBars = light;
     }
 
     // Leaving Teddy drops a request not acted on yet (not signed in, no connection, Movimientos still loading), so it

@@ -249,6 +249,12 @@ gap shows between the form and the keyboard; and once the keyboard closes, the f
 budget editor, a field typed in stays above the «Cancelar / Guardar» bar. In Movimientos' search (#139), the tabs hide
 while the keyboard is up and come back when it closes, by the back gesture too.
 
+For the light and dark looks (#212): with «Automático» on «Mi perfil», changing the phone's setting (`adb shell cmd
+uimode night no`, and `yes`) changes the open app at once, with the time and battery above it and the strip under it,
+and nothing typed is lost. With «Claro» and the phone dark, and with «Oscuro» and the phone light, all of it stays as
+chosen, and after closing Teddy and opening it again the splash screen is in that look too, the coin with no square
+around it. Back on «Automático», it follows the phone at once.
+
 If Windows asks whether `adb` may use the network, choose Cancel: USB doesn't need it. Builds from this machine are
 signed with its debug key: a Debug build is «Teddy dev», next to Teddy; a `-c Release` one is Teddy itself, so a phone
 with a release (D33) would have to uninstall Teddy first (losing its sign-in and what it kept), and the other way round.

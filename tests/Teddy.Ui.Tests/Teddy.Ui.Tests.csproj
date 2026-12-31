@@ -37,6 +37,9 @@
     <None Include="..\..\src\Teddy.Mobile\Auth\PairingLinkActivity.cs" Link="Android\PairingLinkActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\Teddy.Mobile\Movements\NewMovementWidget.cs" Link="Android\NewMovementWidget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\Teddy.Mobile\Platforms\Android\Resources\layout\new_movement_widget.xml" Link="Android\layout\new_movement_widget.xml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And its colours, which repeat the theme's page (#212). -->
+    <None Include="..\..\src\Teddy.Mobile\Platforms\Android\Resources\values\colors.xml" Link="Android\values\colors.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Teddy.Mobile\Platforms\Android\Resources\values-night\colors.xml" Link="Android\values-night\colors.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\Teddy.Mobile\Teddy.Mobile.csproj" Link="Android\Teddy.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\.github\workflows\release.yml" Link="Android\release.yml" CopyToOutputDirectory="PreserveNewest" />
     <!-- The web app's page, which these tests don't otherwise reach (its other checks read it as the API serves it,

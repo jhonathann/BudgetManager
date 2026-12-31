@@ -39,6 +39,7 @@ public static class UiServices
         services.AddScoped<BusyScreen>(); // what such a request must not take the screen away from
         services.TryAddSingleton<IOutboxStore, IndexedDbOutboxStore>(); // the browser's, unless the app says otherwise (D6)
         services.TryAddSingleton<IDeviceMemory, BrowserMemory>(); // likewise
+        services.TryAddSingleton<IDeviceTheme, NoDeviceTheme>(); // the page alone, unless the app has parts of its own (#212)
         services.TryAddSingleton<ICaptureDevice, NoCaptureDevice>(); // nothing to capture, unless the app captures (D7)
         services.TryAddSingleton<ICaptureStore, NoCaptureStore>(); // likewise: nothing kept
         services.TryAddSingleton<CapturedNotifications>(); // signing out forgets what the phone kept (AuthGate)
@@ -95,6 +96,17 @@ public static class UiServices
         where TMemory : class, IDeviceMemory
     {
         services.Replace(ServiceDescriptor.Singleton<IDeviceMemory, TMemory>());
+        return services;
+    }
+
+    /// <summary>
+    /// For an app with parts the device draws (#212: the Android app, its splash screen and system bars):
+    /// <typeparamref name="TTheme"/> shows them in the look chosen. Before or after <see cref="AddBudgetUi"/>.
+    /// </summary>
+    public static IServiceCollection AddAppTheme<TTheme>(this IServiceCollection services)
+        where TTheme : class, IDeviceTheme
+    {
+        services.Replace(ServiceDescriptor.Singleton<IDeviceTheme, TTheme>());
         return services;
     }
 

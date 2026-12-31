@@ -55,6 +55,27 @@ public sealed partial class ThemeTokensTests : ThemeTestContext
     }
 
     [Theory]
+    [InlineData("values", false)]
+    [InlineData("values-night", true)]
+    public void The_android_app_s_bars_and_splash_screen_take_each_theme_s_page_colour(string folder, bool dark)
+    {
+        var colors = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", folder, "colors.xml"))
+            .Descendants("color").ToDictionary(c => c.Attribute("name")!.Value, c => c.Value);
+
+        Assert.All(["colorPrimary", "colorPrimaryDark", "maui_splash_color"], name => Assert.Equal(Hex(PaletteOf(dark).Background), colors[name]));
+    }
+
+    [Fact]
+    public void The_android_app_s_window_takes_each_theme_s_page_colour_and_its_splash_image_none()
+    {
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "Teddy.Mobile.csproj"));
+
+        Assert.Contains($"page.SetAppThemeColor(VisualElement.BackgroundColorProperty, Color.FromArgb(\"{Hex(Theme.PaletteLight.Background)}\"), Color.FromArgb(\"{Hex(Theme.PaletteDark.Background)}\"));", app, StringComparison.Ordinal);
+        Assert.Null(project.Descendants("MauiSplashScreen").Single().Attribute("Color")); // painted into the image: a square in the other theme
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void No_other_token_repeats_a_theme_colour(bool dark)

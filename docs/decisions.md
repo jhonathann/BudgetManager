@@ -1259,9 +1259,8 @@ Budget transfers between categories are planned for after the MVP.
 - **Amended 2026-12-31 (#212): a light theme, following the device.** The app is light or dark as the device is set and
   changes with it while open (a phone that turns light in the morning and dark at night), losing nothing being typed. The
   user chose the look from mock-ups: a pale green page, white cards, the same purple, and the main card dark green in
-  both themes. Built in parts: the two palettes and following the device first; then «Automático», «Claro» or «Oscuro» to
-  choose, kept on each device; then the Android app's own parts (its splash screen, system bars and the page's colour
-  while it loads), which stay dark until then, so no Android version is released in between.
+  both themes. Built in parts: the two palettes and following the device; then «Automático», «Claro» or «Oscuro» to
+  choose, kept on each device; then the Android app's own parts.
   - Each colour is still written once, now as a pair: `BudgetTheme` has a light and a dark set of MudBlazor's colours, and
     `budget.css`'s own are `light-dark(light, dark)`, so they change without the app's code, before it starts too. The
     main card asks for the dark colours (`color-scheme: dark`), so what is on it needs no rules of its own; tokens that
@@ -1276,6 +1275,12 @@ Budget transfers between categories are planned for after the MVP.
     `<head>`, keeps it in localStorage and applies it before anything shows, the loading screen and the browser's own bar
     included; `ShownTheme` tells the screens, so MudBlazor's colours go with it. Where nothing can be stored it lasts
     until the page is reloaded. A tab already open takes a choice made in another when it is reloaded.
+  - **The Android app's own parts** (part 3): its splash screen, the bars around the page and the page's colour while it
+    loads go with the look chosen, `IDeviceTheme` in the screens' library, which Android answers with its own night mode
+    for the app (`UiModeManager.setApplicationNightMode`). Android keeps it, so the splash screen has it before the app
+    runs; `theme.js`'s choice stays the one that counts, told to Android at each start. Going back to «Automático» is
+    Android's `MODE_NIGHT_AUTO`, which for one app means none of its own (its documentation is unclear; read in Android
+    15's source and tried on a phone).
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
@@ -1573,7 +1578,7 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
   Its icon is Teddy's, as Android's adaptive icon: the gradient behind and the coin in front
   (`Branding/teddy_background.svg` and `teddy_foreground.svg`, drawn from `teddy.svg`), so each launcher crops it to its
-  own shape (a round one shows only the coin); the splash screen is the coin on the dark page colour. Where the
+  own shape (a round one shows only the coin); the splash screen is the coin on the page colour, light or dark (D28). Where the
   system tints every icon in one colour (themed icons; one of the family's devices does), it uses a silhouette of its
   own, the coin's rim with its pie inside (#208, the user's choice): MAUI's own icon has the whole coin there, which
   tinted is a solid disc. So the manifest names the app's own icon (`Resources/mipmap-anydpi/teddy.xml`), made of the two

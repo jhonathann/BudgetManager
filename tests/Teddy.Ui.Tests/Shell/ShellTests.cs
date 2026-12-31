@@ -249,6 +249,20 @@ public class ShellTests : UiTestContext
     }
 
     [Fact]
+    public void The_android_app_s_own_parts_go_with_the_look_chosen()
+    {
+        // #212: the look chosen reaches Android, and the bars' icons follow a change while open (MAUI sets them only at
+        // the start), or they would be white on the light page.
+        var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
+        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+
+        Assert.Matches(@"builder\.Services\.AddAppTheme<Shell\.AndroidTheme>\(\);[^#]*#212[^#]*#if DEBUG", program);
+        Assert.Matches(@"override void OnConfigurationChanged[^}]*!= UiMode\.NightYes;[^}]*AppearanceLightStatusBars = light;\s*bars\.AppearanceLightNavigationBars = light;", activity);
+        Assert.Contains("ConfigChanges.UiMode", activity, StringComparison.Ordinal); // the window stays: nothing typed is lost
+        Assert.Contains("NavigationBarContrastEnforced = false;", activity, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_android_apps_window_resizes_for_the_keyboard_rather_than_panning()
     {
         // Panning only moves the focused field into view, so the keyboard still hid the form's buttons (#136). MAUI sets
