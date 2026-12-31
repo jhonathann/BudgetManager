@@ -1666,8 +1666,9 @@ D11's release and D13's update for the Android app (#109).
   installed version, «Hay una versión nueva (X.Y.Z)» with «Actualizar». It only takes this repository's own downloads,
   checked once the link is parsed, under its name today or the one it is to have (`jhonathann/Teddy`, #116): once
   renamed, GitHub sends the check to the new name, and the download's link says it. So the repository is renamed only
-  after every phone has a version that accepts both, and nothing else ever takes the old name (GitHub would stop sending
-  it on). «Actualizar» downloads the APK into the app's cache (refused past 200 MB, or when
+  after every phone has a version that accepts both (one after 0.1.8, which doesn't: such a phone would stop being
+  offered updates, with no error), to exactly `Teddy` (the check tells capitals apart), and nothing else ever takes the
+  old name (GitHub would stop sending it on). `Releases` keeps both names until then. «Actualizar» downloads the APK into the app's cache (refused past 200 MB, or when
   nothing arrives for 30 seconds, however the network stream behaves), and the app checks it is Teddy (the same id),
   signed with the installed one's key (or a key that key rotated to, as Android accepts), and newer, before it opens
   Android's installer, which asks to confirm: Android's own same-key rule covers only an APK with Teddy's id, so a
