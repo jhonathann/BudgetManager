@@ -425,7 +425,7 @@ Test fixtures use made-up amounts and merchants.
     Pairing is rare and admin-initiated, so this is acceptable.
   - Development settings (local database, development pairing key) are never published, so a server can't
     accidentally run with the public development key.
-  - The admin tool (`BudgetManager.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`,
+  - The admin tool (`Teddy.Admin`) runs on the server: `bootstrap-admin`, `add-member`, `pair-device`,
     `set-role` (#62).
 - **Implemented (#14, part 2): sessions, with pending tokens and token families.**
   - `POST /api/auth/token` exchanges the device token for a **15-minute access token** (JWT, HMAC-SHA256,
@@ -493,7 +493,7 @@ Test fixtures use made-up amounts and merchants.
   A failed sweep is logged and retried the next hour.
   - Admins expire too: a lost admin phone is the most valuable one to cut off. An admin whose every device
     expired (say, the only admin after three months away) pairs again from the server, like the bootstrap:
-    `BudgetManager.Admin pair-device` prints a new code.
+    `Teddy.Admin pair-device` prints a new code.
 
 - **Implemented (#62): promoting and demoting admins.** An admin makes a member an admin, or an ordinary member
   again (`POST /api/members/{id}/role`; Familia: "Hacer administrador" / "Quitar administrador", confirmed first).
@@ -546,7 +546,7 @@ Test fixtures use made-up amounts and merchants.
     only admin signs out of their last active device (getting back in then takes `pair-device` on the server).
 
 - **Implemented (#19, part 3): the web app follows the client rules.**
-  - A small script (`BudgetManager.Ui/wwwroot/auth.js`) sends the requests that use the device's cookie, and
+  - A small script (`Teddy.Ui/wwwroot/auth.js`) sends the requests that use the device's cookie, and
     nothing else: one tab at a time pairs, signs in or signs out (a Web Locks lock); the access token is
     shared with the other tabs (a BroadcastChannel), never stored; another tab signing in or out moves this one
     along. `DeviceSession` (C#) reads what comes back.
@@ -847,7 +847,7 @@ Budget transfers between categories are planned for after the MVP.
   A **cosmetic** PR (styles, the theme, and markup whose C# doesn't change, not even an expression in it; nothing under `Auth/`, no file taken
   from outside, nothing security-relevant, nothing a screen shows, says, checks, links to or saves changes) gets no
   review agents: it is checked by hand against those limits, for contrast, focus and labels, and for real-looking
-  data. A **screen** PR (only `BudgetManager.Ui`, outside `Auth/`, with no scripts, and not the files that send the
+  data. A **screen** PR (only `Teddy.Ui`, outside `Auth/`, with no scripts, and not the files that send the
   device's token or wire up the app; no raw HTML, JavaScript calls, links built from data, direct HTTP or logging, nor
   anything that reads or changes the device's sign-in (beyond who is signed in and their role); no change to what a
   role sees or may do; no Contracts, API, data or other security-relevant area; a field's check on a screen counts as
@@ -893,7 +893,7 @@ Budget transfers between categories are planned for after the MVP.
 - **EF Core 10 + Npgsql**, snake_case names via EFCore.NamingConventions. Entities live in Domain;
   table configuration and migrations live in Infrastructure.
 - **Migrations are applied explicitly**, never automatically at API startup: locally with
-  `dotnet ef database update`, on the server by the deploy step `BudgetManager.Admin migrate` (D26).
+  `dotnet ef database update`, on the server by the deploy step `Teddy.Admin migrate` (D26).
 - **Tests run against a real PostgreSQL** started by Testcontainers (one container per test project,
   each test in a rolled-back transaction). They also verify that migrations match the model.
 - The API refuses to start without a connection string.
@@ -977,7 +977,7 @@ Budget transfers between categories are planned for after the MVP.
   The Android app (`Mobile`, D32) references only `Ui`.
   The import reader (`Import`, D30) is a local tool on the same footing: Contracts and Domain only. Contracts also
   holds the import requests it writes, which the admin tool reads (#27), so the admin tool references Contracts too.
-- **One folder per feature in every layer:** `BudgetManager.<Layer>.<Feature>`, e.g. `Domain/Categories`,
+- **One folder per feature in every layer:** `Teddy.<Layer>.<Feature>`, e.g. `Domain/Categories`,
   `Infrastructure/Categories`, `Api/Categories`, `Contracts/Categories`. Like a Django app, a feature keeps
   its models, queries and endpoints together; unlike one, the parts sit in their layer's project. The member
   feature is the one naming exception: `Domain/Members`, with its use cases in `Auth` elsewhere. Shared
@@ -1039,8 +1039,8 @@ Budget transfers between categories are planned for after the MVP.
 - **No abstraction without a second use.** No interfaces with one implementation: tests use the real
   thing (Postgres in a container, `FakeTimeProvider`). SOLID is a goal for the reviewers, not a checklist:
   one job per class, rules in one place, no speculative layers.
-- **Enforced:** architecture tests (`ArchitectureTests.cs` in `BudgetManager.Api.Tests`,
-  `BudgetManager.Admin.Tests` and `BudgetManager.Import.Tests`, rules in `BudgetManager.Testing/ArchitectureRules.cs`) check the mechanical
+- **Enforced:** architecture tests (`ArchitectureTests.cs` in `Teddy.Api.Tests`,
+  `Teddy.Admin.Tests` and `Teddy.Import.Tests`, rules in `Teddy.Testing/ArchitectureRules.cs`) check the mechanical
   rules on the compiled code: Domain and Contracts use only .NET, references point inward, no EF Core or
   `DbContext` in the API, the admin tool or the import reader, feature folders, and every request body and response is a
   contract. If rules ever need type-by-type checks across features, add ArchUnitNET then. A third review
@@ -1063,7 +1063,7 @@ Budget transfers between categories are planned for after the MVP.
   are pinned by digest, and Dependabot proposes each .NET 10 patch as a PR, so runtime security fixes are
   reviewed and deployed like any change. CI builds the image on every PR.
 - **Migrations run once per deploy, before anything running is replaced** (so a failure leaves the current
-  version serving): `BudgetManager.Admin migrate` (D20), not an EF
+  version serving): `Teddy.Admin migrate` (D20), not an EF
   migration bundle. It uses the same configuration and code path as everything else, runs in the test
   suite, and needs no separate per-CPU build. It needs the connection string and the pairing-code key. It stops the deploy
   with exit code 3 on a database error, and 4 if the database is ahead of the image (after a rollback, the
@@ -1201,8 +1201,8 @@ Budget transfers between categories are planned for after the MVP.
 - **New versions are offered, not forced** (D13): the offline worker serves the app from its cache, so when
   a new version is ready the app shows "Hay una versión nueva · Actualizar", and tapping it switches and
   reloads. It checks for one whenever the app comes back to the screen.
-- **Implemented (#19, part 1): the shell.** `BudgetManager.Ui` (layout, menu, home and "page not found",
-  the theme, with the device's own fonts until #91) and `BudgetManager.Web` (the installable PWA that mounts it).
+- **Implemented (#19, part 1): the shell.** `Teddy.Ui` (layout, menu, home and "page not found",
+  the theme, with the device's own fonts until #91) and `Teddy.Web` (the installable PWA that mounts it).
   `index.html` and the service worker are revalidated (`no-cache`), fingerprinted files are cached for good;
   the offline worker caches only the Spanish (Western) globalization data and never `/api`.
 - **Implemented (#58): the offline worker serves only the published files, as published.** A script that once got
@@ -1319,13 +1319,15 @@ Budget transfers between categories are planned for after the MVP.
   separator) and can't be saved when it breaks `Amounts`.
 - **Amended 2026-12-23 (#108): the app is called Teddy, with its own icon.** On screen the app is **Teddy** (the
   user's choice): each screen's tab title («Inicio · Teddy», `ScreenTitle`, from `AppName`), the sidebar, the web app's manifest (its
-  name when installed), and later the Android app's name. The code, the repo, the database and the domain keep
-  their names (amended 2026-12-31, #116: the repository is now `jhonathann/Teddy`, and how the app's updates follow it
-  is in D33; the code is renamed next, in its own change, `BudgetManager.*` to `Teddy.*`; the database, the tokens'
-  issuer and audience, the Android app's id, the container image's name and the domain stay as they are).
+  name when installed), and later the Android app's name. The database, the tokens' issuer and audience, the
+  Android app's id, the container image's name and the domain keep their names. The code and the repository kept theirs
+  until 2026-12-31 (#116): now `Teddy.*` (once `BudgetManager.*`) and `jhonathann/Teddy` (how the app's updates follow
+  it is in D33). The admin tool also keeps its old path in the image, `/app/admin/BudgetManager.Admin`, a link to
+  `Teddy.Admin`: the server's `compose.yaml` runs it by that path, for images from before the rename too, so a rollback
+  still works.
   The icon is a gold coin with a budget pie stamped on it, one slice lifted out, on the brand green fading to the
   purple (the user's pick from a few drawn for this app; nothing taken from elsewhere). Its source is
-  `BudgetManager.Ui/Branding/teddy.svg`, and `teddy-square.svg` is the same edge to edge, for systems that crop to
+  `Teddy.Ui/Branding/teddy.svg`, and `teddy-square.svg` is the same edge to edge, for systems that crop to
   their own shape. The PNGs are drawn from them (`docs/development.md`): the web app's install icons (192 and 512,
   and a maskable 512), its tab icon (48), Apple's (180), and the sidebar's (96, in the Ui library, so the Android app
   has it too). It replaces Blazor's default icon and the sidebar's pie.
@@ -1406,7 +1408,7 @@ no push (#63):
 - **The file stays out of the repository:** it holds real names and amounts, so its name must end in
   `.import.json` (gitignored, and left out of the image's build), and the reader refuses a path inside a git
   repository or one where a file already exists.
-- **How, in two steps (#27):** a local reader (`BudgetManager.Import`, a console project that never ships in the
+- **How, in two steps (#27):** a local reader (`Teddy.Import`, a console project that never ships in the
   image) reads the exported workbook and writes the import request (`ImportRequest`, in Contracts: a wire format
   the two programs share) to a file outside the repository, with a report: what it noted (amounts rounded to the
   cent, formulas kept whole, summary names matched by position) and a check against the sheet's own summary tab
@@ -1476,7 +1478,7 @@ no push (#63):
   published offline worker (#58).
   Screens stay tested with bUnit; a browser test isn't added for a
   flow bUnit and the API tests already cover.
-- **How:** `tests/BudgetManager.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
+- **How:** `tests/Teddy.Browser.Tests`, with Playwright for .NET (Microsoft, Apache-2.0) and xUnit. Each test
   opens a fresh browser profile whose tabs share cookies, Web Locks and broadcasts as a phone's browser does, and
   whose browser reports (console errors, failed requests) a failed test shows (`LoggedContext`). A test of the app
   (`BrowserTest`) starts the real API serving the real web app (`LiveApp`: Kestrel over HTTPS on a free local port,
@@ -1528,11 +1530,11 @@ no push (#63):
 
 The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Blazor Hybrid app.
 
-- **The project:** `src/BudgetManager.Mobile`, which references the screens only (`BudgetManager.Ui`; the architecture
+- **The project:** `src/Teddy.Mobile`, which references the screens only (`Teddy.Ui`; the architecture
   tests check it: the app reaches the data through the API, as the web app does, D25). Its namespace isn't
-  `BudgetManager.Android`: that would hide Android's own namespaces (`Android.App`, ...) inside it. Its platform files
+  `Teddy.Android`: that would hide Android's own namespaces (`Android.App`, ...) inside it. Its platform files
   keep the app's namespace, as MAUI's template does (its `.editorconfig` lifts IDE0130 there).
-  - It isn't in `BudgetManager.slnx`. Building it needs MAUI's Android workload, so the solution, the coverage gate
+  - It isn't in `Teddy.slnx`. Building it needs MAUI's Android workload, so the solution, the coverage gate
     and every other project still build without it (on a machine with no Android tools too).
   - CI builds it in its own job, `android`, with the release's own command (an APK in Release, D33, without the
     release key), set up as the release is (`.github/actions/android-setup`: the workload and whatever Android pieces
@@ -1616,7 +1618,7 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   request's body). The app's requests come from .NET, not from the WebView, so no CORS rule is needed.
 - **QRCoder's unused dependency** (`System.Drawing.Common`) stays out of the app (`ExcludeAssets="all"`): its
   Windows-only parts break Android's ahead-of-time compile, and the pairing QR (`PngByteQRCode`) doesn't use it.
-- **MAUI is pinned and updated by hand**, three things together: the SDK (`src/BudgetManager.Mobile/global.json`,
+- **MAUI is pinned and updated by hand**, three things together: the SDK (`src/Teddy.Mobile/global.json`,
   10.0.405), its workload set (10.0.405.2, the same file's `workloadVersion`) and the packages
   (`Directory.Packages.props`, 10.0.110, D16: .NET 10). A newer SDK brings a newer workload, whose MAUI the packages
   must match. `dotnet` reads the `global.json` of the folder it runs in, so the app is built from its folder (CI's
@@ -1628,7 +1630,7 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
 - **Tried on the phone, not in the coverage gate:** the app's own code (its start-up, the page, the Keystore store) runs
   only on Android. It isn't in the solution, so the gate doesn't measure it; it is marked `[ExcludeFromCodeCoverage]`
   anyway, with the reason, so moving it into a measured project can't pass unnoticed. What it relies on (the screens,
-  the session, AppTransport's rules for a store that fails) is tested in BudgetManager.Ui.Tests.
+  the session, AppTransport's rules for a store that fails) is tested in Teddy.Ui.Tests.
 - **Installing it:** the family installs the releases (D33). A build from the developer's machine, by USB
   (`docs/development.md`, USB debugging off again afterwards), is for trying changes: a Debug one is «Teddy dev», next
   to Teddy (below); a Release one is signed with the machine's debug key, and Android installs an update only over the
@@ -1686,7 +1688,7 @@ D11's release and D13's update for the Android app (#109).
   (pairing, «Sin conexión») is offered the version that fixes it too, and nothing the screens do interrupts a
   download.
 - **Where the code is:** the check, the download and the bar are the screens' (`Ui/Updates`: `Releases`, `UpdateBar`,
-  tested in BudgetManager.Ui.Tests); the app gives only what Android does (`IAppInstaller`: its version, the
+  tested in Teddy.Ui.Tests); the app gives only what Android does (`IAppInstaller`: its version, the
   permission, the file, the check of the APK, and handing it to the installer through its own FileProvider, which
   shares that one folder read-only). The web app has no installer and doesn't mount the bar: its service worker
   updates it (D28); `host.css` styles both bars.
@@ -2058,7 +2060,7 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
 - **The history:** imported from the investments workbook and the budget workbook's net-worth tab with the admin tool, as
   D30's import (read locally, applied on the server) but all of it, not only 2026: the charts and XIRR start with
   years of data.
-- **Implemented (#182, part 1): the history's local reader**, `BudgetManager.Import wealth`, with D30's rules for the
+- **Implemented (#182, part 1): the history's local reader**, `Teddy.Import wealth`, with D30's rules for the
   file it writes (outside any git repository, its name ending in `.import.json`).
   - What the sheets don't say (which account each tab or row is, its kind, institution and owner) comes from a JSON file
     that is never committed: it names the members, so its name must end in `.accounts.json` (gitignored, and left out of

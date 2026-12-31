@@ -1,0 +1,97 @@
+@* A group of accounts on «Patrimonio · Resumen» (D35, #179): its total, and a row per account with its owner, its value
+   and its change this month (an asset: when its value was last set); a provider's accounts are one row that opens to
+   them. On a phone the owner shows under the name, its column giving way (budget.css). Given Actions (an admin's), each
+   account's row ends with them; a provider's row has none, its accounts' rows do. Each account's name opens its page
+   (AccountPage). *@
+@using Teddy.Ui.Shell
+
+<section class="list-card wealth-section" aria-labelledby="@($"wealth-section-{Section.Key}")">
+    <h2 class="wealth-section-head" id="@($"wealth-section-{Section.Key}")">
+        <span>@Section.Name</span>
+        <span class="@($"wealth-amount{(Section.Total < 0 ? " owed" : "")}")">@Formats.Money(Section.Total)</span>
+    </h2>
+    <table class="wealth-table">
+        <thead>
+            <tr>
+                <th scope="col">@(Section.ShowsReview ? "Bien" : "Cuenta")</th>
+                <th scope="col" class="wealth-owner">Dueño</th>
+                <th scope="col" class="num">@(Section.ShowsReview ? "Valor" : "Saldo")</th>
+                <th scope="col" class="num">@(Section.ShowsReview ? "Revisado" : "Mes")</th>
+                @if (Actions is not null)
+                {
+                    <th scope="col" class="wealth-actions"><span class="visually-hidden">Acciones</span></th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Section.Lines)
+            {
+                var opened = line.IsGroup && Opened.Contains(line.Institution!);
+                @Row(line, opened, inner: false)
+                @if (opened)
+                {
+                    foreach (var account in line.Accounts)
+                    {
+                        @Row(account, false, inner: true)
+                    }
+                }
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    /// <summary>The providers opened in this card: the tab's, so they stay open when the card moves to the other column.</summary>
+    [Parameter, EditorRequired]
+    public HashSet<string> Opened { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public WealthSection Section { get; set; } = null!;
+
+    /// <summary>What an account's row offers at its end (an admin's actions); none: no column for them.</summary>
+    [Parameter]
+    public RenderFragment<Teddy.Contracts.Wealth.AccountResponse>? Actions { get; set; }
+
+    private void Toggle(string institution)
+    {
+        if (!Opened.Remove(institution))
+        {
+            Opened.Add(institution);
+        }
+    }
+
+    // A row: an account's, or a provider's that opens; an opened provider's accounts are indented under it.
+    private RenderFragment Row(WealthLine line, bool opened, bool inner) =>
+        @<tr class="@(inner ? "wealth-account" : line.IsGroup ? "wealth-group" : "")">
+            <th scope="row">
+                @if (line.IsGroup)
+                {
+                    <button type="button" class="wealth-group-toggle" aria-expanded="@(opened ? "true" : "false")" @onclick="() => Toggle(line.Institution!)">
+                        <MudIcon Icon="@(opened ? Icons.Material.Outlined.ExpandMore : Icons.Material.Outlined.ChevronRight)" Size="Size.Small" aria-hidden="true" />
+                        <span class="wealth-group-name"><span>@line.Name</span> <span class="wealth-detail">@Formats.Count(line.Accounts.Count, "cuenta", "cuentas")</span></span>
+                    </button>
+                }
+                else
+                {
+                    <a href="@AccountPage.Address(line.Account!.Id)" class="wealth-account-link">@line.Name</a>
+                    @if (line.Detail is { } detail)
+                    {
+                        <span class="wealth-detail"> · @detail</span>
+                    }
+                }
+                <span class="wealth-owner-under"> @line.Owners</span>
+            </th>
+            <td class="wealth-owner">@line.Owners</td>
+            <td class="@($"num wealth-amount{(line.Value < 0 ? " owed" : "")}")">@Formats.Money(line.Value)</td>
+            <td class="@($"num wealth-change {(Section.ShowsReview ? "flat" : Formats.Tone(line.Change))}")">@Last(line)</td>
+            @if (Actions is not null)
+            {
+                <td class="wealth-actions">@if (line.Account is { } account) { @Actions(account) }</td>
+            }
+        </tr>;
+
+    // The last column: an asset's latest review, else the change this month («—» without a value from before it).
+    private string Last(WealthLine line) =>
+        Section.ShowsReview ? (line.LatestOn is { } on ? $"{Formats.MonthShort(on)} {on.Year}" : "—")
+        : line.Change is { } change ? (change == 0 ? "0" : Formats.SignedMoney(change)) : "—";
+}

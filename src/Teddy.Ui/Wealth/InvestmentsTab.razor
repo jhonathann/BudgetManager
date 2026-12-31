@@ -1,0 +1,64 @@
+@* «Patrimonio · Inversiones» (D35, #180): every account whose return is followed, archived ones too. On top, what they
+   are worth together, what was put in, the gain, and the XIRR since the start and over the last 6 and 12 months, with a
+   chart of the value against what was put in over the period chosen (the same control as «Resumen»'s, the user's
+   choice); then a card per group, with each account (InvestmentGroupCard). From GET /api/wealth, worked out by
+   InvestmentsView; read only. *@
+@using Teddy.Contracts.Wealth
+@using Teddy.Domain.Wealth
+@using Teddy.Ui.Shell
+
+@{
+    var view = InvestmentsView.Of(Wealth, Names, Period);
+}
+@if (view.Empty)
+{
+    <EmptyState Screen="ShellLinks.Wealth">
+        @(IsAdmin ? "Aún no hay cuentas que sigan su rentabilidad. Actívalo al editar una cuenta, con «Seguir su rentabilidad»."
+            : "Aún no hay cuentas que sigan su rentabilidad. Quien administra el presupuesto lo activa en cada cuenta.")
+    </EmptyState>
+}
+else
+{
+    var total = view.Total;
+    <section class="hero-card wealth-hero investments-hero" aria-labelledby="investments-value-label">
+        <div class="wealth-hero-head">
+            <div>
+                <span class="stat-label" id="investments-value-label">Valor de las inversiones</span>
+                <strong class="stat-amount investments-value">@Formats.Money(total.Value)</strong>
+                <span class="stat-caption investments-gain">@AccountLabels.PutInAndGain(total)</span>
+            </div>
+            <PeriodChoice Value="Period" ValueChanged="PeriodChanged" />
+        </div>
+        <ReturnRates Returns="total" />
+        @if (view.Chart.Count > 0)
+        {
+            <InvestedChart Months="view.Chart" />
+        }
+    </section>
+
+    <div class="wealth-sections investments-groups">
+        @for (var i = 0; i < view.Groups.Count; i++)
+        {
+            <InvestmentGroupCard @key="view.Groups[i].Name" Group="view.Groups[i]" Index="i" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public WealthResponse Wealth { get; set; } = null!;
+
+    /// <summary>The members' names by id, for the owners.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Names { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public WealthPeriod Period { get; set; }
+
+    [Parameter]
+    public EventCallback<WealthPeriod> PeriodChanged { get; set; }
+
+    /// <summary>Whether the person is an admin (the empty tab says how to follow an account's return).</summary>
+    [Parameter]
+    public bool IsAdmin { get; set; }
+}

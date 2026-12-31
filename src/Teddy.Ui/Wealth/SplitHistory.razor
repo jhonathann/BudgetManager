@@ -1,0 +1,80 @@
+@* The month's kept calculations of «Repartir el ahorro» (D35, #183), under its card: the last one, whose parts are the ones
+   offered, and the earlier ones behind «Cálculos anteriores». Each says when, who and how much, and opens to what each
+   account got (the user's choice). *@
+@using Teddy.Contracts.Wealth
+@using Teddy.Ui.Shell
+@inject Formats Formats
+
+@if (Calculations.Count > 0)
+{
+    <div class="split-history">
+        <div role="status">@Head(Calculations[0], "Último cálculo: ")</div>
+        @Parts(Calculations[0])
+        @if (Calculations.Count > 1)
+        {
+            <button type="button" class="split-history-toggle split-history-earlier" aria-expanded="@(earlier ? "true" : "false")" @onclick="() => earlier = !earlier">
+                <MudIcon Icon="@Chevron(earlier)" Size="Size.Small" aria-hidden="true" />
+                <span>Cálculos anteriores (@(Calculations.Count - 1))</span>
+            </button>
+            @if (earlier)
+            {
+                @foreach (var calculation in Calculations.Skip(1))
+                {
+                    <div @key="calculation.Id">
+                        @Head(calculation, "")
+                        @Parts(calculation)
+                    </div>
+                }
+            }
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The month's calculations, the last one first.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<SplitCalculationResponse> Calculations { get; set; } = [];
+
+    /// <summary>The members' names, by id (one not read yet shows «—»).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Members { get; set; } = null!;
+
+    /// <summary>The accounts' names, by id: the archived ones too (one not read yet shows «—»).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<Guid, string> Accounts { get; set; } = null!;
+
+    private readonly HashSet<Guid> open = [];
+    private bool earlier;
+
+    private void Toggle(Guid id)
+    {
+        if (!open.Remove(id))
+        {
+            open.Add(id);
+        }
+    }
+
+    private static string Chevron(bool opened) => opened ? Icons.Material.Outlined.ExpandMore : Icons.Material.Outlined.ChevronRight;
+
+    private static string Name(IReadOnlyDictionary<Guid, string> names, Guid id) => names.GetValueOrDefault(id, AccountLabels.Unknown);
+
+    private RenderFragment Head(SplitCalculationResponse calculation, string label) =>
+        @<button type="button" class="split-history-toggle split-history-one" aria-expanded="@(open.Contains(calculation.Id) ? "true" : "false")" @onclick="() => Toggle(calculation.Id)">
+            <MudIcon Icon="@Chevron(open.Contains(calculation.Id))" Size="Size.Small" aria-hidden="true" />
+            <span>@label@Formats.When(calculation.CalculatedAt) · @Name(Members, calculation.CalculatedBy) · @Formats.Money(calculation.Parts.Sum(p => p.Amount))</span>
+        </button>;
+
+    // What each account got, the most first; outside the status, so opening it isn't read out as news.
+    private RenderFragment Parts(SplitCalculationResponse calculation) =>
+        @<text>
+            @if (open.Contains(calculation.Id))
+            {
+                <ul class="split-history-parts">
+                    @foreach (var part in calculation.Parts.OrderByDescending(p => p.Amount).ThenBy(p => Name(Accounts, p.AccountId), StringComparer.Ordinal))
+                    {
+                        <li @key="part.AccountId"><span>@Name(Accounts, part.AccountId)</span> <span>@Formats.Money(part.Amount)</span></li>
+                    }
+                </ul>
+            }
+        </text>;
+}

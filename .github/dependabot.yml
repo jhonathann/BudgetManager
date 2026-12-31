@@ -68,7 +68,7 @@ updates:
   # 10 patch (security fixes NuGet audits can't see) arrives as a PR. Not merged as is: the SDK, its workload set (the
   # same global.json) and MAUI are updated together by hand, and the app tried on a phone (CLAUDE.md).
   - package-ecosystem: dotnet-sdk
-    directory: /src/BudgetManager.Mobile
+    directory: /src/Teddy.Mobile
     schedule:
       interval: weekly
     commit-message:

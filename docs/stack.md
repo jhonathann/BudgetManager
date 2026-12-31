@@ -19,7 +19,7 @@ Last reviewed: 2026-12-12.
 | API | ASP.NET Core Minimal APIs, JWT access tokens, device pairing | D15, D25 |
 | Data | PostgreSQL 18, EF Core 10 with Npgsql, snake_case names | D20 |
 | Web app | Blazor WebAssembly PWA served by the API, MudBlazor | D4, D5, D28 |
-| Android app | .NET MAUI Blazor Hybrid (`src/BudgetManager.Mobile`, D32) | D4, D5 |
+| Android app | .NET MAUI Blazor Hybrid (`src/Teddy.Mobile`, D32) | D4, D5 |
 | Server | Oracle Cloud Always Free Arm VM, Ubuntu 24.04, Docker Compose | D23, D26 |
 | HTTPS and proxy | Caddy, with Let's Encrypt certificates | D26 |
 | Name | `budget.jhonathann.com`, Cloudflare (registrar and DNS only) | D24, D26 |
@@ -30,16 +30,16 @@ Last reviewed: 2026-12-12.
 
 | Part | Technology | Notes |
 | --- | --- | --- |
-| Domain rules | Plain C# (no dependencies) | `src/BudgetManager.Domain`: entities and calculations (carry-over, …) |
-| HTTP contracts | Plain C# records | `src/BudgetManager.Contracts`, shared with the apps; enums as snake_case strings (D25) |
-| Data access | EF Core 10, Npgsql provider, EFCore.NamingConventions | `src/BudgetManager.Infrastructure`; migrations are an explicit deploy step (D20) |
-| API | ASP.NET Core Minimal APIs, typed results | `src/BudgetManager.Api`; JWT bearer auth, rate limiting, forwarded headers from Caddy only |
-| Admin tool | .NET console app | `src/BudgetManager.Admin`: migrations, first admin, members, pairing codes |
+| Domain rules | Plain C# (no dependencies) | `src/Teddy.Domain`: entities and calculations (carry-over, …) |
+| HTTP contracts | Plain C# records | `src/Teddy.Contracts`, shared with the apps; enums as snake_case strings (D25) |
+| Data access | EF Core 10, Npgsql provider, EFCore.NamingConventions | `src/Teddy.Infrastructure`; migrations are an explicit deploy step (D20) |
+| API | ASP.NET Core Minimal APIs, typed results | `src/Teddy.Api`; JWT bearer auth, rate limiting, forwarded headers from Caddy only |
+| Admin tool | .NET console app | `src/Teddy.Admin`: migrations, first admin, members, pairing codes |
 | Database | PostgreSQL 18 | Two limited roles in production: schema owner (admin tool), read/write (API) (D26) |
-| Screens | Razor components, MudBlazor (MIT) | `src/BudgetManager.Ui`, in Spanish, shared with the Android app (D28) |
+| Screens | Razor components, MudBlazor (MIT) | `src/Teddy.Ui`, in Spanish, shared with the Android app (D28) |
 | QR codes | QRCoder (MIT), PNG output | Pairing codes on the Familia screen (D28) |
-| Web app | Blazor WebAssembly PWA | `src/BudgetManager.Web`, served by the API; security policy (CSP) set by the API (D28) |
-| Android app | .NET MAUI Blazor Hybrid | `src/BudgetManager.Mobile` (D32): the screens, signing in; capture comes in Phase 2 |
+| Web app | Blazor WebAssembly PWA | `src/Teddy.Web`, served by the API; security policy (CSP) set by the API (D28) |
+| Android app | .NET MAUI Blazor Hybrid | `src/Teddy.Mobile` (D32): the screens, signing in; capture comes in Phase 2 |
 
 ## Development and quality
 
@@ -47,12 +47,12 @@ Last reviewed: 2026-12-12.
 | --- | --- | --- |
 | .NET SDK 10 | Building and running | `global.json` |
 | xUnit v3 on Microsoft.Testing.Platform | Tests | `tests/` |
-| Testcontainers | Real PostgreSQL in tests | `tests/BudgetManager.Testing` |
-| bUnit | Rendering the screens in tests, no browser (D28) | `tests/BudgetManager.Ui.Tests` |
-| Playwright for .NET (Chromium) | The real app in a headless browser: sign-in across tabs, reload on return (D31) | `tests/BudgetManager.Browser.Tests`; CI installs the browser |
+| Testcontainers | Real PostgreSQL in tests | `tests/Teddy.Testing` |
+| bUnit | Rendering the screens in tests, no browser (D28) | `tests/Teddy.Ui.Tests` |
+| Playwright for .NET (Chromium) | The real app in a headless browser: sign-in across tabs, reload on return (D31) | `tests/Teddy.Browser.Tests`; CI installs the browser |
 | FakeTimeProvider | Testing time-dependent code | Test projects |
 | Microsoft code coverage, ReportGenerator | The 100% coverage gate (D19) | `scripts/coverage.sh` |
-| Stryker.NET | Mutation testing of the Domain (D21) | `tests/BudgetManager.Domain.Tests` |
+| Stryker.NET | Mutation testing of the Domain (D21) | `tests/Teddy.Domain.Tests` |
 | Roslyn analyzers, `dotnet format` | Warnings as errors, code style | `Directory.Build.props`, `.editorconfig` |
 | Architecture tests | The code-structure rules (D25) and the `/api` prefix (D28) | `ArchitectureTests.cs` in the API and Admin test projects |
 | ShellCheck | The bash scripts | CI |

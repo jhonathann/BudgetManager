@@ -1,6 +1,6 @@
 # Teddy — Project Docs
 
-Planning and decision records for Teddy (BudgetManager until #116; the code still has that name).
+Planning and decision records for Teddy (called BudgetManager until #116).
 The goal: replace the family's Google Sheets budget with an app that makes day-to-day expense logging
 effortless and turns the data into useful dashboards and, later, insights.
 

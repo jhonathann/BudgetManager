@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Teddy.Admin/Teddy.Admin.csproj" />
+    <Project Path="src/Teddy.Api/Teddy.Api.csproj" />
+    <Project Path="src/Teddy.Contracts/Teddy.Contracts.csproj" />
+    <Project Path="src/Teddy.Domain/Teddy.Domain.csproj" />
+    <Project Path="src/Teddy.Import/Teddy.Import.csproj" />
+    <Project Path="src/Teddy.Infrastructure/Teddy.Infrastructure.csproj" />
+    <Project Path="src/Teddy.Ui/Teddy.Ui.csproj" />
+    <Project Path="src/Teddy.Web/Teddy.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Teddy.Admin.Tests/Teddy.Admin.Tests.csproj" />
+    <Project Path="tests/Teddy.Api.Tests/Teddy.Api.Tests.csproj" />
+    <Project Path="tests/Teddy.Browser.Tests/Teddy.Browser.Tests.csproj" />
+    <Project Path="tests/Teddy.Domain.Tests/Teddy.Domain.Tests.csproj" />
+    <Project Path="tests/Teddy.Import.Tests/Teddy.Import.Tests.csproj" />
+    <Project Path="tests/Teddy.Infrastructure.Tests/Teddy.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Teddy.Testing/Teddy.Testing.csproj" />
+    <Project Path="tests/Teddy.Ui.Tests/Teddy.Ui.Tests.csproj" />
+  </Folder>
+</Solution>

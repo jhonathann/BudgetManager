@@ -5,12 +5,12 @@ name: Mutation testing
 #   - Pull requests that touch Domain, its tests or the mutation setup: report only, never blocks.
 #     Usually only changed code is mutated; changing the test project's csproj or config mutates it all.
 #   - Weekly on main, and on demand: all Domain code, failing below the break threshold in
-#     tests/BudgetManager.Domain.Tests/stryker-config.json.
+#     tests/Teddy.Domain.Tests/stryker-config.json.
 on:
   pull_request:
     paths:
-      - "src/BudgetManager.Domain/**"
-      - "tests/BudgetManager.Domain.Tests/**"
+      - "src/Teddy.Domain/**"
+      - "tests/Teddy.Domain.Tests/**"
       # The mutation setup itself: Stryker's version, this workflow, and the build/test settings.
       - ".config/dotnet-tools.json"
       - ".github/workflows/mutation.yml"
@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: tests/BudgetManager.Domain.Tests
+        working-directory: tests/Teddy.Domain.Tests
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,5 +68,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-report
-          path: tests/BudgetManager.Domain.Tests/StrykerOutput/reports
+          path: tests/Teddy.Domain.Tests/StrykerOutput/reports
           retention-days: 30

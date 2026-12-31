@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- The Android app's page for the shared screens (#108): as the web app's, without what only a browser needs (the
+     offline worker, the manifest). Its new-version bar is UpdateBar (D33), mounted on its own in #update-bar. -->
+<html lang="es">
+
+<head>
+    <meta charset="utf-8" />
+    <!-- As the web app's policy (SecurityHeaders), as far as a page in the app can have one: only the app's own files. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Teddy</title> <!-- AppName in Teddy.Ui -->
+    <base href="/" />
+    <link rel="preload" href="_content/Teddy.Ui/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="_content/Teddy.Ui/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
+    <link rel="stylesheet" href="_content/Teddy.Ui/budget.css" />
+    <link rel="stylesheet" href="_content/Teddy.Ui/host.css" />
+    <meta name="color-scheme" content="dark" />
+</head>
+
+<body>
+    <div id="app">
+        <!-- The loading screen (host.css, #127): after the splash, its ring turning while the app starts. The same as
+             StartLoading.razor's, but for its class (ShellTests checks it). -->
+        <div class="start-loading turning" role="status">
+            <div class="start-loading-mark">
+                <svg class="start-loading-ring" viewBox="0 0 136 136" aria-hidden="true">
+                    <circle class="start-loading-track" r="62" cx="68" cy="68" />
+                    <circle class="start-loading-progress" r="62" cx="68" cy="68" />
+                </svg>
+                <img src="_content/Teddy.Ui/teddy-256.png" alt="" />
+            </div>
+            <div class="start-loading-text">Cargando</div>
+        </div>
+    </div>
+    <div id="update-bar"></div>
+
+    <!-- The unexpected-error bar (host.css, #127): the same in both apps' pages (ShellTests checks it). -->
+    <div id="blazor-error-ui" role="alert">
+        <div class="error-bar">
+            <svg class="error-bar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5" /><path d="M12 16.2v.3" /></svg>
+            <div class="error-bar-text">
+                <span>Ocurrió un error inesperado.</span>
+                <a href="." class="reload">Volver a cargar</a>
+            </div>
+            <button type="button" class="dismiss" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6 6 18" /></svg></button>
+        </div>
+    </div>
+    <script src="_framework/blazor.webview.js" autostart="false"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    <script src="_content/Teddy.Ui/keyboard.js"></script>
+</body>
+
+</html>

@@ -26,7 +26,7 @@ BROWSER_TESTS='' dotnet test --configuration Release "${no_build[@]}" \
 # The browser tests (D31) run apart, after the others, so nothing competes with the browser for the machine. A
 # skipped one fails here, so they can't stop running unnoticed. Their coverage joins the report below.
 BROWSER_TESTS=1 dotnet test --configuration Release "${no_build[@]}" \
-  --project tests/BudgetManager.Browser.Tests \
+  --project tests/Teddy.Browser.Tests \
   --results-directory TestResults --report-trx \
   --coverage --coverage-output-format cobertura \
   --fail-skips on
@@ -39,7 +39,7 @@ dotnet tool run reportgenerator -- \
   "-reports:TestResults/*.cobertura.xml" \
   "-targetdir:coverage" \
   "-reporttypes:Html;MarkdownSummaryGithub;TextSummary" \
-  "-assemblyfilters:+BudgetManager.*;-*.Tests;-BudgetManager.Testing" \
+  "-assemblyfilters:+Teddy.*;-*.Tests;-Teddy.Testing" \
   "-filefilters:-**/Migrations/*;-**/*.g.cs"
 
 # Reads an integer count such as "Covered lines: 20" from the text summary.
