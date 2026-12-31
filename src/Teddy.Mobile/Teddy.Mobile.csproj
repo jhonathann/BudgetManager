@@ -39,7 +39,8 @@
          from the first file's name (#208). -->
     <MauiIcon Include="..\Teddy.Ui\Branding\teddy_background.svg" ForegroundFile="..\Teddy.Ui\Branding\teddy_foreground.svg" />
     <!-- The coin alone: a Color here would be painted into its image too, one for both themes. The splash screen's colour
-         is maui_splash_color, in values/colors.xml and values-night/colors.xml (#212). -->
+         is maui_splash_color, in values/colors.xml: the page's (teddy_page), which values-night/colors.xml has for the
+         dark theme (#212). -->
     <MauiSplashScreen Include="..\Teddy.Ui\Branding\teddy_foreground.svg" BaseSize="128,128" />
   </ItemGroup>
 
