@@ -1,5 +1,6 @@
 @* The Android app's side of Notificaciones de bancos (D7, #111): access to the phone's notifications (asked for until
-   given, checked again when the app comes back from the phone's settings), then every app that posted one, each with
+   given, checked again when the app comes back from the phone's settings), then every app that posted one (or was
+   showing one when Android connected Teddy: access given, or Teddy started again, #151), each with
    its package name (an app can name itself like a bank) and a switch: on, its notifications are kept (how many
    shows); off, none are, and those kept go. The rows keep their place while the screen is open (new apps at the end),
    so a tap never lands on a row that moved; switched-on ones come first the next time it opens. A switched-on app

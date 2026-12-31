@@ -230,7 +230,8 @@ Xiaomi, also allow «Autostart» and no battery restrictions for it, or the phon
 misses notifications. Force-stopped (`adb shell am force-stop`), its listener is disconnected until Teddy is opened
 again: a few seconds later it reconnects by itself (`dumpsys notification`, "Live notification listeners", lists it).
 In «Teddy dev» use only made-up notifications (`adb shell cmd notification post -t Title tag
-Text`): real bank ones are collected in Teddy (D7), and the capture file is never read from the phone. Then every app that posts a notification appears, switched off; switch one on and its
+Text`): real bank ones are collected in Teddy (D7), and the capture file is never read from the phone. Then
+every app showing a notification when Android connects Teddy (access given, or Teddy started again), or that posts one later, appears, switched off; switch one on and its
 next notifications are counted («1 guardada»); switch it off and what it kept goes. A switched-on app with some kept
 shows a download button: it says how many went to Descargas and the file's name (`adb shell ls /sdcard/Download/`): in
 «Teddy dev» its made-up lines show their numbers as # and the signed-in member's name as [nombre] (quote the whole
