@@ -1541,8 +1541,11 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   a different id is a different app), Android 15 at least (API 35: every family phone runs it, the user's choice).
   Its icon is Teddy's, as Android's adaptive icon: the gradient behind and the coin in front
   (`Branding/teddy_background.svg` and `teddy_foreground.svg`, drawn from `teddy.svg`), so each launcher crops it to its
-  own shape (a round one shows only the coin); the splash screen is the coin on the dark page colour. Android's themed
-  (monochrome) icons aren't drawn: the family's phones have them off, and the coin reads without them.
+  own shape (a round one shows only the coin); the splash screen is the coin on the dark page colour. Where the
+  system tints every icon in one colour (themed icons; one of the family's devices does), it uses a silhouette of its
+  own, the coin's rim with its pie inside (#208, the user's choice): MAUI's own icon has the whole coin there, which
+  tinted is a solid disc. So the manifest names the app's own icon (`Resources/mipmap-anydpi/teddy.xml`), made of the two
+  images MAUI draws and that silhouette.
 - **Signing in** (D15): `AddAppSession<KeystoreTokenStore>()`, so `AppTransport` (#108, part 2) with the device token in
   `KeystoreTokenStore` (`Mobile/Auth`; its work runs off the screen's thread). Not MAUI's `SecureStorage`: it saves with
   Android's `SharedPreferences.apply()`, which returns before the write is on disk, and `IDeviceTokenStore` needs a

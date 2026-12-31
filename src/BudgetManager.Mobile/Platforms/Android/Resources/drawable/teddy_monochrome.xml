@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Teddy's silhouette (#208), for a launcher that tints every icon in one colour (themed icons): the coin's rim and its
-     budget pie, one slice lifted out. Only its shape counts, not its colour. Redraw it with the icon
+     budget pie, one slice lifted out. Only its shape counts, not its colour; smaller than the coin (about 65%), to
+     keep a margin within the launcher's shape as other apps' do. Redraw it with the icon
      (docs/development.md, "The app's icon"). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
         android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
