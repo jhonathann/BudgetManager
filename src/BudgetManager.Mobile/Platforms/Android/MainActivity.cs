@@ -4,6 +4,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
+using BudgetManager.Ui.Auth;
 using BudgetManager.Ui.Movements;
 
 namespace BudgetManager.Mobile;
@@ -19,7 +20,7 @@ namespace BudgetManager.Mobile;
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
     WindowSoftInputMode = SoftInput.AdjustResize)]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
-[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» to the screens (NewMovementLaunch, tested in BudgetManager.Ui.Tests); tried on the phone.")]
+[ExcludeFromCodeCoverage(Justification = "Android's entry point, as MAUI's template has it, and its hand-over of «Nuevo movimiento» and pairing links to the screens (NewMovementLaunch and PairingLaunch, tested in BudgetManager.Ui.Tests); tried on the phone.")]
 public class MainActivity : MauiAppCompatActivity
 {
     /// <summary>The activity's name on the phone (it was .NET's own for it before, so the launcher's icon still finds it).</summary>
@@ -35,6 +36,13 @@ public class MainActivity : MauiAppCompatActivity
     public static Intent NewMovementIntent(Context context) =>
         new Intent(context, typeof(MainActivity)).SetAction(NewMovement).AddFlags(ActivityFlags.NewTask);
 
+    /// <summary>What a pairing link asks (#122): fill in its code.</summary>
+    public const string Pair = "com.jhonathann.budget.PAIR";
+
+    /// <summary>Opens Teddy with a pairing link (PairingLinkActivity), the way <see cref="NewMovementIntent"/> does.</summary>
+    public static Intent PairingIntent(Context context, Android.Net.Uri? link) =>
+        new Intent(context, typeof(MainActivity)).SetAction(Pair).SetData(link).AddFlags(ActivityFlags.NewTask);
+
     // The newest window (#142): Android may stop a closed one late, after the next has started. Cleared when it is
     // destroyed, so this never keeps a closed window in memory.
     private static MainActivity? _newest;
@@ -45,6 +53,7 @@ public class MainActivity : MauiAppCompatActivity
         // destroy the closed window after this one starts, and the disposal ends later still: this covers that time.
         // Before base.OnCreate, which builds the new window's screens.
         Launch.ForgetScreens();
+        Pairing.ForgetScreens();
         _newest = this;
         // Recreated by Android, or reopened from Recents (which replays what first opened the task): already handed over.
         // Before base.OnCreate too: asked, the window's screens start on Movimientos (App), with nothing to navigate.
@@ -71,6 +80,7 @@ public class MainActivity : MauiAppCompatActivity
         if (_newest == this)
         {
             Launch.Drop();
+            Pairing.Drop();
         }
     }
 
@@ -84,14 +94,22 @@ public class MainActivity : MauiAppCompatActivity
         base.OnDestroy();
     }
 
-    // The screens take it once signed in (NewMovementFromOutside), as they take the + button.
+    // The screens take «Nuevo movimiento» once signed in (NewMovementFromOutside), as they take the + button, and a
+    // pairing link at once (PairDevice, or PairingFromOutside when signed in already).
     private static void HandOver(Intent? intent)
     {
-        if (intent?.Action == NewMovement)
+        switch (intent?.Action)
         {
-            Launch.Ask();
+            case NewMovement:
+                Launch.Ask();
+                break;
+            case Pair:
+                Pairing.Open(intent.DataString);
+                break;
         }
     }
 
     private static NewMovementLaunch Launch => IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>();
+
+    private static PairingLaunch Pairing => IPlatformApplication.Current!.Services.GetRequiredService<PairingLaunch>();
 }

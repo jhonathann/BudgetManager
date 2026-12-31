@@ -17,6 +17,7 @@ public static class WebApp
         // Fingerprinted files (_framework/…) are cached for good; the others (index.html, the service worker,
         // the manifest) are revalidated.
         web.MapStaticAssets();
+        web.MapAndroidAppLinks();
         web.MapFallbackToFile("index.html", new StaticFileOptions
         {
             OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache",

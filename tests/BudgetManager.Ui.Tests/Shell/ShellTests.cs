@@ -273,8 +273,8 @@ public class ShellTests : UiTestContext
         Assert.Contains("StartActivity(MainActivity.NewMovementIntent(this))", relay, StringComparison.Ordinal);
         Assert.Contains("PendingIntent.GetActivity(context, 0, MainActivity.NewMovementIntent(context),", widget, StringComparison.Ordinal);
         Assert.Contains(".SetAction(NewMovement)", activity, StringComparison.Ordinal);
-        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*if \(_newest == this\)\s*\{\s*Launch\.Drop\(\);", activity);
-        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*_newest = this;[^}]*\{\s*HandOver\(Intent\);\s*\}\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, both before the window's screens
+        Assert.Matches(@"protected override void OnStop\(\)\s*\{\s*base\.OnStop\(\);\s*if \(_newest == this\)\s*\{\s*Launch\.Drop\(\);\s*Pairing\.Drop\(\);", activity);
+        Assert.Matches(@"protected override void OnCreate\(Bundle\? savedInstanceState\)\s*\{[^}]*Launch\.ForgetScreens\(\);\s*Pairing\.ForgetScreens\(\);\s*_newest = this;[^}]*\{\s*HandOver\(Intent\);\s*\}\s*base\.OnCreate\(savedInstanceState\);", activity); // #142, both before the window's screens
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "App.cs.txt"));
         Assert.Contains("window.Destroying += (_, _) => screens.Handler?.DisconnectHandler();", app, StringComparison.Ordinal); // #142: a closed window's screens go with it
         Assert.Contains("if (IPlatformApplication.Current!.Services.GetRequiredService<NewMovementLaunch>().Waiting)", app, StringComparison.Ordinal); // opened by the widget: on Movimientos
@@ -282,6 +282,23 @@ public class ShellTests : UiTestContext
         Assert.Contains("LaunchMode = LaunchMode.SingleTop", activity, StringComparison.Ordinal); // taken in OnNewIntent
         Assert.Contains("[Activity(Name = ActivityName,", activity, StringComparison.Ordinal);
         Assert.Contains("ActivityName = \"crc6417984e63e05fd6c8.MainActivity\"", activity, StringComparison.Ordinal); // the icon's
+    }
+
+    [Fact]
+    public void The_android_app_opens_only_the_site_s_pairing_links_and_hands_them_to_the_screens()
+    {
+        // #122: the activity takes https://<the site>/pair and nothing else, and passes it to the app as the widget does.
+        var activity = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "PairingLinkActivity.cs.txt"));
+        var main = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MainActivity.cs.txt"));
+        var program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Android", "MauiProgram.cs.txt"));
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(activity, @"\[IntentFilter\("));
+        Assert.Contains("[IntentFilter([Intent.ActionView], AutoVerify = true, Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],", activity, StringComparison.Ordinal);
+        Assert.Contains("DataScheme = \"https\", DataHost = MauiProgram.Site, DataPath = PairingLink.Route)]", activity, StringComparison.Ordinal);
+        Assert.Contains("StartActivity(MainActivity.PairingIntent(this, Intent?.Data));", activity, StringComparison.Ordinal);
+        Assert.Contains("new($\"https://{Site}/\")", program, StringComparison.Ordinal); // the same site as the API and the QR
+        Assert.Contains(".SetAction(Pair).SetData(link).AddFlags(ActivityFlags.NewTask)", main, StringComparison.Ordinal);
+        Assert.Matches(@"case Pair:\s*Pairing\.Open\(intent\.DataString\);", main);
     }
 
     [Fact]

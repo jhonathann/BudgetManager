@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject DeviceSession Session
 @inject NavigationManager Navigation
+@inject PairingLaunch Launch
 
 <ScreenTitle Name="Vincular dispositivo" />
 
@@ -43,22 +44,38 @@
 
     /// <summary>
     /// A pairing link (a scanned QR) fills in the code; the person still taps "Vincular". A newer link opened in the
-    /// same tab (only the part after # changes) fills it in again.
+    /// same tab (only the part after # changes) fills it in again, and so does one opened in the Android app
+    /// (PairingLaunch: it never goes through this page's address).
     /// </summary>
     protected override void OnInitialized()
     {
         deviceName = Labels.DefaultDeviceName(Session.Platform); // «Teléfono» in the app, «Navegador» in a browser
         FillFromLink();
+        FillFromOutside();
         Navigation.LocationChanged += OnLocationChanged;
+        Launch.Asked += OnLinkOpened;
     }
 
-    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Launch.Asked -= OnLinkOpened;
+    }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         FillFromLink();
         StateHasChanged();
     }
+
+    // Android opens it from another thread.
+    private void OnLinkOpened() => _ = InvokeAsync(() =>
+    {
+        FillFromOutside();
+        StateHasChanged();
+    });
+
+    private void FillFromOutside() => code = Launch.Take() ?? code;
 
     private void FillFromLink() => code = PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) ?? code;
     private string deviceName = "";

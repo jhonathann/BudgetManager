@@ -81,6 +81,8 @@ public class UiServicesTests
 
         Assert.Same(services.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>(),
             screens.ServiceProvider.GetRequiredService<BudgetManager.Ui.Movements.NewMovementLaunch>());
+        Assert.Same(services.GetRequiredService<BudgetManager.Ui.Auth.PairingLaunch>(), // likewise a pairing link (#122)
+            screens.ServiceProvider.GetRequiredService<BudgetManager.Ui.Auth.PairingLaunch>());
     }
 
     [Theory]

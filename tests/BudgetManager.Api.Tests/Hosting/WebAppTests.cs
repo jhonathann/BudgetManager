@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using BudgetManager.Ui.Shell;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -103,6 +104,34 @@ public class WebAppTests(PostgresFixture postgres)
             var png = await response.Content.ReadAsByteArrayAsync(Ct); // a PNG's width and height are bytes 16 to 23
             Assert.Equal(size, $"{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16))}x{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))}");
         }
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task The_site_says_only_the_released_teddy_may_open_its_links(string environment)
+    {
+        // #122: Android reads this, signed in to nothing, before it lets Teddy open the pairing links. The id and the
+        // certificate are the ones the releases have (D33); any other, and the links go on opening the browser.
+        await using var factory = Factory(environment);
+        using var client = factory.CreateClient();
+        var id = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Android", "BudgetManager.Mobile.csproj"))
+            .Descendants("ApplicationId").Single(e => e.Parent!.Attribute("Condition") is null).Value;
+        var certificate = Regex.Match(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Android", "release.yml"), Ct),
+            "RELEASE_CERT_SHA256: ([0-9a-f]{64})").Groups[1].Value;
+
+        using var response = await client.GetAsync(new Uri("/.well-known/assetlinks.json", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.ToString());
+        using var statements = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var statement = Assert.Single(statements.RootElement.EnumerateArray());
+        Assert.Equal("delegate_permission/common.handle_all_urls", Assert.Single(statement.GetProperty("relation").EnumerateArray()).GetString());
+        var target = statement.GetProperty("target");
+        Assert.Equal(("android_app", id), (target.GetProperty("namespace").GetString(), target.GetProperty("package_name").GetString()));
+        var fingerprint = Assert.Single(target.GetProperty("sha256_cert_fingerprints").EnumerateArray()).GetString()!;
+        Assert.Matches("^([0-9A-F]{2}:){31}[0-9A-F]{2}$", fingerprint); // the form Android asks for
+        Assert.Equal(certificate, fingerprint.Replace(":", "", StringComparison.Ordinal), ignoreCase: true);
     }
 
     [Theory]

@@ -4,7 +4,7 @@ namespace BudgetManager.Ui.Auth;
 
 /// <summary>
 /// A pairing code as a link and a QR image. The new phone scans it with its own camera app, which opens the
-/// link: the app then fills in the code, and the person still taps "Vincular" (a link never pairs by itself).
+/// link (in Teddy when it is installed, #122, else in the browser): the app then fills in the code, and the person still taps "Vincular" (a link never pairs by itself).
 /// The code goes after the #, which browsers never send to the server, so it stays out of its logs.
 /// </summary>
 public static class PairingLink
