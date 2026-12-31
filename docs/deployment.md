@@ -492,6 +492,11 @@ job's log says why its check failed: apksigner's errors, or the certificates it 
 when the fix had to reach `main` first (a re-run uses the tag's own workflow), delete the tag and release the next
 version; then check that the newest release is one **github-actions** published.
 
+A phone checks the pairing links (#122) with the site when it installs or updates Teddy, so the server must already have
+the version being released: `curl -i https://budget.jhonathann.com/.well-known/assetlinks.json` answers 200 with
+`application/json`. If a phone updated before that, `adb shell pm verify-app-links --re-verify com.jhonathann.budget`
+makes it check again.
+
 ### The release key
 
 The key that signs every APK lives in two places only:
@@ -513,7 +518,8 @@ base64 -w0 teddy-release.p12 | gh secret set ANDROID_SIGNING_KEYSTORE --env andr
 gh secret set ANDROID_SIGNING_PASSWORD --env android-release   # asks for the password: paste it from your password manager
 ```
 
-The key's certificate (public) is in `.github/workflows/release.yml`, which refuses an APK signed with any other.
+The key's certificate (public) is in `.github/workflows/release.yml`, which refuses an APK signed with any other, and in
+the API's `/.well-known/assetlinks.json` (`AndroidAppLinks`), which lets Teddy open the pairing QR (#122).
 
 ### Installing it on a family phone (the first time)
 
@@ -524,7 +530,9 @@ The key's certificate (public) is in `.github/workflows/release.yml`, which refu
 2. On the phone, open the APK. Android asks to allow installing apps from that app (WhatsApp, the browser or Files):
    allow it, go back, and install. HyperOS may scan it first and warn that it's from an unknown source: install
    anyway.
-3. Open Teddy. In Familia, make that person a pairing code (on any paired device) and type it in.
+3. In Familia, make that person a pairing code (on any paired device) and scan its QR with the new phone's camera: it
+   opens Teddy with the code filled in (#122); tap «Vincular». If it opens the browser instead (Android checks the link
+   with the site when it installs Teddy, so it needs a connection then), open Teddy and type the code.
 4. The first update asks once to let Teddy install apps («Actualizar» opens the setting): allow it, go back, and tap
    «Actualizar» again. After that each update is «Actualizar» and the installer's own confirmation.
 

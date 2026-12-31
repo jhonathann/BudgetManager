@@ -1299,7 +1299,7 @@ Budget transfers between categories are planned for after the MVP.
   not yourself, not the device you're using), one action at a time; making a member an admin or not came with
   #62 (D15), also confirmed first. "Mis dispositivos" (everyone): «Tu color» (saved when picked, #91) and your own
   devices, read only. A new code is shown as a QR (QRCoder, a PNG image) and as text: the new phone scans it
-  with its own camera app, which opens `/pair#CODE`; the pairing screen fills in the code and the person still
+  with its own camera app, which opens `/pair#CODE` (in Teddy when it is installed: D32, #122); the pairing screen fills in the code and the person still
   taps "Vincular", then lands on the home page. So the app needs no camera access (camera stays off). When the
   code expires the dialog says so instead of showing it, and it closes if the device signs out. A link opened
   on a device already signed in says so and takes the code off the address bar. Accepted: the browser's
@@ -1592,8 +1592,20 @@ The Android app of D5 (#108): the shared screens in a WebView, as a .NET MAUI Bl
   with USB debugging off. It has no updates (a release would replace Teddy, not it), and names what
   must be unique on the phone after its own id (the update files' share). Releases are built in Release only (D33).
 - **The pairing QR** points at the site (`SiteAddress`, the API's address), not at the page showing it: in the app
-  that page is the WebView's own address, which no other phone can open. Scanning it pairs the phone's browser; the
-  app is paired by typing the code (the QR opening the app: #122).
+  that page is the WebView's own address, which no other phone can open.
+  - **Scanned on a phone with Teddy, it opens Teddy** (#122, an Android App Link; without Teddy, the browser as before):
+    the app asks for `https://budget.jhonathann.com/pair` and nothing else, and Android gives it the link only once the
+    site says it may, in `/.well-known/assetlinks.json` (the API writes it: Teddy's id and its release key's
+    certificate, both public; a test checks they are the releases'). So «Teddy dev» doesn't get the links, and changing
+    the release key changes that file too.
+  - An invisible activity (`PairingLinkActivity`) hands the link to Teddy, as the icon's shortcut does, and the screens
+    take its code (`PairingLaunch`): «Vincular este dispositivo» fills it in and the person still taps «Vincular». On a
+    phone already paired a message says so and the screen stays (the user's choice: leaving it would lose what is
+    typed there). The code is
+    never in the page's address, and leaving Teddy before a screen takes it drops it. The activity is open to other
+    apps, as any link's must be: the most one can do is fill in a code, or show
+    that message.
+  - A phone with Teddy always opens the QR in it: to pair that phone's browser, the code is typed there.
 - **The API** is `https://budget.jhonathann.com/`, as the web app's, always over HTTPS (the device token travels in the
   request's body). The app's requests come from .NET, not from the WebView, so no CORS rule is needed.
 - **QRCoder's unused dependency** (`System.Drawing.Common`) stays out of the app (`ExcludeAssets="all"`): its

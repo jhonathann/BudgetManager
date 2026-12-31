@@ -34,6 +34,7 @@
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\MainActivity.cs" Link="Android\MainActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\Resources\xml\shortcuts.xml" Link="Android\shortcuts.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Movements\NewMovementRelayActivity.cs" Link="Android\NewMovementRelayActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\BudgetManager.Mobile\Auth\PairingLinkActivity.cs" Link="Android\PairingLinkActivity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Movements\NewMovementWidget.cs" Link="Android\NewMovementWidget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\Platforms\Android\Resources\layout\new_movement_widget.xml" Link="Android\layout\new_movement_widget.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\BudgetManager.Mobile\BudgetManager.Mobile.csproj" Link="Android\BudgetManager.Mobile.csproj" CopyToOutputDirectory="PreserveNewest" />

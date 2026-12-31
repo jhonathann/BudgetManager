@@ -1,0 +1,27 @@
+@* A pairing link opened in the Android app (#122, PairingLaunch) on a device already signed in: a message says so and the
+   code is let go. The screen stays (the user's choice: what is typed there would be lost by leaving it). It sits in the
+   signed-in frame (MainLayout); a device not paired fills the code in (PairDevice). Nothing to show. *@
+@implements IDisposable
+@inject PairingLaunch Launch
+@inject ISnackbar Snackbar
+
+@code {
+    protected override void OnInitialized()
+    {
+        Launch.Asked += OnAsked;
+        SayIfAsked();
+    }
+
+    public void Dispose() => Launch.Asked -= OnAsked;
+
+    // Android asks from another thread.
+    private void OnAsked() => _ = InvokeAsync(SayIfAsked);
+
+    private void SayIfAsked()
+    {
+        if (Launch.Take() is not null)
+        {
+            Snackbar.Add("Este dispositivo ya está vinculado: el código es para otro.", Severity.Info);
+        }
+    }
+}

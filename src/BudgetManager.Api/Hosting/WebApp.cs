@@ -1,6 +1,9 @@
 namespace BudgetManager.Api.Hosting;
 
-/// <summary>The web app's side of the address (D28): its files, and its page for every path outside /api.</summary>
+/// <summary>
+/// The web app's side of the address (D28): its files, its page for every path outside /api, and the site's word for the
+/// Android app (AndroidAppLinks).
+/// </summary>
 public static class WebApp
 {
     /// <summary>
@@ -17,6 +20,7 @@ public static class WebApp
         // Fingerprinted files (_framework/…) are cached for good; the others (index.html, the service worker,
         // the manifest) are revalidated.
         web.MapStaticAssets();
+        web.MapAndroidAppLinks();
         web.MapFallbackToFile("index.html", new StaticFileOptions
         {
             OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache",

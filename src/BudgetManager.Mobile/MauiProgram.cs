@@ -6,8 +6,11 @@ namespace BudgetManager.Mobile;
 [ExcludeFromCodeCoverage(Justification = "The app's entry point: it registers the shared screens' services, which BudgetManager.Ui.Tests cover, and the Android stores, tried on the phone (docs/development.md).")]
 public static class MauiProgram
 {
+    /// <summary>The site's host: the API's, and the pairing links' (PairingLinkActivity).</summary>
+    public const string Site = "budget.jhonathann.com";
+
     /// <summary>The API, as the web app reaches it: always over HTTPS (the device token travels in the request's body).</summary>
-    private static readonly Uri ApiAddress = new("https://budget.jhonathann.com/");
+    private static readonly Uri ApiAddress = new($"https://{Site}/");
 
     public static MauiApp CreateMauiApp()
     {

@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject DeviceSession Session
 @inject NavigationManager Navigation
+@inject PairingLaunch Launch
 
 <ScreenTitle Name="Vincular dispositivo" />
 
@@ -43,16 +44,23 @@
 
     /// <summary>
     /// A pairing link (a scanned QR) fills in the code; the person still taps "Vincular". A newer link opened in the
-    /// same tab (only the part after # changes) fills it in again.
+    /// same tab (only the part after # changes) fills it in again, and so does one opened in the Android app
+    /// (PairingLaunch: it never goes through this page's address).
     /// </summary>
     protected override void OnInitialized()
     {
         deviceName = Labels.DefaultDeviceName(Session.Platform); // «Teléfono» in the app, «Navegador» in a browser
-        FillFromLink();
         Navigation.LocationChanged += OnLocationChanged;
+        Launch.Asked += OnLinkOpened;
+        FillFromLink();
+        FillFromOutside();
     }
 
-    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Launch.Asked -= OnLinkOpened;
+    }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
@@ -60,7 +68,26 @@
         StateHasChanged();
     }
 
-    private void FillFromLink() => code = PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri) ?? code;
+    // Android opens it from another thread.
+    private void OnLinkOpened() => _ = InvokeAsync(() =>
+    {
+        FillFromOutside();
+        StateHasChanged();
+    });
+
+    private void FillFromOutside() => Fill(Launch.Take());
+
+    private void FillFromLink() => Fill(PairingLink.CodeIn(Navigation.BaseUri, Navigation.Uri));
+
+    // A new code starts clean: an error shown was about the one before.
+    private void Fill(string? linked)
+    {
+        if (linked is not null)
+        {
+            (code, error) = (linked, null);
+        }
+    }
+
     private string deviceName = "";
     private string? error;
     private bool busy;
@@ -74,7 +101,8 @@
         }
 
         busy = true;
-        error = await Session.PairAsync(code, deviceName) switch
+        var sent = code;
+        var failure = await Session.PairAsync(sent, deviceName) switch
         {
             PairingOutcome.InvalidCode => "El código no es válido o ya venció. Pide uno nuevo.",
             PairingOutcome.Rejected => "Revisa el código y el nombre del dispositivo.",
@@ -84,7 +112,12 @@
             _ => null, // paired: the app (or its retry screen) replaces this one
         };
         busy = false;
-        if (error is null)
+        if (failure is null || code == sent) // a link may have brought another code meanwhile: this answer isn't about it
+        {
+            error = failure;
+        }
+
+        if (failure is null)
         {
             Navigation.NavigateTo("", replace: true); // home, and off any pairing link (it would say "ya está vinculado")
         }
