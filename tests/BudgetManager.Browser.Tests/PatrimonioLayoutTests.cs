@@ -22,11 +22,57 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
         var composition = (await tab.Locator(".wealth-composition").BoundingBoxAsync())!;
         Assert.True(composition.X > hero.X + hero.Width - 1 && Math.Abs(composition.Y - hero.Y) < 1); // side by side
-        var kinds = await tab.Locator(".wealth-section").AllAsync();
-        Assert.True((await kinds[1].BoundingBoxAsync())!.X > (await kinds[0].BoundingBoxAsync())!.X); // two columns
+        var columns = await tab.Locator(".wealth-column").AllAsync();
+        Assert.True((await columns[1].BoundingBoxAsync())!.X > (await columns[0].BoundingBoxAsync())!.X); // side by side too
 
         await tab.Locator(".line-chart-hit").Last.HoverAsync();
         await Expect(tab.Locator(".line-chart-tip")).ToBeVisibleAsync();
+    }
+
+    [BrowserFact]
+    public async Task Opening_a_provider_moves_only_the_cards_of_its_column()
+    {
+        var tab = await OpenWithAccountsAsync(1280, 900); // Disponible and Pensiones on the left, Inversiones and Bienes on the right
+        var (pensions, assets) = (await TopAsync(tab, "pensions"), await TopAsync(tab, "assets"));
+
+        await tab.Locator(".wealth-group-toggle").ClickAsync(); // Fondora, in Inversiones
+        await Expect(tab.Locator(".wealth-account")).ToHaveCountAsync(2);
+
+        Assert.Equal(pensions, await TopAsync(tab, "pensions"));
+        Assert.True(await TopAsync(tab, "assets") > assets + 40);
+    }
+
+    private static async Task<double> TopAsync(IPage tab, string kind) =>
+        (await tab.Locator($"[aria-labelledby=wealth-section-{kind}]").BoundingBoxAsync())!.Y;
+
+    [BrowserFact]
+    public async Task On_a_phone_the_kinds_follow_their_order_the_axis_can_be_read_and_the_icons_are_centered()
+    {
+        var tab = await OpenWithAccountsAsync(390, 844);
+
+        var tops = new List<double>();
+        foreach (var kind in new[] { "available", "investments", "pensions", "assets", "debts" })
+        {
+            tops.Add(await TopAsync(tab, kind));
+        }
+
+        Assert.Equal(tops.Order(), tops);
+        var ticks = await tab.EvaluateAsync<double[][]>(
+            "() => [...document.querySelectorAll('.line-chart-tick')].map(t => t.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])");
+        var hero = (await tab.Locator(".wealth-hero").BoundingBoxAsync())!;
+        Assert.InRange(ticks.Length, 2, 6);
+        Assert.All(ticks, t => Assert.True(t[0] >= hero.X, "a figure spills out of the card"));
+        Assert.All(ticks.Zip(ticks.Skip(1)), pair => Assert.True(pair.Second[3] <= pair.First[1], "two figures overlap")); // from the bottom up
+        var months = await tab.EvaluateAsync<double[][]>(
+            "() => [...document.querySelectorAll('.line-chart-months span')].map(m => m.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left, r.right])");
+        Assert.All(months.Zip(months.Skip(1)), pair => Assert.True(pair.First[1] < pair.Second[0], "two months overlap"));
+        await Expect(tab.Locator(".line-chart-months span").Last).ToBeVisibleAsync(); // the latest always has its name
+        foreach (var button in new[] { ".wealth-update-balances", ".wealth-add-account" })
+        {
+            var box = (await tab.Locator(button).BoundingBoxAsync())!;
+            var icon = (await tab.Locator($"{button} svg").BoundingBoxAsync())!;
+            Assert.Equal(box.X + (box.Width / 2), icon.X + (icon.Width / 2), 0.6);
+        }
     }
 
     [BrowserFact]

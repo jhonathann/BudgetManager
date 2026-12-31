@@ -48,6 +48,17 @@ public sealed class Formats(TimeProvider time)
     }
 
     /// <summary>
+    /// A round figure on a chart's axis (D35, #203), as short as it can be written: "$ 12,5 M" (millones), "$ 500 mil",
+    /// "$ 0"; to three decimals.
+    /// </summary>
+    public static string AxisMoney(decimal amount)
+    {
+        var size = Math.Abs(amount);
+        var (unit, name) = size >= 1_000_000m ? (1_000_000m, "\u00A0M") : size >= 1_000m ? (1_000m, "\u00A0mil") : (1m, "");
+        return $"{(amount < 0 ? "-" : "")}$\u00A0{(size / unit).ToString("#,0.###", Spanish)}{name}";
+    }
+
+    /// <summary>
     /// A change with its sign, «+ $ 1.000.000» or «− $ 300.000» (D35): the minus is the typographic one (U+2212), wider
     /// than <see cref="Money"/>'s hyphen, so a change reads apart from an amount that is owed.
     /// </summary>

@@ -158,14 +158,14 @@ public class WealthPageTests : UiTestContext
     }
 
     [Fact]
-    public void The_chart_runs_from_the_lowest_month_at_the_bottom_to_the_highest_at_the_top()
+    public void The_chart_s_months_sit_against_round_figures_around_them()
     {
         Api.Answer("api/wealth", Family());
         var page = Open();
 
-        var points = page.FindAll(".line-chart-point");
-        Assert.Equal(("140", "10"), (points[0].GetAttribute("cy"), points[^1].GetAttribute("cy")));
-        Assert.Equal(("12", "628"), (points[0].GetAttribute("cx"), points[^1].GetAttribute("cx")));
+        Assert.Equal(["$ 320 M", "$ 325 M", "$ 330 M", "$ 335 M"], page.FindAll(".line-chart-tick").Select(t => Spaces(t.TextContent)));
+        var points = page.FindAll(".line-chart-point"); // from $ 322.900.000 to $ 333.900.000
+        Assert.Equal(("left: 1.88%; top: 76.58%", "left: 98.13%; top: 13.02%"), (points[0].GetAttribute("style"), points[^1].GetAttribute("style")));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class WealthPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.All(page.FindAll(".line-chart-point"), p => Assert.Equal("75", p.GetAttribute("cy")));
+        Assert.All(page.FindAll(".line-chart-point"), p => Assert.EndsWith("top: 50%", p.GetAttribute("style"), StringComparison.Ordinal));
         Assert.NotEmpty(page.FindAll(".line-chart-line"));
         Assert.Equal("+ $ 0 este mes · + $ 0 frente a octubre de 2026", Text(page.Find(".wealth-hero"), ".wealth-changes"));
     }
@@ -235,6 +235,9 @@ public class WealthPageTests : UiTestContext
             page.FindAll(".wealth-composition-row").Select(r => Clean(r.TextContent)));
     }
 
+    private static IEnumerable<string> Kinds(IRenderedComponent<Routes> page, int column) =>
+        page.FindAll(".wealth-column")[column].QuerySelectorAll(".wealth-section-head").Select(h => Clean(h.TextContent));
+
     [Fact]
     public void Every_active_account_shows_by_kind_with_its_owner_its_value_and_its_change_this_month()
     {
@@ -242,17 +245,19 @@ public class WealthPageTests : UiTestContext
 
         var page = Open();
 
-        Assert.Equal(["Disponible $ 9.600.000", "Ahorro y fondos $ 30.000.000", "Inversiones $ 74.300.000", "Bienes $ 230.000.000", "Deudas -$ 10.000.000"],
-            page.FindAll(".wealth-section-head").Select(h => Clean(h.TextContent)));
+        // Two columns, each its own (#203); each card keeps its place for a phone's single one.
+        Assert.Equal(["Disponible $ 9.600.000", "Inversiones $ 74.300.000", "Deudas -$ 10.000.000"], Kinds(page, 0));
+        Assert.Equal(["Ahorro y fondos $ 30.000.000", "Bienes $ 230.000.000"], Kinds(page, 1));
+        Assert.Equal(["order: 0", "order: 2", "order: 4", "order: 1", "order: 3"], page.FindAll(".wealth-column > div").Select(d => d.GetAttribute("style")));
         Assert.Equal(
             [
                 "Cuenta de ahorros | Ana | $ 9.200.000 | + $ 800.000",
                 "Efectivo | Familia | $ 400.000 | 0",
-                "Fondo de emergencia · Fiducia | Familia | $ 30.000.000 | + $ 600.000", // one account at its provider: its own line
                 "Fondora 2 cuentas | Ana, Luis | $ 35.800.000 | + $ 1.100.000", // a provider's accounts, then those with none
                 "CDT | Familia | $ 38.500.000 | —", // nothing from before this month
-                "Apartamento | Familia | $ 230.000.000 | Jun 2026", // an asset: when its value was last set
                 "Crédito del carro | Familia | -$ 10.000.000 | + $ 600.000", // owing less is net worth up
+                "Fondo de emergencia · Fiducia | Familia | $ 30.000.000 | + $ 600.000", // one account at its provider: its own line
+                "Apartamento | Familia | $ 230.000.000 | Jun 2026", // an asset: when its value was last set
             ],
             page.FindAll(".wealth-table tbody tr").Select(Row));
         Assert.DoesNotContain("Vieja", page.Markup); // archived
@@ -321,9 +326,9 @@ public class WealthPageTests : UiTestContext
 
         Assert.Contains("danger", page.Find(".wealth-networth").ClassList);
         Assert.Equal(["Pensiones $ 0", "Bienes $ 0", "Deudas -$ 5.000.000"], page.FindAll(".wealth-composition-row").Select(r => Clean(r.TextContent))); // nothing held: no shares
-        Assert.Equal(["Pensión | Familia | $ 0 | 0", "Notaría 2 cuentas | Familia | $ 0 | Jun 2024", "Registro 2 cuentas | Familia | $ 0 | —", "Lote | Familia | $ 0 | —", "Banco 2 cuentas | —, Familia | -$ 5.000.000 | —"],
+        Assert.Equal(["Pensión | Familia | $ 0 | 0", "Banco 2 cuentas | —, Familia | -$ 5.000.000 | —", "Notaría 2 cuentas | Familia | $ 0 | Jun 2024", "Registro 2 cuentas | Familia | $ 0 | —", "Lote | Familia | $ 0 | —"],
             page.FindAll(".wealth-table tbody tr").Select(Row)); // a provider's assets: the least recent review
-        page.FindAll(".wealth-group-toggle")[2].Click();
+        page.FindAll(".wealth-group-toggle")[0].Click();
         Assert.Equal(["Tarjeta | — | -$ 2.000.000 | − $ 500.000", "Préstamo | Familia | -$ 3.000.000 | —"], page.FindAll(".wealth-account").Select(Row));
         Assert.Equal("down", Classes(page.FindAll(".wealth-account")[0], ".wealth-change"));
     }

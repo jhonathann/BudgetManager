@@ -67,6 +67,19 @@ public class FormatsTests
         Assert.Equal(compact, Formats.Compact((decimal)amount).Replace('\u00A0', ' '));
 
     [Theory]
+    [InlineData(0, "$ 0")]
+    [InlineData(500, "$ 500")]
+    [InlineData(1_000, "$ 1 mil")]
+    [InlineData(250_000, "$ 250 mil")]
+    [InlineData(1_000_000, "$ 1 M")]
+    [InlineData(1_005_000, "$ 1,005 M")]
+    [InlineData(12_500_000, "$ 12,5 M")]
+    [InlineData(1_500_000_000, "$ 1.500 M")]
+    [InlineData(-2_000_000, "-$ 2 M")]
+    public void An_axis_figure_is_as_short_as_it_can_be_written(int amount, string text) =>
+        Assert.Equal(text, Formats.AxisMoney(amount).Replace('\u00A0', ' '));
+
+    [Theory]
     [InlineData("0.089", "8,9 %")]
     [InlineData("0.08949", "8,9 %")]
     [InlineData("0.0895", "9,0 %")]      // half away from zero
