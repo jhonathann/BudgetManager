@@ -177,7 +177,21 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
         Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.account-records')].every(k => k.scrollWidth <= k.clientWidth)"));
         await Expect(tab.Locator(".account-before").First).ToBeHiddenAsync(); // the value before gives way; the value after stays
+        Assert.Equal(1, await tab.EvaluateAsync<int>("() => new Set([...document.querySelectorAll('.investments-rates dd')].map(d => d.getBoundingClientRect().y)).size")); // the three XIRRs on one line
+        await Expect(tab.Locator(".account-contribution").First).ToBeHiddenAsync(); // the contribution goes under the value
+        await Expect(tab.Locator(".account-contribution-under").First).ToBeVisibleAsync();
+        await Expect(tab.Locator(".account-xirr").First).ToBeHiddenAsync(); // and the XIRR, to each record's change
+        await Expect(tab.Locator(".account-change-share")).ToBeVisibleAsync(); // the second record's: the first has none
         Assert.True((await tab.Locator(".account-back").BoundingBoxAsync())!.Height >= 44);
+        foreach (var width in (int[])[360, 390, 860, 1024, 1093, 1200]) // whatever the window, the records stay in their card
+        {
+            await tab.SetViewportSizeAsync(width, 844);
+            Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"), $"The page scrolls sideways at {width}.");
+            var spills = await tab.EvaluateAsync<int>("() => { const k = document.querySelector('.account-records-scroll'); return k.scrollWidth - k.clientWidth; }");
+            Assert.True(spills == 0 || width is 860 or 1024, $"The table is {spills} px wider than its card at {width}."); // there it may scroll, inside its card
+        }
+
+        await tab.SetViewportSizeAsync(390, 844);
         await tab.Locator(".account-back").ClickAsync();
         await Expect(tab.Locator("#wealth-tab-investments")).ToHaveAttributeAsync("aria-selected", "true"); // a followed account goes back to «Inversiones»
     }

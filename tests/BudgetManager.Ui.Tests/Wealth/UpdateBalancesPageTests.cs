@@ -14,7 +14,7 @@ namespace BudgetManager.Ui.Tests.Wealth;
 /// <summary>«Actualizar saldos» (D35, #181). Today is 13 December 2026 (UTC). Names and amounts are made up (D12).</summary>
 public class UpdateBalancesPageTests : UiTestContext
 {
-    private static readonly ReturnsResponse Returns = new(1_000_000m, 1_100_000m, 100_000m, 0.1m, null, null);
+    private static readonly ReturnsResponse Returns = new(1_000_000m, 1_100_000m, 100_000m, 0.1m, null, null, null);
 
     private static readonly AccountResponse Bank = Account("Cuenta de ahorros", AccountKind.Bank, 9_200_000m);
     private static readonly AccountResponse Fund = Account("Conservador", AccountKind.Investment, 1_100_000m) with { FollowsReturn = true, Returns = Returns };

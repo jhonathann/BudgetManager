@@ -1861,13 +1861,15 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     the latest value (as if taken out that day) add up to nothing; for a group and for everything together, the same
     with all their accounts' flows pooled, never an average of their rates (the sheet's portfolio figure was a
     value-weighted average; the user's choice: the exact one, checked against the sheet once the history is in);
-  - XIRR over the last 6 months: the same, each account starting from its value on its latest record on or before 6
-    months before the latest record of any account (an account younger than that, from its first record); «—» when no
-    account goes back that far (it would repeat the rate since the start);
+  - XIRR over the last 6 months, and over the last 12 (#204): the same, each account starting from its value on its
+    latest record on or before 6 (or 12) months before the latest record of any account (an account younger than that,
+    from its first record); «—» when no account goes back that far (it would repeat the rate since the start);
+  - a record's change (#204): its value before the contribution − the value the record before left, and that as a share
+    of the latter; «—» for the first record;
   - the XIRR shows once the money has been in 30 days (the user's choice: over a few days a small gain is a huge yearly
     rate), counting only days with money: from the first day money went in to the last day any account still held
     money, so an account noted once or at nothing, or a nothing noted after all was taken out, stretches nothing; for
-    the last 6 months, an account counts as going back that far only with money in it then; −100% when money went in
+    the last 6 or 12 months, an account counts as going back that far only with money in it then; −100% when money went in
     and nothing came back; «—»
     when there is no single rate (none, or two that both fit; the user's choice) or it lies beyond −99.99% to
     1,000,000% a year. A day's flows count together;
@@ -1973,6 +1975,15 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     followed account the contribution or withdrawal, with the value after shown as it is typed), or edits or deletes
     one (asked first) from its row (the user's choices). An archived account's records stay as they are.
   - So a closing 0 can now be noted, and an account that held money archived from the screens.
+- **Changed (#204): the last 12 months, and each record's change** (the user's choices, from a mock-up).
+  - The XIRR over the last 12 months next to the one over the last 6, on «Inversiones» and on an account's page
+    (`Returns.TwelveMonthsXirr`).
+  - A followed account's records have a «Cambio» column: what it gained or lost since the record before, without the
+    contribution, in pesos and as a share of the value then, as the workbook had it (`Returns.ByRecord`). It alone is
+    green or red: every gain to date was green, which said nothing of how a month went. The gain to date
+    reads «Ganancia total». On a phone the change takes the XIRR's place; there, and in a window under 1200 px, the
+    contribution goes under the value, so large amounts fit.
+  - A share that rounds to nothing shows no sign («0,0 %»), here and in the gain's caption.
 - **Implemented (#181): «Actualizar saldos»** (`/wealth/update`), from «Patrimonio»'s header, for any member, phone
   first (the user's choices).
   - One date for the whole screen: the family's today, or «Fin del mes pasado», or another day until today.

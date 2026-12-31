@@ -14,7 +14,7 @@ public class AccountPageTests : UiTestContext
 {
     private static readonly Guid Id = Guid.CreateVersion7();
     private static readonly string Path = $"api/wealth/accounts/{Id}";
-    private static readonly ReturnsResponse Returns = new(1_500_000m, 1_650_000m, 150_000m, 0.1m, 0.089m, null);
+    private static readonly ReturnsResponse Returns = new(1_500_000m, 1_650_000m, 150_000m, 0.1m, 0.089m, null, 0.075m);
 
     private static readonly AccountResponse Fund = new(
         Id, "Conservador", AccountKind.Investment, "Fondora", Member.MemberId, true, null, false, new(2026, 12, 1), 1_650_000m, Returns, 1_600_000m);
@@ -31,11 +31,11 @@ public class AccountPageTests : UiTestContext
         new(Guid.CreateVersion7(), on, before, contribution, before + contribution, Member.MemberId, Now);
 
     private static AccountDetailResponse Followed() => new(
-        Fund, [new(First, 0m, null), new(Second, 20_000m, 0.042m), new(Third, 150_000m, 0.089m)], Months);
+        Fund, [new(First, 0m, null, null, null), new(Second, 20_000m, 0.042m, 20_000m, 0.02m), new(Third, 150_000m, 0.089m, 130_000m, 0.0855m)], Months);
 
     private static AccountDetailResponse NotFollowed(AccountKind kind = AccountKind.Bank) => new(
         Fund with { Kind = kind, Institution = null, OwnerMemberId = null, FollowsReturn = false, Returns = null },
-        [new(First with { ValueBefore = 900_000m, Contribution = 0m, ValueAfter = 900_000m }, null, null)],
+        [new(First with { ValueBefore = 900_000m, Contribution = 0m, ValueAfter = 900_000m }, null, null, null, null)],
         Months[..3]);
 
     public AccountPageTests()
@@ -56,14 +56,29 @@ public class AccountPageTests : UiTestContext
         Assert.Equal("wealth/investments", page.Find(".account-back").GetAttribute("href"));
         Assert.Equal(("Valor", "$ 1.650.000"), (Text(page, ".stat-label"), Text(page, ".account-value")));
         Assert.Equal("Aportado $ 1.500.000 · Ganancia + $ 150.000 (+10,0 %)", Text(page, ".account-caption"));
-        Assert.Equal(("8,9 %", "—"), (Text(page, ".rates-xirr"), Text(page, ".rates-recent-xirr")));
+        Assert.Equal(("8,9 %", "—", "7,5 %"), (Text(page, ".rates-xirr"), Text(page, ".rates-recent-xirr"), Text(page, ".rates-twelve-months-xirr")));
         Assert.Equal(12, page.FindAll(".line-chart-point.line-chart-reference").Count); // what was put in, too
         Assert.Equal(
-            ["Fecha Valor antes Aporte Valor después Ganancia XIRR Acciones",
-             "01/12/2026 $ 1.650.000 — $ 1.650.000 + $ 150.000 8,9 %",
-             "10/06/2026 $ 1.020.000 + $ 500.000 $ 1.520.000 + $ 20.000 4,2 %",
-             "10/01/2026 $ 0 + $ 1.000.000 $ 1.000.000 + $ 0 —"],
+            ["Fecha Valor antes Aporte Valor después Cambio Ganancia total XIRR Acciones",
+             "01/12/2026 $ 1.650.000 — $ 1.650.000 + $ 130.000+8,6 % + $ 150.000 8,9 %",
+             "10/06/2026 $ 1.020.000 + $ 500.000 $ 1.520.000Aporte + $ 500.000 + $ 20.000+2,0 % + $ 20.000 4,2 %",
+             "10/01/2026 $ 0 + $ 1.000.000 $ 1.000.000Aporte + $ 1.000.000 — + $ 0 —"],
             Rows(page));
+    }
+
+    [Fact]
+    public void Only_a_record_s_change_is_green_or_red()
+    {
+        Api.Answer(Path, Followed() with
+        {
+            Entries = [new(First, 0m, null, null, null), new(Second, 20_000m, null, -5_000m, -0.005m), new(Third, 150_000m, null, 130_000m, null)],
+        });
+
+        var page = Open();
+
+        Assert.Equal(["up", "down", "flat"], page.FindAll(".account-change").Select(c => c.ClassList[^1])); // newest first
+        Assert.Equal(["+ $ 130.000", "− $ 5.000−0,5 %", "—"], page.FindAll(".account-change").Select(c => Clean(c.TextContent))); // no share, the first
+        Assert.Equal(2, page.FindAll(".account-records-table .up, .account-records-table .down").Count);
     }
 
     [Fact]
@@ -107,7 +122,7 @@ public class AccountPageTests : UiTestContext
     [Fact]
     public void A_followed_account_with_no_records_says_so()
     {
-        Api.Answer(Path, new AccountDetailResponse(Fund with { LatestOn = null, Returns = new(0m, 0m, 0m, null, null, null) }, [], []));
+        Api.Answer(Path, new AccountDetailResponse(Fund with { LatestOn = null, Returns = new(0m, 0m, 0m, null, null, null, null) }, [], []));
 
         var page = Open();
 
@@ -300,7 +315,7 @@ public class AccountPageTests : UiTestContext
     [Fact]
     public void A_record_with_a_contribution_kept_from_when_the_account_was_followed_still_shows_it()
     {
-        Api.Answer(Path, NotFollowed() with { Entries = [new(Second, null, null)] });
+        Api.Answer(Path, NotFollowed() with { Entries = [new(Second, null, null, null, null)] });
         Api.Respond($"api/wealth/entries/{Second.Id}", HttpStatusCode.NoContent, "PUT");
         var page = Open();
 
@@ -396,7 +411,7 @@ public class AccountPageTests : UiTestContext
     [Fact]
     public void A_contribution_kept_from_when_the_account_was_followed_can_only_stay_or_go()
     {
-        Api.Answer(Path, NotFollowed() with { Entries = [new(Second, null, null)] });
+        Api.Answer(Path, NotFollowed() with { Entries = [new(Second, null, null, null, null)] });
         var page = Open();
         MenuAction(page, "Acciones: registro del 10/06/2026", "Editar");
         page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-contribution input"));

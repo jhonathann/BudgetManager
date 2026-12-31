@@ -2838,6 +2838,32 @@ button.overview-card,
         color: var(--text-muted);
     }
 
+.account-change-share {
+    display: block;
+}
+
+/* An account's records: where there isn't room for every amount side by side, the contribution goes under the value,
+   its label on its own line if need be; still wider than the card, the table scrolls inside it. */
+.account-records-scroll {
+    position: relative; /* so the hidden «Acciones» header is clipped with the rest */
+    overflow-x: auto;
+}
+
+.account-contribution-under {
+    display: none;
+    white-space: normal;
+}
+
+@media (max-width: 1199.98px) {
+    .account-contribution {
+        display: none;
+    }
+
+    .account-contribution-under {
+        display: block;
+    }
+}
+
 .wealth-composition {
     display: flex;
     flex-direction: column;
@@ -3310,13 +3336,26 @@ button.overview-card,
     .wealth-owner,
     .investments-putin,
     .account-before,
-    .account-gain {
+    .account-gain,
+    .account-xirr {
         display: none;
     }
 
     .wealth-owner-under {
         display: block;
     }
+
+    /* The three XIRRs on one line, their labels wrapping where they don't fit. */
+    .investments-rates {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: end;
+        gap: 8px;
+    }
+
+        .investments-rates dt {
+            font-size: 11px;
+        }
 
     .wealth-table .wealth-account th:first-child {
         padding-left: 32px;

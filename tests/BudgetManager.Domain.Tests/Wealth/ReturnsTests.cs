@@ -278,6 +278,7 @@ public class ReturnsTests
         Assert.Throws<ArgumentNullException>(() => Returns.Pooled(null!));
         Assert.Throws<ArgumentNullException>(() => Returns.Pooled([null!]));
         Assert.Throws<ArgumentNullException>(() => Returns.RecentXirr(null!));
+        Assert.Throws<ArgumentNullException>(() => Returns.TwelveMonthsXirr(null!));
     }
 
     [Fact]
@@ -287,6 +288,25 @@ public class ReturnsTests
         var account = new[] { Record(2025, 1, 1, 0m, 1_000m), Record(2025, 7, 1, 1_040m, 0m), Record(2026, 1, 1, 1_100m, 0m) };
 
         Assert.Equal(0.11769m, Returns.RecentXirr([account]));
+    }
+
+    [Fact]
+    public void Over_the_last_twelve_months_each_account_starts_from_its_value_a_year_before()
+    {
+        // The latest record is 1 January 2026: a year before, it was worth 1,200; the six months' starts from 1,250.
+        var account = new[] { Record(2024, 1, 1, 0m, 1_000m), Record(2025, 1, 1, 1_200m, 0m), Record(2025, 7, 1, 1_250m, 0m), Record(2026, 1, 1, 1_320m, 0m) };
+
+        Assert.Equal(0.1m, Returns.TwelveMonthsXirr([account])); // 1,200 to 1,320 in 365 days
+        Assert.NotEqual(Returns.RecentXirr([account]), Returns.TwelveMonthsXirr([account]));
+    }
+
+    [Fact]
+    public void Over_the_last_twelve_months_there_is_no_rate_for_an_account_a_day_short_of_a_year()
+    {
+        var account = new[] { Record(2025, 1, 2, 0m, 1_000m), Record(2025, 7, 1, 1_040m, 0m), Record(2026, 1, 1, 1_100m, 0m) };
+
+        Assert.Null(Returns.TwelveMonthsXirr([account]));
+        Assert.NotNull(Returns.RecentXirr([account]));
     }
 
     [Fact]
@@ -417,10 +437,32 @@ public class ReturnsTests
 
         var byRecord = Returns.ByRecord(records);
 
-        Assert.Equal([0m, 20m, 150m], byRecord.Select(r => r.Gain)); // in date order
-        Assert.Equal([1_000m, 1_500m, 1_500m], byRecord.Select(r => r.PutIn));
-        Assert.Equal((null, Returns.Of(records[..2]).Xirr, Returns.Of(records).Xirr), (byRecord[0].Xirr, byRecord[1].Xirr, byRecord[2].Xirr)); // none on the first day
-        Assert.NotNull(byRecord[2].Xirr);
+        Assert.Equal([0m, 20m, 150m], byRecord.Select(r => r.ToDate.Gain)); // in date order
+        Assert.Equal([1_000m, 1_500m, 1_500m], byRecord.Select(r => r.ToDate.PutIn));
+        Assert.Equal((null, Returns.Of(records[..2]).Xirr, Returns.Of(records).Xirr), (byRecord[0].ToDate.Xirr, byRecord[1].ToDate.Xirr, byRecord[2].ToDate.Xirr)); // none on the first day
+        Assert.NotNull(byRecord[2].ToDate.Xirr);
+    }
+
+    [Fact]
+    public void Each_record_s_change_is_since_the_one_before_without_the_contribution()
+    {
+        // The first left 1,000: it gained 20 before the 480 went in. From the 1,500 then, it lost 30, before 200 came out.
+        var records = new[] { Record(2025, 6, 1, 1_020m, 480m), Record(2025, 1, 1, 400m, 600m), Record(2026, 1, 1, 1_470m, -200m) };
+
+        var byRecord = Returns.ByRecord(records);
+
+        Assert.Equal([null, 20m, -30m], byRecord.Select(r => r.Change)); // in date order
+        Assert.Equal([null, 0.02m, -0.02m], byRecord.Select(r => r.ChangeShare));
+    }
+
+    [Fact]
+    public void A_change_from_nothing_has_no_share()
+    {
+        var emptied = new[] { Record(2025, 1, 1, 1_000m, -1_000m), Record(2025, 2, 1, 15m, 0m) };
+
+        var last = Returns.ByRecord(emptied)[^1];
+
+        Assert.Equal((15m, null), (last.Change, last.ChangeShare));
     }
 
     [Fact]

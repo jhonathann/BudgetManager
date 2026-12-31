@@ -23,11 +23,13 @@ internal static class WealthResponses
     public static ReturnsResponse Figures(IReadOnlyList<IEnumerable<AccountRecord>> accounts)
     {
         var figures = Returns.Pooled(accounts);
-        return new ReturnsResponse(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts));
+        return new ReturnsResponse(
+            figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts));
     }
 
-    /// <summary>A record with what the account had earned by then (none for an account not followed).</summary>
-    public static AccountEntryFiguresResponse EntryFigures(AccountEntry e, ReturnFigures? byThen) => new(Entry(e), byThen?.Gain, byThen?.Xirr);
+    /// <summary>A record with what the account had earned by then and its change since the one before (none for an account not followed).</summary>
+    public static AccountEntryFiguresResponse EntryFigures(AccountEntry e, RecordFigures? figures) =>
+        new(Entry(e), figures?.ToDate.Gain, figures?.ToDate.Xirr, figures?.Change, figures?.ChangeShare);
 
     /// <summary>What was put in and the value at each month's end, as the charts read them.</summary>
     public static IReadOnlyList<InvestedMonthResponse> Months(IEnumerable<InvestedMonth> months) =>
