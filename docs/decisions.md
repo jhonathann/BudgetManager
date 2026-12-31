@@ -1957,7 +1957,8 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
 - **Changed (#203): the charts' axis and «Resumen»'s columns** (the user's choices, from a mock-up).
   - Both tabs' charts, and an account's, have a Y axis: round figures («$ 60 M», «$ 500 mil») with a faint line at each,
     on a scale fitted to the values (`AxisScale`), not from zero, which would flatten the changes. On a phone the chart
-    is taller than on a wide screen's shape, and names every other month.
+    is taller than on a wide screen's shape; where it is narrow, it names every other month and the box over a month
+    stays within it.
   - «Resumen»'s cards are two columns, each its own: opening a provider's accounts moves only the cards under it. On a
     phone they stay one column in the classes' order.
 - **Implemented (#180, part 2): an account's page** (`/wealth/accounts/{id}`), for every account, opened from its name

@@ -84,7 +84,7 @@ public class WealthPageTests : UiTestContext
 
         Assert.Equal(("0", "11", "11", "Patrimonio neto mes a mes"), (slider.GetAttribute("min"), slider.GetAttribute("max"), slider.GetAttribute("value"), slider.GetAttribute("aria-label")));
         Assert.Equal("Diciembre de 2026: $ 333.900.000, + $ 1.000.000 frente al mes anterior", Spaces(slider.GetAttribute("aria-valuetext")!));
-        Assert.Equal("true", page.Find(".line-chart svg").GetAttribute("aria-hidden")); // the slider says it all
+        Assert.Equal("true", page.Find(".line-chart-drawing").GetAttribute("aria-hidden")); // the slider says it all
         slider.Focus();
 
         Assert.Equal(("Diciembre de 2026", "$ 333.900.000", "+ $ 1.000.000 frente al mes anterior"), Tip(page)); // the latest first

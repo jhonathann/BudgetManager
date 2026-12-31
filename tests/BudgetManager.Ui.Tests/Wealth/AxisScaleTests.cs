@@ -21,10 +21,7 @@ public class AxisScaleTests
     [MemberData(nameof(Scales))]
     public void Its_ticks_are_round_figures_around_the_values(decimal low, decimal high, decimal[] ticks)
     {
-        var scale = AxisScale.Around(low, high);
-
-        Assert.Equal(ticks, scale.Ticks);
-        Assert.Equal((ticks[0], ticks[^1]), (scale.Low, scale.High));
+        Assert.Equal(ticks, AxisScale.Around(low, high).Ticks);
     }
 
     [Fact]

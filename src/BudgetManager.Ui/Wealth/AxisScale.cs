@@ -2,17 +2,22 @@ namespace BudgetManager.Ui.Wealth;
 
 /// <summary>
 /// A chart's Y axis (D35, #203): from <see cref="Low"/> to <see cref="High"/>, round figures around the values drawn
-/// (never stretched to zero: the user's choice), with a line at each of <see cref="Ticks"/>. Three to six ticks, 1, 2 or
-/// 5 times a power of ten apart; a single one when every value is the same.
+/// (never stretched to zero: the user's choice), with a line at each of <see cref="Ticks"/>, lowest first. At most six
+/// ticks, 1, 2 or 5 times a power of ten apart, usually three or more; two when the values are closer than the labels can
+/// tell apart, and one when they are all the same.
 /// </summary>
-public sealed record AxisScale(decimal Low, decimal High, IReadOnlyList<decimal> Ticks)
+public sealed record AxisScale(IReadOnlyList<decimal> Ticks)
 {
+    public decimal Low => Ticks[0];
+
+    public decimal High => Ticks[^1];
+
     /// <summary>The scale around values from <paramref name="low"/> to <paramref name="high"/>.</summary>
     public static AxisScale Around(decimal low, decimal high)
     {
         if (low == high)
         {
-            return new(low, high, [low]);
+            return new([low]);
         }
 
         // No finer than its labels tell apart: a peso, or from a million up a thousand (Formats.AxisMoney's three decimals).
@@ -26,7 +31,7 @@ public sealed record AxisScale(decimal Low, decimal High, IReadOnlyList<decimal>
         var step = unit * (rough <= unit ? 1m : rough <= 2m * unit ? 2m : rough <= 5m * unit ? 5m : 10m);
         var first = Math.Floor(low / step);
         var last = Math.Ceiling(high / step);
-        return new(first * step, last * step, [.. Enumerable.Range(0, (int)(last - first) + 1).Select(i => (first + i) * step)]);
+        return new([.. Enumerable.Range(0, (int)(last - first) + 1).Select(i => (first + i) * step)]);
     }
 
     /// <summary>Where a value sits, 0 at the bottom and 1 at the top; in the middle when every value is the same.</summary>

@@ -15,8 +15,8 @@
     var current = Shown(); // once per render: every point reads it
 }
 <div class="line-chart" style="@($"--line-chart-axis: {axisLabels.Max(l => l.Length)}ch")" @onmouseleave="Hide">
-    <div class="line-chart-drawing" aria-hidden="true">
-    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <div class="@($"line-chart-drawing{(NamesMonths ? "" : " many")}")" aria-hidden="true">
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" focusable="false">
         @foreach (var tick in scale.Ticks)
         {
             <line class="line-chart-grid" x1="0" x2="@Width" y1="@F(Y(tick))" y2="@F(Y(tick))" />
@@ -57,7 +57,7 @@
     <input type="range" class="line-chart-slider" min="0" max="@(Points.Count - 1)" step="1" value="@(current ?? Points.Count - 1)"
            aria-label="@Label" aria-valuetext="@Spoken(Points[current ?? Points.Count - 1])"
            @oninput="Pick" @onfocus="ShowLatest" @onblur="Hide" />
-    <div class="@($"line-chart-months{(months.Length is > 7 and <= 13 ? " close" : "")}")" aria-hidden="true">
+    <div class="@($"line-chart-months{(NamesMonths && months.Length > MostOnAPhone ? " close" : "")}")" aria-hidden="true">
         @for (var i = 0; i < Points.Count; i++)
         {
             <span style="@($"left: {Across(xs[i])}")">@MonthLabel(i)</span>
@@ -84,6 +84,11 @@
 
 @code {
     private const double Width = 640, Height = 150, Top = 10, Bottom = 140, Pad = 12;
+
+    /// <summary>The most months whose names are written, and the most of those that fit a phone (budget.css skips every other one there).</summary>
+    private const int MostNamed = 13, MostOnAPhone = 7;
+
+    private bool NamesMonths => months.Length <= MostNamed;
 
     /// <summary>The points to draw, oldest first, one a month: at least one.</summary>
     [Parameter, EditorRequired]
@@ -165,16 +170,17 @@
         }
     }
 
-    // Each month's short name, or with many months each January's year (and the first month's, when no January is near).
+    // Each month's short name, or with many months each January's year (and the first month's, when the next
+    // January is far enough for both years to fit a phone's chart: an eighth of it).
     private string MonthLabel(int i)
     {
-        if (months.Length <= 13)
+        if (NamesMonths)
         {
             return Formats.MonthShort(months[i]);
         }
 
         var month = months[i];
-        return month.Month == 1 || (i == 0 && month.Month < 11) ? month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        return month.Month == 1 || (i == 0 && (13 - month.Month) * 8 >= months.Length - 1) ? month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
     }
 
     private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);

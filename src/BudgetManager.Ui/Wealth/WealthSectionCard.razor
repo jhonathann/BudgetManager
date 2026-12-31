@@ -26,7 +26,7 @@
         <tbody>
             @foreach (var line in Section.Lines)
             {
-                var opened = line.IsGroup && open.Contains(line.Institution!);
+                var opened = line.IsGroup && Opened.Contains(line.Institution!);
                 @Row(line, opened, inner: false)
                 @if (opened)
                 {
@@ -41,6 +41,10 @@
 </section>
 
 @code {
+    /// <summary>The providers opened in this card: the tab's, so they stay open when the card moves to the other column.</summary>
+    [Parameter, EditorRequired]
+    public HashSet<string> Opened { get; set; } = null!;
+
     [Parameter, EditorRequired]
     public WealthSection Section { get; set; } = null!;
 
@@ -48,13 +52,11 @@
     [Parameter]
     public RenderFragment<BudgetManager.Contracts.Wealth.AccountResponse>? Actions { get; set; }
 
-    private readonly HashSet<string> open = new(BudgetManager.Domain.Wealth.Institutions.Comparer);
-
     private void Toggle(string institution)
     {
-        if (!open.Remove(institution))
+        if (!Opened.Remove(institution))
         {
-            open.Add(institution);
+            Opened.Add(institution);
         }
     }
 

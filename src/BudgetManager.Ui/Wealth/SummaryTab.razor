@@ -43,7 +43,7 @@ else
                 {
                     var section = View.Sections[i];
                     <div @key="section.Class" style="@($"order: {i}")">
-                        <WealthSectionCard Section="section" Actions="@(IsAdmin ? Menu : null)" />
+                        <WealthSectionCard Section="section" Opened="OpenedIn(section.Class)" Actions="@(IsAdmin ? Menu : null)" />
                     </div>
                 }
             </div>
@@ -109,6 +109,19 @@ else
     public bool Busy { get; set; }
 
     private WealthView View { get; set; } = null!;
+
+    // The providers opened in each class' card.
+    private readonly Dictionary<AccountClass, HashSet<string>> opened = [];
+
+    private HashSet<string> OpenedIn(AccountClass accountClass)
+    {
+        if (!opened.TryGetValue(accountClass, out var providers))
+        {
+            opened[accountClass] = providers = new(Institutions.Comparer);
+        }
+
+        return providers;
+    }
 
     protected override void OnParametersSet() => View = WealthView.Of(Wealth, Names, Period);
 }

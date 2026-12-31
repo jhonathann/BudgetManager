@@ -127,6 +127,27 @@ public class LineChartTests : UiTestContext
     }
 
     [Theory]
+    [InlineData(6, 49, "2026")] // seven months to January, an eighth of 48 or more: both years fit
+    [InlineData(7, 49, "2026")]
+    [InlineData(8, 49, "")]
+    [InlineData(11, 17, "2026")]
+    [InlineData(11, 18, "")]
+    public void The_first_month_has_its_year_only_when_the_next_january_is_far_enough(int first, int count, string label)
+    {
+        var points = Enumerable.Range(0, count).Select(i => new Point(new DateOnly(2026, first, 1).AddMonths(i), 1_000m + i, 1_000m)).ToArray();
+
+        Assert.Equal(label, Chart(points, TwoLines).FindAll(".line-chart-months span")[0].TextContent);
+    }
+
+    [Theory]
+    [InlineData(13, false)]
+    [InlineData(14, true)]
+    public void With_more_months_than_names_the_points_are_marked_as_many(int count, bool many)
+    {
+        Assert.Equal(many, Chart(Months(count), TwoLines).Find(".line-chart-drawing").ClassList.Contains("many"));
+    }
+
+    [Theory]
     [InlineData(7, false)]
     [InlineData(8, true)]
     [InlineData(13, true)]
