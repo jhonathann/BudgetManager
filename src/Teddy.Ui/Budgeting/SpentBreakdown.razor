@@ -60,12 +60,12 @@ else
 
 @code {
     /// <summary>How many series colours budget.css has (--series-1 to -7).</summary>
-    private const int Swatches = 7;
+    private const int SeriesColors = 7;
 
     [Parameter, EditorRequired]
     public CategoryOverviewResponse Category { get; set; } = null!;
 
-    private static string Swatch(int index) => $"var(--series-{(index % Swatches) + 1})";
+    private static string Swatch(int index) => $"var(--series-{(index % SeriesColors) + 1})";
 
 
     /// <summary>A concept's share of what was spent, to one decimal; none for a refund (or when nothing was spent).</summary>

@@ -7,8 +7,8 @@ namespace Teddy.Ui.Shell;
 /// with Inter for text and Space Grotesk for headings and money. Both fonts come with the app (wwwroot/fonts, D28), so
 /// nothing is downloaded from another site (the browser security policy allows this origin only). What a theme can't say
 /// (the fonts' files, the design's tokens for the screens, focus and scrollbars, the purples for text) is in
-/// wwwroot/budget.css, whose tokens read these colours from MudBlazor's variables (ThemeTokensTests). Tertiary and Info
-/// aren't set: no screen uses them, and their purples are budget.css's own (--primary-text, --primary-focus).
+/// wwwroot/budget.css, whose tokens read these colours from MudBlazor's variables (ThemeTokensTests). Tertiary
+/// isn't set: no screen uses it.
 /// </summary>
 internal static class BudgetTheme
 {
@@ -51,7 +51,7 @@ internal static class BudgetTheme
 
         public required string TextDisabled { get; init; } // --text-disabled
 
-        public required string Brand { get; init; } // --brand: dark green in both, its text light (OnBrand)
+        public required string Brand { get; init; } // --brand: dark green in both, its text the dark theme's
 
         public required string Success { get; init; }
 
@@ -82,9 +82,9 @@ internal static class BudgetTheme
         TextFaint = "#5F7265",
         TextDisabled = "#9DABA1",
         Brand = "#14532D",
-        Success = "#1B7A34",
-        Warning = "#8A5A00",
-        Error = "#C2362B",
+        Success = "#176C2D",
+        Warning = "#805300",
+        Error = "#B02E24",
         OnStatus = "#FFFFFF",
         Scrim = "#14231A73",
     };
@@ -117,8 +117,6 @@ internal static class BudgetTheme
     // The purple of buttons and the selected option in both themes, always with white text on it. As text it is too dark
     // on the dark surfaces, so budget.css gives text and borders their own purples.
     private const string Primary = "#7346E0";
-
-    private const string OnBrand = "#E8F0EB";
 
     private static readonly string[] Body = ["Inter", "system-ui", "sans-serif"];
 
@@ -171,7 +169,9 @@ internal static class BudgetTheme
         palette.Primary = Primary;
         palette.PrimaryContrastText = "#FFFFFF";
         palette.Secondary = colors.Brand;
-        palette.SecondaryContrastText = OnBrand;
+        palette.SecondaryContrastText = Dark.Text;
+        palette.Info = Primary; // a notice («Sin conexión: se guardó…»)
+        palette.InfoContrastText = "#FFFFFF";
         palette.Success = colors.Success;
         palette.SuccessContrastText = colors.OnStatus;
         palette.Warning = colors.Warning;

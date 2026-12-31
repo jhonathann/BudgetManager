@@ -281,6 +281,6 @@ else
     /// </summary>
     private static string? Heat(string color, decimal amount, decimal busiest) =>
         CategoryDot.Swatch(color) is { } swatch && amount > 0 // then the busiest is above 0 too
-            ? $"{swatch}; --heat: {(int)Math.Round(6 + 29 * amount / busiest)}%" // at most 35 %: the text stays above 4.5:1 on the palette's lightest colours
+            ? $"{swatch}; --heat: {(int)Math.Round(6 + 29 * amount / busiest)}%" // at most 35 %: the text stays above 4.5:1 in both themes
             : null;
 }

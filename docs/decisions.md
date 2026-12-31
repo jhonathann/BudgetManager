@@ -990,7 +990,7 @@ Budget transfers between categories are planned for after the MVP.
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
   `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
-  with `ColorNames`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
+  with `ColorNames` and `Swatches`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
   `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
   `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91); `Ui/Outbox` holds the
   device's outbox (D6: what is kept offline and sent later, the movements' now, parsed captures' with #113), and
@@ -1260,7 +1260,8 @@ Budget transfers between categories are planned for after the MVP.
   while it loads), which stay dark until then, so no Android version is released in between.
   - Each colour is still written once, now as a pair: `BudgetTheme` has a light and a dark set of MudBlazor's colours, and
     `budget.css`'s own are `light-dark(light, dark)`, so they change without the app's code, before it starts too. The
-    main card asks for the dark set (`color-scheme: dark`), so what is on it needs no rules of its own. `light-dark()`
+    main card asks for the dark colours (`color-scheme: dark`), so what is on it needs no rules of its own; tokens that
+    read MudBlazor's variables stay light there, so it doesn't use them. `light-dark()`
     needs a browser or Android WebView from 2024 on (Chromium 123, Safari 17.5, Firefox 120).
   - Categories' and members' colours were chosen for dark surfaces: the light theme draws a darker version of each
     (`Swatches`; the user's choice), 4.5:1 or more as a letter on its own tint. What is stored doesn't change, and a

@@ -93,6 +93,7 @@ public sealed class ThemeTests(BrowserDatabase database, BrowserFixture browser)
 
         var card = tab.Locator(".hero-card");
         await Expect(card).ToHaveCSSAsync("background-color", "rgb(20, 83, 45)");
+        await Expect(card).ToHaveCSSAsync("color", "rgb(232, 240, 235)"); // what text without a colour of its own takes
         await Expect(card.Locator(".stat-amount")).ToHaveCSSAsync("color", "rgb(232, 240, 235)");
     }
 

@@ -53,12 +53,12 @@ public class IncomePageTests : UiTestContext
         var page = Open();
 
         Assert.Equal(["Ana · 53 % $ 4.500.000", "Luis · 46 % $ 3.900.000", "Hogar · 1 % $ 120.001"], page.FindAll(".income-person").Select(p => Clean(p.TextContent)));
-        Assert.Equal(["--swatch: light-dark(#1E772C, #5BD46A)", "--swatch: light-dark(#6D3FE0, #B69CFF)", "--swatch: light-dark(#5C6E5E, #819683)"], page.FindAll(".income-person-dot").Select(d => d.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#5BD46A"), Swatches.Style("#B69CFF"), Swatches.Style("#819683")], page.FindAll(".income-person-dot").Select(d => d.GetAttribute("style")));
         Assert.Equal(
-            ["--swatch: light-dark(#1E772C, #5BD46A); flex-grow: 52.817", "--swatch: light-dark(#6D3FE0, #B69CFF); flex-grow: 45.775", "--swatch: light-dark(#5C6E5E, #819683); flex-grow: 1.408"],
+            [$"{Swatches.Style("#5BD46A")}; flex-grow: 52.817", $"{Swatches.Style("#B69CFF")}; flex-grow: 45.775", $"{Swatches.Style("#819683")}; flex-grow: 1.408"],
             page.FindAll(".income-shares .composition-segment").Select(s => s.GetAttribute("style")));
         Assert.Equal("Ana: 53 %", Spaces(page.FindAll(".income-shares .composition-segment")[0].GetAttribute("title")!)); // on hover
-        Assert.Equal(["--swatch: light-dark(#5C6E5E, #819683)", "--swatch: light-dark(#1E772C, #5BD46A)", "--swatch: light-dark(#6D3FE0, #B69CFF)"], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#819683"), Swatches.Style("#5BD46A"), Swatches.Style("#B69CFF")], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
         Assert.Equal(["H", "A", "L"], page.FindAll(".income-entry .row-tile").Select(t => t.TextContent));
     }
 
@@ -72,7 +72,7 @@ public class IncomePageTests : UiTestContext
         var page = Open();
 
         Assert.Equal(["Ana · 34 % $ 100.000", "— · 33 % $ 100.000", "Hogar · 33 % $ 100.000"], page.FindAll(".income-person").Select(p => Clean(p.TextContent)));
-        Assert.Equal(["--swatch: light-dark(#1E772C, #5BD46A)", null, "--swatch: light-dark(#5C6E5E, #819683)"], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#5BD46A"), null, Swatches.Style("#819683")], page.FindAll(".income-entry .row-tile").Select(t => t.GetAttribute("style")));
         Assert.Equal("flex-grow: 33.333", page.FindAll(".income-shares .composition-segment")[1].GetAttribute("style")); // the bar's plain colour
     }
 
@@ -196,7 +196,7 @@ public class IncomePageTests : UiTestContext
         var page = Open();
         page.Find(".add-income").Click();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".mud-dialog .income-receiver")));
-        Assert.Equal(["--swatch: light-dark(#1E772C, #5BD46A)", "--swatch: light-dark(#6D3FE0, #B69CFF)", "--swatch: light-dark(#5C6E5E, #819683)"], page.FindAll(".mud-dialog .income-receiver .row-tile").Select(t => t.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#5BD46A"), Swatches.Style("#B69CFF"), Swatches.Style("#819683")], page.FindAll(".mud-dialog .income-receiver .row-tile").Select(t => t.GetAttribute("style")));
 
         DayChip(page, "Hoy").Click();
         Amount(page, "100");

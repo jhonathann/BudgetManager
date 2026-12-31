@@ -242,7 +242,7 @@ public class OverviewPageTests : UiTestContext
         Assert.Equal("Meta $ 2.982.000 · traía $ 130.000", Spaces(page.FindAll(".overview-wide .overview-target")[0].TextContent));
         Assert.Equal("Gastado $ 2.700.000 de $ 3.112.000", Spaces(page.FindAll(".overview-wide .overview-spent")[0].TextContent));
         Assert.Equal(["86 %", "103 %", ""], Texts(page, ".overview-wide .active .overview-used"));
-        Assert.Equal("--swatch: light-dark(#1E772C, #5BD46A)", page.Find(".overview-wide .category-dot").GetAttribute("style"));
+        Assert.Equal(Swatches.Style("#5BD46A"), page.Find(".overview-wide .category-dot").GetAttribute("style"));
         Assert.Equal(["Hogar", "Comida", "Ahorro", "Viejo"], Texts(page, ".overview-narrow .overview-name")); // the same cards on phones
     }
 

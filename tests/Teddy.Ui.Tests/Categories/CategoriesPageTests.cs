@@ -209,7 +209,7 @@ public class CategoriesPageTests : UiTestContext
     {
         var page = Open();
 
-        Assert.Equal(["--swatch: light-dark(#1E772C, #5BD46A)", "--swatch: light-dark(#546C85, #8FA3B8)"], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
+        Assert.Equal([Swatches.Style("#5BD46A"), Swatches.Style("#8FA3B8")], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
         Assert.All(page.FindAll(".category-dot"), d => Assert.Equal("true", d.GetAttribute("aria-hidden"))); // the name says which
     }
 
@@ -220,7 +220,7 @@ public class CategoriesPageTests : UiTestContext
         Api.Respond($"api/categories/{FoodId}", HttpStatusCode.NoContent, "PUT");
         var page = Open();
 
-        Assert.Equal([null, "--swatch: light-dark(#546C85, #8FA3B8)"], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
+        Assert.Equal([null, Swatches.Style("#8FA3B8")], page.FindAll(".category-dot").Select(d => d.GetAttribute("style")));
         Action(page, "Comida", "Editar");
         page.WaitForAssertion(() => page.Find(".mud-dialog .tree-item-color"));
         Assert.DoesNotContain(page.FindAll(".mud-dialog .swatch input"), i => Input(i).IsChecked);

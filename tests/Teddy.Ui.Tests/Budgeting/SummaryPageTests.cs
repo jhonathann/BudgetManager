@@ -93,7 +93,7 @@ public class SummaryPageTests : UiTestContext
         var link = march.QuerySelector("a")!;
         Assert.Equal($"movements?mes=2026-03&categoria={HomeId}", link.GetAttribute("href"));
         Assert.Equal("Hogar, marzo de 2026: $ 2.000.000", Spaces(link.GetAttribute("title")!));
-        Assert.Equal("--swatch: light-dark(#1D5FD1, #7FB2FF); --heat: 20%", march.GetAttribute("style")); // 2.000.000 of the busiest 4.000.000
+        Assert.Equal($"{Swatches.Style("#7FB2FF")}; --heat: 20%", march.GetAttribute("style")); // 2.000.000 of the busiest 4.000.000
         var empty = page.FindAll(".summary-category")[1].QuerySelectorAll("td")[0];
         Assert.Equal("—", empty.TextContent);
         Assert.Null(empty.QuerySelector("a"));

@@ -4,10 +4,10 @@
 
    Each colour is written once (D28, #91): a token MudBlazor also has reads MudBlazor's variable, which
    MudThemeProvider writes from BudgetTheme. Two kinds have their own value here instead: the design's own colours
-   (the lighter purples, tints, scrims), which the theme doesn't have, and the seven the page shows before the app
+   (the purples for text, tints, scrims), which the theme doesn't have, and the seven the page shows before the app
    starts, when MudBlazor's variables don't exist yet (host.css: the loading screen, the new-version bar and the
    unexpected-error bar), which repeat BudgetTheme's. ThemeTokensTests checks that those seven match the theme, that
-   no other token repeats a theme colour, that every MudBlazor variable read exists, and that host.css reads only
+   no other token repeats a theme colour (in light or in dark), that every MudBlazor variable read exists, and that host.css reads only
    tokens that exist before the app starts. The overrides below name MudBlazor's own classes, so a MudBlazor update
    that renames one is caught by the browser tests (ThemeTests), not by bUnit, which doesn't apply CSS. */
 
@@ -37,10 +37,11 @@
        and MudBlazor's variables follow the same setting (Routes). */
     color-scheme: light dark;
 
-    /* Surfaces, darkest first */
+    /* Surfaces, darkest first in dark */
     --bg-page: light-dark(#EFF5F0, #07120A); /* before the app starts: BudgetTheme's Background */
     --bg-nav: var(--mud-palette-drawer-background);
     --bg-surface: var(--mud-palette-surface);
+    --bg-tile: light-dark(var(--bg-page), var(--bg-nav)); /* a borderless tile on a card: in light the nav is white too */
     --bg-raised: light-dark(#E9F2EB, #142917); /* before the app starts (the error bar): BudgetTheme's BackgroundGray */
     --bg-nav-hover: var(--mud-palette-table-hover);
     --bg-track: light-dark(#DDE8DF, #1C331F); /* before the app starts (the loading ring): BudgetTheme's ActionDisabledBackground */
@@ -50,9 +51,9 @@
     --border: var(--mud-palette-lines-default);
     --border-input: var(--mud-palette-lines-inputs); /* a field's outline: lighter than the design's, for 3:1 */
     --border-strong: light-dark(#B5C9B9, #2A4A30);
-    --border-strong-hover: light-dark(#7C917F, #3C6644);
+    --border-strong-hover: light-dark(var(--border-input), #3C6644);
     --divider: var(--mud-palette-divider);
-    --border-nav: light-dark(#D3E0D6, #173020);
+    --border-nav: light-dark(var(--border), #173020);
 
     /* Brand */
     --brand: var(--mud-palette-secondary);
@@ -66,7 +67,7 @@
     --text-3: var(--mud-palette-drawer-text);
     --text-muted: light-dark(#53685A, #95A897); /* before the app starts (the loading text): BudgetTheme's TextSecondary */
     --text-faint: var(--mud-palette-text-disabled);
-    --text-placeholder: light-dark(#66786B, #7A8F7D); /* a little lighter than the design's, for 4.5:1 on cards */
+    --text-placeholder: light-dark(var(--text-faint), #7A8F7D); /* 4.5:1 on cards and page: in dark, a little lighter than the design's */
     --text-disabled: var(--mud-palette-action-disabled);
 
     /* Primary (purple): the fill is for buttons with white text; on the dark surfaces, text and borders use lighter ones
@@ -75,12 +76,12 @@
     --primary: #7346E0; /* before the app starts (the loading ring, the new-version bar): BudgetTheme's Primary */
     --on-primary: var(--mud-palette-primary-text);
     --primary-border: light-dark(#7C55E6, #9B7BFF);
-    --primary-focus: light-dark(#7346E0, #B69CFF);
+    --primary-focus: light-dark(var(--primary), #B69CFF);
     --primary-text: light-dark(#5B30C4, #C4B0FF);
     --primary-text-strong: light-dark(#4A22A8, #D4C5FF);
     --primary-text-pale: light-dark(#4A22A8, #DCCFFF);
     --primary-outline: light-dark(#C5B4F5, #4B3A86);
-    --primary-tint: light-dark(#7346E0, #8B5CF6);
+    --primary-tint: light-dark(var(--primary), #8B5CF6);
     --primary-tint-10: color-mix(in srgb, var(--primary-tint) 10%, transparent);
     --primary-tint-16: color-mix(in srgb, var(--primary-tint) 16%, transparent);
     --primary-tint-18: color-mix(in srgb, var(--primary-tint) 18%, transparent);
@@ -89,10 +90,10 @@
 
     /* Status */
     --success: var(--mud-palette-success);
-    --success-text: light-dark(#1B7A34, #7EE08A);
+    --success-text: light-dark(var(--success), #7EE08A);
     --warning: var(--mud-palette-warning);
-    --danger: light-dark(#C2362B, #FF8B7B); /* before the app starts (the error bar): BudgetTheme's Error */
-    --danger-text: light-dark(#C2362B, #FF9B8C);
+    --danger: light-dark(#B02E24, #FF8B7B); /* before the app starts (the error bar): BudgetTheme's Error */
+    --danger-text: light-dark(var(--danger), #FF9B8C);
     /* Reds: --danger for a figure (an overspent amount, a status), --danger-text for a line of text (a caption),
        --danger-text-soft on a tint or a brand card (a banner, the phone's summary). Tints follow --danger. */
     --danger-tint: color-mix(in srgb, var(--danger) 14%, transparent);
@@ -105,7 +106,7 @@
     --series-1: var(--success);
     --series-2: var(--primary-focus);
     --series-3: #2F9A3D;
-    --series-4: #7C55E6;
+    --series-4: light-dark(#9C7BEF, #7C55E6); /* in light, away from the second */
     --series-5: light-dark(#3E8E7E, #A6EBAE);
     --series-income: light-dark(#6B7F95, #8FA3B8); /* «Resumen»'s income bars: 3:1 or more on the cards */
     --series-6: #5B3FB8;
@@ -933,7 +934,9 @@ div.mud-input-slot.mud-input-root::placeholder {
 
     .stat-card.brand,
     .hero-card {
-        /* Dark green in both themes, so what is on it takes the dark theme's colours (light-dark()'s second). */
+        /* Dark green in both themes, so what is on it takes the dark theme's colours: light-dark()'s second. A token
+           that reads MudBlazor's variable (--success, --text-2, --border...) doesn't change here: use --success-text,
+           --on-brand-muted and the like on these cards. */
         color-scheme: dark;
         border-color: transparent;
         background: var(--brand);
@@ -1562,7 +1565,7 @@ button.overview-card,
     gap: 4px;
     padding: 12px;
     border-radius: var(--r-12);
-    background: var(--bg-nav);
+    background: var(--bg-tile);
 }
 
     .overview-panel-stat span {
@@ -1823,6 +1826,11 @@ button.overview-card,
     .income-receiver.chosen {
         border-color: var(--primary-border);
         background: var(--primary-tint-16);
+    }
+
+    /* Its tint over the card's colour, not over the purple one, so the letter still reads. */
+    .income-receiver.chosen .row-tile {
+        background: color-mix(in srgb, var(--swatch, var(--text-muted)) 14%, var(--bg-surface));
     }
 
     .income-receiver:has(input:focus-visible) {
@@ -3463,7 +3471,7 @@ button.overview-card,
     gap: 2px;
     padding: 12px;
     border-radius: var(--r-14);
-    background: var(--bg-nav);
+    background: var(--bg-tile);
 }
 
 .tree-concept-head {
@@ -3682,7 +3690,6 @@ button.overview-card,
 .row-tile.family-avatar {
     width: 44px;
     height: 44px;
-    background: color-mix(in srgb, var(--swatch, var(--text-muted)) 18%, transparent);
     font-family: var(--font-display);
     font-size: 18px;
 }

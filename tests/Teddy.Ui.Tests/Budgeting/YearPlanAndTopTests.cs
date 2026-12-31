@@ -1,6 +1,7 @@
 using Teddy.Contracts.Budgeting;
 using Teddy.Domain.Categories;
 using Teddy.Ui.Budgeting;
+using Teddy.Ui.Shell;
 
 namespace Teddy.Ui.Tests.Budgeting;
 
@@ -42,9 +43,9 @@ public class YearPlanAndTopTests : UiTestContext
         Assert.Equal("$ 30.000 de $ 50.000 disponibles · 0 de 11 meses por encima", Spaces(rows[2].QuerySelector(".summary-plan-note")!.TextContent)); // no plan: what it carried in
         Assert.Equal("$ 120.000 de $ 100.000 · 1 de 1 mes con la meta cumplida", Spaces(rows[3].QuerySelector(".summary-plan-note")!.TextContent)); // only January had a target
         Assert.Equal("Ahorrado $ 10.000", Spaces(rows[4].QuerySelector(".summary-plan-note")!.TextContent));
-        Assert.Equal("width: 95.2%; --swatch: light-dark(#1D5FD1, #7FB2FF)", rows[0].QuerySelector(".meter-fill")!.GetAttribute("style")); // 119 % of what it had (rounded as Inicio's), of the 125 % the bar holds
-        Assert.Equal("width: 96%; --swatch: light-dark(#1D5FD1, #7FB2FF)", rows[3].QuerySelector(".meter-fill")!.GetAttribute("style")); // 120 % of 125 %
-        Assert.Equal("width: 48%; --swatch: light-dark(#1D5FD1, #7FB2FF)", rows[2].QuerySelector(".meter-fill")!.GetAttribute("style")); // 60 % of what it had, of 125 %
+        Assert.Equal($"width: 95.2%; {Swatches.Style("#7FB2FF")}", rows[0].QuerySelector(".meter-fill")!.GetAttribute("style")); // 119 % of what it had (rounded as Inicio's), of the 125 % the bar holds
+        Assert.Equal($"width: 96%; {Swatches.Style("#7FB2FF")}", rows[3].QuerySelector(".meter-fill")!.GetAttribute("style")); // 120 % of 125 %
+        Assert.Equal($"width: 48%; {Swatches.Style("#7FB2FF")}", rows[2].QuerySelector(".meter-fill")!.GetAttribute("style")); // 60 % of what it had, of 125 %
         Assert.Null(rows[4].QuerySelector(".meter")); // no target, no bar
         Assert.Equal("left: 80%", rows[0].QuerySelector(".summary-plan-mark")!.GetAttribute("style")); // what it had, of the 125 % the bar holds
     }
@@ -90,8 +91,8 @@ public class YearPlanAndTopTests : UiTestContext
         var items = top.FindAll(".summary-top-item");
         Assert.Equal(["Arriendo Concepto", "Restaurantes Concepto", "Bus Concepto"], items.Select(i => Clean(i.QuerySelector(".summary-top-name")!.TextContent)));
         Assert.Equal("$ 1.300.000 · 85 %", Spaces(items[0].QuerySelector(".summary-top-amount")!.TextContent)); // the table's share of spending
-        Assert.Equal("width: 100%; --swatch: light-dark(#1D5FD1, #7FB2FF)", items[0].QuerySelector(".meter-fill")!.GetAttribute("style"));
-        Assert.Equal("width: 15.38%; --swatch: light-dark(#1D5FD1, #7FB2FF)", items[1].QuerySelector(".meter-fill")!.GetAttribute("style")); // 200.000 of 1.300.000
+        Assert.Equal($"width: 100%; {Swatches.Style("#7FB2FF")}", items[0].QuerySelector(".meter-fill")!.GetAttribute("style"));
+        Assert.Equal($"width: 15.38%; {Swatches.Style("#7FB2FF")}", items[1].QuerySelector(".meter-fill")!.GetAttribute("style")); // 200.000 of 1.300.000
     }
 
     [Fact]
