@@ -17,8 +17,9 @@ effortless and turns the data into useful dashboards and, later, insights.
 
 ## Status (2026-12-31)
 
-- In use, on the web and on Android. Phases 0, 1, 3 and 4 are done; what is left of phase 2 is turning the bank
-  notifications the phones capture into movements ([vision.md](vision.md) has the phases).
+- In use, on the web and on Android. Phases 0, 1 and 4 are done, and phase 3 but for per-member views and
+  longer trends (D34). What is left of phase 2 is mostly turning the bank notifications the phones capture into
+  movements; its milestone has the rest ([vision.md](vision.md) has the phases).
 - The earlier MAUI + Cosmos DB prototype is preserved at tag `v0-prototype`. Its domain ideas
   (category tree, soft deletes, carry-over) carry over into the rebuild.
 

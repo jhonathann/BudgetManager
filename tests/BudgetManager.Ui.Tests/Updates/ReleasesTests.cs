@@ -90,6 +90,7 @@ public sealed class ReleasesTests : IDisposable
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://example.com/jhonathann/Teddy/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // another site
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/someone/Teddy/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // another repository
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/BudgetManager/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // its old name (#116)
+    [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/teddy/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // other capitals
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/Teddy-2/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")]
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"https://github.com/jhonathann/Teddy/releases/download/../../../../someone/x/releases/download/a.apk"}]""")] // out of it
     [InlineData("""[{"name":"teddy-0.2.0.apk","browser_download_url":"http://github.com/jhonathann/Teddy/releases/download/v0.2.0/teddy-0.2.0.apk"}]""")] // not HTTPS

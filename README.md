@@ -3,9 +3,9 @@
 [![CI](https://github.com/jhonathann/Teddy/actions/workflows/ci.yml/badge.svg)](https://github.com/jhonathann/Teddy/actions/workflows/ci.yml)
 
 A family budgeting app: shared monthly budget, a Category → Concept → Rubro tree, quick expense
-logging, and automatic expense capture from Android bank notifications.
+logging, and automatic expense capture from Android bank notifications (in progress).
 
-> **Status:** in use; what each phase covers is in [`docs/vision.md`](docs/vision.md). The code is still named
+> **Status:** in use; what is done and what is left is in [`docs/README.md`](docs/README.md). The code is still named
 > `BudgetManager`, the app's first name (#116). The earlier prototype (.NET MAUI + Azure Cosmos DB) is preserved
 > at tag [`v0-prototype`](../../tree/v0-prototype).
 
