@@ -29,12 +29,12 @@ public class MonthArrowsTests : UiTestContext
     }
 
     [Fact]
-    public void On_this_month_it_stays_disabled_so_the_arrows_dont_move()
+    public void On_this_month_it_stays_in_sight_disabled_so_the_arrows_dont_move()
     {
         var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-12")).Add(a => a.From, Month("2026-12")).Add(a => a.OnGo, _ => { }));
 
         var now = arrows.Find(".month-today");
-        Assert.Equal(("Este mes", true), (now.GetAttribute("aria-label"), now.HasAttribute("disabled")));
+        Assert.Equal(("Este mes", true, false), (now.GetAttribute("aria-label"), now.HasAttribute("disabled"), now.HasAttribute("aria-hidden"))); // in sight, for screen readers too
     }
 
     [Fact]

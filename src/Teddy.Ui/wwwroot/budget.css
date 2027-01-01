@@ -848,10 +848,6 @@ div.mud-input-slot.mud-input-root::placeholder {
         background: var(--border);
     }
 
-    .month-switcher .month-today:not(:disabled) {
-        color: var(--primary-text);
-    }
-
 /* A category's dot (CategoryDot): its colour, or the plain dot. */
 .category-dot {
     flex: none;
