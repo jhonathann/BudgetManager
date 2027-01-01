@@ -56,6 +56,7 @@
     private MudTextField<string> textField = null!;
     private IJSObjectReference? module; // set once the script watches the field
     private string? pending; // the script's function to call with the field and its text once drawn: show, showUnchanged, focusEnd or keepFocus
+    private string? typed; // the last keystroke's text as it was typed, which showUnchanged needs
     private bool calculating; // the operators are shown
     private int visits; // how often the focus came or went: a field left and come back to keeps its sum
     private string text = "";
@@ -118,6 +119,7 @@
     private Task Typed(string? typedText)
     {
         var before = text;
+        typed = typedText;
         (text, shown, isSum) = MoneySum.Tidy(typedText, WithSign, before);
         pending = text == before ? "showUnchanged" : "show";
         return ValueChanged.InvokeAsync(shown);
@@ -175,7 +177,7 @@
             else if (pending is { } function && module is not null)
             {
                 pending = null;
-                await module.InvokeVoidAsync(function, input, text);
+                await module.InvokeVoidAsync(function, input, text, typed);
             }
         }
         catch (JSException)

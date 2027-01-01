@@ -86,7 +86,7 @@ export function track(input) {
         if (unchanged?.typed === typed) {
             setTimeout(() => {
                 if (input.value === typed) {
-                    showUnchanged(input, unchanged.text);
+                    showUnchanged(input, unchanged.text, typed);
                 }
             });
         }
@@ -125,9 +125,10 @@ export function show(input, text) {
 }
 
 // The same after a keystroke that left the tidy text as it was: typed again, the app won't hear of it (track).
-export function showUnchanged(input, text) {
+// What was typed comes with the answer: more may have been typed since (the Android app can answer late).
+export function showUnchanged(input, text, typed) {
     show(input, text);
-    input.moneyUnchanged = { typed: input.moneyTyped, text };
+    input.moneyUnchanged = { typed, text };
 }
 
 // An operator's button (#224): typed where the caret is, as a key would, so the app reads it as any keystroke.

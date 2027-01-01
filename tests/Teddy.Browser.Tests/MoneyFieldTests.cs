@@ -194,6 +194,30 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
     }
 
     [BrowserFact]
+    public async Task A_late_answer_to_a_keystroke_that_changed_nothing_says_nothing_of_the_next_one()
+    {
+        var amount = await OpenAmountAsync();
+
+        // The script alone, as above: "×" typed twice, then "5" before the app answers the second "×".
+        var left = await amount.Page.EvaluateAsync<string>("""
+            async () => {
+                const money = await import('/_content/Teddy.Ui/money.js');
+                const input = document.body.appendChild(document.createElement('input'));
+                money.track(input);
+                const type = text => { input.value = text; input.dispatchEvent(new Event('input')); };
+                type('11 ××');
+                type('11 ×5');
+                money.showUnchanged(input, '11 ×', '11 ××');
+                type('11 ×5'); // again, as it went
+                await new Promise(done => setTimeout(done, 50));
+                return input.value;
+            }
+            """);
+
+        Assert.Equal("11 ×5", left);
+    }
+
+    [BrowserFact]
     public async Task An_operator_goes_with_backspace()
     {
         var amount = await OpenAmountAsync();

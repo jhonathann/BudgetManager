@@ -30,6 +30,7 @@ public class MoneyFieldTests : UiTestContext
         // The second left the text as it was: the script is told, as the field won't say when it is typed again.
         var shown = Money.Invocations.Where(i => i.Identifier.StartsWith("show", StringComparison.Ordinal)).Select(i => (i.Identifier, (string?)i.Arguments[1])).ToList();
         Assert.Equal([("show", "1.234"), ("showUnchanged", "1.234")], shown);
+        Assert.Equal("1.234a", Money.Invocations.Last(i => i.Identifier == "showUnchanged").Arguments[2]);
         Assert.Equal(1234m, _value);
     }
 
