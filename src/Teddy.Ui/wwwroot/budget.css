@@ -3304,14 +3304,27 @@ button.overview-card,
     margin-bottom: 24px;
 }
 
+/* A smaller window: the account over its two amounts, so hundreds of millions fit beside the calculator (#224); the
+   contribution's column is wider, for its «−». */
+@media (max-width: 1279.98px) {
+    .balances-row {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    }
+
+    .balances-account {
+        grid-column: 1 / -1;
+        padding-top: 0;
+    }
+
+    .balances-offer {
+        grid-column: 2;
+    }
+}
+
 @media (max-width: 859.98px) {
     .balances-row,
     .balances-split-body {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .balances-account {
-        padding-top: 0;
     }
 
     .balances-offer {

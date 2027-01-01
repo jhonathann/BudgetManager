@@ -73,7 +73,7 @@ must be running for `dotnet test`.
 ### Browser tests
 
 `tests/Teddy.Browser.Tests` runs the real app in a headless Chromium (D31): the sign-in across tabs
-(`src/Teddy.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret (`money.js`, #91),
+(`src/Teddy.Ui/wwwroot/auth.js`, D15), the screens' reload on return (`focus.js`, D29), an amount field's caret and its operators (`money.js`, #91, #224),
 the offline outbox, the connection coming back and what the device remembers (`outbox.js`, `connection.js`,
 `memory.js`, D6), the field typed in kept in view when the window shrinks and the tabs stepping aside for the keyboard
 (`keyboard.js`, #143, #139), Ctrl+Enter for «Nuevo movimiento» on a computer (`new-movement-key.js`, #135), the look chosen

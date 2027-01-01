@@ -114,8 +114,8 @@ export function insert(input, operator) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-// After the «−» beside a field that takes a sign, or the calculator: the field again, its tidy text with the caret at the end, so typing goes
-// on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
+// After the «−» beside a field that takes a sign, or the calculator: the field again, its tidy text with the caret at
+// the end, so typing goes on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
 export function focusEnd(input, text) {
     input.moneyCaret = undefined; // the caret is put at the end now, not where the last keystroke left it
     input.value = text;

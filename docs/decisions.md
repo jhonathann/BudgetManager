@@ -796,8 +796,9 @@ Budget transfers between categories are planned for after the MVP.
     editing; when none is free apart from its own, all again, so there is always a choice (`CategoryColors.Offered`,
     the user's choice; the server still accepts any of the palette, so an import or two admins at once can share one). An empty name is pointed out only once
     «Agregar» is tried (the user's choice; «Agregar» stays clickable), for concepts and rubros too. The opening balance
-    is typed tidy (`MoneyField` with `WithSign`): a minus typed anywhere makes it negative («$ -1.250» pasted, «5-», or a digit typed in front of «-5»,
-    which once silently turned it positive), and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
+    is typed tidy (`MoneyField` with `WithSign`): a minus typed first makes it negative («$ -1.250» pasted too), and a digit
+    typed in front of «-5», which once silently turned it positive, leaves it negative (after an amount a minus
+    subtracts since #224, so «5-» no longer reads -5); and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
     what will be saved in green, or coral when negative. On phones the form is a sheet.
 - **Amended 2026-12-23 (#91, PR 9): Mis dispositivos and Familia redesigned.**
   - **A device** (`DeviceList`, both screens) is a row: a tile with its icon (a phone for the Android app, a globe for a
@@ -1286,6 +1287,17 @@ Budget transfers between categories are planned for after the MVP.
     15's and 16's source, and tried on a phone).
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
+- **Amended 2027-01-01 (#224): easy math in the amount fields** (the user's request; the look chosen from mock-ups).
+  - A sum typed in any amount field («45.000 + 12.500 × 2», `MoneySum`) shows its result under it («= $ 70.000»), which is
+    the field's value all along: a form can be saved at once, and only the result is saved. A moment after the field is
+    left the result takes the sum's place.
+  - A calculator at the field's end shows + − × ÷ as buttons, as phones' number keypads have none; they type at the
+    caret. On a computer they can be typed («*», «/» and «-» too), so they are left out of the Tab order.
+  - × and ÷ go before + and −. A result is rounded to the peso (the user's choice); an amount alone keeps its centavos. An
+    operator still waiting for its amount, and a ÷ 0, don't count.
+  - A result below 0 in a field without a sign stays as the sum, and can't be saved: the form's rule says why.
+  - «Actualizar saldos» puts each account over its two amounts in windows under 1280px, so large ones fit beside the
+    calculator.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:
