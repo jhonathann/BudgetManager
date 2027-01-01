@@ -725,8 +725,8 @@ Budget transfers between categories are planned for after the MVP.
     one after the other. On phones a search with text stays in sight, and closing it clears it, so nothing is filtered out of sight. On phones the
     row's menu is a sheet from the bottom that says what it acts on.
   - **The form:** «Compra» / «Devolución» first (real radios drawn as a segmented choice), the amount typed with its
-    dots added as the digits come (`MoneyText`, `MoneyField`: «1.250.000», the number keyboard; letters and signs
-    are dropped, and past 13 whole digits more are ignored; `money.js` keeps the caret after the digits it was
+    dots added as the digits come (`MoneyText`, `MoneyField`: «1.250.000», the number keyboard; letters are
+    dropped, signs too but for the math of #224, and past 13 whole digits more are ignored; `money.js` keeps the caret after the digits it was
     after, so a digit fixed mid-number stays there), the rubro (the list grouped by category › concept;
     «Recientes»: the last four rubros the member logged movements in that can still be picked, any month, imports
     left out, from the month's answer, `RecentRubros`), the day (Hoy, Ayer or Otra fecha; it starts on Hoy, or on
@@ -796,8 +796,9 @@ Budget transfers between categories are planned for after the MVP.
     editing; when none is free apart from its own, all again, so there is always a choice (`CategoryColors.Offered`,
     the user's choice; the server still accepts any of the palette, so an import or two admins at once can share one). An empty name is pointed out only once
     «Agregar» is tried (the user's choice; «Agregar» stays clickable), for concepts and rubros too. The opening balance
-    is typed tidy (`MoneyField` with `WithSign`): a minus typed anywhere makes it negative («$ -1.250» pasted, «5-», or a digit typed in front of «-5»,
-    which once silently turned it positive), and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
+    is typed tidy (`MoneyField` with `WithSign`): a minus typed first makes it negative («$ -1.250» pasted too), and a digit
+    typed in front of «-5», which once silently turned it positive, leaves it negative (after an amount a minus
+    subtracts since #224, so «5-» no longer reads -5); and a «−» beside the field flips it (a phone's number keypad may have no minus; both the user's choice), with
     what will be saved in green, or coral when negative. On phones the form is a sheet.
 - **Amended 2026-12-23 (#91, PR 9): Mis dispositivos and Familia redesigned.**
   - **A device** (`DeviceList`, both screens) is a row: a tile with its icon (a phone for the Android app, a globe for a
@@ -996,7 +997,7 @@ Budget transfers between categories are planned for after the MVP.
   `Api/Hosting` holds the API's host setup and middleware (forwarded headers, security headers, serving the web
   app, and `ErrorResponses`, which writes every error); `Ui/Shell` holds the app's root, layout, menu, theme and the services the
   screens need, and what several screens share (the month arrows, `ShownMonth` and `MonthScreen` (the base of the month screens, #91), `DialogSaves`, `DateInput`,
-  `AmountInput`, and the amount field typed tidy, `MoneyText` and `MoneyField`, the colour picker, `ColorSwatches`
+  `AmountInput`, and the amount field typed tidy, `MoneyText`, `MoneySum` and `MoneyField`, the colour picker, `ColorSwatches`
   with `ColorNames` and `Swatches`, deleting with «Deshacer», `PendingDeletes`, a ⋮ menu as a sheet on phones, `SheetMenu` (a row's,
   `RowMenu`; the category tree's items; Familia's members) with its items, `SheetMenuItem`, each screen's tab title,
   `ScreenTitle` («Inicio · Teddy», from `AppName`, #108), and the day chips, `DayChoice`, #91); `Ui/Outbox` holds the
@@ -1286,6 +1287,22 @@ Budget transfers between categories are planned for after the MVP.
     15's and 16's source, and tried on a phone).
   - The contrast tests cover both themes. The installed web app's manifest has room for one colour, so its start screen
     stays dark.
+- **Amended 2027-01-01 (#224): easy math in the amount fields** (the user's request; the look chosen from mock-ups).
+  - A sum typed in any amount field («45.000 + 12.500 × 2», `MoneySum`) shows its result under it («= $ 70.000»), which is
+    the field's value all along: a form can be saved at once, and only the result is saved. A moment after the field is
+    left the result takes the sum's place; leaving the whole app or window keeps the sum, to look a figure up in another
+    (the user's choice).
+  - A calculator at the field's end shows + − × ÷ as buttons, as phones' number keypads have none; they type at the
+    caret. On a computer they can be typed («*», «/» and «-» too), so they are left out of the Tab order.
+  - × and ÷ go before + and −. A result is rounded to the peso (the user's choice); an amount alone keeps its centavos. An
+    operator still waiting for its amount, and a ÷ 0, don't count. An operator typed beside another takes its place, on
+    either side of it (the user's choice). An amount deleted digit by digit leaves its place empty and both operators in
+    place («45.000 + × 2»), to type another there; while empty, what it is multiplied or divided by doesn't count (the
+    user's choice).
+  - A result below 0 in a field without a sign stays as the sum, and can't be saved: the form's rule says why («Monto a
+    repartir» too, the user's choice).
+  - «Actualizar saldos» puts each account over its two amounts in windows under 1280px, so large ones fit beside the
+    calculator.
 - **Implemented (#91, PR 2): the shell.** No top app bar. On wide screens a sidebar: the brand, every screen in
   the same order as before (Familia for admins only), and who is signed in with "Cerrar sesión" beside the name (it
   asks first, as before). Under 860px (the design's breakpoint, in CSS, not MudBlazor's 960) bottom tabs instead:
@@ -1504,7 +1521,7 @@ no push (#63):
 - **What they're for:** the little the app runs only in a browser, which bUnit fakes: `auth.js` (D15: one tab at a
   time signs in, the access token shared, signing out everywhere, the device cookie), `focus.js` (D29: a screen
   reloads when the app comes back to the front), `money.js` (#91: an amount field's caret kept while it tidies what
-  is typed), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
+  is typed; #224: its operators typed at the caret), `outbox.js` (D6: the queue kept offline, shared by the tabs under one lock, a stuck tab given up on after
   10 seconds), `connection.js` (D6: the connection coming back sends it), `memory.js` (D6: what the device remembers
   between starts), `keyboard.js` (#143: the field typed in brought back into view when the window shrinks; #139: the page marked
   while the keyboard is up),

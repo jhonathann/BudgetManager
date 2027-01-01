@@ -1,3 +1,4 @@
+using Teddy.Domain.Refusals;
 using Teddy.Domain.Wealth;
 using Teddy.Ui.Shell;
 
@@ -17,6 +18,14 @@ public static class RecordTexts
 
     /// <summary>A record's value (<see cref="AccountRules.ValueBefore"/>).</summary>
     public const string ValueBefore = "Un valor es 0 o más. " + RuleTexts.Amount;
+
+    /// <summary>What is wrong with a value typed, if anything (below 0: a sum's result, #224).</summary>
+    public static string? ValueProblem(decimal? typed) => typed switch
+    {
+        { } value when !Amounts.IsValid(value) => RuleTexts.Amount,
+        { } value when !AccountRules.IsValueBefore(value) => ValueBefore,
+        _ => null,
+    };
 
     /// <summary>A withdrawal (<see cref="AccountRules.TakesOutNoMore"/>).</summary>
     public const string Withdrawal = "No se puede retirar más de lo que había.";

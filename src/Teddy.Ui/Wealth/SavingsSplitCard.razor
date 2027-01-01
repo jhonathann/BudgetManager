@@ -72,5 +72,11 @@
     [Parameter]
     public EventCallback OnCalculate { get; set; }
 
-    private string? Refused => Amount is { } amount && !Amounts.IsValid(amount) ? RuleTexts.Amount : null;
+    // Below 0 (a sum's result, #224) it says so; 0 needs no message: it is what a month without savings starts with.
+    private string? Refused => Amount switch
+    {
+        { } amount when !Amounts.IsValid(amount) => RuleTexts.Amount,
+        < 0m => "El monto a repartir no puede ser negativo.",
+        _ => null,
+    };
 }

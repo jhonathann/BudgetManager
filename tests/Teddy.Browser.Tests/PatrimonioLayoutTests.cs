@@ -229,6 +229,27 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         await Expect(tab.Locator(".balances-use")).ToHaveCountAsync(1); // nor the pension's, noted before
     }
 
+    [BrowserFact]
+    public async Task Actualizar_saldos_shows_large_amounts_whole_beside_the_calculator_at_any_width()
+    {
+        var tab = await OpenWithAccountsAsync(1280, 844, "/wealth/update", ".balances-date");
+        var row = tab.Locator(".balances-row", new() { HasText = "Conservador" });
+        var (value, contribution) = (row.Locator(".balances-value input"), row.Locator(".balances-contribution input"));
+        await value.FillAsync("230000000");
+        await Expect(value).ToHaveValueAsync("230.000.000");
+        await contribution.FillAsync("12500000");
+        await Expect(contribution).ToHaveValueAsync("12.500.000");
+
+        foreach (var width in new[] { 1280, 1279, 860, 859, 360 }) // each side of the two breakpoints, and a phone
+        {
+            await tab.SetViewportSizeAsync(width, 844);
+            foreach (var field in new[] { value, contribution })
+            {
+                Assert.True(await field.EvaluateAsync<bool>("i => i.scrollWidth <= i.clientWidth"), $"cut off at {width}px");
+            }
+        }
+    }
+
     private async Task<IPage> OpenWithAccountsAsync(int width, int height, string address = "/wealth", string shown = ".wealth-hero")
     {
         var tab = await PairAnaAsync();
