@@ -145,6 +145,36 @@ public class MoneyFieldTests : UiTestContext
         Assert.Equal("5 + 3", field.Find("input").GetAttribute("value"));
     }
 
+    [Fact]
+    public async Task A_sum_stays_when_the_whole_app_is_left()
+    {
+        Money.Setup<bool>("isActive", _ => true).SetResult(true); // the field still is where typing goes
+        var field = Field();
+        field.Find(".money-calculator").Click();
+        field.Find("input").Input("45000+");
+
+        var left = field.Find(".money-field-box").TriggerEventAsync("onfocusout", new FocusEventArgs());
+        Clock.Advance(MoneyField.SettleTime);
+        await left;
+
+        Assert.Equal("45.000 +", field.Find("input").GetAttribute("value"));
+        Assert.Single(field.FindAll(".money-operators"));
+    }
+
+    [Fact]
+    public async Task A_field_gone_while_it_waits_asks_the_script_nothing()
+    {
+        var field = Field();
+        field.Find("input").Input("5+3");
+        var left = field.Find(".money-field-box").TriggerEventAsync("onfocusout", new FocusEventArgs());
+
+        await DisposeComponentsAsync();
+        Clock.Advance(MoneyField.SettleTime);
+        await left;
+
+        Assert.DoesNotContain(Money.Invocations, i => i.Identifier == "isActive");
+    }
+
     [Theory]
     [InlineData("3-5", "3 − 5", "-2")]                     // below 0, in a field without a sign
     [InlineData("9999999999999*9", "9.999.999.999.999 × 9", "89999999999991")] // more digits than an amount shows
@@ -173,7 +203,7 @@ public class MoneyFieldTests : UiTestContext
         Assert.Equal(["+", "−", "×", "÷"], field.FindAll(".money-operators button").Select(b => b.TextContent));
         Assert.Equal(["Más", "Menos", "Por", "Entre"], field.FindAll(".money-operators button").Select(b => b.GetAttribute("aria-label")));
         Assert.Equal("true", field.Find(".money-calculator").GetAttribute("aria-expanded"));
-        Assert.Single(Money.Invocations, i => i.Identifier == "focusEnd");
+        Assert.Single(Money.Invocations, i => i.Identifier == "keepFocus"); // the caret stays where it was
 
         field.Find(".money-calculator").Click();
         Assert.Empty(field.FindAll(".money-operators"));
@@ -213,6 +243,17 @@ public class MoneyFieldTests : UiTestContext
 
         Assert.Equal(("2", 2m), (field.Find("input").GetAttribute("value"), _value));
         Assert.Equal("2", Money.Invocations.Last(i => i.Identifier == "focusEnd").Arguments[1]);
+    }
+
+    [Fact]
+    public void The_minus_button_leaves_a_sum_too_large_to_show_as_it_is()
+    {
+        var field = Field(withSign: true);
+        field.Find("input").Input("5-9999999999999*9");
+
+        field.Find(".money-sign").Click();
+
+        Assert.Equal("5 − 9.999.999.999.999 × 9", field.Find("input").GetAttribute("value"));
     }
 
     [Fact]

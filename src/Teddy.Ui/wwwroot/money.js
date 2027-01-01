@@ -1,5 +1,5 @@
 // Keeps an amount field's caret where it was while the field tidies what was typed (#91: MoneyField). Transport only:
-// what the field shows is decided in C# (MoneyText, tested); this puts that text in the field and the caret after as
+// what the field shows is decided in C# (MoneySum, tested); this puts that text in the field and the caret after as
 // many digits as were before it when typing, so a digit fixed mid-number doesn't send the next ones to the end. The
 // browser tests run it (tests/Teddy.Browser.Tests, D31).
 //
@@ -16,14 +16,18 @@ const operators = /[+\-−*×/÷]/;
 
 // How many of the tidy text's minus, digits, commas and operators (#224) come before the caret, from what was typed
 // before it: the minus leads the text when the amount has one, so it is before the caret once anything is; an operator
-// counts after an amount, once (of two in a row, the last stays); and each amount's as below.
+// counts after an amount, once (of two in a row, one stays); and each amount's as below. It splits what was typed as
+// MoneySum.Split does: they change together.
 function keptBefore(typed, text) {
     const amounts = [''];
+    let begun = false; // the last amount has a digit or a comma
     for (const c of typed) {
         if (!operators.test(c)) {
             amounts[amounts.length - 1] += c;
-        } else if (/[0-9,]/.test(amounts[amounts.length - 1])) {
+            begun ||= counted.test(c);
+        } else if (begun) {
             amounts.push('');
+            begun = false;
         }
     }
 
@@ -33,7 +37,7 @@ function keptBefore(typed, text) {
 }
 
 // The same for one amount: zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second comma is dropped,
-// and so are cents past two.
+// and so are cents past two and whole digits past the most MoneyText keeps (those shown).
 function keptOfAmount(typed, text) {
     let whole = 0, cents = 0, zero = false, comma = false;
     for (const c of typed) {
@@ -51,7 +55,8 @@ function keptOfAmount(typed, text) {
     }
 
     const shownZero = whole === 0 && (zero || comma) && text.startsWith('0') ? 1 : 0;
-    return whole + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
+    const shownWhole = text.split(',')[0].replace(/\D/g, '').length;
+    return Math.min(whole, shownWhole) + shownZero + (comma ? 1 + Math.min(cents, 2) : 0);
 }
 
 const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -66,7 +71,18 @@ export function track(input) {
     input.addEventListener('pointerdown', theirs);
     input.addEventListener('input', () => {
         theirs(); // (a paste or a drop has no key)
-        input.moneyBefore = input.value.slice(0, input.selectionStart ?? input.value.length);
+        const typed = input.value;
+        input.moneyBefore = typed.slice(0, input.selectionStart ?? typed.length);
+        input.moneyTyped = typed;
+        // MudTextField doesn't tell the app of a keystroke that gives the same text as the last one («a» or «+» typed
+        // twice): its tidy text is the same too. Once the app has read the event, or it would read the tidy text.
+        if (input.moneyTidied?.typed === typed) {
+            setTimeout(() => {
+                if (input.value === typed) {
+                    show(input, input.moneyTidied.text);
+                }
+            });
+        }
     });
     Object.defineProperty(input, 'value', {
         configurable: true,
@@ -86,6 +102,7 @@ export function track(input) {
 
 // Shows the tidy text (even when it reads as before: "1.234a" becomes "1.234"), the caret after the same digits.
 export function show(input, text) {
+    input.moneyTidied = { typed: input.moneyTyped, text };
     if (input.value !== text) {
         input.value = text;
     }
@@ -114,8 +131,20 @@ export function insert(input, operator) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-// After the «−» beside a field that takes a sign, or the calculator: the field again, its tidy text with the caret at
-// the end, so typing goes on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
+// Whether the field still is where typing goes: left with the whole app or window, it is, and its sum stays (#224).
+export function isActive(input) {
+    return document.activeElement === input;
+}
+
+// After the calculator's tap (#224): the field again, with the caret where it is if it never lost the focus.
+export function keepFocus(input, text) {
+    if (!isActive(input)) {
+        focusEnd(input, text);
+    }
+}
+
+// After the «−» beside a field that takes a sign: the field again, its tidy text with the caret at the end, so typing
+// goes on where it was (the tap moved the focus to the button; on a phone the keypad comes back).
 export function focusEnd(input, text) {
     input.moneyCaret = undefined; // the caret is put at the end now, not where the last keystroke left it
     input.value = text;

@@ -1,5 +1,4 @@
 using System.Text;
-using Teddy.Domain.Refusals;
 
 namespace Teddy.Ui.Shell;
 
@@ -7,14 +6,11 @@ namespace Teddy.Ui.Shell;
 /// Easy math typed in an amount field (#224): amounts joined by + − × ÷ ("*", "/" and a keyboard's "-" too), each kept
 /// tidy as it is typed (<see cref="MoneyText"/>): "45.000 + 12.500 × 2", 70.000. × and ÷ go before + and −. A result is
 /// rounded to the peso, half away from zero (the user's choice); an amount alone keeps its centavos. An operator with no
-/// amount after it yet, and a ÷ 0, wait: they don't count. Of two operators in a row, the last stays. In a field that
-/// takes a sign, a minus before the first amount is its sign; after an amount, a minus always subtracts.
+/// amount after it yet, and a ÷ 0, wait: they don't count. Of two operators in a row one stays: the one just typed, or
+/// else the last. In a field that takes a sign, a minus before the first amount is its sign; after an amount, a minus always subtracts.
 /// </summary>
 public static class MoneySum
 {
-    /// <summary>The operators as the field shows them.</summary>
-    public const string Operators = "+−×÷";
-
     // What a result too large to hold reads as: far past the largest amount, so its rule says so, and small enough for
     // a form to add to it.
     private const decimal TooLarge = 1e20m;
@@ -22,16 +18,10 @@ public static class MoneySum
     /// <summary>What the field shows for what was typed, the amount it comes to (null when empty), and whether it is a sum.</summary>
     /// <param name="typed">The field's text after the keystroke.</param>
     /// <param name="withSign">Whether the field takes a sign.</param>
-    /// <param name="before">The tidy text before the keystroke: a digit typed in front of its minus leaves the sign in front.</param>
+    /// <param name="before">The tidy text before the keystroke, which says what was just typed: a digit in front of the sign leaves the sign in front, and an operator takes the next one's place.</param>
     public static (string Text, decimal? Value, bool IsSum) Tidy(string? typed, bool withSign = false, string before = "")
     {
-        typed ??= "";
-        if (withSign && before.StartsWith('-') && typed.EndsWith(before, StringComparison.Ordinal))
-        {
-            typed = $"-{typed[..^before.Length]}{before[1..]}";
-        }
-
-        var (negative, amounts, operators) = Split(typed);
+        var (negative, amounts, operators) = Split(Placed(typed ?? "", before));
         var tidy = amounts.ConvertAll(MoneyText.Tidy);
         var text = new StringBuilder(withSign && negative ? "-" : "").Append(tidy[0].Text);
         for (var i = 0; i < operators.Count; i++)
@@ -47,22 +37,50 @@ public static class MoneySum
         return (text.ToString(), first is { } start ? Result(start, operators, tidy) : null, operators.Count > 0);
     }
 
+    // What was typed, with the character just typed (one more than before: a paste is read as it is) in its place.
+    private static string Placed(string typed, string before)
+    {
+        var at = typed.Zip(before).TakeWhile(pair => pair.First == pair.Second).Count();
+        if (typed.Length != before.Length + 1 || typed[(at + 1)..] != before[at..])
+        {
+            return typed;
+        }
+
+        if (at == 0 && before.StartsWith('-'))
+        {
+            return $"-{typed[0]}{before[1..]}";
+        }
+
+        var next = at + 1;
+        while (next < typed.Length && typed[next] == ' ')
+        {
+            next++;
+        }
+
+        return Operator(typed[at]) is not null && next < typed.Length && Operator(typed[next]) is not null ? typed.Remove(next, 1) : typed;
+    }
+
     // The amounts between the operators (one more than them; the last may be empty), and whether a minus leads them all.
     private static (bool Negative, List<string> Amounts, List<char> Operators) Split(string typed)
     {
         var negative = false;
-        List<string> amounts = [""];
+        List<string> amounts = [];
         List<char> operators = [];
+        var amount = new StringBuilder();
+        var begun = false; // it has a digit or a comma: an amount, for MoneyText
         foreach (var c in typed)
         {
             if (Operator(c) is not { } op)
             {
-                amounts[^1] += c;
+                amount.Append(c);
+                begun |= c == ',' || char.IsAsciiDigit(c);
             }
-            else if (MoneyText.Tidy(amounts[^1]).Value is not null)
+            else if (begun)
             {
                 operators.Add(op);
-                amounts.Add("");
+                amounts.Add(amount.ToString());
+                amount.Clear();
+                begun = false;
             }
             else if (operators.Count > 0)
             {
@@ -74,6 +92,7 @@ public static class MoneySum
             }
         }
 
+        amounts.Add(amount.ToString());
         return (negative, amounts, operators);
     }
 
@@ -82,7 +101,7 @@ public static class MoneySum
         '-' => '−',
         '*' => '×',
         '/' => '÷',
-        _ when Operators.Contains(c, StringComparison.Ordinal) => c,
+        '+' or '−' or '×' or '÷' => c,
         _ => null,
     };
 

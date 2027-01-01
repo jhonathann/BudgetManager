@@ -92,7 +92,7 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
     public async Task A_letter_typed_goes_even_when_the_amount_reads_as_before()
     {
         var amount = await OpenAmountAsync();
-        await amount.PressSequentiallyAsync("1234a");
+        await amount.PressSequentiallyAsync("1234aa"); // the second gives the field the same text as the first
 
         await Expect(amount).ToHaveValueAsync("1.234");
     }
@@ -153,7 +153,39 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
 
         await Expect(amount).ToHaveValueAsync("45 − 0 × 2");
         await CaretAtAsync(amount, 4); // after the operator
+        await tab.Locator(".money-calculator").ClickAsync(); // closed, and the caret stays where it was
+        await Expect(times).ToHaveCountAsync(0);
+        await CaretAtAsync(amount, 4);
         Assert.Null(await amount.GetAttributeAsync("data-left"));
+    }
+
+    [BrowserFact]
+    public async Task A_sum_stays_while_another_app_is_looked_at()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("45000+");
+        await Expect(amount).ToHaveValueAsync("45.000 +");
+
+        // What the browser sends when its window is left: the field stays the page's active one.
+        await amount.EvaluateAsync("i => i.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))");
+        await amount.Page.WaitForTimeoutAsync(600); // past the moment it would turn into its result
+        await amount.PressSequentiallyAsync("12500");
+
+        await Expect(amount).ToHaveValueAsync("45.000 + 12.500");
+    }
+
+    [BrowserFact]
+    public async Task Digits_past_the_most_an_amount_keeps_leave_the_caret_in_it()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("1234567890123+5");
+        await Expect(amount).ToHaveValueAsync("1.234.567.890.123 + 5");
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(17, 17)"); // after the first amount
+        await amount.PressSequentiallyAsync("99");
+
+        await Expect(amount).ToHaveValueAsync("1.234.567.890.123 + 5");
+        await CaretAtAsync(amount, 17);
     }
 
     [BrowserFact]

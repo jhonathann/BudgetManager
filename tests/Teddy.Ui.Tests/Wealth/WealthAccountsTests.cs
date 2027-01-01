@@ -294,6 +294,22 @@ public class WealthAccountsTests : UiTestContext
         page.WaitForAssertion(() => Assert.False(DialogButtonElement(page, "Agregar").HasAttribute("disabled")));
     }
 
+    [Fact]
+    public void A_fixed_contribution_that_can_t_be_one_goes_with_its_field()
+    {
+        var page = Open();
+        page.Find(".wealth-add-account").Click();
+        Name(page, "Fondo");
+        page.Find(".mud-dialog .account-fixed input").Input("3-5"); // a sum's result below 0 (#224)
+
+        Choose(page, "account-kind", "Deuda");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".mud-dialog .account-fixed")));
+        Choose(page, "account-kind", "Inversión");
+
+        page.WaitForAssertion(() => Assert.Equal("", page.Find(".mud-dialog .account-fixed input").GetAttribute("value") ?? ""));
+        Assert.False(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
+    }
+
     // ---- When a change is refused
 
     [Theory]

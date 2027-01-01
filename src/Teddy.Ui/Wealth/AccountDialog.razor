@@ -20,7 +20,7 @@
         <MudTextField @bind-Value="name" @bind-Value:after="() => nameRefused = null" Label="Nombre" MaxLength="Names.MaxLength"
                       Placeholder="Ej. Cuenta de ahorros" AutoFocus="true" Immediate="true" Class="account-name"
                       Error="NameError is not null" ErrorText="@NameError" aria-required="true" />
-        <MudSelect T="AccountKind" @bind-Value="kind" Label="Tipo" ToStringFunc="k => AccountLabels.Kind(k)" Class="account-kind">
+        <MudSelect T="AccountKind" @bind-Value="kind" @bind-Value:after="KindChanged" Label="Tipo" ToStringFunc="k => AccountLabels.Kind(k)" Class="account-kind">
             @foreach (var option in AccountLabels.Offered)
             {
                 <MudSelectItem @key="option" T="AccountKind" Value="option">@AccountLabels.Kind(option)</MudSelectItem>
@@ -119,6 +119,15 @@
     private bool FixedFits => fixedContribution is not { } amount || Amounts.IsValid(amount) && amount > 0m;
 
     private string? FixedError => FixedFits ? fixedRefused : !Amounts.IsValid(fixedContribution!.Value) ? RuleTexts.Amount : FixedRule;
+
+    // A fixed contribution that doesn't fit goes with its field, so it doesn't come back with it.
+    private void KindChanged()
+    {
+        if (!AccountRules.IsHeld(kind) && !FixedFits)
+        {
+            fixedContribution = null;
+        }
+    }
 
     // «Agregar» stays clickable with no name (it says so then); a fixed contribution must fit to save.
     private bool CanSave => !sending && (!AccountRules.IsHeld(kind) || FixedFits);

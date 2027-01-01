@@ -641,9 +641,10 @@ public class UpdateBalancesPageTests : UiTestContext
     }
 
     [Theory]
-    [InlineData("1000000000000", true)]
-    [InlineData("0", false)]
-    public void An_amount_that_can_t_be_split_can_t_be_calculated(string typed, bool refused)
+    [InlineData("1000000000000", "Hasta 2 decimales y 12 cifras.")]
+    [InlineData("3-5", "El monto a repartir no puede ser negativo.")] // a sum's result (#224)
+    [InlineData("0", null)]
+    public void An_amount_that_can_t_be_split_can_t_be_calculated(string typed, string? refused)
     {
         Api.Answer("api/wealth", Wealth(Pension));
         var page = Open();
@@ -651,7 +652,7 @@ public class UpdateBalancesPageTests : UiTestContext
         page.Find(".balances-split-amount input").Input(typed);
 
         page.WaitForAssertion(() => Assert.True(CalculateButton(page).HasAttribute("disabled")));
-        Assert.Equal(refused, page.Find(".balances-split-amount").TextContent.Contains("Hasta 2 decimales y 12 cifras.", StringComparison.Ordinal));
+        Assert.Equal(refused, page.FindAll(".balances-split-amount .mud-input-error .mud-input-helper-text, .balances-split-amount .mud-input-helper-text.mud-input-error").Select(e => e.TextContent.Trim()).FirstOrDefault());
     }
 
     [Fact]

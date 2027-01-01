@@ -67,11 +67,30 @@ public class MoneySumTests
     [InlineData("1-20.000", "-20.000", "-120.000", "-120000")]
     [InlineData("5-", "-", "-5", "-5")]
     [InlineData("1-5 + 3", "-5 + 3", "-15 + 3", "-12")]
+    [InlineData("10-5", "-5", "10 − 5", "5")]                                 // pasted over it: a sum
     public void A_digit_typed_in_front_of_the_sign_leaves_it_in_front(string typed, string before, string shown, string value)
     {
         var (text, amount, _) = MoneySum.Tidy(typed, withSign: true, before);
 
         Assert.Equal((shown, Number(value)), (text, amount));
+    }
+
+    [Theory]
+    [InlineData("45.000× + 12.500", "45.000 × 12.500")]                        // the caret before the operator
+    [InlineData("45.000 ×+ 12.500", "45.000 × 12.500")]
+    [InlineData("45.000 +× 12.500", "45.000 × 12.500")]                        // and after it
+    [InlineData("45.000 + 1×2.500", "45.000 + 1 × 2.500")]                     // none beside it: one more
+    public void An_operator_typed_beside_another_takes_its_place(string typed, string shown) =>
+        Assert.Equal(shown, MoneySum.Tidy(typed, before: "45.000 + 12.500").Text);
+
+    [Fact]
+    public void A_long_text_pasted_by_mistake_is_read_at_once()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Null(MoneySum.Tidy(string.Concat(Enumerable.Repeat("texto - ", 100_000))).Value);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5)); // milliseconds; minutes when each character copied the rest
     }
 
     [Theory]
