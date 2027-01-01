@@ -3,8 +3,8 @@ using Teddy.Ui.Shell;
 namespace Teddy.Ui.Tests.Shell;
 
 /// <summary>
-/// The month switcher's «Este mes» (#160, PeriodSwitcher): shown by the month on screen, counting from the month the
-/// arrows move from, its place kept on this month (today is 13 December 2026).
+/// The month switcher's «Este mes» (#160, #222, PeriodSwitcher): on by the month on screen, counting from the month the
+/// arrows move from, disabled on this month (today is 13 December 2026).
 /// </summary>
 public class MonthArrowsTests : UiTestContext
 {
@@ -22,19 +22,19 @@ public class MonthArrowsTests : UiTestContext
         var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month(shown)).Add(a => a.From, Month(wanted)).Add(a => a.OnGo, moved.Add));
 
         var now = arrows.Find(".month-today");
-        Assert.Equal(("Este mes", false, false), (now.TextContent.Trim(), now.ClassList.Contains("idle"), now.HasAttribute("aria-hidden")));
+        Assert.Equal(("Este mes", "Este mes", false), (now.GetAttribute("aria-label"), now.GetAttribute("title"), now.HasAttribute("disabled"))); // only an icon: its name, and on hover
         now.Click();
         Assert.Equal([months], moved);
-        Assert.Contains(JSInterop.Invocations, i => i.Identifier.EndsWith("focus", StringComparison.Ordinal)); // the heading, as the button may hide
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier.EndsWith("focus", StringComparison.Ordinal)); // the heading, as the button goes disabled
     }
 
     [Fact]
-    public void On_this_month_it_keeps_its_place_unseen_so_the_arrows_dont_move()
+    public void On_this_month_it_stays_disabled_so_the_arrows_dont_move()
     {
         var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-12")).Add(a => a.From, Month("2026-12")).Add(a => a.OnGo, _ => { }));
 
         var now = arrows.Find(".month-today");
-        Assert.Equal((true, true, "true"), (now.ClassList.Contains("idle"), now.HasAttribute("disabled"), now.GetAttribute("aria-hidden")));
+        Assert.Equal(("Este mes", true), (now.GetAttribute("aria-label"), now.HasAttribute("disabled")));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class MonthArrowsTests : UiTestContext
         List<int> moved = [];
         var arrows = Render<MonthArrows>(p => p.Add(a => a.Shown, Month("2026-10")).Add(a => a.From, Month("2026-12")).Add(a => a.OnGo, moved.Add));
 
-        Assert.DoesNotContain("idle", arrows.Find(".month-today").ClassList); // shown by the month on screen
+        Assert.False(arrows.Find(".month-today").HasAttribute("disabled")); // on by the month on screen
         arrows.Find(".month-today").Click(); // October still shown, this month on its way
 
         Assert.Empty(moved);

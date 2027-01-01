@@ -840,16 +840,17 @@ div.mud-input-slot.mud-input-root::placeholder {
         text-align: center;
     }
 
-    /* «Este mes» / «Este año» (#160): back to now, at the pill's end; a finger's size. On now it keeps its place,
-       unseen, so the arrows never move between taps (PeriodSwitcher). */
-    .month-switcher .month-today {
-        min-height: var(--touch-min);
-        white-space: nowrap;
+    /* «Este mes» / «Este año» (#160, #222): a calendar back to now, at the pill's end after a thin line; on now it's
+       disabled, as an arrow with nowhere to go (PeriodSwitcher). */
+    .month-switcher .month-rule {
+        width: 1px;
+        height: 24px;
+        background: var(--border);
     }
 
-        .month-switcher .month-today.idle {
-            visibility: hidden;
-        }
+    .month-switcher .month-today:not(:disabled) {
+        color: var(--primary-text);
+    }
 
 /* A category's dot (CategoryDot): its colour, or the plain dot. */
 .category-dot {
@@ -1410,10 +1411,6 @@ div.mud-input-slot.mud-input-root::placeholder {
         .month-switcher .mud-icon-button {
             width: 44px;
             height: 40px;
-        }
-
-        .month-switcher .month-today {
-            min-height: 40px; /* as tall as the arrows */
         }
 }
 
