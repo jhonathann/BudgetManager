@@ -10,6 +10,7 @@ using Teddy.Contracts;
 using Teddy.Contracts.Wealth;
 using Teddy.Domain.Accounts;
 using Teddy.Domain.Members;
+using Teddy.Domain.Refusals;
 using Teddy.Infrastructure.Persistence;
 
 namespace Teddy.Api.Tests.Wealth;
@@ -162,7 +163,7 @@ public sealed class WealthEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         var fund = await SavedAccountAsync("Fondo", AccountKind.Investment, followed: true);
         var cash = await SavedAccountAsync("Efectivo", AccountKind.Cash, followed: false);
         var id = Guid.CreateVersion7();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)); // the family's date, as the API's
+        var today = Dates.FamilyToday(TimeProvider.System);
         var request = new AccountEntryRequest(id, fund, today.AddDays(-30), 1_000m, 500m);
 
         using var added = await SendAsync(_member.Client, HttpMethod.Post, "/api/wealth/entries", request);

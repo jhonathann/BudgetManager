@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Teddy.Domain.Accounts;
+using Teddy.Domain.Refusals;
 using Teddy.Infrastructure.Wealth;
 using static Microsoft.Playwright.Assertions;
 
@@ -248,7 +249,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
         var entries = services.GetRequiredService<AccountEntries>();
         await using var db = App.Db();
         var ana = (await db.Members.SingleAsync(Ct)).Id;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)); // the family's date
+        var today = Dates.FamilyToday(TimeProvider.System);
         foreach (var (name, kind, institution, first, value, contribution, followed) in new (string, AccountKind, string?, decimal, decimal, decimal, bool)[]
                  {
                      ("Cuenta de ahorros", AccountKind.Bank, null, 8_700_000m, 9_200_000m, 0m, false),
