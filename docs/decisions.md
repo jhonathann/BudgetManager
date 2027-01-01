@@ -440,13 +440,16 @@ Test fixtures use made-up amounts and merchants.
     remembered** (`device_retired_tokens`), and **presenting any retired token revokes the device**
     (`revoked_reason = token_reuse`), however long ago it was retired. Whichever of a thief and the real
     device comes back with a token the other has moved past triggers the revocation.
-  - **Remaining risk, accepted for now:** if someone copies the token stored on the device, signs in once and
+  - **Remaining risk, accepted:** if someone copies the token stored on the device, signs in once and
     stops, the real device's next sign-in with that same token looks exactly like a retry after a lost response,
     so nothing is revoked. Pending tokens make lost responses harmless at the cost of this one case. Mitigation:
     such a sign-in sets `repeated_sign_in_at` on the device and logs a warning, and the Devices view (#14 part 3)
-    shows it ("a sign-in was repeated; if that wasn't you, revoke this device"). The real fix is proof of
-    possession: a device key that can't be copied (Android Keystore, non-extractable WebCrypto key) signing each
-    sign-in, planned with the apps (#33, Phase 2).
+    shows it ("a sign-in was repeated; if that wasn't you, revoke this device"). Closing it takes proof of
+    possession: a device key that can't be copied, signing each sign-in. **Decided 2026-12-31 (#33): not built**, the
+    risk stays accepted (the user's choice): it takes a token copied from one of the family's own devices, the Android
+    app's is encrypted with a key that doesn't leave the phone (D32), and a device can be revoked from Familia at once.
+    To reconsider if Teddy gets users outside the family, or browsers offer it everywhere by themselves (Chrome's
+    device bound sessions, on Windows only when this was decided).
   - Once a token is well formed, detecting and recording a reuse doesn't depend on the caller staying connected
     (the lookups, the revocation and its commit ignore cancellation). Revocations for reuse are logged as a
     warning with the device and member (never the token), once. `revoked_reason` (`token_reuse`, `admin`, `idle` or `signed_out`) is set exactly when
