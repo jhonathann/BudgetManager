@@ -473,17 +473,19 @@ public class AccountPageTests : UiTestContext
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 
-    [Fact]
-    public void A_value_that_can_t_be_one_says_why_and_none_can_t_be_saved()
+    [Theory]
+    [InlineData("1000000000000", "Hasta 2 decimales y 12 cifras.")]
+    [InlineData("3-5", RecordTexts.ValueBefore)] // a sum's result below 0 (#224)
+    public void A_value_that_can_t_be_one_says_why_and_none_can_t_be_saved(string value, string message)
     {
         var page = Open();
         page.Find(".account-add-entry").Click();
         page.WaitForAssertion(() => page.Find(".mud-dialog .account-entry-value input"));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled")); // no value yet
 
-        page.Find(".mud-dialog .account-entry-value input").Input("1000000000000");
+        page.Find(".mud-dialog .account-entry-value input").Input(value);
 
-        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.Find(".mud-dialog .account-entry-value").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(message, page.Find(".mud-dialog .account-entry-value").TextContent, StringComparison.Ordinal));
         Assert.True(DialogButtonElement(page, "Agregar").HasAttribute("disabled"));
     }
 

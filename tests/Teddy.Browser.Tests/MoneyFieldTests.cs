@@ -97,6 +97,82 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
         await Expect(amount).ToHaveValueAsync("1.234");
     }
 
+    [BrowserFact]
+    public async Task A_sum_keeps_the_caret_while_an_amount_in_it_is_fixed_and_turns_into_its_result_when_left()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("45000+1250*2");
+        await Expect(amount).ToHaveValueAsync("45.000 + 1.250 × 2");
+        await CaretAtAsync(amount, 18);
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(14, 14)"); // after the "1.250"
+        await amount.PressSequentiallyAsync("0");
+        await Expect(amount).ToHaveValueAsync("45.000 + 12.500 × 2");
+        await CaretAtAsync(amount, 15);
+        await Expect(amount.Page.Locator(".movement-amount .mud-input-helper-text")).ToHaveTextAsync("= $\u00A070.000");
+
+        await amount.PressAsync("Tab");
+
+        await Expect(amount).ToHaveValueAsync("70.000");
+        await Expect(amount.Page.Locator(".movement-amount .mud-input-helper-text")).ToHaveTextAsync("Se guardará: $\u00A070.000.");
+    }
+
+    [BrowserFact]
+    public async Task An_operator_goes_with_backspace()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("45000+1");
+        await Expect(amount).ToHaveValueAsync("45.000 + 1");
+
+        await amount.PressAsync("Backspace");
+        await Expect(amount).ToHaveValueAsync("45.000 +");
+        await amount.PressAsync("Backspace");
+
+        await Expect(amount).ToHaveValueAsync("45.000");
+    }
+
+    [BrowserFact]
+    public async Task On_a_phone_the_calculators_buttons_type_at_the_caret_without_leaving_the_field()
+    {
+        var amount = await OpenAmountAsync();
+        var tab = amount.Page;
+        await tab.SetViewportSizeAsync(390, 844);
+        await amount.PressSequentiallyAsync("45000");
+        await amount.EvaluateAsync("i => i.addEventListener('blur', () => i.dataset.left = 'yes')");
+
+        await tab.Locator(".movement-amount ~ .money-calculator").ClickAsync();
+        var times = tab.GetByRole(AriaRole.Button, new() { Name = "Por", Exact = true });
+        Assert.Equal(44, (await times.BoundingBoxAsync())!.Height, precision: 0); // a finger's size
+        await times.ClickAsync();
+        await Expect(amount).ToHaveValueAsync("45.000 ×");
+        await amount.PressSequentiallyAsync("2"); // the field still has the focus
+        await Expect(amount).ToHaveValueAsync("45.000 × 2");
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(2, 2)"); // after the "45"
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Menos", Exact = true }).ClickAsync();
+
+        await Expect(amount).ToHaveValueAsync("45 − 0 × 2");
+        await CaretAtAsync(amount, 4); // after the operator
+        Assert.Null(await amount.GetAttributeAsync("data-left"));
+    }
+
+    [BrowserFact]
+    public async Task A_sum_is_saved_as_its_result_with_one_click()
+    {
+        var amount = await OpenAmountAsync();
+        var form = amount.Page.Locator(".movement-dialog");
+        await form.Locator(".movement-rubro input").FillAsync("Bus");
+        await amount.Page.Locator(".movement-rubro-options").GetByText("Bus").First.ClickAsync();
+        await amount.ClickAsync();
+        await amount.PressSequentiallyAsync("45000+12500");
+        await form.Locator(".money-calculator").ClickAsync(); // the operators in sight: they go when the field is left
+
+        await form.GetByRole(AriaRole.Button, new() { Name = "Agregar", Exact = true }).ClickAsync(new() { Delay = 100 }); // a real click's press
+
+        await Expect(form).ToHaveCountAsync(0);
+        await Expect(amount.Page.Locator(".list-row.movement")).ToContainTextAsync("57.500");
+    }
+
     // Movimientos' "Nuevo movimiento" form, its amount field, focused.
     private async Task<ILocator> OpenAmountAsync()
     {

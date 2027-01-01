@@ -886,14 +886,16 @@ public class UpdateBalancesPageTests : UiTestContext
         Assert.True(SaveButton(page).HasAttribute("disabled"));
     }
 
-    [Fact]
-    public void A_value_that_can_t_be_one_says_why_and_can_t_be_saved()
+    [Theory]
+    [InlineData("1000000000000", "Hasta 2 decimales y 12 cifras.")]
+    [InlineData("3-5", RecordTexts.ValueBefore)] // a sum's result below 0 (#224)
+    public void A_value_that_can_t_be_one_says_why_and_can_t_be_saved(string value, string message)
     {
         var page = Open();
 
-        Value(page, Bank, "1000000000000");
+        Value(page, Bank, value);
 
-        page.WaitForAssertion(() => Assert.Contains("Hasta 2 decimales y 12 cifras.", page.FindAll(".balances-value")[0].TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains(message, page.FindAll(".balances-value")[0].TextContent, StringComparison.Ordinal));
         Assert.True(SaveButton(page).HasAttribute("disabled"));
     }
 

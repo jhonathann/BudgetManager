@@ -1,33 +1,67 @@
 @* An amount field (#91): a "$" in front, the digits kept tidy while typing (MoneyText: "1.250.000"), and the phone's
    number keyboard with the decimal comma. Its value is the amount (null when empty); no sign (the form says which way
-   it goes), unless it takes one (WithSign: a category's opening balance): then a minus typed anywhere, or the
-   «−» beside it (phone keypads may have no minus), makes it negative. The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where
-   it was (fixing a digit mid-number); without it, the field still works, the caret at the end. *@
+   it goes), unless it takes one (WithSign: a category's opening balance): then a minus typed first, or the «−» beside it
+   (phone keypads may have no minus), makes it negative.
+   Easy math (#224, MoneySum): a sum typed in the field («45.000 + 12.500 × 2») shows its result under it, and the value
+   is the result all along, so a form can be saved at once. The calculator at the field's end shows + − × ÷ as buttons,
+   as phone keypads have none; it and they are left out of the Tab order, as a keyboard types them. A moment after the
+   field is left (so nothing moves under the tap that left it), the result takes the sum's place and the buttons go; a
+   result the field can't show (below 0 without a sign, or too large) leaves the sum, for the form's rule to say why.
+   The money style is budget.css's .money-field. money.js puts the tidy text in the field with the caret where it was
+   (fixing a digit mid-number), and an operator tapped at the caret; without it, the field still works, the caret and
+   the operators at the end. *@
+@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject TimeProvider Time
 
-@if (WithSign)
-{
-    <div class="money-field-signed">
-        @Field
-        <button type="button" class="chip money-sign" aria-pressed="@(Negative ? "true" : "false")" aria-label="Negativo" @onclick="FlipAsync">−</button>
+<div class="money-field-box" @onfocusin="() => visits++" @onfocusout="LeftAsync">
+    <div class="money-field-line">
+        <div class="money-field-input">
+            <MudTextField @ref="textField" T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label"
+                          InputMode="AmountInput.Keyboard" Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus"
+                          Class="@($"money-field {(isSum ? "money-sum " : "")}{Class}".TrimEnd())" Error="Error" ErrorText="@ErrorText"
+                          HelperText="@(isSum && shown is { } result ? $"= {Formats.ExactMoney(result)}" : HelperText)" autocomplete="off" />
+            @* The taps on these leave the focus (and the phone's keypad) in the field: no mousedown. *@
+            <button type="button" class="money-calculator" tabindex="-1" aria-label="Hacer cuentas" title="Hacer cuentas"
+                    aria-expanded="@(calculating ? "true" : "false")" @onmousedown:preventDefault @onclick="ToggleCalculator">
+                <MudIcon Icon="@Icons.Material.Outlined.Calculate" />
+            </button>
+        </div>
+        @if (WithSign)
+        {
+            <button type="button" class="chip money-sign" aria-pressed="@(Negative ? "true" : "false")" aria-label="Negativo" @onclick="FlipAsync">−</button>
+        }
     </div>
-}
-else
-{
-    @Field
-}
+    @if (calculating)
+    {
+        <div class="money-operators" role="group" aria-label="Cuentas">
+            @foreach (var (sign, name) in Operators)
+            {
+                <button @key="sign" type="button" class="chip" tabindex="-1" aria-label="@name" @onmousedown:preventDefault @onclick="() => InsertAsync(sign)">@sign</button>
+            }
+        </div>
+    }
+</div>
 
 @code {
     public const string Module = "./_content/Teddy.Ui/money.js";
 
+    /// <summary>How long after the field is left its sum turns into the result.</summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(250);
+
+    private static readonly (string Sign, string Name)[] Operators = [("+", "Más"), ("−", "Menos"), ("×", "Por"), ("÷", "Entre")];
+
     private MudTextField<string> textField = null!;
     private IJSObjectReference? module; // set once the script watches the field
     private bool typed; // the last change was typed: the script shows its tidy text
-    private bool flipped; // the «−» was tapped: the script puts the focus back in the field
+    private bool refocus; // the «−» or the calculator was tapped: the script puts the focus back in the field
+    private bool calculating; // the operators are shown
+    private int visits; // how often the focus came or went: a field left and come back to keeps its sum
     private string text = "";
     private decimal? shown;
+    private bool isSum;
 
     [Parameter]
     public decimal? Value { get; set; }
@@ -44,7 +78,7 @@ else
     [Parameter]
     public bool AutoFocus { get; set; }
 
-    /// <summary>Whether the amount may be negative: a minus typed anywhere makes it negative, and the «−» button beside the field flips it (MoneyText; a category's opening balance).</summary>
+    /// <summary>Whether the amount may be negative: a minus typed first makes it negative, and the «−» button beside the field flips it (MoneySum; a category's opening balance).</summary>
     [Parameter]
     public bool WithSign { get; set; }
 
@@ -62,31 +96,65 @@ else
     {
         if (Value != shown)
         {
-            (text, shown) = (MoneyText.Of(Value, WithSign), Value);
+            (text, shown, isSum) = (MoneyText.Of(Value, WithSign), Value, false);
         }
     }
 
-    private RenderFragment Field => @<MudTextField @ref="textField" T="string" Value="text" ValueChanged="Typed" Immediate="true" Label="@Label"
-                                                    InputMode="AmountInput.Keyboard" Adornment="Adornment.Start" AdornmentText="$" AutoFocus="AutoFocus"
-                                                    Class="@($"money-field {Class}".TrimEnd())" Error="Error" ErrorText="@ErrorText" HelperText="@HelperText"
-                                                    autocomplete="off" />;
+    /// <summary>Whether the amount shows as negative (a sum's result, or the minus that leads the text).</summary>
+    private bool Negative => isSum ? shown < 0 : text.StartsWith('-');
 
-    /// <summary>Whether the amount shows as negative (its minus leads the text).</summary>
-    private bool Negative => text.StartsWith('-');
-
-    // The «−» beside a field that takes a sign: puts the minus in front, or takes it away.
+    // The «−» beside a field that takes a sign: puts the minus in front, or takes it away (of a sum, its result's).
     private Task FlipAsync()
     {
-        (text, shown) = MoneyText.Tidy(Negative ? text[1..] : "-" + text, withSign: true);
-        flipped = true;
+        Settle();
+        (text, shown, isSum) = MoneySum.Tidy(Negative ? text[1..] : "-" + text, withSign: true);
+        (typed, refocus) = (false, true);
         return ValueChanged.InvokeAsync(shown);
     }
 
     private Task Typed(string? typedText)
     {
-        (text, shown) = MoneyText.Tidy(typedText, WithSign);
+        (text, shown, isSum) = MoneySum.Tidy(typedText, WithSign, text);
         typed = true;
         return ValueChanged.InvokeAsync(shown);
+    }
+
+    private void ToggleCalculator() => (calculating, refocus) = (!calculating, true);
+
+    // At the caret: the script types it there, which comes back as typed.
+    private async Task InsertAsync(string sign)
+    {
+        if (module is null)
+        {
+            await Typed(text + sign);
+            return;
+        }
+
+        await module.InvokeVoidAsync("insert", textField.InputReference!.ElementReference, sign);
+    }
+
+    // The value is the result already: only what shows changes.
+    private async Task LeftAsync()
+    {
+        var left = ++visits;
+        if (isSum || calculating)
+        {
+            await Task.Delay(SettleTime, Time);
+            if (left == visits)
+            {
+                calculating = false;
+                Settle();
+            }
+        }
+    }
+
+    private void Settle()
+    {
+        var result = MoneyText.Of(shown, WithSign);
+        if (isSum && MoneySum.Tidy(result, WithSign).Value == shown)
+        {
+            (text, isSum, typed) = (result, false, true);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -105,9 +173,9 @@ else
                 typed = false;
                 await module.InvokeVoidAsync("show", input, text);
             }
-            else if (flipped && module is not null)
+            else if (refocus && module is not null)
             {
-                flipped = false;
+                refocus = false;
                 await module.InvokeVoidAsync("focusEnd", input, text);
             }
         }

@@ -93,7 +93,14 @@
 
     private string ValueLabel => AsksContribution ? "Valor antes del aporte" : AccountLabels.ValueLabel(Owed);
 
-    private string? ValueError => valueBefore is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : valueRefused;
+    // What is wrong with the value typed (below 0: a sum's result, #224): none when it fits.
+    private string? ValueProblem => valueBefore is { } value
+        ? !Amounts.IsValid(value) ? RuleTexts.Amount
+        : !AccountRules.IsValueBefore(value) ? RecordTexts.ValueBefore
+        : null
+        : null;
+
+    private string? ValueError => ValueProblem ?? valueRefused;
 
     // What is wrong with the contribution typed, by Domain's rules (AccountRules.Contribution): none when it fits. The
     // withdrawal's limit waits for the value before.
@@ -107,12 +114,12 @@
     private string? ContributionError => ContributionProblem ?? contributionRefused;
 
     // The value after, as it will be saved: «Valor después: $ 1.500.000».
-    private string? After => valueBefore is { } value && Amounts.IsValid(value) && ContributionProblem is null
+    private string? After => valueBefore is { } value && ValueProblem is null && ContributionProblem is null
         ? $"Valor después: {Formats.Money(value + (contribution ?? 0m))}"
         : null;
 
     private bool CanSave =>
-        !sending && recordedOn is { } day && Dates.IsUntilToday(day, today) && valueBefore is { } value && Amounts.IsValid(value)
+        !sending && recordedOn is { } day && Dates.IsUntilToday(day, today) && valueBefore is not null && ValueProblem is null
         && (!AsksContribution || ContributionProblem is null);
 
     protected override void OnInitialized()

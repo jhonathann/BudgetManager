@@ -1307,17 +1307,19 @@ div.mud-input-slot.mud-input-root::placeholder {
 }
 
 /* A money field that takes a sign: the «−» beside it, on when the amount is negative. */
-.money-field-signed {
+.money-field-line {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-    .money-field-signed .money-field {
+    .money-field-line .money-field-input {
+        position: relative; /* the calculator sits at the field's end */
         flex: 1;
+        min-width: 0;
     }
 
-    .money-field-signed .money-sign {
+    .money-field-line .money-sign {
         width: 44px;
         height: 44px;
         padding: 0;
@@ -1326,6 +1328,7 @@ div.mud-input-slot.mud-input-root::placeholder {
 
 /* A money field (3.9): taller, the amount and its "$" in the display face. */
 .money-field .mud-input {
+    padding-right: var(--touch-min); /* the calculator's */
     font-family: var(--font-display);
     font-size: 26px;
     font-weight: 600;
@@ -1334,6 +1337,56 @@ div.mud-input-slot.mud-input-root::placeholder {
     .money-field .mud-input-adornment-text {
         color: var(--text-faint);
         font-size: 24px;
+    }
+
+    /* A sum's result under it (#224). */
+    .money-field.money-sum .mud-input-helper-text {
+        color: var(--success-text);
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+/* The calculator at a money field's end, and the operators it shows under the field (#224): a finger's size. */
+.money-calculator {
+    position: absolute;
+    top: 12px;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-12);
+    background: none;
+    color: var(--primary-text);
+    cursor: pointer;
+}
+
+    .money-calculator[aria-expanded="true"] {
+        background: var(--primary-tint-20);
+        color: var(--primary-text-strong);
+    }
+
+.money-operators {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 4px 0 16px;
+}
+
+    /* Right under the result: the room a form leaves after the field goes after them. */
+    .money-field-box:has(.money-operators) .money-field {
+        margin-bottom: 0;
+    }
+
+    .money-operators .chip {
+        height: var(--touch-min);
+        padding: 0;
+        border-color: var(--primary-outline);
+        border-radius: var(--r-12);
+        color: var(--primary-text);
+        font-size: 20px;
     }
 
 /* In a screen's header the switcher sits with the buttons; on phones it takes its own row under the title. */

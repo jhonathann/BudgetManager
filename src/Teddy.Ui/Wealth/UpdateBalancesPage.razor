@@ -230,7 +230,11 @@
         /// <summary>The value before the contribution, as it will be saved (only asked once there is a value).</summary>
         public decimal ValueBefore => Value!.Value - (Contribution ?? 0m);
 
-        public string? ValueError => Value is { } value && !Amounts.IsValid(value) ? RuleTexts.Amount : null;
+        public string? ValueError => Value is { } value
+            ? !Amounts.IsValid(value) ? RuleTexts.Amount
+            : !AccountRules.IsValueBefore(value) ? RecordTexts.ValueBefore // a sum's result (#224)
+            : null
+            : null;
 
         // A contribution: a valid amount the account may have (one kept from when it was followed may stay), with the
         // value typed, its value before a valid amount, 0 or more.
