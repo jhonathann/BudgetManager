@@ -1,16 +1,17 @@
-@* ‹ period › as a pill (#91): the month or year on screen, arrows to the one before and after, and «Este mes» or «Este año»
-   straight back to now (#160), as that many taps of the arrows would. The button keeps its place on now too (invisible,
-   disabled and hidden from screen readers then), so the arrows never move between taps; on the tap the focus goes to
-   the heading (before the period loads, so it never lands late or on a screen left meanwhile), as the button it was on
-   may hide. The month screens (MonthArrows) and «Resumen» use it. *@
+@* ‹ period › as a pill (#91): the month or year on screen, arrows to the one before and after, and a calendar, «Este mes»
+   or «Este año», straight back to now (#160, #222), as that many taps of the arrows would. On now the calendar stays,
+   disabled, so the arrows never move between taps; on the tap the focus goes to the heading (before the period loads, so
+   it never lands late or on a screen left meanwhile), as the button it was on goes disabled. The
+   month screens (MonthArrows) and «Resumen» use it. *@
 
 <div class="month-switcher">
     <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" aria-label="@PreviousLabel" Disabled="!CanGoBack" OnClick="() => OnGo.InvokeAsync(-1)" />
     @* A plain h2 with MudText's own classes (MudText can't take the element reference the focus needs). *@
     <h2 @ref="heading" tabindex="-1" class="mud-typography mud-typography-body1 month">@Text</h2>
     <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" aria-label="@NextLabel" Disabled="!CanGoForward" OnClick="() => OnGo.InvokeAsync(+1)" />
-    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="@($"month-today{(AwayFromNow ? "" : " idle")}")"
-               Disabled="!AwayFromNow" aria-hidden="@(AwayFromNow ? null : "true")" OnClick="GoToNowAsync">@NowLabel</MudButton>
+    <span class="month-rule"></span>
+    <MudIconButton Icon="@Icons.Material.Filled.Today" Color="Color.Primary" Class="month-today" aria-label="@NowLabel" title="@NowLabel"
+                   Disabled="!AwayFromNow" OnClick="GoToNowAsync" />
 </div>
 
 @code {
@@ -26,7 +27,7 @@
     [Parameter, EditorRequired]
     public string NextLabel { get; set; } = "";
 
-    /// <summary>The button back to now («Este mes», «Este año»).</summary>
+    /// <summary>What the button back to now is called, as it's only an icon («Este mes», «Este año»).</summary>
     [Parameter, EditorRequired]
     public string NowLabel { get; set; } = "";
 
@@ -40,7 +41,7 @@
     [Parameter, EditorRequired]
     public int ToNow { get; set; }
 
-    /// <summary>Whether the period on screen isn't now: the button shows.</summary>
+    /// <summary>Whether the period on screen isn't now: the button back works.</summary>
     [Parameter, EditorRequired]
     public bool AwayFromNow { get; set; }
 

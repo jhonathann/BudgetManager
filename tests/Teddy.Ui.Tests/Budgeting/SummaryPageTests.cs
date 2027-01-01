@@ -260,11 +260,11 @@ public class SummaryPageTests : UiTestContext
 
         Assert.EndsWith("/summary?anio=2026", navigation.Uri, StringComparison.Ordinal);
         page.WaitForAssertion(() => Assert.Equal("2026", page.Find(".month-switcher .month").TextContent));
-        Assert.Contains("idle", page.Find(".month-today").ClassList); // this year: its place kept, unseen
+        Assert.True(page.Find(".month-today").HasAttribute("disabled")); // this year
     }
 
     [Fact]
-    public void Este_anio_shows_by_the_year_on_screen_and_a_second_tap_while_it_loads_moves_nothing()
+    public void Este_anio_works_by_the_year_on_screen_and_a_second_tap_while_it_loads_moves_nothing()
     {
         Api.Answer("api/summary/2024", new YearSummaryResponse(2024, new(2024, 1, 1), new decimal[12], [Home]));
         var page = Open("/summary?anio=2024");
@@ -275,7 +275,7 @@ public class SummaryPageTests : UiTestContext
         page.Find(".month-today").Click(); // 2026 on its way, 2024 still on screen
         var moves = navigation.History.Count;
 
-        Assert.DoesNotContain("idle", page.Find(".month-today").ClassList);
+        Assert.False(page.Find(".month-today").HasAttribute("disabled"));
         page.Find(".month-today").Click();
         Assert.Equal(moves, navigation.History.Count); // already asked for: only the focus
         held.SetResult();

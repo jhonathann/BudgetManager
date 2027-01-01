@@ -152,7 +152,7 @@ public partial class MovementsPageTests : UiTestContext
         Api.Answer(MonthPath("2026-11"), new MovementMonthResponse(new(2026, 11, 1), 0m, [], []));
         Api.Answer(MonthPath("2026-10"), new MovementMonthResponse(new(2026, 10, 1), 0m, [], []));
         var page = Open();
-        Assert.Contains("idle", page.Find(".month-today").ClassList); // on this month
+        Assert.True(page.Find(".month-today").HasAttribute("disabled")); // on this month
 
         Arrow(page, "Mes anterior");
         Arrow(page, "Mes anterior");
@@ -164,7 +164,7 @@ public partial class MovementsPageTests : UiTestContext
         Assert.EndsWith("mes=2026-12", navigation.Uri, StringComparison.Ordinal);
         Assert.True(navigation.History.First().Options.ReplaceHistoryEntry); // as the arrows do
         Assert.True(Services.GetRequiredService<Teddy.Ui.Shell.ShownMonth>().Following);
-        Assert.Contains("idle", page.Find(".month-today").ClassList);
+        Assert.True(page.Find(".month-today").HasAttribute("disabled"));
     }
 
     [Fact]
