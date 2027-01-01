@@ -11,33 +11,38 @@
 // isn't seen: a write landing in that moment puts the caret back where it was, accepted as the window is that short.
 // Recheck this after a Blazor or MudBlazor update.
 
-const counted = /[0-9,+−×÷-]/;
-const operators = /[+\-−*×/÷]/;
+const typedOperators = /[+\-−*×/÷]/g;
+const operators = /[+−×÷]/g; // as the tidy text has them (its "-" is the sign)
 
-// How many of the tidy text's minus, digits, commas and operators (#224) come before the caret, from what was typed
-// before it: the minus leads the text when the amount has one, so it is before the caret once anything is; an operator
-// counts after an amount, once (of two in a row, one stays); and each amount's as below. It splits what was typed as
-// MoneySum.Split does: they change together.
-function keptBefore(typed, text) {
-    const amounts = [''];
-    let begun = false; // the last amount has a digit or a comma
-    for (const c of typed) {
-        if (!operators.test(c)) {
-            amounts[amounts.length - 1] += c;
-            begun ||= counted.test(c);
-        } else if (begun) {
-            amounts.push('');
-            begun = false;
+// Where the caret goes in the tidy text, from what was typed before and after it. Whole amounts before the caret stay
+// before it, so only the operators (#224) and the amount it is in count. What is after the caret was in the field already,
+// so its operators are the text's last ones, but for one that the operator just typed took the place of. It counts on how
+// MoneySum.Split keeps the operators: they change together.
+function caretIn(text, before, after) {
+    const count = (s, kind) => s.match(kind)?.length ?? 0;
+    const signed = text.startsWith('-');
+    const kept = count(text, operators), later = count(after, operators);
+    const replaced = /[+\-−*×/÷]$/.test(before) && /^ *[+−×÷]/.test(after)
+        && kept < count(before, typedOperators) - (signed ? 1 : 0) + later;
+
+    let at = signed && before.length > 0 ? 1 : 0; // after the sign, once anything is before the caret
+    for (const operator of [...text.matchAll(operators)].slice(0, Math.max(kept - later + (replaced ? 1 : 0), 0))) {
+        at = operator.index + 1;
+    }
+
+    let left = keptOfAmount(before.split(typedOperators).pop(), text.slice(at).split(operators)[0].trim());
+    for (; at < text.length && left > 0; at++) {
+        if (/[0-9,]/.test(text[at])) {
+            left--;
         }
     }
 
-    const minus = typed.length > 0 && text.startsWith('-') ? 1 : 0;
-    const shown = text.slice(text.startsWith('-') ? 1 : 0).split(/ [+−×÷] ?/);
-    return amounts.reduce((kept, amount, i) => kept + keptOfAmount(amount, shown[i] ?? ''), minus + amounts.length - 1);
+    return at;
 }
 
-// The same for one amount: zeros in front are dropped (only the "0" of "0" or "0,5" stays), a second comma is dropped,
-// and so are cents past two and whole digits past the most MoneyText keeps (those shown).
+// How many of an amount's digits and comma, as it shows, come from what was typed of it before the caret: zeros in front
+// are dropped (only the "0" of "0" or "0,5" stays), a second comma is dropped, and so are cents past two and whole digits
+// past the most MoneyText keeps (those shown).
 function keptOfAmount(typed, text) {
     let whole = 0, cents = 0, zero = false, comma = false;
     for (const c of typed) {
@@ -74,12 +79,14 @@ export function track(input) {
         const typed = input.value;
         input.moneyBefore = typed.slice(0, input.selectionStart ?? typed.length);
         input.moneyTyped = typed;
-        // MudTextField doesn't tell the app of a keystroke that gives the same text as the last one («a» or «+» typed
-        // twice): its tidy text is the same too. Once the app has read the event, or it would read the tidy text.
-        if (input.moneyTidied?.typed === typed) {
+        // MudTextField doesn't tell the app of a keystroke that gives the same text as the last one, when that one changed
+        // nothing («a» or «+» typed twice): this one changes nothing either. Once the app has read the event, or it would
+        // read the tidy text.
+        const unchanged = input.moneyUnchanged;
+        if (unchanged?.typed === typed) {
             setTimeout(() => {
                 if (input.value === typed) {
-                    show(input, input.moneyTidied.text);
+                    showUnchanged(input, unchanged.text);
                 }
             });
         }
@@ -102,26 +109,25 @@ export function track(input) {
 
 // Shows the tidy text (even when it reads as before: "1.234a" becomes "1.234"), the caret after the same digits.
 export function show(input, text) {
-    input.moneyTidied = { typed: input.moneyTyped, text };
+    input.moneyUnchanged = undefined;
     if (input.value !== text) {
         input.value = text;
     }
 
-    const typed = input.moneyBefore;
-    if (typed === undefined || document.activeElement !== input) {
+    const before = input.moneyBefore;
+    if (before === undefined || document.activeElement !== input) {
         return;
     }
 
-    const before = keptBefore(typed, text);
-    let at = 0;
-    for (let seen = 0; at < text.length && seen < before; at++) {
-        if (counted.test(text[at])) {
-            seen++;
-        }
-    }
-
+    const at = caretIn(text, before, input.moneyTyped.slice(before.length));
     input.setSelectionRange(at, at);
     input.moneyCaret = { text, at };
+}
+
+// The same after a keystroke that left the tidy text as it was: typed again, the app won't hear of it (track).
+export function showUnchanged(input, text) {
+    show(input, text);
+    input.moneyUnchanged = { typed: input.moneyTyped, text };
 }
 
 // An operator's button (#224): typed where the caret is, as a key would, so the app reads it as any keystroke.

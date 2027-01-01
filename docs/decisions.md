@@ -1296,7 +1296,9 @@ Budget transfers between categories are planned for after the MVP.
     caret. On a computer they can be typed («*», «/» and «-» too), so they are left out of the Tab order.
   - × and ÷ go before + and −. A result is rounded to the peso (the user's choice); an amount alone keeps its centavos. An
     operator still waiting for its amount, and a ÷ 0, don't count. An operator typed beside another takes its place, on
-    either side of it (the user's choice).
+    either side of it (the user's choice). An amount deleted digit by digit leaves its place empty and both operators in
+    place («45.000 + × 2»), to type another there; while empty, what it is multiplied or divided by doesn't count (the
+    user's choice).
   - A result below 0 in a field without a sign stays as the sum, and can't be saved: the form's rule says why («Monto a
     repartir» too, the user's choice).
   - «Actualizar saldos» puts each account over its two amounts in windows under 1280px, so large ones fit beside the

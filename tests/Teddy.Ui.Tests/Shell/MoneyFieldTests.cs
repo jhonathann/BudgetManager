@@ -27,8 +27,9 @@ public class MoneyFieldTests : UiTestContext
         field.Find("input").Input("1234");
         field.Find("input").Input("1.234a"); // a letter: the text stays "1.234", but the field must drop the "a"
 
-        var shown = Money.Invocations.Where(i => i.Identifier == "show").Select(i => (string?)i.Arguments[1]).ToList();
-        Assert.Equal(["1.234", "1.234"], shown);
+        // The second left the text as it was: the script is told, as the field won't say when it is typed again.
+        var shown = Money.Invocations.Where(i => i.Identifier.StartsWith("show", StringComparison.Ordinal)).Select(i => (i.Identifier, (string?)i.Arguments[1])).ToList();
+        Assert.Equal([("show", "1.234"), ("showUnchanged", "1.234")], shown);
         Assert.Equal(1234m, _value);
     }
 
@@ -129,6 +130,31 @@ public class MoneyFieldTests : UiTestContext
         Assert.Equal("Ayuda", Helper(field));
         Assert.Empty(field.FindAll(".money-operators"));
         Assert.Equal(57_500m, _value);
+    }
+
+    [Fact]
+    public void Leaving_an_amount_alone_hides_the_operators_and_keeps_its_centavos()
+    {
+        var field = Field(1250.5m);
+        field.Find(".money-calculator").Click();
+
+        field.Find(".money-field-box").TriggerEvent("onfocusout", new FocusEventArgs());
+        Clock.Advance(MoneyField.SettleTime);
+
+        field.WaitForAssertion(() => Assert.Empty(field.FindAll(".money-operators")));
+        Assert.Equal("1.250,5", field.Find("input").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task Leaving_a_field_with_nothing_to_settle_asks_the_script_nothing()
+    {
+        var field = Field(1250m);
+
+        var left = field.Find(".money-field-box").TriggerEventAsync("onfocusout", new FocusEventArgs());
+        Clock.Advance(MoneyField.SettleTime);
+        await left;
+
+        Assert.DoesNotContain(Money.Invocations, i => i.Identifier == "isActive");
     }
 
     [Fact]

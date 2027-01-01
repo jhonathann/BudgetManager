@@ -45,6 +45,7 @@ public class MoneySumTests
     [InlineData("+5", "5", "5", false)]                                        // nothing before it: dropped
     [InlineData("*", "", null, false)]
     [InlineData("-1250", "1.250", "1250", false)]                              // no sign here
+    [InlineData("€ 5+3", "5 + 3", "8", true)]                                  // pasted with what isn't math
     [InlineData(null, "", null, false)]
     public void An_operator_waits_for_its_amounts(string? typed, string shown, string? value, bool isSum) =>
         Assert.Equal((shown, Number(value), isSum), MoneySum.Tidy(typed));
@@ -82,6 +83,32 @@ public class MoneySumTests
     [InlineData("45.000 + 1×2.500", "45.000 + 1 × 2.500")]                     // none beside it: one more
     public void An_operator_typed_beside_another_takes_its_place(string typed, string shown) =>
         Assert.Equal(shown, MoneySum.Tidy(typed, before: "45.000 + 12.500").Text);
+
+    [Theory]
+    [InlineData("45.000 +  × 2", "45.000 + 1 × 2", "45.000 + × 2", "45000")]   // what it is multiplied by doesn't count
+    [InlineData("45.000 +  ÷ 2 − 5", "45.000 + 1 ÷ 2 − 5", "45.000 + ÷ 2 − 5", "44995")]
+    [InlineData("45.000 +  − 5", "45.000 + 1 − 5", "45.000 + − 5", "44995")]
+    [InlineData("45.000 ×  × 2", "45.000 × 1 × 2", "45.000 × × 2", "45000")]
+    [InlineData(" + 12.500", "4 + 12.500", "+ 12.500", "12500")]               // the first one
+    [InlineData(" × 2 + 5", "4 × 2 + 5", "× 2 + 5", "5")]
+    [InlineData(" × 2", "4 × 2", "× 2", null)]
+    [InlineData("45.000 +1 × 2", "45.000 + × 2", "45.000 + 1 × 2", "45002")]   // another is typed in its place
+    [InlineData("1+ 12.500", "+ 12.500", "1 + 12.500", "12501")]
+    [InlineData("45.000 + × 23", "45.000 + × 2", "45.000 + × 23", "45000")]    // it waits while the rest is typed
+    [InlineData("45.000  × 2", "45.000 + × 2", "45.000 × 2", "90000")]         // the operator deleted too
+    [InlineData("45.000 +− × 2", "45.000 + × 2", "45.000 − 2", "44998")]       // or one typed there
+    [InlineData("×+ 12.500", "+ 12.500", "× 12.500", null)]
+    [InlineData("−+ 12.500", "+ 12.500", "− 12.500", "-12500")]
+    public void A_deleted_amount_leaves_its_place_empty_between_its_operators(string typed, string before, string shown, string? value) =>
+        Assert.Equal((shown, Number(value), true), MoneySum.Tidy(typed, before: before));
+
+    [Theory]
+    [InlineData("- − 8", "-5 − 8", "- − 8", "-8")]                             // the sign stays
+    [InlineData("-3 − 8", "- − 8", "-3 − 8", "-11")]
+    [InlineData(" − 8", "5 − 8", "− 8", "-8")]                                 // none: the minus is the operator
+    [InlineData("3− 8", "− 8", "3 − 8", "-5")]
+    public void A_deleted_first_amount_leaves_the_sign_and_the_minus_after_it_apart(string typed, string before, string shown, string value) =>
+        Assert.Equal((shown, Number(value), true), MoneySum.Tidy(typed, withSign: true, before));
 
     [Fact]
     public void A_long_text_pasted_by_mistake_is_read_at_once()

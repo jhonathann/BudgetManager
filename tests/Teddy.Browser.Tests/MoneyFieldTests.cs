@@ -92,9 +92,14 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
     public async Task A_letter_typed_goes_even_when_the_amount_reads_as_before()
     {
         var amount = await OpenAmountAsync();
-        await amount.PressSequentiallyAsync("1234aa"); // the second gives the field the same text as the first
-
+        await amount.PressSequentiallyAsync("1234");
         await Expect(amount).ToHaveValueAsync("1.234");
+
+        foreach (var _ in Enumerable.Range(0, 3)) // each after the first gives the field the same text as it
+        {
+            await amount.PressSequentiallyAsync("a");
+            await Expect(amount).ToHaveValueAsync("1.234");
+        }
     }
 
     [BrowserFact]
@@ -115,6 +120,77 @@ public sealed class MoneyFieldTests(BrowserDatabase database, BrowserFixture bro
 
         await Expect(amount).ToHaveValueAsync("70.000");
         await Expect(amount.Page.Locator(".movement-amount .mud-input-helper-text")).ToHaveTextAsync("Se guardará: $\u00A070.000.");
+    }
+
+    [BrowserFact]
+    public async Task An_amount_deleted_from_a_sum_is_typed_again_in_its_place()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("45000+12*2");
+        await Expect(amount).ToHaveValueAsync("45.000 + 12 × 2");
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(11, 11)"); // after the "12"
+        await amount.PressAsync("Backspace");
+        await amount.PressAsync("Backspace");
+        await Expect(amount).ToHaveValueAsync("45.000 + × 2");
+        await CaretAtAsync(amount, 8); // after the "+"
+        await amount.PressSequentiallyAsync("13000");
+        await Expect(amount).ToHaveValueAsync("45.000 + 13.000 × 2");
+        await CaretAtAsync(amount, 15);
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(0, 6)"); // the first one
+        await amount.PressAsync("Backspace");
+        await Expect(amount).ToHaveValueAsync("+ 13.000 × 2");
+        await amount.PressAsync("End");
+        await amount.PressSequentiallyAsync("5"); // the caret is right past an empty place too
+        await Expect(amount).ToHaveValueAsync("+ 13.000 × 25");
+        await CaretAtAsync(amount, 13);
+        await amount.PressAsync("Home");
+        await amount.PressSequentiallyAsync("50");
+
+        await Expect(amount).ToHaveValueAsync("50 + 13.000 × 25");
+        await CaretAtAsync(amount, 2);
+    }
+
+    [BrowserFact]
+    public async Task An_operator_typed_beside_another_takes_its_place_and_the_caret_stays_after_it()
+    {
+        var amount = await OpenAmountAsync();
+        await amount.PressSequentiallyAsync("7+45000+12500");
+        await Expect(amount).ToHaveValueAsync("7 + 45.000 + 12.500");
+
+        await amount.EvaluateAsync("i => i.setSelectionRange(11, 11)"); // before the second "+"
+        await amount.PressSequentiallyAsync("*");
+        await Expect(amount).ToHaveValueAsync("7 + 45.000 × 12.500");
+        await CaretAtAsync(amount, 12);
+        await amount.PressSequentiallyAsync("+");
+
+        await Expect(amount).ToHaveValueAsync("7 + 45.000 + 12.500");
+        await CaretAtAsync(amount, 12);
+    }
+
+    [BrowserFact]
+    public async Task An_operator_typed_again_after_the_sum_was_settled_stays_until_the_app_answers()
+    {
+        var amount = await OpenAmountAsync();
+
+        // The script alone, as the app answers late in the Android app: "45.000+" typed and shown, settled, typed again.
+        var left = await amount.Page.EvaluateAsync<string>("""
+            async () => {
+                const money = await import('/_content/Teddy.Ui/money.js');
+                const input = document.body.appendChild(document.createElement('input'));
+                money.track(input);
+                const type = text => { input.value = text; input.dispatchEvent(new Event('input')); };
+                type('45.000+');
+                money.show(input, '45.000 +');
+                money.show(input, '45.000');
+                type('45.000+');
+                await new Promise(done => setTimeout(done, 50));
+                return input.value;
+            }
+            """);
+
+        Assert.Equal("45.000+", left);
     }
 
     [BrowserFact]
