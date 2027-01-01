@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using Teddy.Contracts.Budgeting;
 using Teddy.Domain.Budgeting;
 using Teddy.Domain.Refusals;
 using Teddy.Infrastructure.Budgeting;
@@ -88,8 +89,7 @@ public sealed class InicioLayoutTests(BrowserDatabase database, BrowserFixture b
     // This month: 1.000.000 of income, half to each category; Comida spent 600.000 (over), Hogar 300.000.
     private async Task AMonthAsync()
     {
-        var today = Dates.FamilyToday(TimeProvider.System); // the browser's date too (BrowserFixture): a machine in UTC can be a month ahead
-        var month = new DateOnly(today.Year, today.Month, 1);
+        var month = Months.Of(Dates.FamilyToday(TimeProvider.System)); // the browser's date too (BrowserFixture): a machine in UTC can be a month ahead
         await using var scope = App.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var tree = services.GetRequiredService<CategoryTree>();
