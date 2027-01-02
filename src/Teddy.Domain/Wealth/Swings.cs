@@ -3,7 +3,9 @@ namespace Teddy.Domain.Wealth;
 /// <summary>
 /// The volatility (#227, D35): how much accounts go up and down, as the standard deviation of their changes from a month
 /// to the next, without the contributions, as a yearly figure. Records aren't a month apart to the day, so each change
-/// counts for the days it took; exactly a month apart, it is the changes' standard deviation × √12.
+/// counts for the days it took; for monthly records it is about the changes' standard deviation × √12. A change is a share
+/// of the value the record before left, as the records' «Cambio»: a contribution far larger than that, noted after it had
+/// earned something, reads as a jump (accepted, the user's choice).
 /// </summary>
 internal static class Swings
 {
@@ -21,39 +23,42 @@ internal static class Swings
 
     /// <summary>
     /// The volatility of the accounts together (each one's records by date), to six decimals, from their first record, or
-    /// <paramref name="onlyLastYear"/>; null when they don't go back to <paramref name="yearBefore"/>, or with too few changes.
+    /// <paramref name="onlyLastYear"/>; null without a year of money in them (at its start, for the last year: as the
+    /// XIRR's), with too few changes, or past <see cref="Highest"/>.
     /// </summary>
-    public static decimal? Of(IReadOnlyList<List<AccountRecord>> histories, DateOnly yearBefore, bool onlyLastYear)
+    public static decimal? Of(IReadOnlyList<List<AccountRecord>> histories, bool onlyLastYear)
     {
-        var points = Apart(Points(histories));
-        var start = points.FindLastIndex(p => p.On <= yearBefore);
-        if (start < 0)
+        var points = Points(histories);
+        var byYearBefore = points.Where(p => p.On <= points[^1].On.AddMonths(-12)).ToList();
+        if (!(onlyLastYear ? byYearBefore.TakeLast(1) : byYearBefore).Any(p => p.Value > 0m))
         {
             return null;
         }
 
-        var changes = Changes(onlyLastYear ? points[start..] : points);
+        var apart = Apart(points);
+        var start = onlyLastYear ? Math.Max(0, apart.FindLastIndex(p => p.On <= byYearBefore[^1].On)) : 0; // the first, when that day's counts with a later one
+        var changes = Changes(apart[start..]);
         return changes.Count >= FewestChanges && Yearly(changes) is var volatility and <= Highest ? Math.Round((decimal)volatility, 6) : null;
     }
 
-    // A day with records: what the money there was became with them (1.01 = 1% up; an account's first record brings its
-    // money in, it earns nothing), and what there is after them.
+    // A day with records: what the money there was became with them (1.01 = 1% up), and what there is after them.
     private readonly record struct Point(DateOnly On, double Growth, decimal Value);
 
     private static List<Point> Points(IReadOnlyList<List<AccountRecord>> histories)
     {
         var points = new List<Point>();
-        var values = new decimal?[histories.Count];
+        var values = new decimal[histories.Count];
         var total = 0m;
-        foreach (var day in histories.SelectMany((h, i) => h.Select(r => (Account: i, Record: r))).GroupBy(r => r.Record.On).OrderBy(d => d.Key))
+        var records = histories.SelectMany((h, account) => h.Select((r, i) => (r.On, Account: account, r.ValueAfter, PutIn: Returns.PutIn(h, i))));
+        foreach (var day in records.GroupBy(r => r.On).OrderBy(d => d.Key))
         {
-            var before = total;
-            var gain = 0m;
-            foreach (var (account, record) in day)
+            var (before, gain) = (total, 0m);
+            foreach (var record in day)
             {
-                gain += record.ValueBefore - (values[account] ?? record.ValueBefore);
-                total += record.ValueAfter - (values[account] ?? 0m);
-                values[account] = record.ValueAfter;
+                var moved = record.ValueAfter - values[record.Account];
+                gain += moved - record.PutIn;
+                total += moved;
+                values[record.Account] = record.ValueAfter;
             }
 
             points.Add(new Point(day.Key, before > 0m ? 1d + (double)(gain / before) : 1d, total));

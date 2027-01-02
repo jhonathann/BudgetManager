@@ -123,7 +123,7 @@ public class AccountPageTests : UiTestContext
     [Fact]
     public void A_followed_account_with_no_records_says_so()
     {
-        Api.Answer(Path, new AccountDetailResponse(Fund with { LatestOn = null, Returns = new(0m, 0m, 0m, null, null, null, null, null, null) }, [], []));
+        Api.Answer(Path, new AccountDetailResponse(Fund with { LatestOn = null, Returns = NoReturns }, [], []));
 
         var page = Open();
 

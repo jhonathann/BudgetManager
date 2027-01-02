@@ -208,7 +208,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
             var today = Dates.FamilyToday(TimeProvider.System);
             var fund = await scope.ServiceProvider.GetRequiredService<WealthAccounts>().AddAsync(new("Crecimiento", AccountKind.Investment, "Fondora", null, true, null), Ct);
             var entries = scope.ServiceProvider.GetRequiredService<AccountEntries>();
-            for (var i = 15; i >= 0; i--) // as wide as real ones
+            for (var i = 15; i >= 0; i--) // nine digits: the row at its widest
             {
                 await entries.AddAsync(Guid.CreateVersion7(), fund.Id, new(today.AddMonths(-i), 128_000_000m + (i % 3 * 4_000_000m), 0m), ana, Ct);
             }
@@ -298,7 +298,7 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     // A bank account, two portfolios at one provider and a pension (their returns followed), a flat and a loan, each
-    // noted a year ago and today, so every XIRR shows whatever the day; the pension with amounts as wide as real ones.
+    // noted a year ago and today, so every XIRR shows whatever the day; the pension with wider amounts.
     private async Task AccountsAsync()
     {
         await using var scope = App.Services.CreateAsyncScope();

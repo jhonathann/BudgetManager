@@ -68,6 +68,42 @@ public class VolatilityTests
         Assert.Null(Returns.TwelveMonthsVolatility([aDayShort]));
     }
 
+    [Fact]
+    public void A_year_counts_from_the_first_record_even_when_it_counts_as_one_with_the_next()
+    {
+        // 5 January 2025, a contribution noted on the 10th, then the 5th of each month to 5 January 2026.
+        List<AccountRecord> account = [new(new(2025, 1, 5), 0m, 1_000m), new(new(2025, 1, 10), 1_001m, 500m)];
+        account.AddRange(Enumerable.Range(1, 12).Select(i => new AccountRecord(new DateOnly(2025, 1, 5).AddMonths(i), 1_501m + (i % 2 * 20m), 0m)));
+
+        Assert.NotNull(Returns.Volatility([account]));
+        Assert.Equal(Returns.Volatility([account]), Returns.TwelveMonthsVolatility([account]));
+    }
+
+    [Fact]
+    public void There_is_none_until_there_is_a_year_with_money()
+    {
+        // First noted at nothing, and the money put in two months later: eleven months of it.
+        var late = Account(Monthly(Uneven));
+        late = [new(Start, 0m, 0m), .. late.Select(r => r with { On = r.On.AddDays(60) }).SkipLast(2)];
+
+        Assert.True(late[^1].On >= Start.AddYears(1));
+        Assert.Null(Returns.Volatility([late]));
+        Assert.Null(Returns.TwelveMonthsVolatility([late]));
+    }
+
+    [Fact]
+    public void Over_the_last_twelve_months_there_is_none_for_an_account_that_held_nothing_then()
+    {
+        // A year of money, all taken out for two months, and ten months back: as its XIRR over the last twelve months.
+        var account = Account(Monthly(Uneven));
+        account[^1] = account[^1] with { Contribution = -account[^1].ValueBefore };
+        account.AddRange(Account(Monthly(Uneven[..10]), start: account[^1].On.AddDays(65)));
+
+        Assert.Null(Returns.TwelveMonthsXirr([account]));
+        Assert.Null(Returns.TwelveMonthsVolatility([account]));
+        Assert.NotNull(Returns.Volatility([account]));
+    }
+
     [Theory]
     [InlineData(8, true)]
     [InlineData(7, false)]
@@ -96,6 +132,26 @@ public class VolatilityTests
 
         Assert.Equal(0m, Returns.Volatility([Side(1), Side(-1)]));
         Assert.True(Returns.Volatility([Side(1)]) > 0.3m);
+    }
+
+    [Fact]
+    public void Accounts_noted_on_different_days_count_together()
+    {
+        // The second, which moves half as much, is noted five days after the first each time.
+        var first = Account(Monthly(Uneven));
+        var second = Account(Monthly(Uneven.Select(c => c / 2m)), start: Start.AddDays(5));
+
+        Assert.Equal(0.041516m, Returns.Volatility([first, second]));
+    }
+
+    [Fact]
+    public void Losing_it_all_is_a_change_like_any_other()
+    {
+        var account = Account(Monthly(Uneven[..6]));
+        account.Add(new(account[^1].On.AddDays(30), 0m, 1_000m)); // worth nothing, and money put in that day
+        account.AddRange(Account(Monthly(Uneven[7..]), start: account[^1].On).Skip(1));
+
+        Assert.Equal(0.978647m, Returns.Volatility([account]));
     }
 
     [Fact]

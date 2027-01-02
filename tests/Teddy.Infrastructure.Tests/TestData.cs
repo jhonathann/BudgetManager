@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Teddy.Contracts.Wealth;
 using Teddy.Domain.Accounts;
 using Teddy.Domain.Budgeting;
 using Teddy.Domain.Categories;
@@ -11,6 +12,9 @@ namespace Teddy.Infrastructure.Tests;
 /// <summary>Made-up data (D12). Names get a unique suffix so parallel tests never collide.</summary>
 internal static class TestData
 {
+    /// <summary>A followed account's figures before its first record.</summary>
+    public static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null, null, null);
+
     public static string Unique(string name) => $"{name} {Guid.NewGuid():N}";
 
     public static Member Member(BudgetDbContext db)

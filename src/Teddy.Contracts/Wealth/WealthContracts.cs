@@ -38,7 +38,7 @@ public sealed record AccountResponse(
 /// gain, the gain as a share of what was put in (0.124 = 12.4%; null when nothing is left put in), the XIRR since the
 /// start, over the last 6 months and over the last 12 (0.089 = 8.9% a year; null when it isn't shown, D35). For several
 /// accounts, their flows pooled. And the volatility, how much they go up and down in a year, since the start and over the
-/// last 12 months (0.059 = 5.9%; null until they have a year of records, #227).
+/// last 12 months (0.059 = 5.9%; null without a year of money in them, with too few changes, or too large to mean anything, #227).
 /// </summary>
 public sealed record ReturnsResponse(
     decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? TwelveMonthsXirr,

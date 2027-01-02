@@ -12,8 +12,6 @@ namespace Teddy.Ui.Tests.Wealth;
 public class InvestmentsTabTests : UiTestContext
 {
     private static readonly Guid Luis = Guid.CreateVersion7();
-    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null, null, null);
-
     private static readonly AccountResponse Conservative = Followed("Conservador", "Fondora", Member.MemberId, new(10_000_000m, 11_240_000m, 1_240_000m, 0.124m, 0.089m, 0.071m, 0.08m, 0.021m, 0.025m));
     private static readonly AccountResponse Moderate = Followed("Moderado", "Fondora", Luis, new(20_000_000m, 19_400_000m, -600_000m, -0.03m, -0.032m, null, null, null, null));
     private static readonly AccountResponse Closed = Followed("Cerrado", "Fondora", null, new(-50_000m, 0m, 50_000m, null, 0.041m, null, null, null, null)) with { Archived = true };

@@ -1927,9 +1927,10 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     latest record on or before 6 (or 12) months before the latest record of any account (an account younger than that,
     from its first record); «—» when no account goes back that far (it would repeat the rate since the start);
   - the volatility (#227), how much an account goes up and down: the standard deviation of its changes from a month to
-    the next, without the contributions, as a yearly figure. Each change counts for the days it took (exactly a month
-    apart, it is the changes' standard deviation × √12), and records under 20 days apart count as one. Since the start,
-    and over the last 12 months; nothing is shown until the records go back a year, or with fewer than 8 changes. For
+    the next, without the contributions, as a yearly figure. Each change counts for the days it took (for monthly
+    records it is about the changes' standard deviation × √12), and records under 20 days apart count as one. Since the
+    start, and over the last 12 months; nothing is shown without a year with money in the account (and for the last 12
+    months, money at their start, as the XIRR: the user's choice), with fewer than 8 changes, or above 1,000,000%. For
     several accounts, what their money did together, never an average;
   - a record's change (#204): its value before the contribution − the value the record before left, and that as a share
     of the latter; «—» for the first record;
@@ -2056,6 +2057,9 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - On «Inversiones»' total and on an account's page, under the XIRR since the start and under the last 12 months'; not
     under the last 6 months', too few changes to say. On «Inversiones»' list, small under each account's XIRR («vol.
     5,9 %»), since the start. The worst month was left out.
+  - Accepted (the user's choices): a contribution far larger than what the account held, noted after it had earned
+    something, reads as a jump, as the change stays a share of the value before, like «Cambio»; and in a total, an account
+    noted every few months brings its growth all at once, so the total reads bumpier than it was.
   - Information only: «Repartir el ahorro» doesn't use it. Rises count as much as falls, and it only knows the past.
 - **Implemented (#181): «Actualizar saldos»** (`/wealth/update`), from «Patrimonio»'s header, for any member, phone
   first (the user's choices).
