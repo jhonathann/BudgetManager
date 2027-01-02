@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Teddy.Contracts;
 using Teddy.Contracts.Auth;
+using Teddy.Contracts.Wealth;
 using Teddy.Domain.Members;
 using Teddy.Ui.Auth;
 using Teddy.Ui.Outbox;
@@ -21,6 +22,9 @@ public abstract class UiTestContext : BunitContext
     protected static readonly DateTimeOffset Now = new(2026, 12, 13, 15, 0, 0, TimeSpan.Zero);
 
     protected static readonly MeResponse Member = new(Guid.CreateVersion7(), "Ana", MemberRole.Member, Guid.CreateVersion7());
+
+    /// <summary>A followed account's figures before its first record.</summary>
+    protected static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null, null, null);
 
     static UiTestContext()
     {

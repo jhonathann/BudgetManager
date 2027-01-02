@@ -383,6 +383,7 @@ deleted (accounts are archived, never deleted).
 | Category spent | Σ `movements.amount` in the month, for rubros under the category |
 | Carry-over / remaining | `CarryOver.Project` from `categories.opening_balance`, month by month from the first month with saved shares (D14, #26) |
 | XIRR (phase 4) | Money-weighted: contributions (out), withdrawals (back) and the latest value as the final flow, per account; for a group or everything, all their flows pooled, never an average of rates (`Returns.Of`, `Returns.Pooled`; the last 6 and 12 months: `Returns.RecentXirr`, `Returns.TwelveMonthsXirr`; D35) |
+| Volatility (phase 4) | The standard deviation of the changes from a month to the next, without the contributions, as a yearly figure (`Returns.Volatility`, `Returns.TwelveMonthsVolatility`; D35) |
 | An account's part of the month's savings (phase 4) | What the savings categories had available in the month less the fixed contributions, split by institution and then by account in proportion to their XIRR (`SavingsSplit.Of`, D35); each calculation is kept in `split_parts` |
 | Net worth (phase 4) | Σ every account's latest value − Σ what is owed (debts, cards) (`NetWorth.Of`, D35) |
 

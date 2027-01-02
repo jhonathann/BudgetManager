@@ -29,7 +29,7 @@ public class WealthAccountsTests(PostgresFixture postgres)
 
         Assert.Equal(("Portafolio 1", AccountKind.Investment, "Fondora", (Guid?)owner, true, (decimal?)700_000m, false, (DateOnly?)null, 0m),
             (added.Name, added.Kind, added.Institution, added.OwnerMemberId, added.FollowsReturn, added.FixedMonthlyContribution, added.Archived, added.LatestOn, added.Value));
-        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null), added.Returns);
+        Assert.Equal(TestData.NoReturns, added.Returns);
         var saved = await db.Accounts.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((added.Id, "Portafolio 1", "Fondora", Now), (saved.Id, saved.Name, saved.Institution, saved.CreatedAt));
     }

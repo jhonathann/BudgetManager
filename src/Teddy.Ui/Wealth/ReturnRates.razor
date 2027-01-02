@@ -1,5 +1,6 @@
 @* What accounts whose return is followed earned a year (D35): the XIRR since the start and over the last 6 and
-   12 months, on a «Patrimonio» card («Inversiones»' and an account's page). *@
+   12 months, on a «Patrimonio» card («Inversiones»' and an account's page). Under the first and the last, how much they
+   went up and down meanwhile (#227): six months are too few to say, and so is anything under a year of records. *@
 @using Teddy.Contracts.Wealth
 @using Teddy.Ui.Shell
 
@@ -7,6 +8,7 @@
     <div>
         <dt>XIRR desde el inicio</dt>
         <dd class="rates-xirr">@Formats.Rate(Returns.Xirr)</dd>
+        @Volatility(Returns.Volatility)
     </div>
     <div>
         <dt>Últimos 6 meses</dt>
@@ -15,10 +17,17 @@
     <div>
         <dt>Últimos 12 meses</dt>
         <dd class="rates-twelve-months-xirr">@Formats.Rate(Returns.TwelveMonthsXirr)</dd>
+        @Volatility(Returns.TwelveMonthsVolatility)
     </div>
 </dl>
 
 @code {
     [Parameter, EditorRequired]
     public ReturnsResponse Returns { get; set; } = null!;
+
+    private static RenderFragment Volatility(decimal? volatility) =>
+        @<text>@if (volatility is not null)
+        {
+            <dd class="rates-volatility">Volatilidad @Formats.Rate(volatility)</dd>
+        }</text>;
 }

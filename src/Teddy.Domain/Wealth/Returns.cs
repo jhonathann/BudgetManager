@@ -124,6 +124,15 @@ public static class Returns
     /// <summary>The XIRR over the last twelve months, as <see cref="RecentXirr"/>'s (#204).</summary>
     public static decimal? TwelveMonthsXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(12, accounts);
 
+    /// <summary>
+    /// How much the accounts together go up and down in a year, since their first record (0.059 = 5.9%, #227,
+    /// <see cref="Swings"/>); null without a year of money in them up to their latest record, or with too few changes.
+    /// </summary>
+    public static decimal? Volatility(IEnumerable<IEnumerable<AccountRecord>> accounts) => Swings.Of(Histories(accounts), onlyLastYear: false);
+
+    /// <summary>The volatility over the last twelve months, as <see cref="Volatility"/>'s; null too when they held nothing then, as <see cref="TwelveMonthsXirr"/>.</summary>
+    public static decimal? TwelveMonthsVolatility(IEnumerable<IEnumerable<AccountRecord>> accounts) => Swings.Of(Histories(accounts), onlyLastYear: true);
+
     private static decimal? XirrOverLast(int months, IEnumerable<IEnumerable<AccountRecord>> accounts)
     {
         var histories = Histories(accounts);
@@ -168,7 +177,7 @@ public static class Returns
 
     // What a record put in (− taken out): its contribution, and for the first its value before too (the user's choice: an
     // account first noted with money in it, or history that starts midway).
-    private static decimal PutIn(List<AccountRecord> history, int i) => history[i].Contribution + (i == 0 ? history[i].ValueBefore : 0m);
+    internal static decimal PutIn(List<AccountRecord> history, int i) => history[i].Contribution + (i == 0 ? history[i].ValueBefore : 0m);
 
     // The rate once the money has been in MinimumDays (the user's choice): only days with money count, from the first day
     // money went in (a day's flows together) to the last day any account still held money (a record after one that left

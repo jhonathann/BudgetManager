@@ -24,7 +24,8 @@ internal static class WealthResponses
     {
         var figures = Returns.Pooled(accounts);
         return new ReturnsResponse(
-            figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts));
+            figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts),
+            Returns.Volatility(accounts), Returns.TwelveMonthsVolatility(accounts));
     }
 
     /// <summary>A record with what the account had earned by then and its change since the one before (none for an account not followed).</summary>

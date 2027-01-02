@@ -12,8 +12,6 @@ namespace Teddy.Ui.Tests.Wealth;
 public class WealthPageTests : UiTestContext
 {
     private static readonly Guid Luis = Guid.CreateVersion7();
-    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null);
-
     // Net worth rose $ 1.000.000 a month, from $ 310.900.000 in January 2025 to $ 333.900.000 in December 2026.
     private static readonly NetWorthMonthResponse[] Months =
         [.. Enumerable.Range(0, 24).Select(i => new NetWorthMonthResponse(new DateOnly(2025, 1, 1).AddMonths(i), 310_900_000m + (i * 1_000_000m)))];
