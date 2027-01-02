@@ -16,7 +16,7 @@ public class WealthAccountsTests : UiTestContext
     private static readonly MeResponse AdminMe = Member with { Role = MemberRole.Admin, DisplayName = "Admin" };
     private static readonly Guid Luis = Guid.CreateVersion7();
     private static readonly Guid Beto = Guid.CreateVersion7(); // no longer active
-    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null);
+    private static readonly ReturnsResponse NoReturns = new(0m, 0m, 0m, null, null, null, null, null, null);
 
     private static readonly AccountResponse Savings = Account("Cuenta de ahorros", AccountKind.Bank, 9_200_000m, owner: Beto);
     private static readonly AccountResponse Conservative = Account("Conservador", AccountKind.Investment, 14_100_000m, "Fondora", Luis) with { FollowsReturn = true, FixedMonthlyContribution = 700_000m };

@@ -47,7 +47,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
             ],
             wealth.Accounts.Select(a => (a.Name, a.Kind, a.Archived, a.LatestOn, a.Value)));
         Assert.All(wealth.Accounts, a => Assert.Null(a.Returns)); // none is followed
-        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null), wealth.Followed);
+        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null, null, null), wealth.Followed);
         Assert.Empty(wealth.FollowedGroups);
     }
 
@@ -85,7 +85,7 @@ public class WealthOverviewTests(PostgresFixture postgres)
         Assert.Equal(Figures(Of(fondora1), Of(fondora2)), wealth.FollowedGroups[1].Returns);
         Assert.Equal(Figures(Of(closed), Of(cdt), Of(loose), Of(fresh), Of(fondora1), Of(fondora2)), wealth.Followed); // archived too; the bank account isn't followed
         Assert.Equal((3_600m - 30m, 3_761m, 161m + 30m), (wealth.Followed.PutIn, wealth.Followed.Value, wealth.Followed.Gain)); // the closed one took out 30 more than it put in
-        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null), wealth.Accounts.Single(a => a.Id == fresh).Returns);
+        Assert.Equal(new ReturnsResponse(0m, 0m, 0m, null, null, null, null, null, null), wealth.Accounts.Single(a => a.Id == fresh).Returns);
         Assert.NotNull(wealth.Followed.Xirr);
         Assert.NotNull(wealth.Followed.RecentXirr); // Fondora 1 goes back six months with money in it
         var listed = wealth.Accounts.ToDictionary(a => a.Name);
@@ -255,10 +255,30 @@ public class WealthOverviewTests(PostgresFixture postgres)
 
     private WealthOverview Overview(BudgetDbContext db) => new(db, _time);
 
+    [Fact]
+    public async Task A_followed_account_with_a_year_of_records_has_its_volatility_since_the_start_and_over_the_last_twelve_months()
+    {
+        await using var db = await FreshAsync();
+        var fund = await TestData.SavedAccountAsync(db, "Fondo", AccountKind.Investment, Ct, followed: true);
+        var value = 1_000m;
+        for (var i = 0; i < 20; i++) // ups and downs of 10% at first, then of 2%
+        {
+            value *= 1m + ((i % 2 == 0 ? 1 : -1) * (i < 6 ? 0.1m : 0.02m));
+            value = Math.Round(value, 2);
+            await TestData.SavedAccountEntryAsync(db, fund, new DateOnly(2025, 1, 5).AddMonths(i), value, 0m, Ct);
+        }
+
+        var returns = (await Overview(db).ReadAsync(Ct)).Followed;
+
+        Assert.InRange(returns.Volatility!.Value, 0.19m, 0.23m);
+        Assert.InRange(returns.TwelveMonthsVolatility!.Value, 0.06m, 0.08m);
+    }
+
     private static ReturnsResponse Figures(params IEnumerable<AccountRecord>[] accounts)
     {
         var figures = Returns.Pooled(accounts);
-        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts));
+        return new(figures.PutIn, figures.Value, figures.Gain, figures.GainShare, figures.Xirr, Returns.RecentXirr(accounts), Returns.TwelveMonthsXirr(accounts),
+            Returns.Volatility(accounts), Returns.TwelveMonthsVolatility(accounts));
     }
 
     private async Task<BudgetDbContext> FreshAsync() => new(BudgetDatabase.CreateOptions(await postgres.CreateDatabaseAsync()));

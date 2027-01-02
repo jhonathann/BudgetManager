@@ -198,6 +198,43 @@ public sealed class PatrimonioLayoutTests(BrowserDatabase database, BrowserFixtu
     }
 
     [BrowserFact]
+    public async Task The_volatility_goes_under_its_xirr_and_leaves_the_rates_on_one_line_and_the_list_in_its_card()
+    {
+        var tab = await PairAnaAsync();
+        await using (var scope = App.Services.CreateAsyncScope())
+        {
+            await using var db = App.Db();
+            var ana = (await db.Members.SingleAsync(Ct)).Id;
+            var today = Dates.FamilyToday(TimeProvider.System);
+            var fund = await scope.ServiceProvider.GetRequiredService<WealthAccounts>().AddAsync(new("Crecimiento", AccountKind.Investment, "Fondora", null, true, null), Ct);
+            var entries = scope.ServiceProvider.GetRequiredService<AccountEntries>();
+            for (var i = 15; i >= 0; i--) // as wide as real ones
+            {
+                await entries.AddAsync(Guid.CreateVersion7(), fund.Id, new(today.AddMonths(-i), 128_000_000m + (i % 3 * 4_000_000m), 0m), ana, Ct);
+            }
+        }
+
+        await tab.SetViewportSizeAsync(360, 844);
+        await tab.GotoAsync("/wealth/investments");
+        await Expect(tab.Locator(".investments-volatility")).ToBeVisibleAsync();
+        Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-group')].every(k => k.scrollWidth <= k.clientWidth)"));
+        Assert.True(await tab.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"));
+
+        await tab.Locator(".wealth-account-link").ClickAsync();
+        await Expect(tab.Locator(".account-hero .rates-volatility")).ToHaveCountAsync(2);
+        foreach (var width in (int[])[360, 390, 1280])
+        {
+            await tab.SetViewportSizeAsync(width, 844);
+            var lines = await tab.EvaluateAsync<double[][]>(
+                "() => ['.investments-rates dd:not(.rates-volatility)', '.rates-volatility'].map(s => [...document.querySelectorAll(s)].map(d => d.getBoundingClientRect().y))");
+            Assert.Single(lines[0].Distinct()); // the three XIRRs
+            Assert.Single(lines[1].Distinct());
+            Assert.True(lines[1][0] > lines[0][0]);
+            Assert.True(await tab.EvaluateAsync<bool>("() => [...document.querySelectorAll('.investments-rates div')].every(k => k.scrollWidth <= k.clientWidth)"), $"cut off at {width}px");
+        }
+    }
+
+    [BrowserFact]
     public async Task Actualizar_saldos_fits_a_phone_and_saves_the_accounts_typed_in()
     {
         var tab = await OpenWithAccountsAsync(390, 844, "/wealth/update", ".balances-date");

@@ -37,9 +37,12 @@ public sealed record AccountResponse(
 /// What was put in (net of what was taken out, an opening value counting as put in that day), the latest value, the
 /// gain, the gain as a share of what was put in (0.124 = 12.4%; null when nothing is left put in), the XIRR since the
 /// start, over the last 6 months and over the last 12 (0.089 = 8.9% a year; null when it isn't shown, D35). For several
-/// accounts, their flows pooled.
+/// accounts, their flows pooled. And the volatility, how much they go up and down in a year, since the start and over the
+/// last 12 months (0.059 = 5.9%; null until they have a year of records, #227).
 /// </summary>
-public sealed record ReturnsResponse(decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? TwelveMonthsXirr);
+public sealed record ReturnsResponse(
+    decimal PutIn, decimal Value, decimal Gain, decimal? GainShare, decimal? Xirr, decimal? RecentXirr, decimal? TwelveMonthsXirr,
+    decimal? Volatility, decimal? TwelveMonthsVolatility);
 
 /// <summary>
 /// A group's followed accounts together: those with this institution, however it is capitalized, named as its first

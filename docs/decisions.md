@@ -1926,6 +1926,11 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
   - XIRR over the last 6 months, and over the last 12 (#204): the same, each account starting from its value on its
     latest record on or before 6 (or 12) months before the latest record of any account (an account younger than that,
     from its first record); «—» when no account goes back that far (it would repeat the rate since the start);
+  - the volatility (#227), how much an account goes up and down: the standard deviation of its changes from a month to
+    the next, without the contributions, as a yearly figure. Each change counts for the days it took (exactly a month
+    apart, it is the changes' standard deviation × √12), and records under 20 days apart count as one. Since the start,
+    and over the last 12 months; nothing is shown until the records go back a year, or with fewer than 8 changes. For
+    several accounts, what their money did together, never an average;
   - a record's change (#204): its value before the contribution − the value the record before left, and that as a share
     of the latter; «—» for the first record;
   - the XIRR shows once the money has been in 30 days (the user's choice: over a few days a small gain is a huge yearly
@@ -2046,6 +2051,12 @@ sheets' net-worth tab, the monthly savings snapshots and the investments workboo
     reads «Ganancia total». On a phone the change takes the XIRR's place; there, and in a window under 1200 px, the
     contribution goes under the value, so large amounts fit.
   - A share that rounds to nothing shows no sign («0,0 %»), here and in the gain's caption.
+- **Changed (#227): the volatility beside the XIRR** (the user's choices, from a mock-up), so accounts can be compared by
+  what they earned and by how bumpy it was (`Returns.Volatility`, `Returns.TwelveMonthsVolatility`, `Swings`).
+  - On «Inversiones»' total and on an account's page, under the XIRR since the start and under the last 12 months'; not
+    under the last 6 months', too few changes to say. On «Inversiones»' list, small under each account's XIRR («vol.
+    5,9 %»), since the start. The worst month was left out.
+  - Information only: «Repartir el ahorro» doesn't use it. Rises count as much as falls, and it only knows the past.
 - **Implemented (#181): «Actualizar saldos»** (`/wealth/update`), from «Patrimonio»'s header, for any member, phone
   first (the user's choices).
   - One date for the whole screen: the family's today, or «Fin del mes pasado», or another day until today.

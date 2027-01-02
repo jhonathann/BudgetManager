@@ -1,6 +1,6 @@
 @* A group on «Patrimonio · Inversiones» (D35, #180): an institution's followed accounts (or those without one), what
    they earned together (their XIRR from their flows pooled, never an average), and a row per account with its owner,
-   what was put in, its value, its gain and its XIRR; an archived one dimmed, so the rows add up to the group. On a phone
+   what was put in, its value, its gain, its XIRR and its volatility under it (#227); an archived one dimmed, so the rows add up to the group. On a phone
    the owner shows under the name and what was put in gives way (budget.css). Each account's name opens its page
    (AccountPage). *@
 @using Teddy.Ui.Shell
@@ -37,7 +37,13 @@
                     <td class="num investments-putin">@Formats.Money(line.Returns.PutIn)</td>
                     <td class="num wealth-amount">@Formats.Money(line.Returns.Value)</td>
                     <td class="@($"num wealth-change {Formats.Tone(line.Returns.Gain)}")">@Formats.SignedMoney(line.Returns.Gain)</td>
-                    <td class="num">@Formats.Rate(line.Returns.Xirr)</td>
+                    <td class="num">
+                        @Formats.Rate(line.Returns.Xirr)
+                        @if (line.Returns.Volatility is { } volatility)
+                        {
+                            <span class="investments-volatility"> vol. @Formats.Rate(volatility)</span>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>

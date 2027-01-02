@@ -124,6 +124,21 @@ public static class Returns
     /// <summary>The XIRR over the last twelve months, as <see cref="RecentXirr"/>'s (#204).</summary>
     public static decimal? TwelveMonthsXirr(IEnumerable<IEnumerable<AccountRecord>> accounts) => XirrOverLast(12, accounts);
 
+    /// <summary>
+    /// How much the accounts together go up and down in a year, since their first record (0.059 = 5.9%, #227,
+    /// <see cref="Swings"/>); null until they go back twelve months from their latest record, or with too few changes.
+    /// </summary>
+    public static decimal? Volatility(IEnumerable<IEnumerable<AccountRecord>> accounts) => SwingsOf(accounts, onlyLastYear: false);
+
+    /// <summary>The volatility over the last twelve months, as <see cref="Volatility"/>'s.</summary>
+    public static decimal? TwelveMonthsVolatility(IEnumerable<IEnumerable<AccountRecord>> accounts) => SwingsOf(accounts, onlyLastYear: true);
+
+    private static decimal? SwingsOf(IEnumerable<IEnumerable<AccountRecord>> accounts, bool onlyLastYear)
+    {
+        var histories = Histories(accounts);
+        return histories.Count == 0 ? null : Swings.Of(histories, histories.Max(h => h[^1].On).AddMonths(-12), onlyLastYear);
+    }
+
     private static decimal? XirrOverLast(int months, IEnumerable<IEnumerable<AccountRecord>> accounts)
     {
         var histories = Histories(accounts);

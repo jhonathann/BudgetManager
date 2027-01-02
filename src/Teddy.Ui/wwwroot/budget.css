@@ -3126,6 +3126,20 @@ button.overview-card,
         font-variant-numeric: tabular-nums;
     }
 
+    /* How much it went up and down, under its XIRR (#227). */
+    .investments-rates .rates-volatility {
+        color: var(--on-brand-muted);
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+.investments-volatility {
+    display: block;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
 .investments-group-figures {
     margin: -6px 16px 10px;
     color: var(--text-muted);
@@ -3437,13 +3451,23 @@ button.overview-card,
         display: block;
     }
 
-    /* The three XIRRs on one line, their labels wrapping where they don't fit. */
+    /* The three XIRRs on one line, their labels wrapping where they don't fit, the volatility under its own. */
     .investments-rates {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        align-items: end;
-        gap: 8px;
+        grid-template-rows: repeat(3, auto);
+        gap: 0 8px;
     }
+
+        .investments-rates div {
+            display: grid;
+            grid-row: span 3;
+            grid-template-rows: subgrid;
+        }
+
+        .investments-rates dt {
+            align-self: end;
+        }
 
         .investments-rates dt {
             font-size: 11px;
